@@ -173,6 +173,7 @@ class KepesantrenanModuleTest extends TestCase
             'user_id' => $kaprog->id,
             'nip' => '19870100',
             'nama_lengkap' => 'Kaprog Pesantren',
+            'is_wali_kelas' => true,
         ]);
         $months = collect(range(1, 12))->map(fn (int $number): array => [
             'bulan' => $number,
@@ -213,6 +214,7 @@ class KepesantrenanModuleTest extends TestCase
         $this->get(route('kepesantrenan.rekap-sholat.index', ['kelas_id' => $class->id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->where('isWaliKelas', true)
                 ->where('siswas.0.ringkasan.predikat', 'B')
                 ->where('siswas.0.ringkasan.akhlak', 'Akhlak yang Baik.')
                 ->where('siswas.0.ringkasan.persentase_rata_rata', 70));

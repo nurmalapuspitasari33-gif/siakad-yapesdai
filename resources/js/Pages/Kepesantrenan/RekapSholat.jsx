@@ -13,6 +13,7 @@ export default function RekapSholat({
     activeMonths = [],
     templates,
     siswas = [],
+    isWaliKelas = false,
 }) {
     const [selectedMonth, setSelectedMonth] = useState(String(activeMonths[0]?.bulan ?? ''));
     const monthForm = useForm({ months });
@@ -112,7 +113,7 @@ export default function RekapSholat({
             title="Rekap Sholat Kepesantrenan"
             subtitle="Atur bulan aktif, target hari efektif, template deskripsi, dan kehadiran sholat."
             roleLabel="Kaprog Kepesantrenan"
-            navigation={roleNavigationItems('guru', 'rekap-sholat', { isKaprog: true })}
+            navigation={roleNavigationItems('guru', 'rekap-sholat', { isKaprog: true, isWaliKelas })}
         >
             <Head title="Rekap Sholat Kepesantrenan" />
 

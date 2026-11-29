@@ -11,41 +11,78 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
         <>
             <Head title="Cetak Rapor Kepesantrenan" />
             <style>{`
+                @page kepesantrenan { size: A4 portrait; margin: 14mm 15mm; }
                 @page { size: A4 portrait; margin: 14mm 15mm; }
                 body { background: #e2e8f0; color: #111827; }
                 .report-sheet { position: relative; display: flex; min-height: 269mm; flex-direction: column; margin: 18px auto; max-width: 210mm; background: white; padding: 14mm 15mm; font-family: "Times New Roman", serif; font-size: 11pt; line-height: 1.35; }
-                .report-watermark { position: absolute; top: 44%; left: 50%; z-index: 0; transform: translate(-50%, -50%) rotate(-24deg); color: rgba(15, 23, 42, .07); font: bold 54pt Arial, sans-serif; white-space: nowrap; pointer-events: none; }
                 .report-content { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; }
                 .report-header { text-align: center; font-weight: bold; line-height: 1.35; }
                 .report-subtitle { margin-top: 2px; font-style: italic; }
-                .identity { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 22px 0 18px; }
+                .identity { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 14px 0 12px; }
                 .identity table, .report-table { width: 100%; border-collapse: collapse; }
-                .identity td { padding: 2px 3px; vertical-align: top; }
-                .report-table { margin-bottom: 16px; }
+                .identity td { padding: 1px 3px; vertical-align: top; }
+                .identity td:first-child { width: 45%; white-space: nowrap; }
+                .identity td:nth-child(2) { width: 4%; }
+                .report-table { margin-bottom: 12px; }
                 .report-table th, .report-table td { border: 1px solid #111827; padding: 5px 6px; vertical-align: middle; }
                 .report-table th { text-align: center; font-weight: bold; }
                 .center { text-align: center; }
                 .description-table td:first-child { width: 23%; }
                 .signature-area { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: auto; padding-top: 26px; }
-                .signature-cell { min-height: 102px; display: flex; flex-direction: column; justify-content: space-between; }
-                .signature-name { padding-top: 58px; font-weight: bold; text-decoration: underline; }
+                .signature-cell { min-height: 102px; display: grid; grid-template-rows: auto 1fr auto auto; }
+                .signature-name { font-weight: bold; text-decoration: underline; }
                 .principal { grid-column: 1 / -1; width: 50%; margin: 6px auto 0; min-height: 105px; }
                 .print-tools { position: fixed; top: 14px; right: 14px; z-index: 5; border: 0; border-radius: 8px; background: #1e3a8a; padding: 10px 16px; color: white; font: 600 14px Arial, sans-serif; cursor: pointer; }
                 @media print {
+                    html, body, #app, #print-area, .dashboard-theme, .dashboard-theme main {
+                        height: auto !important;
+                        min-height: 0 !important;
+                        overflow: visible !important;
+                    }
                     body { background: white !important; }
-                    .print-tools { display: none; }
-                    .report-sheet { min-height: 269mm; width: auto; max-width: none; margin: 0; padding: 0; break-after: page; page-break-after: always; }
+                    #print-area, #print-area * { visibility: visible !important; }
+                    #print-area {
+                        display: block !important;
+                        position: static !important;
+                        width: 100% !important;
+                        height: auto !important;
+                        overflow: visible !important;
+                        page: kepesantrenan;
+                    }
+                    .no-print, .print-tools, header, #dashboard-sidebar { display: none !important; }
+                    #print-area, #print-area * {
+                        color: #111827 !important;
+                        font-family: "Times New Roman", serif !important;
+                        font-size: 11pt !important;
+                        line-height: 1.15 !important;
+                    }
+                    .report-sheet {
+                        display: flex !important;
+                        box-sizing: border-box !important;
+                        width: 180mm !important;
+                        height: 269mm !important;
+                        min-height: 0 !important;
+                        max-height: 269mm !important;
+                        max-width: 180mm !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        overflow: hidden !important;
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                        break-after: page;
+                        page-break-after: always;
+                    }
                     .report-sheet:last-child { break-after: auto; page-break-after: auto; }
                     .report-table tr { break-inside: avoid; page-break-inside: avoid; }
                 }
             `}</style>
-            <button type="button" className="print-tools" onClick={() => window.print()}>Cetak / Simpan PDF</button>
-            {reports.length === 0 ? (
-                <p className="report-sheet">Tidak ada siswa aktif pada kelas ini.</p>
-            ) : reports.map((report, index) => (
-                <article className="report-sheet" key={report.siswa_id}>
-                    <span className="report-watermark" aria-hidden="true">KEPESANTRENAN</span>
-                    <div className="report-content">
+            <button type="button" className="print-tools no-print" onClick={() => window.print()}>Cetak / Simpan PDF</button>
+            <main id="print-area" className="print-document">
+                {reports.length === 0 ? (
+                    <p className="report-sheet">Tidak ada siswa aktif pada kelas ini.</p>
+                ) : reports.map((report) => (
+                    <article className="report-sheet" key={report.siswa_id}>
+                        <div className="report-content">
                         <header className="report-header">
                             <div>LAPORAN NILAI KEPESANTRENAN PESERTA DIDIK</div>
                             <div>SMK AL MU&apos;ALLIM KESUGIHAN</div>
@@ -117,7 +154,12 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                         </table>
 
                         <div className="signature-area">
-                            <div className="signature-cell"><span>Orang Tua / Wali</span><span className="signature-name">&nbsp;</span></div>
+                            <div className="signature-cell">
+                                <span>Orang Tua / Wali</span>
+                                <span aria-hidden="true" />
+                                <span className="signature-name">...........................</span>
+                                <span aria-hidden="true" />
+                            </div>
                             <div className="signature-cell">
                                 <span>{`Kesugihan, ${tanggalCetak}`}</span>
                                 <span>Wali Kelas</span>
@@ -130,9 +172,10 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                                 <span>NIKY : {nikyKepalaSekolah}</span>
                             </div>
                         </div>
-                    </div>
-                </article>
-            ))}
+                        </div>
+                    </article>
+                ))}
+            </main>
         </>
     );
 }

@@ -126,6 +126,7 @@ class KaprogKepesantrenanController extends Controller
                 'tingkat' => $class->tingkat,
             ]),
             'selectedKelasId' => (string) ($selectedClassId ?? ''),
+            'isWaliKelas' => (bool) ($request->user()->guru?->is_wali_kelas ?? false),
             'months' => collect(self::MONTHS)->map(fn (string $name, int $number): array => [
                 'bulan' => $number,
                 'nama_bulan' => $name,

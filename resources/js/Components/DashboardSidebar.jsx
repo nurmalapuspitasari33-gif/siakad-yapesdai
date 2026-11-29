@@ -25,11 +25,15 @@ export default function DashboardSidebar({
     const activeGroupTitle = navigationGroups.find((group) =>
         group.items.some((item) => item.active),
     )?.title ?? null;
-    const [expandedGroupTitle, setExpandedGroupTitle] = useState(activeGroupTitle);
+    const [expandedGroupTitles, setExpandedGroupTitles] = useState(() => new Set(
+        activeGroupTitle ? [activeGroupTitle] : [],
+    ));
 
     useEffect(() => {
-        setExpandedGroupTitle(activeGroupTitle);
-    }, [activeGroupTitle, navigationGroups]);
+        if (activeGroupTitle) {
+            setExpandedGroupTitles((currentTitles) => new Set([...currentTitles, activeGroupTitle]));
+        }
+    }, [activeGroupTitle]);
 
     const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
@@ -135,7 +139,7 @@ export default function DashboardSidebar({
 
             <nav className="flex flex-col gap-2" aria-label="Navigasi dasbor">
                 {navigationGroups.map((group) => {
-                    const isOpen = expandedGroupTitle === group.title;
+                    const isOpen = expandedGroupTitles.has(group.title);
                     const isMainGroup = group.title === 'Utama';
 
                     if (isMainGroup) {
@@ -154,9 +158,17 @@ export default function DashboardSidebar({
                             <button
                                 type="button"
                                 aria-expanded={isOpen}
-                                onClick={() => setExpandedGroupTitle((currentTitle) =>
-                                    currentTitle === group.title ? null : group.title,
-                                )}
+                                onClick={() => setExpandedGroupTitles((currentTitles) => {
+                                    const nextTitles = new Set(currentTitles);
+
+                                    if (nextTitles.has(group.title)) {
+                                        nextTitles.delete(group.title);
+                                    } else {
+                                        nextTitles.add(group.title);
+                                    }
+
+                                    return nextTitles;
+                                })}
                                 className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs font-bold uppercase tracking-wider text-brand-gold transition hover:bg-white/10"
                             >
                                 <span className="min-w-0 truncate">{group.title}</span>
