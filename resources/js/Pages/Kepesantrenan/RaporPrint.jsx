@@ -94,7 +94,8 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     vertical-align: top;
                 }
                 .identity-fields td {
-                    padding: 2px 0;
+                    padding: 1.5px 0;
+                    line-height: 1.25;
                     vertical-align: top;
                 }
                 .identity-label-left {
@@ -250,6 +251,9 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                         font-style: italic !important;
                         font-weight: 700 !important;
                     }
+                    #print-area .identity-fields td {
+                        line-height: 1.25 !important;
+                    }
                     #print-area .report-table th,
                     #print-area .report-table td {
                         border: 1px solid #000000 !important;
@@ -294,7 +298,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                             <div className="report-subtitle">&quot;Berbasis Pesantren dan Digital&quot;</div>
                         </header>
 
-                        <table className="identity-table">
+                        <table className="identity-table w-full border-collapse mb-3">
                             <colgroup>
                                 <col style={{ width: '58%' }} />
                                 <col style={{ width: '42%' }} />

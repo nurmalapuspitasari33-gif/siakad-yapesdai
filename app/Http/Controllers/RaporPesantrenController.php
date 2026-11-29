@@ -7,6 +7,7 @@ use App\Models\MapelPesantren;
 use App\Models\NilaiPesantren;
 use App\Models\PengaturanBulanSholat;
 use App\Models\PengaturanKepesantrenan;
+use App\Models\PengaturanSekolah;
 use App\Models\RekapSholatBulanan;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
@@ -167,6 +168,7 @@ class RaporPesantrenController extends Controller
         ?Siswa $singleStudent = null,
     ): InertiaResponse {
         $activeYear = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
+        $reportDate = PengaturanSekolah::query()->find(1)?->tanggal_rapor ?? now();
         $students = Siswa::query()
             ->where('kelas_id', $kelas->id)
             ->where('status_siswa', 'aktif')
@@ -270,7 +272,7 @@ class RaporPesantrenController extends Controller
 
         return Inertia::render('Kepesantrenan/RaporPrint', [
             'reports' => $reports,
-            'tanggalCetak' => now()->day.' '.self::MONTHS[now()->month].' '.now()->year,
+            'tanggalCetak' => $reportDate->day.' '.self::MONTHS[$reportDate->month].' '.$reportDate->year,
             'kepalaSekolah' => 'Mochammad Habibulloh, M.Pd.',
             'nikyKepalaSekolah' => '684 002 013',
         ]);

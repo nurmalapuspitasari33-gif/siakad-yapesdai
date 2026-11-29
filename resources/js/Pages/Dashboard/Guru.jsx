@@ -165,19 +165,27 @@ export default function GuruDashboard({
 
                             {isWaliKelas && (
                                 <div className="mt-2 border-t border-slate-100 pt-4">
-                                    <div className="mb-3 flex items-center justify-between gap-3">
+                                    <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                         <div>
                                             <h3 className="text-sm font-bold text-slate-900">Rapor kelas wali</h3>
                                             <p className="mt-0.5 text-xs text-slate-600">
                                                 {numberFormatter.format(jumlahSiswaWalian)} siswa perwalian.
                                             </p>
                                         </div>
-                                        <Link
-                                            href={route('guru.rapor-wali.index')}
-                                            className="shrink-0 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy"
-                                        >
-                                            Buka rapor
-                                        </Link>
+                                        <div className="flex items-center gap-2">
+                                            <Link
+                                                href={route('guru.rapor-wali.index')}
+                                                className="shrink-0 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy"
+                                            >
+                                                Rapor Umum
+                                            </Link>
+                                            <Link
+                                                href={route('walikelas.rapor-pesantren.index')}
+                                                className="shrink-0 rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
+                                            >
+                                                Rapor Kepesantrenan
+                                            </Link>
+                                        </div>
                                     </div>
                                     <ul className="flex flex-col gap-2">
                                         {kelasWalian.map((kelas) => (

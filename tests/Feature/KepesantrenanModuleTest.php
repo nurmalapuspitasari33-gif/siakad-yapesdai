@@ -9,6 +9,7 @@ use App\Models\MapelPesantrenTingkat;
 use App\Models\NilaiPesantren;
 use App\Models\PengaturanBulanSholat;
 use App\Models\PengaturanKepesantrenan;
+use App\Models\PengaturanSekolah;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\RekapSholatBulanan;
 use App\Models\Siswa;
@@ -289,6 +290,35 @@ class KepesantrenanModuleTest extends TestCase
 
         $this->get(route('walikelas.rapor-pesantren.kelas.cetak', $otherClass))
             ->assertNotFound();
+    }
+
+    public function test_pesantren_report_uses_admin_report_date_and_falls_back_to_today(): void
+    {
+        [, $class, $teacher] = $this->createAssignedClass();
+        $teacherRecord = $teacher->guru;
+        $teacherRecord->update(['is_wali_kelas' => true]);
+        $class->update(['wali_kelas_id' => $teacherRecord->id]);
+        $this->travelTo('2026-03-05 10:00:00');
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'tanggal_rapor' => '2026-12-15',
+        ]);
+
+        $this->actingAs($teacher)
+            ->get(route('walikelas.rapor-pesantren.kelas.cetak', $class))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Kepesantrenan/RaporPrint')
+                ->where('tanggalCetak', '15 Desember 2026'));
+
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'tanggal_rapor' => null,
+        ]);
+
+        $this->get(route('walikelas.rapor-pesantren.kelas.cetak', $class))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Kepesantrenan/RaporPrint')
+                ->where('tanggalCetak', '5 Maret 2026'));
     }
 
     /**
