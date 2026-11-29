@@ -310,7 +310,7 @@ export default function GuruRaporWaliIndex({
                         <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:grid-cols-3" role="tablist" aria-label="Rapor kelas wali">
                             {[
                                 ['monitoring', 'Monitoring Nilai Mapel'],
-                                ['absensi', 'Rekap Absensi & Catatan'],
+                                ['absensi', 'Kokurikuler & Catatan Wali Kelas'],
                                 ['cetak', 'Cetak Rapor & Leger'],
                             ].map(([tab, label]) => (
                                 <button
@@ -445,7 +445,7 @@ export default function GuruRaporWaliIndex({
                             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <h2 className="font-bold text-slate-900">
-                                        Rekap Absensi & Catatan Wali Kelas
+                                        Kokurikuler & Catatan Wali Kelas
                                     </h2>
                                     <p className="mt-1 text-sm text-slate-500">
                                         Kelola catatan kokurikuler, kenaikan kelas, dan catatan wali. Data absensi serta ekstrakurikuler dikelola oleh petugas terkait.
