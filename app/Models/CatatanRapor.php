@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'presensi_manual_sakit',
     'presensi_manual_izin',
     'presensi_manual_tanpa_keterangan',
+    'absensi_bk_diinput',
     'catatan_wali_kelas',
     'status_kenaikan',
     'naik_ke_kelas',
@@ -40,6 +41,7 @@ class CatatanRapor extends Model
             'presensi_manual_sakit' => 'integer',
             'presensi_manual_izin' => 'integer',
             'presensi_manual_tanpa_keterangan' => 'integer',
+            'absensi_bk_diinput' => 'boolean',
         ];
     }
 

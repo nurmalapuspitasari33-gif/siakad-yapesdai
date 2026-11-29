@@ -29,6 +29,7 @@ class LaporanController extends Controller
             'laporanKeuangan' => $this->financialReport($tahunAjaranId),
             'demografiSiswa' => $this->studentDemographicsReport($tahunAjaranId),
             'monitoringNilai' => $this->gradeCompletenessReport($tahunAjaranId),
+            'monitoringRapor' => $this->reportReadiness($tahunAjaranId),
         ]);
     }
 
@@ -271,6 +272,92 @@ class LaporanController extends Controller
                 'jumlah_nilai' => (int) $row->jumlah_nilai,
                 'total_siswa' => (int) $row->total_siswa,
             ])
+            ->all();
+    }
+
+    /**
+     * @return array<int, array{
+     *     siswa_id: int,
+     *     nama_lengkap: string,
+     *     nisn: ?string,
+     *     nama_kelas: string,
+     *     nama_tahun: ?string,
+     *     semester: ?string,
+     *     absensi_bk_diinput: bool,
+     *     sakit: int,
+     *     izin: int,
+     *     tanpa_keterangan: int,
+     *     ekstrakurikuler_diinput: bool,
+     *     ekstrakurikulers: array<int, array{nama: string, predikat: ?string}>
+     * }>
+     */
+    private function reportReadiness(?int $tahunAjaranId): array
+    {
+        return DB::table('siswas')
+            ->join('kelas', 'kelas.id', '=', 'siswas.kelas_id')
+            ->leftJoin('catatan_rapors', function (JoinClause $join) use ($tahunAjaranId): void {
+                $join->on('catatan_rapors.siswa_id', '=', 'siswas.id');
+
+                if ($tahunAjaranId !== null) {
+                    $join->where('catatan_rapors.tahun_ajaran_id', '=', $tahunAjaranId);
+                }
+            })
+            ->leftJoin('tahun_ajarans', 'tahun_ajarans.id', '=', 'catatan_rapors.tahun_ajaran_id')
+            ->where('siswas.status_siswa', 'aktif')
+            ->when($tahunAjaranId !== null, fn (QueryBuilder $query) => $query
+                ->where('kelas.tahun_ajaran_id', $tahunAjaranId))
+            ->select(
+                'siswas.id as siswa_id',
+                'siswas.nama_lengkap',
+                'siswas.nisn',
+                'kelas.nama_kelas',
+                'tahun_ajarans.nama_tahun',
+                'tahun_ajarans.semester',
+                'catatan_rapors.absensi_bk_diinput',
+                'catatan_rapors.sakit',
+                'catatan_rapors.izin',
+                'catatan_rapors.tanpa_keterangan',
+                'catatan_rapors.ekstra_1_nama',
+                'catatan_rapors.ekstra_1_ket',
+                'catatan_rapors.ekstra_2_nama',
+                'catatan_rapors.ekstra_2_ket',
+                'catatan_rapors.ekstra_3_nama',
+                'catatan_rapors.ekstra_3_ket',
+                'catatan_rapors.ekstra_4_nama',
+                'catatan_rapors.ekstra_4_ket',
+            )
+            ->orderBy('kelas.nama_kelas')
+            ->orderBy('siswas.nama_lengkap')
+            ->get()
+            ->map(static function (object $row): array {
+                $ekstrakurikulers = [];
+
+                foreach (range(1, 4) as $slot) {
+                    $nama = $row->{"ekstra_{$slot}_nama"};
+
+                    if (filled($nama)) {
+                        $ekstrakurikulers[] = [
+                            'nama' => $nama,
+                            'predikat' => $row->{"ekstra_{$slot}_ket"},
+                        ];
+                    }
+                }
+
+                return [
+                    'siswa_id' => (int) $row->siswa_id,
+                    'nama_lengkap' => $row->nama_lengkap,
+                    'nisn' => $row->nisn,
+                    'nama_kelas' => $row->nama_kelas,
+                    'nama_tahun' => $row->nama_tahun,
+                    'semester' => $row->semester,
+                    'absensi_bk_diinput' => (bool) $row->absensi_bk_diinput,
+                    'sakit' => (int) ($row->sakit ?? 0),
+                    'izin' => (int) ($row->izin ?? 0),
+                    'tanpa_keterangan' => (int) ($row->tanpa_keterangan ?? 0),
+                    'ekstrakurikuler_diinput' => $ekstrakurikulers !== [],
+                    'ekstrakurikulers' => $ekstrakurikulers,
+                ];
+            })
             ->all();
     }
 }

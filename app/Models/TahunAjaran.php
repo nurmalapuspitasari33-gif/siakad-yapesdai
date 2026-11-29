@@ -40,4 +40,14 @@ class TahunAjaran extends Model
     {
         return $this->hasMany(CatatanRapor::class);
     }
+
+    public function penugasanGuruBks(): HasMany
+    {
+        return $this->hasMany(PenugasanGuruBk::class);
+    }
+
+    public function penugasanPembinaEkstras(): HasMany
+    {
+        return $this->hasMany(PenugasanPembinaEkstra::class);
+    }
 }

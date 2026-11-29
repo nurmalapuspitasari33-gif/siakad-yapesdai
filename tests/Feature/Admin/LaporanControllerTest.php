@@ -2,10 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\CatatanRapor;
 use App\Models\Guru;
 use App\Models\Jadwal;
-use App\Models\Kelas;
 use App\Models\KategoriBeasiswa;
+use App\Models\Kelas;
 use App\Models\KonsentrasiKeahlian;
 use App\Models\MataPelajaran;
 use App\Models\Nilai;
@@ -73,6 +74,16 @@ class LaporanControllerTest extends TestCase
             'konsentrasi_keahlian_id' => $concentration->id,
             'jenis_kelamin' => 'P',
             'tipe_program' => 'santri_internal',
+        ]);
+        CatatanRapor::create([
+            'tahun_ajaran_id' => $activeYear->id,
+            'siswa_id' => $studentWithScholarship->id,
+            'absensi_bk_diinput' => true,
+            'sakit' => 1,
+            'izin' => 2,
+            'tanpa_keterangan' => 3,
+            'ekstra_1_nama' => 'Pramuka',
+            'ekstra_1_ket' => 'Baik',
         ]);
         Tagihan::create([
             'siswa_id' => $studentWithScholarship->id,
@@ -160,7 +171,16 @@ class LaporanControllerTest extends TestCase
                 ->has('monitoringNilai', 1)
                 ->where('monitoringNilai.0.nama_guru', 'Guru Otomotif')
                 ->where('monitoringNilai.0.jumlah_nilai', 1)
-                ->where('monitoringNilai.0.total_siswa', 2));
+                ->where('monitoringNilai.0.total_siswa', 2)
+                ->has('monitoringRapor', 2)
+                ->where('monitoringRapor.0.absensi_bk_diinput', true)
+                ->where('monitoringRapor.0.sakit', 1)
+                ->where('monitoringRapor.0.izin', 2)
+                ->where('monitoringRapor.0.tanpa_keterangan', 3)
+                ->where('monitoringRapor.0.ekstrakurikuler_diinput', true)
+                ->where('monitoringRapor.0.ekstrakurikulers.0.nama', 'Pramuka')
+                ->where('monitoringRapor.1.absensi_bk_diinput', false)
+                ->where('monitoringRapor.1.ekstrakurikuler_diinput', false));
     }
 
     public function test_admin_can_filter_executive_reports_to_another_school_year(): void

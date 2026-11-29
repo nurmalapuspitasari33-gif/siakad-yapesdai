@@ -45,6 +45,16 @@ class User extends Authenticatable
         return $this->hasMany(PendaftaranSpmb::class);
     }
 
+    public function penugasanGuruBks(): HasMany
+    {
+        return $this->hasMany(PenugasanGuruBk::class);
+    }
+
+    public function penugasanPembinaEkstras(): HasMany
+    {
+        return $this->hasMany(PenugasanPembinaEkstra::class);
+    }
+
     /**
      * Get the attributes that should be cast.
      *

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\KepesantrenanController as AdminKepesantrenanCont
 use App\Http\Controllers\Admin\LaporanController;
 use App\Http\Controllers\Admin\MataPelajaranController;
 use App\Http\Controllers\Admin\PengaturanSekolahController;
+use App\Http\Controllers\Admin\PenugasanRaporController;
 use App\Http\Controllers\Admin\ProgramKeahlianController;
 use App\Http\Controllers\Admin\SiswaController as AdminSiswaController;
 use App\Http\Controllers\Admin\SpmbCmsController;
@@ -22,11 +23,13 @@ use App\Http\Controllers\Dashboard\AdminDashboardController;
 use App\Http\Controllers\Dashboard\GuruDashboardController;
 use App\Http\Controllers\Dashboard\SiswaDashboardController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Ekstrakurikuler\NilaiController as EkstrakurikulerNilaiController;
 use App\Http\Controllers\Guru\JadwalController as GuruJadwalController;
 use App\Http\Controllers\Guru\NilaiController as GuruNilaiController;
 use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenController;
 use App\Http\Controllers\Guru\RaporWaliController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
+use App\Http\Controllers\GuruBk\RekapAbsensiController as GuruBkRekapAbsensiController;
 use App\Http\Controllers\Kepesantrenan\KaprogKepesantrenanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RaporPesantrenController;
@@ -111,6 +114,12 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
+        Route::get('penugasan-rapor', [PenugasanRaporController::class, 'index'])
+            ->name('penugasan-rapor.index');
+        Route::put('penugasan-rapor/guru-bk', [PenugasanRaporController::class, 'updateGuruBk'])
+            ->name('penugasan-rapor.guru-bk.update');
+        Route::put('penugasan-rapor/pembina-ekstra', [PenugasanRaporController::class, 'updatePembinaEkstra'])
+            ->name('penugasan-rapor.pembina-ekstra.update');
 
         Route::get('kepesantrenan', [AdminKepesantrenanController::class, 'index'])
             ->name('kepesantrenan.index');
@@ -244,6 +253,30 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
         Route::post('nilai-pesantren', [GuruNilaiPesantrenController::class, 'store'])->name('nilai-pesantren.store');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
+    });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
+    ->prefix('bk')
+    ->name('bk.')
+    ->group(function (): void {
+        Route::get('rekap-absensi', [GuruBkRekapAbsensiController::class, 'index'])
+            ->name('rekap-absensi.index');
+        Route::post('rekap-absensi', [GuruBkRekapAbsensiController::class, 'store'])
+            ->name('rekap-absensi.store');
+    });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
+    ->prefix('ekstrakurikuler')
+    ->name('ekstrakurikuler.')
+    ->group(function (): void {
+        Route::get('input-nilai', [EkstrakurikulerNilaiController::class, 'index'])
+            ->name('input-nilai.index');
+        Route::post('input-nilai/kelas', [EkstrakurikulerNilaiController::class, 'storeClass'])
+            ->name('input-nilai.kelas.store');
+        Route::post('input-nilai/anggota', [EkstrakurikulerNilaiController::class, 'storeMember'])
+            ->name('input-nilai.member.store');
+        Route::delete('input-nilai/anggota/{siswa}', [EkstrakurikulerNilaiController::class, 'destroyMember'])
+            ->name('input-nilai.member.destroy');
     });
 
 Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])

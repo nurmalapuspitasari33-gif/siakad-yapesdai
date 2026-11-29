@@ -3,7 +3,6 @@
 namespace Tests\Feature\Guru;
 
 use App\Models\CatatanRapor;
-use App\Models\Ekstrakurikuler;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
@@ -96,14 +95,6 @@ class RaporWaliControllerTest extends TestCase
 
     public function test_wali_teacher_can_view_report_scores_for_their_class(): void
     {
-        $activeEkstra = Ekstrakurikuler::create([
-            'nama_ekstra' => 'Pramuka',
-            'is_aktif' => true,
-        ]);
-        Ekstrakurikuler::create([
-            'nama_ekstra' => 'Kegiatan Lama',
-            'is_aktif' => false,
-        ]);
         PengaturanSekolah::query()->findOrFail(1)->update([
             'nama_sekolah' => 'SMA Negeri 1 Contoh',
             'kepala_sekolah' => 'Dewi Puspita',
@@ -189,10 +180,7 @@ class RaporWaliControllerTest extends TestCase
                 ->where('siswas.0.catatan_rapor.ekstra_3_nama', 'PMR')
                 ->where('siswas.0.catatan_rapor.ekstra_3_ket', 'Baik')
                 ->where('siswas.0.catatan_rapor.ekstra_4_nama', 'Futsal')
-                ->where('siswas.0.catatan_rapor.ekstra_4_ket', 'Amat Baik')
-                ->has('ekstrakurikulers', 1)
-                ->where('ekstrakurikulers.0.id', $activeEkstra->id)
-                ->where('ekstrakurikulers.0.nama_ekstra', 'Pramuka'));
+                ->where('siswas.0.catatan_rapor.ekstra_4_ket', 'Amat Baik'));
     }
 
     public function test_wali_report_uses_concentration_subject_selection_and_order(): void
@@ -334,20 +322,23 @@ class RaporWaliControllerTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_wali_teacher_can_save_report_notes_and_generates_the_competency_description(): void
+    public function test_wali_teacher_can_save_notes_without_overwriting_bk_or_extracurricular_data(): void
     {
         [$waliUser, , $tahunAjaran, $kelas, $student] = $this->createWaliClass('genap');
-        Ekstrakurikuler::create([
-            'nama_ekstra' => 'Pramuka',
-            'is_aktif' => true,
-        ]);
-        Ekstrakurikuler::create([
-            'nama_ekstra' => 'PMR',
-            'is_aktif' => true,
-        ]);
-        Ekstrakurikuler::create([
-            'nama_ekstra' => 'Futsal',
-            'is_aktif' => true,
+        CatatanRapor::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'ekstra_1_nama' => 'Pramuka',
+            'ekstra_1_ket' => 'Baik',
+            'ekstra_2_nama' => 'PMR',
+            'ekstra_2_ket' => 'Sangat Baik',
+            'sakit' => 4,
+            'izin' => 3,
+            'tanpa_keterangan' => 2,
+            'presensi_manual_sakit' => 6,
+            'presensi_manual_izin' => 5,
+            'presensi_manual_tanpa_keterangan' => 4,
+            'absensi_bk_diinput' => true,
         ]);
 
         $this->actingAs($waliUser)
@@ -357,20 +348,13 @@ class RaporWaliControllerTest extends TestCase
                     'siswa_id' => $student->id,
                     'kokurikuler_predikat' => 'Baik',
                     'kokurikuler_deskripsi' => '',
-                    'ekstra_1_nama' => 'Pramuka',
-                    'ekstra_1_ket' => 'Baik',
-                    'ekstra_2_nama' => 'Pramuka',
-                    'ekstra_2_ket' => 'Amat Baik',
-                    'ekstra_3_nama' => 'PMR',
-                    'ekstra_3_ket' => 'Cukup',
-                    'ekstra_4_nama' => 'Futsal',
-                    'ekstra_4_ket' => 'Kurang',
-                    'sakit' => 2,
-                    'izin' => 1,
+                    'ekstra_1_nama' => 'Wali mencoba mengubah',
+                    'ekstra_1_ket' => 'Kurang',
+                    'ekstra_2_nama' => null,
+                    'sakit' => 0,
+                    'izin' => 0,
                     'tanpa_keterangan' => 0,
-                    'presensi_manual_sakit' => 2,
-                    'presensi_manual_izin' => 1,
-                    'presensi_manual_tanpa_keterangan' => 0,
+                    'presensi_manual_sakit' => 0,
                     'catatan_wali_kelas' => 'Terus tingkatkan semangat belajar.',
                     'status_kenaikan' => 'naik',
                     'naik_ke_kelas' => 'XI RPL 1',
@@ -389,43 +373,31 @@ class RaporWaliControllerTest extends TestCase
         );
         $this->assertSame('naik', $catatan->status_kenaikan);
         $this->assertSame('XI RPL 1', $catatan->naik_ke_kelas);
-        $this->assertSame(2, $catatan->sakit);
-        $this->assertSame(2, $catatan->presensi_manual_sakit);
+        $this->assertSame(4, $catatan->sakit);
+        $this->assertSame(3, $catatan->izin);
+        $this->assertSame(2, $catatan->tanpa_keterangan);
+        $this->assertSame(6, $catatan->presensi_manual_sakit);
+        $this->assertSame(5, $catatan->presensi_manual_izin);
+        $this->assertSame(4, $catatan->presensi_manual_tanpa_keterangan);
+        $this->assertTrue($catatan->absensi_bk_diinput);
         $this->assertSame('Pramuka', $catatan->ekstra_1_nama);
         $this->assertSame('Baik', $catatan->ekstra_1_ket);
-        $this->assertSame('Pramuka', $catatan->ekstra_2_nama);
-        $this->assertSame('Amat Baik', $catatan->ekstra_2_ket);
-        $this->assertSame('PMR', $catatan->ekstra_3_nama);
-        $this->assertSame('Cukup', $catatan->ekstra_3_ket);
-        $this->assertSame('Futsal', $catatan->ekstra_4_nama);
-        $this->assertSame('Kurang', $catatan->ekstra_4_ket);
-    }
-
-    public function test_wali_teacher_cannot_save_inactive_extracurricular_or_unlisted_predicates(): void
-    {
-        [$waliUser, , , $kelas, $student] = $this->createWaliClass();
-        Ekstrakurikuler::create([
-            'nama_ekstra' => 'Kegiatan Lama',
-            'is_aktif' => false,
-        ]);
+        $this->assertSame('PMR', $catatan->ekstra_2_nama);
+        $this->assertSame('Sangat Baik', $catatan->ekstra_2_ket);
+        $this->assertNull($catatan->ekstra_3_nama);
+        $this->assertNull($catatan->ekstra_4_nama);
 
         $this->actingAs($waliUser)
-            ->from(route('guru.rapor-wali.index'))
-            ->post(route('guru.rapor-wali.store'), [
-                'kelas_id' => $kelas->id,
-                'catatan_rapor' => [[
-                    'siswa_id' => $student->id,
-                    'ekstra_1_nama' => 'Kegiatan Lama',
-                    'ekstra_1_ket' => 'Aktif',
-                ]],
-            ])
-            ->assertRedirect(route('guru.rapor-wali.index'))
-            ->assertSessionHasErrors([
-                'catatan_rapor.0.ekstra_1_nama' => 'Pilih ekstrakurikuler aktif yang tersedia.',
-                'catatan_rapor.0.ekstra_1_ket' => 'Pilih predikat ekstrakurikuler yang tersedia.',
-            ]);
-
-        $this->assertDatabaseCount('catatan_rapors', 0);
+            ->get(route('guru.rapor-wali.index', ['kelas_id' => $kelas->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('siswas.0.catatan_rapor.absensi_bk_diinput', true)
+                ->where('siswas.0.catatan_rapor.sakit', 4)
+                ->where('siswas.0.catatan_rapor.izin', 3)
+                ->where('siswas.0.catatan_rapor.tanpa_keterangan', 2)
+                ->has('siswas.0.catatan_rapor.ekstrakurikuler_diinput', 2)
+                ->where('siswas.0.catatan_rapor.ekstrakurikuler_diinput.0.nama', 'Pramuka')
+                ->where('siswas.0.catatan_rapor.ekstrakurikuler_diinput.1.nama', 'PMR'));
     }
 
     public function test_wali_teacher_cannot_save_promotion_decisions_in_the_odd_semester(): void

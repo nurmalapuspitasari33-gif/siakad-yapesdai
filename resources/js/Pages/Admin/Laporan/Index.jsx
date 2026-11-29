@@ -104,12 +104,23 @@ function CompletenessBadge({ complete }) {
     );
 }
 
+function InputStatusBadge({ complete }) {
+    return (
+        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+            complete ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+        }`}>
+            {complete ? 'Sudah Input' : 'Belum Input'}
+        </span>
+    );
+}
+
 export default function LaporanIndex({
     tahunAjaranOptions = [],
     filters,
     laporanKeuangan = [],
     demografiSiswa = [],
     monitoringNilai = [],
+    monitoringRapor = [],
 }) {
     const { pengaturanSekolah } = usePage().props;
     const filterForm = useForm(filters);
@@ -196,6 +207,56 @@ export default function LaporanIndex({
                         </Link>
                     </div>
                 </form>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
+                <div className="mb-5">
+                    <h2 className="font-bold text-slate-900">Monitoring Absensi BK & Ekstrakurikuler</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                        Pantau kelengkapan data baca-saja sebelum Rapor Umum dicetak.
+                    </p>
+                </div>
+                {monitoringRapor.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-slate-500">Belum ada siswa aktif untuk filter tahun ajaran ini.</p>
+                ) : (
+                    <div className="w-full overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="min-w-full divide-y divide-slate-100 text-left">
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    {['Tahun Ajaran', 'Kelas', 'Nama Siswa', 'Absensi BK', 'Rincian Absensi', 'Ekstrakurikuler', 'Rincian Ekstrakurikuler'].map((heading) => (
+                                        <th key={heading} className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            {heading}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {monitoringRapor.map((row, index) => (
+                                    <tr key={`${row.siswa_id}-${row.nama_tahun ?? 'tanpa-tahun'}-${row.semester ?? 'tanpa-semester'}-${index}`}>
+                                        <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-600">
+                                            {row.nama_tahun ? `${row.nama_tahun} · ${row.semester}` : 'Belum ada catatan'}
+                                        </td>
+                                        <td className="px-4 py-3 text-sm font-semibold text-slate-800">{row.nama_kelas}</td>
+                                        <td className="px-4 py-3">
+                                            <p className="text-sm font-semibold text-slate-800">{row.nama_lengkap}</p>
+                                            <p className="font-mono text-xs text-slate-500">{row.nisn || '—'}</p>
+                                        </td>
+                                        <td className="px-4 py-3"><InputStatusBadge complete={row.absensi_bk_diinput} /></td>
+                                        <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">
+                                            Sakit {row.sakit} · Izin {row.izin} · Alpa {row.tanpa_keterangan}
+                                        </td>
+                                        <td className="px-4 py-3"><InputStatusBadge complete={row.ekstrakurikuler_diinput} /></td>
+                                        <td className="px-4 py-3 text-sm text-slate-700">
+                                            {row.ekstrakurikulers.length > 0
+                                                ? row.ekstrakurikulers.map((ekstra) => `${ekstra.nama}: ${ekstra.predikat || '—'}`).join(' · ')
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </section>
 
             <div className="space-y-4">

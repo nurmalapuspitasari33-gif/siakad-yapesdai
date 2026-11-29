@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\PengaturanSekolah;
+use App\Models\PenugasanGuruBk;
+use App\Models\PenugasanPembinaEkstra;
 use App\Models\TahunAjaran;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -36,6 +38,29 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'roleCapabilities' => function () use ($request): array {
+                $user = $request->user();
+
+                if (! $user || $user->role !== 'guru') {
+                    return [
+                        'guru_bk' => false,
+                        'pembina_ekstra' => false,
+                    ];
+                }
+
+                $activeYearId = TahunAjaran::query()->where('is_aktif', true)->value('id');
+
+                return [
+                    'guru_bk' => $activeYearId !== null && PenugasanGuruBk::query()
+                        ->where('user_id', $user->id)
+                        ->where('tahun_ajaran_id', $activeYearId)
+                        ->exists(),
+                    'pembina_ekstra' => $activeYearId !== null && PenugasanPembinaEkstra::query()
+                        ->where('user_id', $user->id)
+                        ->where('tahun_ajaran_id', $activeYearId)
+                        ->exists(),
+                ];
+            },
             'activeTahunAjaran' => function (): ?array {
                 $tahunAjaran = TahunAjaran::query()
                     ->where('is_aktif', true)

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'nama_ekstra',
@@ -16,5 +17,10 @@ class Ekstrakurikuler extends Model
         return [
             'is_aktif' => 'boolean',
         ];
+    }
+
+    public function penugasanPembinaEkstras(): HasMany
+    {
+        return $this->hasMany(PenugasanPembinaEkstra::class);
     }
 }

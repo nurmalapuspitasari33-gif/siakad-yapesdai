@@ -5,6 +5,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'kelas', label: 'Kelas', href: route('admin.kelas.index') },
         { id: 'mata-pelajaran', label: 'Mata Pelajaran', href: route('admin.mapel.index') },
         { id: 'guru', label: 'Data Guru', sectionTitle: 'Data Guru', href: route('admin.guru.index') },
+        { id: 'penugasan-rapor', label: 'Penugasan BK & Ekstrakurikuler', href: route('admin.penugasan-rapor.index') },
         { id: 'kepesantrenan', label: 'Rapor Kepesantrenan', href: route('admin.kepesantrenan.index') },
         { id: 'tugas-mengajar', label: 'Pembagian Tugas Mengajar', href: route('admin.tugas-mengajar.index') },
         { id: 'siswa', label: 'Data Siswa', sectionTitle: 'Data Siswa', href: route('admin.siswa.index') },

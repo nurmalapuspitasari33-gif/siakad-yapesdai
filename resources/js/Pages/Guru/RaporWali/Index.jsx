@@ -42,20 +42,6 @@ function initialNotes(siswas, template) {
             siswa_id: siswa.id,
             kokurikuler_predikat: predicate,
             kokurikuler_deskripsi: note.kokurikuler_deskripsi || generatedDescription(template, predicate),
-            ekstra_1_nama: note.ekstra_1_nama ?? '',
-            ekstra_1_ket: note.ekstra_1_ket ?? '',
-            ekstra_2_nama: note.ekstra_2_nama ?? '',
-            ekstra_2_ket: note.ekstra_2_ket ?? '',
-            ekstra_3_nama: note.ekstra_3_nama ?? '',
-            ekstra_3_ket: note.ekstra_3_ket ?? '',
-            ekstra_4_nama: note.ekstra_4_nama ?? '',
-            ekstra_4_ket: note.ekstra_4_ket ?? '',
-            sakit: note.sakit ?? 0,
-            izin: note.izin ?? 0,
-            tanpa_keterangan: note.tanpa_keterangan ?? 0,
-            presensi_manual_sakit: note.presensi_manual_sakit ?? null,
-            presensi_manual_izin: note.presensi_manual_izin ?? null,
-            presensi_manual_tanpa_keterangan: note.presensi_manual_tanpa_keterangan ?? null,
             catatan_wali_kelas: note.catatan_wali_kelas ?? '',
             status_kenaikan: note.status_kenaikan ?? '',
             naik_ke_kelas: note.naik_ke_kelas ?? '',
@@ -67,27 +53,28 @@ function noteIsComplete(note) {
     const textFields = [
         note.kokurikuler_predikat,
         note.kokurikuler_deskripsi,
-        note.ekstra_1_nama,
-        note.ekstra_1_ket,
-        note.ekstra_2_nama,
-        note.ekstra_2_ket,
-        note.ekstra_3_nama,
-        note.ekstra_3_ket,
-        note.ekstra_4_nama,
-        note.ekstra_4_ket,
         note.catatan_wali_kelas,
         note.status_kenaikan,
         note.naik_ke_kelas,
     ];
 
-    return textFields.some((value) => typeof value === 'string' && value.trim() !== '')
-        || ['sakit', 'izin', 'tanpa_keterangan'].some((key) => Number(note[key]) > 0);
+    return textFields.some((value) => typeof value === 'string' && value.trim() !== '');
 }
 
 function formatScore(value) {
     return value === null || value === undefined || value === ''
         ? '—'
         : String(Math.round(Number(value)));
+}
+
+function InputStatusBadge({ complete }) {
+    return (
+        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+            complete ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+        }`}>
+            {complete ? 'Sudah Input' : 'Belum Input'}
+        </span>
+    );
 }
 
 function LegendGroup({ group }) {
@@ -112,7 +99,6 @@ export default function GuruRaporWaliIndex({
     tahunAjaran = null,
     tahunAjaranAktif = null,
     templateKokurikuler = '',
-    ekstrakurikulers = [],
     mataPelajarans = [],
     monitoringNilai = [],
     siswas = [],
@@ -243,14 +229,6 @@ export default function GuruRaporWaliIndex({
         ));
     };
 
-    const updateAttendance = (index, key, manualKey, value) => {
-        form.setData('catatan_rapor', form.data.catatan_rapor.map((note, noteIndex) =>
-            noteIndex === index
-                ? { ...note, [key]: value, [manualKey]: value }
-                : note,
-        ));
-    };
-
     const saveNotes = (event) => {
         event.preventDefault();
         form.post(route('guru.rapor-wali.store'), {
@@ -265,11 +243,7 @@ export default function GuruRaporWaliIndex({
                     setExpandedStudentIds(new Set(erroredStudentIds));
                 }
 
-                if (Object.keys(errors).some((key) => key.includes('.ekstra_'))) {
-                    setActiveTab('ekstrakurikuler');
-                } else {
-                    setActiveTab('absensi');
-                }
+                setActiveTab('absensi');
             },
         });
     };
@@ -333,11 +307,10 @@ export default function GuruRaporWaliIndex({
 
                 {kelas ? (
                     <>
-                        <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:grid-cols-4" role="tablist" aria-label="Rapor kelas wali">
+                        <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:grid-cols-3" role="tablist" aria-label="Rapor kelas wali">
                             {[
                                 ['monitoring', 'Monitoring Nilai Mapel'],
                                 ['absensi', 'Rekap Absensi & Catatan'],
-                                ['ekstrakurikuler', 'Ekstrakurikuler'],
                                 ['cetak', 'Cetak Rapor & Leger'],
                             ].map(([tab, label]) => (
                                 <button
@@ -358,6 +331,7 @@ export default function GuruRaporWaliIndex({
                         </nav>
 
                         {activeTab === 'monitoring' && (
+                        <>
                             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                                 <div className="mb-5">
                                     <h2 className="font-bold text-slate-900">Monitoring Kelengkapan Nilai Mapel</h2>
@@ -408,6 +382,60 @@ export default function GuruRaporWaliIndex({
                                     </div>
                                 )}
                             </section>
+                            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                <div className="mb-5">
+                                    <h2 className="font-bold text-slate-900">Monitoring Absensi BK & Ekstrakurikuler</h2>
+                                    <p className="mt-1 text-sm text-slate-500">
+                                        Data bersifat baca-saja dan berasal dari input Guru BK serta Pembina Ekstrakurikuler.
+                                    </p>
+                                </div>
+                                {siswas.length === 0 ? (
+                                    <p className="py-8 text-center text-sm text-slate-500">Belum ada siswa aktif di kelas ini.</p>
+                                ) : (
+                                    <div className="w-full overflow-x-auto rounded-xl border border-slate-200">
+                                        <table className="min-w-full divide-y divide-slate-100 text-left">
+                                            <thead className="bg-slate-50">
+                                                <tr>
+                                                    {['Siswa', 'Absensi BK', 'Rincian Absensi', 'Ekstrakurikuler', 'Rincian Ekstrakurikuler'].map((heading) => (
+                                                        <th key={heading} className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                            {heading}
+                                                        </th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {siswas.map((siswa) => {
+                                                    const note = siswa.catatan_rapor;
+
+                                                    return (
+                                                        <tr key={siswa.id}>
+                                                            <td className="px-4 py-3">
+                                                                <p className="text-sm font-semibold text-slate-800">{siswa.nama_lengkap}</p>
+                                                                <p className="font-mono text-xs text-slate-500">{siswa.nisn || '—'}</p>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <InputStatusBadge complete={note.absensi_bk_diinput} />
+                                                            </td>
+                                                            <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">
+                                                                Sakit {note.sakit} · Izin {note.izin} · Alpa {note.tanpa_keterangan}
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <InputStatusBadge complete={note.ekstrakurikuler_diinput.length > 0} />
+                                                            </td>
+                                                            <td className="px-4 py-3 text-sm text-slate-700">
+                                                                {note.ekstrakurikuler_diinput.length > 0
+                                                                    ? note.ekstrakurikuler_diinput.map((ekstra) => `${ekstra.nama}: ${ekstra.predikat || '—'}`).join(' · ')
+                                                                    : '—'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </section>
+                        </>
                         )}
 
                         {activeTab !== 'monitoring' && (
@@ -417,12 +445,10 @@ export default function GuruRaporWaliIndex({
                             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <h2 className="font-bold text-slate-900">
-                                        {activeTab === 'absensi' ? 'Rekap Absensi & Catatan Wali Kelas' : 'Input Ekstrakurikuler Siswa'}
+                                        Rekap Absensi & Catatan Wali Kelas
                                     </h2>
                                     <p className="mt-1 text-sm text-slate-500">
-                                        {activeTab === 'absensi'
-                                            ? 'Jumlah ketidakhadiran dihitung dari presensi dan dapat disesuaikan secara manual.'
-                                            : 'Pilih kegiatan dari master ekstrakurikuler aktif dan tentukan predikat setiap siswa.'}
+                                        Kelola catatan kokurikuler, kenaikan kelas, dan catatan wali. Data absensi serta ekstrakurikuler dikelola oleh petugas terkait.
                                     </p>
                                 </div>
                                 <button
@@ -432,9 +458,7 @@ export default function GuruRaporWaliIndex({
                                 >
                                     {form.processing
                                         ? 'Menyimpan...'
-                                        : activeTab === 'absensi'
-                                            ? 'Simpan Catatan Rapor'
-                                            : 'Simpan Ekstrakurikuler'}
+                                        : 'Simpan Catatan Rapor'}
                                 </button>
                             </div>
 
@@ -541,62 +565,6 @@ export default function GuruRaporWaliIndex({
                                                                         </div>
                                                                     </div>
                                                                 )}
-                                                                {activeTab === 'ekstrakurikuler' && (
-                                                                <div className="space-y-2 rounded-lg bg-slate-50 p-3">
-                                                                    {[1, 2, 3, 4].map((number) => (
-                                                                        <div key={number} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                                                            <label htmlFor={`ekstra-nama-${number}-${siswa.id}`} className="text-xs font-semibold text-slate-700 sm:col-span-2">
-                                                                                Ekstra {number}
-                                                                            </label>
-                                                                            <div className="sm:col-span-6">
-                                                                                <select
-                                                                                    id={`ekstra-nama-${number}-${siswa.id}`}
-                                                                                    aria-label={`Nama Kegiatan Ekstrakurikuler ${number}`}
-                                                                                    value={note[`ekstra_${number}_nama`]}
-                                                                                    onChange={(event) => updateNote(index, `ekstra_${number}_nama`, event.target.value)}
-                                                                                    className="block w-full rounded-lg border-slate-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                                                >
-                                                                                    <option value="">Pilih ekstrakurikuler</option>
-                                                                                    {ekstrakurikulers.map((ekstrakurikuler) => (
-                                                                                        <option key={ekstrakurikuler.id} value={ekstrakurikuler.nama_ekstra}>
-                                                                                            {ekstrakurikuler.nama_ekstra}
-                                                                                        </option>
-                                                                                    ))}
-                                                                                    {note[`ekstra_${number}_nama`]
-                                                                                        && !ekstrakurikulers.some((item) => item.nama_ekstra === note[`ekstra_${number}_nama`])
-                                                                                        && (
-                                                                                            <option value={note[`ekstra_${number}_nama`]}>
-                                                                                                {note[`ekstra_${number}_nama`]} (nonaktif)
-                                                                                            </option>
-                                                                                        )}
-                                                                                </select>
-                                                                                <InputError
-                                                                                    message={form.errors[`catatan_rapor.${index}.ekstra_${number}_nama`]}
-                                                                                    className="mt-1"
-                                                                                />
-                                                                            </div>
-                                                                            <div className="sm:col-span-4">
-                                                                                <select
-                                                                                    id={`ekstra-predikat-${number}-${siswa.id}`}
-                                                                                    aria-label={`Predikat Ekstrakurikuler ${number}`}
-                                                                                    value={note[`ekstra_${number}_ket`]}
-                                                                                    onChange={(event) => updateNote(index, `ekstra_${number}_ket`, event.target.value)}
-                                                                                    className="block w-full rounded-lg border-slate-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                                                >
-                                                                                    <option value="">Pilih predikat</option>
-                                                                                    {predicates.map((predicate) => (
-                                                                                        <option key={predicate} value={predicate}>{predicate}</option>
-                                                                                    ))}
-                                                                                </select>
-                                                                                <InputError
-                                                                                    message={form.errors[`catatan_rapor.${index}.ekstra_${number}_ket`]}
-                                                                                    className="mt-1"
-                                                                                />
-                                                                            </div>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                                )}
                                                             </div>
                                                             <div className="space-y-3">
                                                                 {activeTab === 'absensi' && (
@@ -612,29 +580,6 @@ export default function GuruRaporWaliIndex({
                                                                         className="block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                                     />
                                                                     <InputError message={form.errors[`catatan_rapor.${index}.catatan_wali_kelas`]} className="mt-1" />
-                                                                </div>
-                                                                <div>
-                                                                    <p className="mb-1.5 text-xs font-semibold text-slate-700">Ketidakhadiran (hari)</p>
-                                                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                                                        {[
-                                                                            ['sakit', 'Sakit', 'presensi_manual_sakit'],
-                                                                            ['izin', 'Izin', 'presensi_manual_izin'],
-                                                                            ['tanpa_keterangan', 'Alpa', 'presensi_manual_tanpa_keterangan'],
-                                                                        ].map(([key, label, manualKey]) => (
-                                                                            <label key={key} className="text-xs text-slate-600">
-                                                                                {label}
-                                                                                <input
-                                                                                    type="number"
-                                                                                    min="0"
-                                                                                    max="366"
-                                                                                    value={note[key]}
-                                                                                    onChange={(event) => updateAttendance(index, key, manualKey, event.target.value)}
-                                                                                    className="mt-1 block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                                                />
-                                                                                <InputError message={form.errors[`catatan_rapor.${index}.${key}`]} className="mt-1" />
-                                                                            </label>
-                                                                        ))}
-                                                                    </div>
                                                                 </div>
                                                                 </>
                                                                 )}

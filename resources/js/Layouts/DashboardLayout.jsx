@@ -72,22 +72,43 @@ function DashboardFrame({
         auth = {},
         flash = {},
         activeTahunAjaran = null,
+        roleCapabilities = {},
     } = usePage().props;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
-    const navigationItems = user?.is_kaprog_kepesantrenan && !navigation.some((item) => item.id === 'rekap-sholat')
-        ? [
-            ...navigation,
-            {
+    const additionalNavigationItems = [
+        ...(roleCapabilities.guru_bk && !navigation.some((item) => item.id === 'rekap-absensi')
+            ? [{
+                id: 'rekap-absensi',
+                label: 'Rekap Absensi Rapor',
+                sectionTitle: 'Bimbingan Konseling',
+                href: route('bk.rekap-absensi.index'),
+                isRoute: true,
+                active: route().current('bk.rekap-absensi.index'),
+            }]
+            : []),
+        ...(roleCapabilities.pembina_ekstra && !navigation.some((item) => item.id === 'input-nilai-ekstra')
+            ? [{
+                id: 'input-nilai-ekstra',
+                label: 'Input Nilai Ekstra',
+                sectionTitle: 'Ekstrakurikuler',
+                href: route('ekstrakurikuler.input-nilai.index'),
+                isRoute: true,
+                active: route().current('ekstrakurikuler.input-nilai.index'),
+            }]
+            : []),
+        ...(user?.is_kaprog_kepesantrenan && !navigation.some((item) => item.id === 'rekap-sholat')
+            ? [{
                 id: 'rekap-sholat',
                 label: 'Rekap Sholat Pesantren',
                 sectionTitle: 'Kepesantrenan',
                 href: route('kepesantrenan.rekap-sholat.index'),
                 isRoute: true,
-                active: false,
-            },
-        ]
-        : navigation;
+                active: route().current('kepesantrenan.rekap-sholat.index'),
+            }]
+            : []),
+    ];
+    const navigationItems = [...navigation, ...additionalNavigationItems];
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
         typeof window !== 'undefined'

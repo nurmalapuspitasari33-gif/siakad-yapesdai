@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Guru;
 
 use App\Http\Controllers\Controller;
 use App\Models\CatatanRapor;
-use App\Models\Ekstrakurikuler;
 use App\Models\Jadwal;
 use App\Models\Nilai;
 use App\Models\NilaiGuru;
@@ -163,12 +162,31 @@ class RaporWaliController extends Controller
                     'ekstra_3_ket' => $catatan?->ekstra_3_ket,
                     'ekstra_4_nama' => $catatan?->ekstra_4_nama,
                     'ekstra_4_ket' => $catatan?->ekstra_4_ket,
-                    'sakit' => $catatan?->presensi_manual_sakit ?? (int) ($attendance?->sakit ?? 0),
-                    'izin' => $catatan?->presensi_manual_izin ?? (int) ($attendance?->izin ?? 0),
-                    'tanpa_keterangan' => $catatan?->presensi_manual_tanpa_keterangan ?? (int) ($attendance?->tanpa_keterangan ?? 0),
+                    'sakit' => $catatan?->absensi_bk_diinput
+                        ? $catatan->sakit
+                        : ($catatan?->presensi_manual_sakit ?? (int) ($attendance?->sakit ?? 0)),
+                    'izin' => $catatan?->absensi_bk_diinput
+                        ? $catatan->izin
+                        : ($catatan?->presensi_manual_izin ?? (int) ($attendance?->izin ?? 0)),
+                    'tanpa_keterangan' => $catatan?->absensi_bk_diinput
+                        ? $catatan->tanpa_keterangan
+                        : ($catatan?->presensi_manual_tanpa_keterangan ?? (int) ($attendance?->tanpa_keterangan ?? 0)),
+                    'absensi_bk_diinput' => (bool) $catatan?->absensi_bk_diinput,
                     'presensi_manual_sakit' => $catatan?->presensi_manual_sakit,
                     'presensi_manual_izin' => $catatan?->presensi_manual_izin,
                     'presensi_manual_tanpa_keterangan' => $catatan?->presensi_manual_tanpa_keterangan,
+                    'ekstrakurikuler_diinput' => collect([
+                        [$catatan?->ekstra_1_nama, $catatan?->ekstra_1_ket],
+                        [$catatan?->ekstra_2_nama, $catatan?->ekstra_2_ket],
+                        [$catatan?->ekstra_3_nama, $catatan?->ekstra_3_ket],
+                        [$catatan?->ekstra_4_nama, $catatan?->ekstra_4_ket],
+                    ])
+                        ->filter(fn (array $ekstra): bool => filled($ekstra[0]))
+                        ->map(fn (array $ekstra): array => [
+                            'nama' => $ekstra[0],
+                            'predikat' => $ekstra[1],
+                        ])
+                        ->values(),
                     'catatan_wali_kelas' => $catatan?->catatan_wali_kelas,
                     'status_kenaikan' => $catatan?->status_kenaikan,
                     'naik_ke_kelas' => $catatan?->naik_ke_kelas,
@@ -241,10 +259,6 @@ class RaporWaliController extends Controller
                 : null,
             'templateKokurikuler' => PengaturanSekolah::query()->value('template_kokurikuler')
                 ?? self::DEFAULT_KOKURIKULER_TEMPLATE,
-            'ekstrakurikulers' => Ekstrakurikuler::query()
-                ->where('is_aktif', true)
-                ->orderBy('nama_ekstra')
-                ->get(['id', 'nama_ekstra']),
             'mataPelajarans' => $mataPelajarans,
             'monitoringNilai' => $monitoringNilai,
             'siswas' => $students,
@@ -281,40 +295,6 @@ class RaporWaliController extends Controller
                 Rule::in(['Amat Baik', 'Baik', 'Cukup', 'Kurang']),
             ],
             'catatan_rapor.*.kokurikuler_deskripsi' => ['nullable', 'string', 'max:5000'],
-            'catatan_rapor.*.ekstra_1_nama' => [
-                'nullable',
-                'string',
-                'max:255',
-                Rule::exists('ekstrakurikulers', 'nama_ekstra')->where('is_aktif', true),
-            ],
-            'catatan_rapor.*.ekstra_1_ket' => ['nullable', Rule::in(['Amat Baik', 'Baik', 'Cukup', 'Kurang'])],
-            'catatan_rapor.*.ekstra_2_nama' => [
-                'nullable',
-                'string',
-                'max:255',
-                Rule::exists('ekstrakurikulers', 'nama_ekstra')->where('is_aktif', true),
-            ],
-            'catatan_rapor.*.ekstra_2_ket' => ['nullable', Rule::in(['Amat Baik', 'Baik', 'Cukup', 'Kurang'])],
-            'catatan_rapor.*.ekstra_3_nama' => [
-                'nullable',
-                'string',
-                'max:255',
-                Rule::exists('ekstrakurikulers', 'nama_ekstra')->where('is_aktif', true),
-            ],
-            'catatan_rapor.*.ekstra_3_ket' => ['nullable', Rule::in(['Amat Baik', 'Baik', 'Cukup', 'Kurang'])],
-            'catatan_rapor.*.ekstra_4_nama' => [
-                'nullable',
-                'string',
-                'max:255',
-                Rule::exists('ekstrakurikulers', 'nama_ekstra')->where('is_aktif', true),
-            ],
-            'catatan_rapor.*.ekstra_4_ket' => ['nullable', Rule::in(['Amat Baik', 'Baik', 'Cukup', 'Kurang'])],
-            'catatan_rapor.*.sakit' => ['nullable', 'integer', 'between:0,366'],
-            'catatan_rapor.*.izin' => ['nullable', 'integer', 'between:0,366'],
-            'catatan_rapor.*.tanpa_keterangan' => ['nullable', 'integer', 'between:0,366'],
-            'catatan_rapor.*.presensi_manual_sakit' => ['nullable', 'integer', 'between:0,366'],
-            'catatan_rapor.*.presensi_manual_izin' => ['nullable', 'integer', 'between:0,366'],
-            'catatan_rapor.*.presensi_manual_tanpa_keterangan' => ['nullable', 'integer', 'between:0,366'],
             'catatan_rapor.*.catatan_wali_kelas' => ['nullable', 'string', 'max:5000'],
             'catatan_rapor.*.status_kenaikan' => $semesterGenap
                 ? ['nullable', Rule::in(['naik', 'tidak_naik'])]
@@ -325,14 +305,6 @@ class RaporWaliController extends Controller
         ], [
             'catatan_rapor.*.siswa_id.exists' => 'Daftar siswa berubah. Muat ulang halaman sebelum menyimpan rapor.',
             'catatan_rapor.*.kokurikuler_predikat.in' => 'Pilih predikat kokurikuler yang tersedia.',
-            'catatan_rapor.*.ekstra_1_nama.exists' => 'Pilih ekstrakurikuler aktif yang tersedia.',
-            'catatan_rapor.*.ekstra_2_nama.exists' => 'Pilih ekstrakurikuler aktif yang tersedia.',
-            'catatan_rapor.*.ekstra_3_nama.exists' => 'Pilih ekstrakurikuler aktif yang tersedia.',
-            'catatan_rapor.*.ekstra_4_nama.exists' => 'Pilih ekstrakurikuler aktif yang tersedia.',
-            'catatan_rapor.*.ekstra_1_ket.in' => 'Pilih predikat ekstrakurikuler yang tersedia.',
-            'catatan_rapor.*.ekstra_2_ket.in' => 'Pilih predikat ekstrakurikuler yang tersedia.',
-            'catatan_rapor.*.ekstra_3_ket.in' => 'Pilih predikat ekstrakurikuler yang tersedia.',
-            'catatan_rapor.*.ekstra_4_ket.in' => 'Pilih predikat ekstrakurikuler yang tersedia.',
             'catatan_rapor.*.naik_ke_kelas.required_if' => 'Kelas tujuan wajib diisi jika siswa dinyatakan naik.',
             'catatan_rapor.*.status_kenaikan.prohibited' => 'Kenaikan kelas hanya dapat diisi pada semester genap.',
             'catatan_rapor.*.naik_ke_kelas.prohibited' => 'Kenaikan kelas hanya dapat diisi pada semester genap.',
@@ -367,20 +339,6 @@ class RaporWaliController extends Controller
                 'siswa_id' => $row['siswa_id'],
                 'kokurikuler_predikat' => $row['kokurikuler_predikat'] ?? null,
                 'kokurikuler_deskripsi' => $deskripsi,
-                'ekstra_1_nama' => $row['ekstra_1_nama'] ?? null,
-                'ekstra_1_ket' => $row['ekstra_1_ket'] ?? null,
-                'ekstra_2_nama' => $row['ekstra_2_nama'] ?? null,
-                'ekstra_2_ket' => $row['ekstra_2_ket'] ?? null,
-                'ekstra_3_nama' => $row['ekstra_3_nama'] ?? null,
-                'ekstra_3_ket' => $row['ekstra_3_ket'] ?? null,
-                'ekstra_4_nama' => $row['ekstra_4_nama'] ?? null,
-                'ekstra_4_ket' => $row['ekstra_4_ket'] ?? null,
-                'sakit' => $row['sakit'] ?? 0,
-                'izin' => $row['izin'] ?? 0,
-                'tanpa_keterangan' => $row['tanpa_keterangan'] ?? 0,
-                'presensi_manual_sakit' => $row['presensi_manual_sakit'] ?? null,
-                'presensi_manual_izin' => $row['presensi_manual_izin'] ?? null,
-                'presensi_manual_tanpa_keterangan' => $row['presensi_manual_tanpa_keterangan'] ?? null,
                 'catatan_wali_kelas' => $row['catatan_wali_kelas'] ?? null,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -398,20 +356,6 @@ class RaporWaliController extends Controller
             $updates = [
                 'kokurikuler_predikat',
                 'kokurikuler_deskripsi',
-                'ekstra_1_nama',
-                'ekstra_1_ket',
-                'ekstra_2_nama',
-                'ekstra_2_ket',
-                'ekstra_3_nama',
-                'ekstra_3_ket',
-                'ekstra_4_nama',
-                'ekstra_4_ket',
-                'sakit',
-                'izin',
-                'tanpa_keterangan',
-                'presensi_manual_sakit',
-                'presensi_manual_izin',
-                'presensi_manual_tanpa_keterangan',
                 'catatan_wali_kelas',
                 'updated_at',
             ];
