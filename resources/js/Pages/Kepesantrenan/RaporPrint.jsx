@@ -1,6 +1,20 @@
 import { Head } from '@inertiajs/react';
 import { useEffect } from 'react';
 
+function formatSemester(semester) {
+    const normalizedSemester = String(semester ?? '').toLowerCase();
+
+    if (normalizedSemester.includes('genap')) {
+        return '2 (Dua) / Genap';
+    }
+
+    if (normalizedSemester.includes('ganjil')) {
+        return '1 (Satu) / Ganjil';
+    }
+
+    return semester || '-';
+}
+
 export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, nikyKepalaSekolah }) {
     useEffect(() => {
         const timer = window.setTimeout(() => window.print(), 500);
@@ -11,174 +25,441 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
         <>
             <Head title="Cetak Rapor Kepesantrenan" />
             <style>{`
-                body { background: #e2e8f0; color: #111827; }
-                .report-sheet { position: relative; display: flex; min-height: 269mm; flex-direction: column; margin: 18px auto; max-width: 210mm; background: white; padding: 14mm 15mm; font-family: "Times New Roman", serif; font-size: 11pt; line-height: 1.35; }
-                .report-content { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; }
-                .report-header { text-align: center; font-weight: bold; line-height: 1.35; }
-                .report-subtitle { margin-top: 2px; font-style: italic; }
-                .identity { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 14px 0 12px; }
-                .identity table, .report-table { width: 100%; border-collapse: collapse; }
-                .identity td { padding: 1px 3px; vertical-align: top; }
-                .identity td:first-child { width: 45%; white-space: nowrap; }
-                .identity td:nth-child(2) { width: 4%; }
-                .report-table { margin-bottom: 12px; }
-                .report-table th, .report-table td { border: 1px solid #111827; padding: 3px 6px; vertical-align: middle; }
-                .report-table th { text-align: center; font-weight: bold; }
-                .center { text-align: center; }
-                .description-table td:first-child { width: 23%; }
-                .print-tools { position: fixed; top: 14px; right: 14px; z-index: 5; border: 0; border-radius: 8px; background: #1e3a8a; padding: 10px 16px; color: white; font: 600 14px Arial, sans-serif; cursor: pointer; }
+                @page {
+                    size: A4 portrait;
+                    margin: 15mm 18mm;
+                }
+                @page student-report {
+                    size: A4 portrait;
+                    margin: 15mm 18mm;
+                }
+                * {
+                    box-sizing: border-box;
+                }
+                body {
+                    margin: 0;
+                    background: #e2e8f0;
+                    color: #000000;
+                    font-family: "Times New Roman", Times, serif;
+                    font-size: 11pt;
+                    line-height: 1.35;
+                }
+                #print-area {
+                    display: flex;
+                    min-height: 100vh;
+                    flex-direction: column;
+                    align-items: center;
+                    gap: 18px;
+                    overflow-x: auto;
+                    padding: 18px 0;
+                }
+                .report-sheet {
+                    width: 210mm;
+                    min-width: 210mm;
+                    min-height: 297mm;
+                    margin: 0 auto;
+                    padding: 15mm 18mm;
+                    background: #ffffff;
+                    color: #000000;
+                    font-family: "Times New Roman", Times, serif;
+                    font-size: 11pt;
+                    line-height: 1.35;
+                }
+                .report-header {
+                    margin-bottom: 16px;
+                    text-align: center;
+                    line-height: 1.25;
+                }
+                .report-title {
+                    font-size: 12.5pt;
+                    font-weight: 700;
+                }
+                .report-subtitle {
+                    font-size: 11pt;
+                    font-style: italic;
+                    font-weight: 700;
+                }
+                .identity-table,
+                .identity-fields,
+                .report-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    table-layout: fixed;
+                }
+                .identity-table {
+                    margin-bottom: 12px;
+                }
+                .identity-table > tbody > tr > td {
+                    padding: 0;
+                    vertical-align: top;
+                }
+                .identity-fields td {
+                    padding: 2px 0;
+                    vertical-align: top;
+                }
+                .identity-label-left {
+                    width: 135px;
+                    white-space: nowrap;
+                }
+                .identity-label-right {
+                    width: 95px;
+                    white-space: nowrap;
+                }
+                .identity-colon {
+                    width: 12px;
+                }
+                .identity-name {
+                    font-weight: 700;
+                    overflow-wrap: anywhere;
+                }
+                .report-table th,
+                .report-table td {
+                    border: 1px solid #000000;
+                    padding: 5px 6px;
+                    vertical-align: middle;
+                }
+                .report-table th {
+                    font-weight: 700;
+                    text-align: center;
+                }
+                .score-table,
+                .development-table {
+                    margin-bottom: 12px;
+                }
+                .center {
+                    text-align: center;
+                }
+                .left {
+                    text-align: left;
+                }
+                .subject-name,
+                .score-word,
+                .development-name {
+                    padding-left: 8px !important;
+                    text-align: left;
+                }
+                .score-word {
+                    white-space: nowrap;
+                }
+                .development-table thead th:nth-child(2) {
+                    white-space: nowrap;
+                }
+                .grade {
+                    font-weight: 700;
+                    text-align: center;
+                }
+                .description-table {
+                    margin-bottom: 20px;
+                }
+                .description-label {
+                    width: 22%;
+                    padding-left: 8px !important;
+                    text-align: left;
+                }
+                .description-text {
+                    width: 78%;
+                    padding: 6px 8px !important;
+                    line-height: 1.35;
+                    text-align: left;
+                }
+                .signature-area {
+                    margin-top: 24px;
+                }
+                .signature-top {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                }
+                .signature-parent {
+                    padding-left: 24px;
+                }
+                .signature-teacher {
+                    padding-left: 60px;
+                }
+                .signature-space {
+                    height: 58px;
+                }
+                .signature-name {
+                    font-weight: 700;
+                    text-decoration: underline;
+                }
+                .signature-principal {
+                    margin-top: 16px;
+                    text-align: center;
+                }
+                .print-tools {
+                    position: fixed;
+                    top: 14px;
+                    right: 14px;
+                    z-index: 5;
+                    border: 0;
+                    border-radius: 8px;
+                    background: #1e3a8a;
+                    padding: 10px 16px;
+                    color: #ffffff;
+                    font: 600 14px Arial, sans-serif;
+                    cursor: pointer;
+                }
                 @media print {
-                    html, body, #app, #print-area, .dashboard-theme, .dashboard-theme main {
+                    html,
+                    body,
+                    #app,
+                    #print-area,
+                    .dashboard-theme,
+                    .dashboard-theme main {
                         height: auto !important;
                         min-height: 0 !important;
                         overflow: visible !important;
                     }
-                    body { background: white !important; }
-                    #print-area, #print-area * { visibility: visible !important; }
+                    body {
+                        background: #ffffff !important;
+                        color: #000000 !important;
+                    }
+                    #print-area,
+                    #print-area * {
+                        visibility: visible !important;
+                    }
                     #print-area {
                         display: block !important;
+                        position: absolute !important;
+                        top: 0 !important;
+                        left: 0 !important;
                         width: 100% !important;
                         height: auto !important;
                         overflow: visible !important;
+                        padding: 0 !important;
                     }
-                    .no-print, .print-tools, .dashboard-theme > header, #dashboard-sidebar { display: none !important; }
-                    #print-area, #print-area * {
-                        color: #000 !important;
-                        font-family: Cambria, "Times New Roman", serif !important;
-                        font-size: 12pt !important;
-                        line-height: 1.15 !important;
+                    .no-print,
+                    .print-tools,
+                    .dashboard-theme > header,
+                    #dashboard-sidebar {
+                        display: none !important;
                     }
-                    #print-area .report-content > .report-table:not(.report-signatures) th,
-                    #print-area .report-content > .report-table:not(.report-signatures) td {
-                        border: 0.3mm solid #000 !important;
+                    #print-area,
+                    #print-area * {
+                        color: #000000 !important;
+                        font-family: "Times New Roman", Times, serif !important;
                         font-size: 11pt !important;
-                        line-height: 1.12 !important;
+                        line-height: 1.35 !important;
                     }
-                    .report-sheet {
+                    #print-area .report-title {
+                        font-size: 12.5pt !important;
+                        font-weight: 700 !important;
+                    }
+                    #print-area .report-subtitle {
+                        font-size: 11pt !important;
+                        font-style: italic !important;
+                        font-weight: 700 !important;
+                    }
+                    #print-area .report-table th,
+                    #print-area .report-table td {
+                        border: 1px solid #000000 !important;
+                    }
+                    #print-area .report-sheet {
                         display: block !important;
                         box-sizing: border-box !important;
                         width: 100% !important;
-                        height: auto !important;
-                        min-height: 0 !important;
-                        max-height: none !important;
-                        max-width: none !important;
+                        min-width: 0 !important;
+                        min-height: 267mm !important;
                         margin: 0 !important;
                         padding: 0 !important;
-                        overflow: visible !important;
+                        background: #ffffff !important;
                         break-inside: avoid;
                         page-break-inside: avoid;
                         break-after: page;
                         page-break-after: always;
                     }
-                    .report-sheet:last-child { break-after: auto; page-break-after: auto; }
-                    .report-table tr { break-inside: avoid; page-break-inside: avoid; }
+                    #print-area .report-sheet:last-child {
+                        break-after: auto;
+                        page-break-after: auto;
+                    }
+                    #print-area .report-table tr {
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                    }
                 }
             `}</style>
-            <button type="button" className="print-tools no-print" onClick={() => window.print()}>Cetak / Simpan PDF</button>
+            <button type="button" className="print-tools no-print" onClick={() => window.print()}>
+                Cetak / Simpan PDF
+            </button>
             <main id="print-area" className="print-document report-print-document">
                 {reports.length === 0 ? (
-                    <p className="report-sheet">Tidak ada siswa aktif pada kelas ini.</p>
+                    <article className="report-sheet">
+                        <p>Tidak ada siswa aktif pada kelas ini.</p>
+                    </article>
                 ) : reports.map((report) => (
                     <article className="report-sheet report-print-page" key={report.siswa_id}>
-                        <div className="report-content">
-                            <header className="report-header">
-                                <div>LAPORAN NILAI KEPESANTRENAN PESERTA DIDIK</div>
-                                <div>SMK AL MU&apos;ALLIM KESUGIHAN</div>
-                                <div className="report-subtitle">&quot;Berbasis Pesantren dan Digital&quot;</div>
-                            </header>
+                        <header className="report-header">
+                            <div className="report-title">LAPORAN NILAI KEPESANTRENAN PESERTA DIDIK</div>
+                            <div className="report-title">SMK AL MU&apos;ALLIM KESUGIHAN</div>
+                            <div className="report-subtitle">&quot;Berbasis Pesantren dan Digital&quot;</div>
+                        </header>
 
-                            <div className="identity">
-                                <table>
-                                    <tbody>
-                                        <tr><td>Nama Peserta Didik</td><td>:</td><td><strong>{report.nama_lengkap}</strong></td></tr>
-                                        <tr><td>NISN</td><td>:</td><td>{report.nisn || '—'}</td></tr>
-                                        <tr><td>Kelas</td><td>:</td><td>{report.nama_kelas}</td></tr>
-                                    </tbody>
-                                </table>
-                                <table>
-                                    <tbody>
-                                        <tr><td>Semester</td><td>:</td><td>{report.semester}</td></tr>
-                                        <tr><td>Tahun Ajaran</td><td>:</td><td>{report.tahun_ajaran}</td></tr>
-                                    </tbody>
-                                </table>
+                        <table className="identity-table">
+                            <colgroup>
+                                <col style={{ width: '58%' }} />
+                                <col style={{ width: '42%' }} />
+                            </colgroup>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <table className="identity-fields">
+                                            <colgroup>
+                                                <col style={{ width: '135px' }} />
+                                                <col style={{ width: '12px' }} />
+                                                <col />
+                                            </colgroup>
+                                            <tbody>
+                                                <tr>
+                                                    <td className="identity-label-left">Nama Peserta Didik</td>
+                                                    <td className="identity-colon">:</td>
+                                                    <td className="identity-name">{report.nama_lengkap}</td>
+                                                </tr>
+                                                <tr>
+                                                    <td className="identity-label-left">NISN</td>
+                                                    <td className="identity-colon">:</td>
+                                                    <td>{report.nisn || '-'}</td>
+                                                </tr>
+                                                <tr>
+                                                    <td className="identity-label-left">Kelas</td>
+                                                    <td className="identity-colon">:</td>
+                                                    <td>{report.nama_kelas}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </td>
+                                    <td>
+                                        <table className="identity-fields">
+                                            <colgroup>
+                                                <col style={{ width: '95px' }} />
+                                                <col style={{ width: '12px' }} />
+                                                <col />
+                                            </colgroup>
+                                            <tbody>
+                                                <tr>
+                                                    <td className="identity-label-right">Semester</td>
+                                                    <td className="identity-colon">:</td>
+                                                    <td>{formatSemester(report.semester)}</td>
+                                                </tr>
+                                                <tr>
+                                                    <td className="identity-label-right">Tahun Ajaran</td>
+                                                    <td className="identity-colon">:</td>
+                                                    <td>{report.tahun_ajaran}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <table className="report-table score-table">
+                            <colgroup>
+                                <col style={{ width: '6%' }} />
+                                <col style={{ width: '34%' }} />
+                                <col style={{ width: '10%' }} />
+                                <col style={{ width: '12%' }} />
+                                <col style={{ width: '38%' }} />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th rowSpan="2">No.</th>
+                                    <th rowSpan="2">Mata Pelajaran</th>
+                                    <th rowSpan="2">KKM</th>
+                                    <th colSpan="2">Nilai Kepesantrenan</th>
+                                </tr>
+                                <tr>
+                                    <th>Angka</th>
+                                    <th>Huruf</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {report.mata_pelajaran.map((subject, subjectIndex) => (
+                                    <tr key={`${subject.nama_mapel}-${subjectIndex}`}>
+                                        <td className="center">{subjectIndex + 1}</td>
+                                        <td className="subject-name">{subject.nama_mapel}</td>
+                                        <td className="center">{subject.kkm}</td>
+                                        <td className="center">{subject.nilai ?? '-'}</td>
+                                        <td className="score-word">{subject.huruf || '-'}</td>
+                                    </tr>
+                                ))}
+                                {report.mata_pelajaran.length === 0 && (
+                                    <tr>
+                                        <td colSpan="5" className="center">Belum ada mata pelajaran untuk tingkat ini.</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+
+                        <table className="report-table development-table">
+                            <colgroup>
+                                <col style={{ width: '6%' }} />
+                                <col style={{ width: '44%' }} />
+                                <col style={{ width: '12%' }} />
+                                <col style={{ width: '38%' }} />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th>No.</th>
+                                    <th>Kegiatan Pengembangan Diri</th>
+                                    <th>Predikat</th>
+                                    <th>Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {report.sholat.map((activity, activityIndex) => (
+                                    <tr key={activity.nama}>
+                                        <td className="center">{activityIndex + 1}</td>
+                                        <td className="development-name">{activity.nama}</td>
+                                        <td className="grade">{activity.predikat}</td>
+                                        <td className="center">{activity.keterangan}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+
+                        <table className="report-table description-table">
+                            <colgroup>
+                                <col style={{ width: '22%' }} />
+                                <col style={{ width: '78%' }} />
+                            </colgroup>
+                            <thead>
+                                <tr><th colSpan="2">Akhlak dan Kepribadian</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td className="description-label">Akhlak</td>
+                                    <td className="description-text">{report.akhlak}</td>
+                                </tr>
+                                <tr>
+                                    <td className="description-label">Kepribadian</td>
+                                    <td className="description-text">{report.kepribadian}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <section className="signature-area">
+                            <div className="signature-top">
+                                <div className="signature-parent">
+                                    <div>Orang Tua / Wali,</div>
+                                    <div className="signature-space" />
+                                    <div>........................................</div>
+                                </div>
+                                <div className="signature-teacher">
+                                    <div>{`Kesugihan, ${tanggalCetak}`}</div>
+                                    <div>Wali Kelas,</div>
+                                    <div className="signature-space" />
+                                    <div className="signature-name">{report.wali_kelas || '-'}</div>
+                                    <div>NIKY. {report.wali_niky || '-'}</div>
+                                </div>
                             </div>
-
-                            <table className="report-table">
-                                <thead>
-                                    <tr>
-                                        <th rowSpan="2">No.</th>
-                                        <th rowSpan="2">Mata Pelajaran</th>
-                                        <th rowSpan="2">KKM</th>
-                                        <th colSpan="2">Nilai Kepesantrenan</th>
-                                    </tr>
-                                    <tr><th>Angka</th><th>Huruf</th></tr>
-                                </thead>
-                                <tbody>
-                                    {report.mata_pelajaran.map((subject, subjectIndex) => (
-                                        <tr key={`${subject.nama_mapel}-${subjectIndex}`}>
-                                            <td className="center">{subjectIndex + 1}</td>
-                                            <td>{subject.nama_mapel}</td>
-                                            <td className="center">{subject.kkm}</td>
-                                            <td className="center">{subject.nilai ?? '—'}</td>
-                                            <td className="center">{subject.huruf || '—'}</td>
-                                        </tr>
-                                    ))}
-                                    {report.mata_pelajaran.length === 0 && <tr><td colSpan="5" className="center">Belum ada mata pelajaran untuk tingkat ini.</td></tr>}
-                                </tbody>
-                            </table>
-
-                            <table className="report-table">
-                                <thead>
-                                    <tr><th>No.</th><th>Kegiatan Pengembangan Diri</th><th>Predikat</th><th>Keterangan</th></tr>
-                                </thead>
-                                <tbody>
-                                    {report.sholat.map((activity, activityIndex) => (
-                                        <tr key={activity.nama}>
-                                            <td className="center">{activityIndex + 1}</td>
-                                            <td>{activity.nama}</td>
-                                            <td className="center">{activity.predikat}</td>
-                                            <td className="center">{activity.keterangan}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-
-                            <table className="report-table description-table">
-                                <thead><tr><th colSpan="2">Akhlak dan Kepribadian</th></tr></thead>
-                                <tbody>
-                                    <tr><td>Akhlak</td><td>{report.akhlak}</td></tr>
-                                    <tr><td>Kepribadian</td><td>{report.kepribadian}</td></tr>
-                                </tbody>
-                            </table>
-
-                            <table className="report-table report-signatures">
-                                <tbody>
-                                    <tr>
-                                        <td className="report-signature-parent">
-                                            <p>Orang Tua / Wali,</p>
-                                            <div className="report-signature-space" />
-                                            <div className="report-signature-rule" />
-                                        </td>
-                                        <td className="report-signature-teacher">
-                                            <p>{`Kesugihan, ${tanggalCetak}`}</p>
-                                            <p>Wali Kelas,</p>
-                                            <div className="report-signature-space" />
-                                            <p className="report-signature-name">{report.wali_kelas || '—'}</p>
-                                            <p>NIKY. {report.wali_niky || '—'}</p>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td colSpan="2" className="report-signature-principal">
-                                            <p>Mengetahui,</p>
-                                            <p>Kepala Sekolah</p>
-                                            <div className="report-signature-space" />
-                                            <p className="report-signature-name">{kepalaSekolah}</p>
-                                            <p>NIKY. {nikyKepalaSekolah}</p>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                            <div className="signature-principal">
+                                <div>Mengetahui,</div>
+                                <div>Kepala Sekolah</div>
+                                <div className="signature-space" />
+                                <div className="signature-name">{kepalaSekolah}</div>
+                                <div>NIKY : {nikyKepalaSekolah}</div>
+                            </div>
+                        </section>
                     </article>
                 ))}
             </main>
