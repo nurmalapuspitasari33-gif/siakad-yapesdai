@@ -5,6 +5,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'kelas', label: 'Kelas', href: route('admin.kelas.index') },
         { id: 'mata-pelajaran', label: 'Mata Pelajaran', href: route('admin.mapel.index') },
         { id: 'guru', label: 'Data Guru', sectionTitle: 'Data Guru', href: route('admin.guru.index') },
+        { id: 'kepesantrenan', label: 'Rapor Kepesantrenan', href: route('admin.kepesantrenan.index') },
         { id: 'tugas-mengajar', label: 'Pembagian Tugas Mengajar', href: route('admin.tugas-mengajar.index') },
         { id: 'siswa', label: 'Data Siswa', sectionTitle: 'Data Siswa', href: route('admin.siswa.index') },
         { id: 'jadwal', label: 'Jadwal Pelajaran', sectionTitle: 'Akademik & Ujian', href: route('admin.jadwal.index') },
@@ -15,15 +16,21 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'beasiswa', label: 'Kategori Beasiswa', href: route('admin.beasiswa.index') },
         { id: 'tagihan', label: 'Tagihan', href: route('admin.tagihan.index') },
         { id: 'laporan', label: 'Laporan', sectionTitle: 'Laporan & Pengaturan', href: route('admin.laporan.index') },
+        { id: 'rapor-pesantren', label: 'Cetak Rapor Kepesantrenan', href: route('admin.rapor-pesantren.index') },
         { id: 'pengaturan', label: 'Pengaturan Sekolah', href: route('admin.pengaturan.index') },
     ];
     const guruItems = [
         { id: 'dashboard', label: 'Ringkasan', sectionTitle: 'Utama', href: route('guru.dashboard') },
         { id: 'jadwal', label: 'Jadwal Mengajar', sectionTitle: 'Akademik & Ujian', href: route('guru.jadwal.index') },
         { id: 'nilai', label: 'Input Nilai', href: route('guru.nilai.index') },
+        { id: 'nilai-pesantren', label: 'Input Nilai Pesantren', href: route('guru.nilai-pesantren.index') },
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
+        { id: 'rapor-pesantren', label: 'Rapor Kepesantrenan', href: route('walikelas.rapor-pesantren.index') },
+        ...(options.isKaprog
+            ? [{ id: 'rekap-sholat', label: 'Rekap Sholat Pesantren', sectionTitle: 'Kepesantrenan', href: route('kepesantrenan.rekap-sholat.index') }]
+            : []),
     ];
     const siswaItems = options.isCandidate
         ? [
@@ -42,6 +49,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         admin: adminItems,
         guru: guruItems
             .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
+            .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
             .map((item) => item.id === 'rapor-wali'
                 ? { ...item, badge: options.waliKelasName }
                 : item),

@@ -75,6 +75,19 @@ function DashboardFrame({
     } = usePage().props;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
+    const navigationItems = user?.is_kaprog_kepesantrenan && !navigation.some((item) => item.id === 'rekap-sholat')
+        ? [
+            ...navigation,
+            {
+                id: 'rekap-sholat',
+                label: 'Rekap Sholat Pesantren',
+                sectionTitle: 'Kepesantrenan',
+                href: route('kepesantrenan.rekap-sholat.index'),
+                isRoute: true,
+                active: false,
+            },
+        ]
+        : navigation;
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
         typeof window !== 'undefined'
@@ -234,7 +247,7 @@ function DashboardFrame({
                             />
                         )}
                         <DashboardSidebar
-                            navigation={navigation}
+                            navigation={navigationItems}
                             isNavigationOpen={isNavigationOpen}
                             isSidebarCollapsed={isSidebarCollapsed}
                             onClose={() => setIsNavigationOpen(false)}

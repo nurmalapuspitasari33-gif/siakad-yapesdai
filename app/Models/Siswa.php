@@ -103,6 +103,16 @@ class Siswa extends Model
         return $this->hasMany(NilaiGuru::class);
     }
 
+    public function nilaiPesantrens(): HasMany
+    {
+        return $this->hasMany(NilaiPesantren::class);
+    }
+
+    public function rekapSholatBulanans(): HasMany
+    {
+        return $this->hasMany(RekapSholatBulanan::class);
+    }
+
     public function catatanRapors(): HasMany
     {
         return $this->hasMany(CatatanRapor::class);

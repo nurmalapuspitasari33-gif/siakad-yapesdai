@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\GuruController as AdminGuruController;
 use App\Http\Controllers\Admin\HasilUjianController as AdminHasilUjianController;
 use App\Http\Controllers\Admin\JadwalController as AdminJadwalController;
 use App\Http\Controllers\Admin\KelasController;
+use App\Http\Controllers\Admin\KepesantrenanController as AdminKepesantrenanController;
 use App\Http\Controllers\Admin\LaporanController;
 use App\Http\Controllers\Admin\MataPelajaranController;
 use App\Http\Controllers\Admin\PengaturanSekolahController;
@@ -23,9 +24,12 @@ use App\Http\Controllers\Dashboard\SiswaDashboardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Guru\JadwalController as GuruJadwalController;
 use App\Http\Controllers\Guru\NilaiController as GuruNilaiController;
+use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenController;
 use App\Http\Controllers\Guru\RaporWaliController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
+use App\Http\Controllers\Kepesantrenan\KaprogKepesantrenanController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RaporPesantrenController;
 use App\Http\Controllers\Siswa\JadwalController as SiswaJadwalController;
 use App\Http\Controllers\Siswa\RaporController as SiswaRaporController;
 use App\Http\Controllers\Siswa\SpmbController as SiswaSpmbController;
@@ -107,6 +111,30 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
+
+        Route::get('kepesantrenan', [AdminKepesantrenanController::class, 'index'])
+            ->name('kepesantrenan.index');
+        Route::post('kepesantrenan/mapel', [AdminKepesantrenanController::class, 'storeMapel'])
+            ->name('kepesantrenan.mapel.store');
+        Route::put('kepesantrenan/mapel/{mapelPesantren}', [AdminKepesantrenanController::class, 'updateMapel'])
+            ->name('kepesantrenan.mapel.update');
+        Route::delete('kepesantrenan/mapel/{mapelPesantren}', [AdminKepesantrenanController::class, 'destroyMapel'])
+            ->name('kepesantrenan.mapel.destroy');
+        Route::put('kepesantrenan/tingkat', [AdminKepesantrenanController::class, 'updateLevelSubjects'])
+            ->name('kepesantrenan.tingkat.update');
+        Route::post('kepesantrenan/penugasan', [AdminKepesantrenanController::class, 'storeAssignment'])
+            ->name('kepesantrenan.penugasan.store');
+        Route::delete(
+            'kepesantrenan/penugasan/{penugasanGuruPesantren}',
+            [AdminKepesantrenanController::class, 'destroyAssignment'],
+        )->name('kepesantrenan.penugasan.destroy');
+
+        Route::get('rapor-pesantren', [RaporPesantrenController::class, 'adminIndex'])
+            ->name('rapor-pesantren.index');
+        Route::get('rapor-pesantren/{kelas}/cetak', [RaporPesantrenController::class, 'adminPrintClass'])
+            ->name('rapor-pesantren.kelas.cetak');
+        Route::get('rapor-pesantren/{kelas}/{siswa}/cetak', [RaporPesantrenController::class, 'adminPrintStudent'])
+            ->name('rapor-pesantren.siswa.cetak');
 
         Route::resource('tugas-mengajar', AdminTugasMengajarController::class)
             ->except(['create', 'edit', 'show'])
@@ -212,8 +240,36 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('ujian.soal.destroy');
         Route::get('nilai', [GuruNilaiController::class, 'index'])->name('nilai.index');
         Route::post('nilai', [GuruNilaiController::class, 'store'])->name('nilai.store');
+        Route::get('nilai-pesantren', [GuruNilaiPesantrenController::class, 'index'])->name('nilai-pesantren.index');
+        Route::post('nilai-pesantren', [GuruNilaiPesantrenController::class, 'store'])->name('nilai-pesantren.store');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
+    });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
+    ->prefix('kepesantrenan')
+    ->name('kepesantrenan.')
+    ->group(function (): void {
+        Route::get('rekap-sholat', [KaprogKepesantrenanController::class, 'index'])
+            ->name('rekap-sholat.index');
+        Route::put('rekap-sholat/bulan', [KaprogKepesantrenanController::class, 'updateMonths'])
+            ->name('rekap-sholat.months.update');
+        Route::put('rekap-sholat/template', [KaprogKepesantrenanController::class, 'updateTemplates'])
+            ->name('rekap-sholat.templates.update');
+        Route::post('rekap-sholat/rekap', [KaprogKepesantrenanController::class, 'storeAttendance'])
+            ->name('rekap-sholat.attendance.store');
+    });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
+    ->prefix('walikelas')
+    ->name('walikelas.')
+    ->group(function (): void {
+        Route::get('rapor-pesantren', [RaporPesantrenController::class, 'waliIndex'])
+            ->name('rapor-pesantren.index');
+        Route::get('rapor-pesantren/{kelas}/cetak', [RaporPesantrenController::class, 'waliPrintClass'])
+            ->name('rapor-pesantren.kelas.cetak');
+        Route::get('rapor-pesantren/{kelas}/{siswa}/cetak', [RaporPesantrenController::class, 'waliPrintStudent'])
+            ->name('rapor-pesantren.siswa.cetak');
     });
 
 Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])

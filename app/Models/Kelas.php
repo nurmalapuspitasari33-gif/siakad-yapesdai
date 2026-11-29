@@ -73,6 +73,21 @@ class Kelas extends Model
         return $this->hasMany(TugasMengajar::class);
     }
 
+    public function penugasanGuruPesantrens(): HasMany
+    {
+        return $this->hasMany(PenugasanGuruPesantren::class);
+    }
+
+    public function nilaiPesantrens(): HasMany
+    {
+        return $this->hasMany(NilaiPesantren::class);
+    }
+
+    public function rekapSholatBulanans(): HasMany
+    {
+        return $this->hasMany(RekapSholatBulanan::class);
+    }
+
     public function ujians(): HasMany
     {
         return $this->hasMany(Ujian::class);

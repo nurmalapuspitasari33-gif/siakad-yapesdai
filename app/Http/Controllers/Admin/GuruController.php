@@ -41,7 +41,7 @@ class GuruController extends Controller
     {
         return Inertia::render('Admin/Guru/Index', [
             'gurus' => Guru::query()
-                ->with('user:id,name,username,email,no_wa')
+                ->with('user:id,name,username,email,no_wa,is_kaprog_kepesantrenan')
                 ->orderBy('nama_lengkap')
                 ->paginate(10)
                 ->withQueryString(),
@@ -277,6 +277,7 @@ class GuruController extends Controller
             'no_wa' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:8'],
             'is_wali_kelas' => ['required', 'boolean'],
+            'is_kaprog_kepesantrenan' => ['sometimes', 'boolean'],
         ], [
             'nip.required' => 'NIKY wajib diisi.',
             'nip.unique' => 'NIKY sudah digunakan.',
@@ -289,7 +290,14 @@ class GuruController extends Controller
             'password.min' => 'Kata sandi minimal 8 karakter.',
         ], ['nip' => 'NIKY']);
 
-        $username = DB::transaction(function () use ($validated): string {
+        $isKaprogKepesantrenan = (bool) ($validated['is_kaprog_kepesantrenan'] ?? false);
+        $username = DB::transaction(function () use ($validated, $isKaprogKepesantrenan): string {
+            if ($isKaprogKepesantrenan) {
+                User::query()->where('is_kaprog_kepesantrenan', true)->update([
+                    'is_kaprog_kepesantrenan' => false,
+                ]);
+            }
+
             $user = User::create([
                 'name' => $validated['nama_lengkap'],
                 'username' => $validated['username'],
@@ -297,6 +305,7 @@ class GuruController extends Controller
                 'no_wa' => $validated['no_wa'] ?? null,
                 'password' => $validated['password'],
                 'role' => 'guru',
+                'is_kaprog_kepesantrenan' => $isKaprogKepesantrenan,
             ]);
             $user->forceFill([
                 'email_verified_at' => now(),
@@ -339,6 +348,7 @@ class GuruController extends Controller
             'no_wa' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', 'min:8'],
             'is_wali_kelas' => ['required', 'boolean'],
+            'is_kaprog_kepesantrenan' => ['sometimes', 'boolean'],
         ], [
             'nip.required' => 'NIKY wajib diisi.',
             'nip.unique' => 'NIKY sudah digunakan.',
@@ -350,12 +360,21 @@ class GuruController extends Controller
             'password.min' => 'Kata sandi minimal 8 karakter.',
         ], ['nip' => 'NIKY']);
 
-        DB::transaction(function () use ($guru, $validated): void {
+        $isKaprogKepesantrenan = (bool) ($validated['is_kaprog_kepesantrenan'] ?? $guru->user->is_kaprog_kepesantrenan);
+        DB::transaction(function () use ($guru, $validated, $isKaprogKepesantrenan): void {
+            if ($isKaprogKepesantrenan) {
+                User::query()
+                    ->where('is_kaprog_kepesantrenan', true)
+                    ->where('id', '!=', $guru->user_id)
+                    ->update(['is_kaprog_kepesantrenan' => false]);
+            }
+
             $userData = [
                 'name' => $validated['nama_lengkap'],
                 'username' => $validated['username'],
                 'email' => $validated['email'] ?? null,
                 'no_wa' => $validated['no_wa'] ?? null,
+                'is_kaprog_kepesantrenan' => $isKaprogKepesantrenan,
             ];
 
             if ($guru->user->email !== ($validated['email'] ?? null)) {

@@ -24,6 +24,7 @@ export default function GuruIndex({ gurus }) {
         no_wa: '',
         password: '',
         is_wali_kelas: false,
+        is_kaprog_kepesantrenan: false,
     });
     const deleteForm = useForm({});
     const resetPasswordForm = useForm({});
@@ -45,6 +46,7 @@ export default function GuruIndex({ gurus }) {
             no_wa: '',
             password: '',
             is_wali_kelas: false,
+            is_kaprog_kepesantrenan: false,
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -60,6 +62,7 @@ export default function GuruIndex({ gurus }) {
             no_wa: guru.user.no_wa ?? '',
             password: '',
             is_wali_kelas: guru.is_wali_kelas,
+            is_kaprog_kepesantrenan: Boolean(guru.user.is_kaprog_kepesantrenan),
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -233,7 +236,9 @@ export default function GuruIndex({ gurus }) {
                                                 ? 'bg-indigo-50 text-indigo-700'
                                                 : 'bg-slate-100 text-slate-600'
                                         }`}>
-                                            {guru.is_wali_kelas ? 'Wali Kelas' : 'Guru'}
+                                            {guru.user.is_kaprog_kepesantrenan
+                                                ? 'Kaprog Kepesantrenan'
+                                                : guru.is_wali_kelas ? 'Wali Kelas' : 'Guru'}
                                         </span>
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 sm:px-7">
@@ -374,6 +379,19 @@ export default function GuruIndex({ gurus }) {
                         </span>
                     </label>
                     <InputError message={form.errors.is_wali_kelas} className="sm:col-span-2" />
+                    <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4 sm:col-span-2">
+                        <input
+                            type="checkbox"
+                            checked={form.data.is_kaprog_kepesantrenan}
+                            onChange={(event) => form.setData('is_kaprog_kepesantrenan', event.target.checked)}
+                            className="mt-0.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                        />
+                        <span>
+                            <span className="block text-sm font-semibold text-slate-800">Tetapkan sebagai Kaprog Kepesantrenan</span>
+                            <span className="mt-1 block text-xs text-slate-500">Penugasan ini membuka akses pengaturan bulan, target, template, dan rekap sholat. Hanya satu guru yang menjadi kaprog.</span>
+                        </span>
+                    </label>
+                    <InputError message={form.errors.is_kaprog_kepesantrenan} className="sm:col-span-2" />
                 </div>
             </AdminResourceModal>
 

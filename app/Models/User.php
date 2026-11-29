@@ -12,7 +12,18 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'username', 'email', 'nik', 'password', 'role', 'no_wa', 'google_id', 'avatar'])]
+#[Fillable([
+    'name',
+    'username',
+    'email',
+    'nik',
+    'password',
+    'role',
+    'no_wa',
+    'google_id',
+    'avatar',
+    'is_kaprog_kepesantrenan',
+])]
 #[Hidden(['password', 'remember_token', 'google_id', 'nik', 'must_change_password'])]
 class User extends Authenticatable
 {
@@ -45,6 +56,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'is_kaprog_kepesantrenan' => 'boolean',
         ];
     }
 }
