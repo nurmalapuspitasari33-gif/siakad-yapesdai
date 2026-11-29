@@ -93,6 +93,18 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     padding: 0;
                     vertical-align: top;
                 }
+                .identitas-table,
+                .identitas-table tr,
+                .identitas-table td {
+                    border: none !important;
+                    padding: 1px 0 !important;
+                    margin: 0 !important;
+                    line-height: 1.2 !important;
+                    height: auto !important;
+                }
+                .identitas-table {
+                    margin-bottom: 12px !important;
+                }
                 .identity-fields td {
                     padding: 1.5px 0;
                     line-height: 1.25;
@@ -254,6 +266,18 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     #print-area .identity-fields td {
                         line-height: 1.25 !important;
                     }
+                    #print-area .identitas-table,
+                    #print-area .identitas-table tr,
+                    #print-area .identitas-table td {
+                        border: none !important;
+                        padding: 1px 0 !important;
+                        margin: 0 !important;
+                        line-height: 1.2 !important;
+                        height: auto !important;
+                    }
+                    #print-area .identitas-table {
+                        margin-bottom: 12px !important;
+                    }
                     #print-area .report-table th,
                     #print-area .report-table td {
                         border: 1px solid #000000 !important;
@@ -298,7 +322,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                             <div className="report-subtitle">&quot;Berbasis Pesantren dan Digital&quot;</div>
                         </header>
 
-                        <table className="identity-table w-full border-collapse mb-3">
+                        <table className="identity-table identitas-table w-full border-collapse mb-3">
                             <colgroup>
                                 <col style={{ width: '58%' }} />
                                 <col style={{ width: '42%' }} />
