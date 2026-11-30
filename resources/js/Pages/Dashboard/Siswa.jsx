@@ -297,7 +297,7 @@ export default function SiswaDashboard({
                                         href={route('siswa.spmb.cetak')}
                                         className="inline-flex min-h-10 items-center justify-center self-start rounded-xl bg-brand-blue px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-navy"
                                     >
-                                        Cetak Formulir Pendaftaran
+                                        Cetak Formulir
                                     </Link>
                                 )}
                             </div>

@@ -137,6 +137,7 @@ class SpmbControllerTest extends TestCase
                 ->where('pendaftaran.nik', '0012345678901234')
                 ->where('pendaftaran.nisn', '3000000009')
                 ->where('pendaftaran.username', $candidate->username)
+                ->missing('pendaftaran.password')
                 ->where('pendaftaran.nama_lengkap', 'Calon Siswa')
                 ->has('pendaftaran.berkas', 2));
     }

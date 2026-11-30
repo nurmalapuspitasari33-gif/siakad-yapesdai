@@ -82,6 +82,19 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                     </div>
                 </div>
 
+                <section className="spmb-registration-account mt-3 grid grid-cols-1 gap-2 border border-slate-400 px-3 py-2 sm:grid-cols-2 print:grid-cols-2">
+                    <div className="min-w-0">
+                        <p className="font-semibold">Username Login</p>
+                        <p className="break-words font-mono font-bold">{pendaftaran.username || '—'}</p>
+                    </div>
+                    <div>
+                        <p className="font-semibold">Password</p>
+                        <p>
+                            Gunakan password yang Anda masukkan saat membuat akun, atau password terbaru jika sudah diubah melalui Pengaturan Akun. Password tidak dicetak pada formulir ini.
+                        </p>
+                    </div>
+                </section>
+
                 <div className="spmb-registration-columns mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 print:grid-cols-2 print:gap-x-6 print:gap-y-3">
                     <section>
                         <h3 className="spmb-registration-section-heading border-b border-slate-700 pb-1 font-bold uppercase">
@@ -90,7 +103,6 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                         <dl>
                             <PrintField label="NIK 16 Digit" value={pendaftaran.nik} />
                             <PrintField label="Nama Lengkap" value={pendaftaran.nama_lengkap} />
-                            <PrintField label="Username Login" value={pendaftaran.username} />
                             <PrintField label="NISN" value={pendaftaran.nisn} />
                             <PrintField
                                 label="Kategori Daftar Ulang"
