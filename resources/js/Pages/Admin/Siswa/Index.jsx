@@ -16,6 +16,22 @@ function dateInputValue(value) {
     return value ? String(value).slice(0, 10) : '';
 }
 
+function credentialPrintErrorMessage(error) {
+    const response = error?.response;
+
+    if (Number(response?.status) >= 500) {
+        return 'Server mengalami gangguan saat memproses kredensial. Klik “Lanjutkan Proses” untuk mencoba lagi dari batch terakhir.';
+    }
+
+    const validationError = Object.values(response?.data?.errors ?? {})
+        .flat()
+        .find((message) => typeof message === 'string');
+
+    return validationError
+        ?? response?.data?.message
+        ?? 'Proses cetak kredensial gagal. Periksa koneksi dan coba lagi.';
+}
+
 const emptyFormData = {
     nik: '',
     nisn: '',
@@ -84,6 +100,9 @@ export default function SiswaIndex({
     const [credentialPrintTarget, setCredentialPrintTarget] = useState(null);
     const [isCredentialPrintModalOpen, setIsCredentialPrintModalOpen] = useState(false);
     const [isPrintingCredentials, setIsPrintingCredentials] = useState(false);
+    const [credentialPrintToken, setCredentialPrintToken] = useState(null);
+    const [credentialPrintProgress, setCredentialPrintProgress] = useState(null);
+    const [credentialPrintError, setCredentialPrintError] = useState('');
 
     const form = useForm({ ...emptyFormData });
     const filterForm = useForm({
@@ -109,22 +128,80 @@ export default function SiswaIndex({
 
     const openCredentialPrint = (siswa = null) => {
         setCredentialPrintTarget(siswa);
+        setCredentialPrintProgress(null);
+        setCredentialPrintError('');
         setIsCredentialPrintModalOpen(true);
     };
 
-    const printCredentials = () => {
+    const printCredentials = async () => {
         const payload = credentialPrintTarget
             ? { siswa_id: credentialPrintTarget.id }
             : Object.fromEntries(
                 Object.entries(filters).filter(([, value]) => value !== ''),
             );
 
-        router.post(route('admin.siswa.credentials.print'), payload, {
-            preserveScroll: true,
-            onStart: () => setIsPrintingCredentials(true),
-            onSuccess: () => setIsCredentialPrintModalOpen(false),
-            onFinish: () => setIsPrintingCredentials(false),
-        });
+        setIsPrintingCredentials(true);
+        setCredentialPrintError('');
+
+        try {
+            let token = credentialPrintToken;
+
+            if (!token) {
+                const startResponse = await window.axios.post(
+                    route('admin.siswa.credentials.print'),
+                    payload,
+                );
+                token = startResponse.data.token;
+                setCredentialPrintToken(token);
+                setCredentialPrintProgress({
+                    processed: 0,
+                    total: startResponse.data.total,
+                });
+            }
+
+            while (true) {
+                const { data } = await window.axios.post(
+                    route('admin.siswa.credentials.print.batch'),
+                    { token },
+                );
+                setCredentialPrintProgress({
+                    processed: data.processed,
+                    total: data.total,
+                });
+
+                if (!data.completed) {
+                    continue;
+                }
+
+                setCredentialPrintToken(null);
+
+                if (data.has_credentials) {
+                    setIsCredentialPrintModalOpen(false);
+                    window.location.assign(route('admin.siswa.credentials.print.show'));
+
+                    return;
+                }
+
+                const issues = Array.isArray(data.issues) ? data.issues : [];
+                const firstIssue = issues[0] ?? data.message;
+                const additionalIssues = Number(data.issue_count) > issues.length
+                    ? ` dan ${Number(data.issue_count) - issues.length} masalah lainnya`
+                    : '';
+                setCredentialPrintError(
+                    `${firstIssue || 'Tidak ada kredensial yang berhasil dibuat.'}${additionalIssues}`,
+                );
+
+                return;
+            }
+        } catch (error) {
+            if ([409, 419].includes(Number(error?.response?.status))) {
+                setCredentialPrintToken(null);
+            }
+
+            setCredentialPrintError(credentialPrintErrorMessage(error));
+        } finally {
+            setIsPrintingCredentials(false);
+        }
     };
 
     const isAllSelected =
@@ -1555,14 +1632,15 @@ export default function SiswaIndex({
             <Modal
                 show={isCredentialPrintModalOpen}
                 onClose={() => {
-                    if (!isPrintingCredentials) {
+                    if (!isPrintingCredentials && !credentialPrintToken) {
                         setIsCredentialPrintModalOpen(false);
                         setCredentialPrintTarget(null);
+                        setCredentialPrintError('');
                     }
                 }}
                 maxWidth="lg"
                 labelledBy="student-credentials-confirm-title"
-                closeable={!isPrintingCredentials}
+                closeable={!isPrintingCredentials && !credentialPrintToken}
             >
                 <div className="flex flex-col gap-5 p-6">
                     <div>
@@ -1570,22 +1648,35 @@ export default function SiswaIndex({
                             Buat dan Cetak Kredensial
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-slate-600">
-                            {credentialPrintTarget
-                                ? `Password ${credentialPrintTarget.nama_lengkap} akan direset dan diganti dengan password sementara baru.`
-                                : `Password ${siswas.total} siswa sesuai filter aktif akan direset dan diganti dengan password sementara baru.`}
-                            {' '}Semua siswa wajib mengganti password saat login berikutnya.
+                            {credentialPrintToken
+                                ? 'Proses cetak sedang dilanjutkan dari batch terakhir. Password yang berhasil diproses akan dicantumkan pada lembar cetak.'
+                                : credentialPrintTarget
+                                    ? `Password ${credentialPrintTarget.nama_lengkap} akan direset dan diganti dengan password sementara baru.`
+                                    : `Password ${siswas.total} siswa sesuai filter aktif akan direset dan diganti dengan password sementara baru.`}
+                            {' '}Pemrosesan massal dilakukan per 50 siswa agar lebih stabil. Semua siswa wajib mengganti password saat login berikutnya.
                         </p>
                     </div>
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
                         Username ditampilkan pada lembar cetak. Password lama tidak dapat dipulihkan; tindakan ini akan
                         menggantinya dengan kredensial sementara yang hanya ditampilkan sekali.
                     </div>
+                    {credentialPrintProgress && (
+                        <p role="status" className="text-sm font-medium text-slate-700">
+                            Diproses {credentialPrintProgress.processed} dari {credentialPrintProgress.total} siswa.
+                        </p>
+                    )}
+                    {credentialPrintError && (
+                        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800">
+                            {credentialPrintError}
+                        </p>
+                    )}
                     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                         <SecondaryButton
-                            disabled={isPrintingCredentials}
+                            disabled={isPrintingCredentials || Boolean(credentialPrintToken)}
                             onClick={() => {
                                 setIsCredentialPrintModalOpen(false);
                                 setCredentialPrintTarget(null);
+                                setCredentialPrintError('');
                             }}
                         >
                             Batal
@@ -1596,7 +1687,11 @@ export default function SiswaIndex({
                             onClick={printCredentials}
                             className="inline-flex items-center justify-center rounded-xl bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-800 disabled:cursor-wait disabled:opacity-60"
                         >
-                            {isPrintingCredentials ? 'Menyiapkan...' : 'Reset & Lanjut Cetak'}
+                            {isPrintingCredentials
+                                ? 'Memproses...'
+                                : credentialPrintToken
+                                    ? 'Lanjutkan Proses'
+                                    : 'Reset & Lanjut Cetak'}
                         </button>
                     </div>
                 </div>

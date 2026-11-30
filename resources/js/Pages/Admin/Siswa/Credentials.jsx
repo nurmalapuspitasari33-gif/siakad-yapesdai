@@ -1,6 +1,6 @@
 import { Head } from '@inertiajs/react';
 
-export default function StudentCredentials({ credentials = [] }) {
+export default function StudentCredentials({ credentials = [], issues = [] }) {
     return (
         <main className="mx-auto min-h-screen max-w-5xl bg-white px-5 py-8 text-slate-900 print:max-w-none print:p-0">
             <Head title="Cetak Kredensial Siswa" />
@@ -29,6 +29,25 @@ export default function StudentCredentials({ credentials = [] }) {
                     </button>
                 </div>
             </div>
+
+            {issues.length > 0 && (
+                <aside
+                    role="alert"
+                    className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950 print:hidden"
+                >
+                    <h2 className="font-bold">Sebagian siswa tidak berhasil diproses</h2>
+                    <ul className="mt-2 list-inside list-disc">
+                        {issues.slice(0, 20).map((issue, index) => (
+                            <li key={`${index}-${issue}`}>{issue}</li>
+                        ))}
+                    </ul>
+                    {issues.length > 20 && (
+                        <p className="mt-2">
+                            {issues.length - 20} masalah lainnya tidak ditampilkan.
+                        </p>
+                    )}
+                </aside>
+            )}
 
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2 print:gap-3">
                 {credentials.map((credential) => (

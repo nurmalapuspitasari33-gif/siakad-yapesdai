@@ -151,6 +151,9 @@ class SiswaControllerTest extends TestCase
         $this->actingAs($siswa)
             ->post(route('admin.siswa.credentials.print'), ['siswa_id' => $siswaProfile->id])
             ->assertForbidden();
+        $this->actingAs($siswa)
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => '00000000-0000-4000-8000-000000000000'])
+            ->assertForbidden();
 
         $this->assertFalse(Hash::check('password', $siswa->refresh()->password));
     }
@@ -234,9 +237,21 @@ class SiswaControllerTest extends TestCase
             'status_siswa' => 'aktif',
         ]);
 
+        $startResponse = $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print'), ['siswa_id' => $student->id])
+            ->assertOk()
+            ->assertJson(['total' => 1]);
+        $token = $startResponse->json('token');
+
         $this->actingAs($admin)
-            ->post(route('admin.siswa.credentials.print'), ['siswa_id' => $student->id])
-            ->assertRedirect(route('admin.siswa.credentials.print.show', absolute: false));
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => $token])
+            ->assertOk()
+            ->assertJson([
+                'completed' => true,
+                'processed' => 1,
+                'total' => 1,
+                'has_credentials' => true,
+            ]);
 
         $studentUser->refresh();
         $this->assertSame('dyas.f', $studentUser->username);
@@ -287,9 +302,21 @@ class SiswaControllerTest extends TestCase
             'status_siswa' => 'aktif',
         ]);
 
+        $startResponse = $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print'), ['kelas_id' => (string) $selectedClass->id])
+            ->assertOk()
+            ->assertJson(['total' => 1]);
+        $token = $startResponse->json('token');
+
         $this->actingAs($admin)
-            ->post(route('admin.siswa.credentials.print'), ['kelas_id' => (string) $selectedClass->id])
-            ->assertRedirect(route('admin.siswa.credentials.print.show', absolute: false));
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => $token])
+            ->assertOk()
+            ->assertJson([
+                'completed' => true,
+                'processed' => 1,
+                'total' => 1,
+                'has_credentials' => true,
+            ]);
 
         $this->actingAs($admin)
             ->get(route('admin.siswa.credentials.print.show'))
@@ -301,6 +328,99 @@ class SiswaControllerTest extends TestCase
 
         $this->assertTrue($selectedUser->refresh()->must_change_password);
         $this->assertFalse($otherUser->refresh()->must_change_password);
+    }
+
+    public function test_admin_can_process_mass_credential_printing_in_batches_of_fifty(): void
+    {
+        config(['hashing.bcrypt.rounds' => 4]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $class = $this->createKelas('X RPL 3');
+        $studentUsers = [];
+
+        foreach (range(1, 51) as $index) {
+            $user = User::factory()->create(['role' => 'siswa']);
+            $studentUsers[] = $user;
+
+            Siswa::create([
+                'user_id' => $user->id,
+                'kelas_id' => $class->id,
+                'nisn' => str_pad((string) $index, 10, '0', STR_PAD_LEFT),
+                'nama_lengkap' => "Siswa Batch {$index}",
+                'status_siswa' => 'aktif',
+            ]);
+        }
+
+        $startResponse = $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print'), ['kelas_id' => (string) $class->id])
+            ->assertOk()
+            ->assertJson(['total' => 51]);
+        $token = $startResponse->json('token');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => $token])
+            ->assertOk()
+            ->assertJson([
+                'completed' => false,
+                'processed' => 50,
+                'total' => 51,
+            ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => $token])
+            ->assertOk()
+            ->assertJson([
+                'completed' => true,
+                'processed' => 51,
+                'total' => 51,
+                'has_credentials' => true,
+            ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.credentials.print.show'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Siswa/Credentials')
+                ->has('credentials', 51)
+                ->has('issues', 0));
+
+        $this->assertTrue(collect($studentUsers)->every(
+            static fn (User $user): bool => $user->refresh()->must_change_password,
+        ));
+    }
+
+    public function test_admin_credentials_print_reports_students_without_a_student_account(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $misassignedUser = User::factory()->create([
+            'role' => 'admin',
+            'password' => 'unchanged-password',
+            'must_change_password' => false,
+        ]);
+        Siswa::create([
+            'user_id' => $misassignedUser->id,
+            'nama_lengkap' => 'Akun Tidak Sesuai',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $startResponse = $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print'), [])
+            ->assertOk()
+            ->assertJson(['total' => 1]);
+        $token = $startResponse->json('token');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.siswa.credentials.print.batch'), ['token' => $token])
+            ->assertOk()
+            ->assertJson([
+                'completed' => true,
+                'processed' => 1,
+                'has_credentials' => false,
+                'issue_count' => 1,
+            ])
+            ->assertJsonPath('issues.0', 'Akun Tidak Sesuai: akun pengguna tidak tersedia atau bukan akun siswa; siswa ini dilewati.');
+
+        $this->assertTrue(Hash::check('unchanged-password', $misassignedUser->refresh()->password));
+        $this->assertFalse($misassignedUser->must_change_password);
     }
 
     public function test_admin_can_reset_active_student_password(): void

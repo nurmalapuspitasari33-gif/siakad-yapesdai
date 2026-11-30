@@ -151,6 +151,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
 
         Route::post('siswa/credentials/print', [AdminSiswaController::class, 'printCredentials'])
             ->name('siswa.credentials.print');
+        Route::post('siswa/credentials/print/batch', [AdminSiswaController::class, 'printCredentialsBatch'])
+            ->name('siswa.credentials.print.batch');
         Route::get('siswa/credentials/print', [AdminSiswaController::class, 'showCredentialsPrint'])
             ->name('siswa.credentials.print.show');
         Route::patch('siswa/batch-kelas', [AdminSiswaController::class, 'batchUpdateKelas'])

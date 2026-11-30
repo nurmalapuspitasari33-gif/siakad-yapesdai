@@ -14,6 +14,8 @@ use App\Support\SpreadsheetFile;
 use App\Support\StudentIdentity;
 use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SiswaController extends Controller
 {
+    private const CREDENTIAL_PRINT_BATCH_SIZE = 50;
+
     private const IMPORT_HEADERS = [
         'nisn',
         'nis',
@@ -702,7 +706,7 @@ class SiswaController extends Controller
         );
     }
 
-    public function printCredentials(Request $request, UsernameGenerator $usernames): RedirectResponse
+    public function printCredentials(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'siswa_id' => [
@@ -737,67 +741,197 @@ class SiswaController extends Controller
             ]);
         }
 
-        $studentsQuery = Siswa::query()
-            ->where('status_siswa', 'aktif')
-            ->whereHas('user', fn (Builder $query): Builder => $query->where('role', 'siswa'))
-            ->with(['user:id,username', 'kelas:id,nama_kelas'])
-            ->when(
-                isset($validated['siswa_id']),
-                fn (Builder $query): Builder => $query->whereKey($validated['siswa_id']),
-            )
-            ->when(
-                ($validated['kelas_id'] ?? null) === 'tanpa_kelas',
-                fn (Builder $query): Builder => $query->whereNull('kelas_id'),
-            )
-            ->when(
-                filled($validated['kelas_id'] ?? null) && $validated['kelas_id'] !== 'tanpa_kelas',
-                fn (Builder $query): Builder => $query->where('kelas_id', $validated['kelas_id']),
-            )
-            ->when(
-                filled($validated['program_keahlian_id'] ?? null),
-                fn (Builder $query): Builder => $query->where('program_keahlian_id', $validated['program_keahlian_id']),
-            )
-            ->when(
-                filled($validated['konsentrasi_keahlian_id'] ?? null),
-                fn (Builder $query): Builder => $query->where('konsentrasi_keahlian_id', $validated['konsentrasi_keahlian_id']),
-            )
-            ->orderBy('nama_lengkap');
+        $studentsQuery = $this->credentialStudentsQuery($validated);
+        $total = (clone $studentsQuery)->count();
 
-        $credentials = DB::transaction(function () use ($studentsQuery, $usernames): array {
-            return $studentsQuery->lockForUpdate()->get()->map(function (Siswa $siswa) use ($usernames): array {
-                $user = $siswa->user;
-                $username = $user->username ?: $usernames->generate($siswa->nama_lengkap);
-                $password = Str::password(16);
-
-                $user->forceFill([
-                    'username' => $username,
-                    'password' => Hash::make($password),
-                    'must_change_password' => true,
-                ])->save();
-
-                return [
-                    'nama_lengkap' => $siswa->nama_lengkap,
-                    'kelas' => $siswa->kelas?->nama_kelas ?? 'Belum ditentukan',
-                    'nis' => $siswa->nis,
-                    'nisn' => $siswa->nisn,
-                    'username' => $username,
-                    'password' => $password,
-                ];
-            })->all();
-        });
-
-        if ($credentials === []) {
-            return back()->with('error', 'Tidak ada akun siswa aktif yang cocok dengan pilihan cetak.');
+        if ($total === 0) {
+            return response()->json([
+                'message' => 'Tidak ada akun siswa aktif yang cocok dengan pilihan cetak.',
+            ], 422);
         }
 
-        $request->session()->put('student_credentials_to_print', $credentials);
+        $maxId = (clone $studentsQuery)->max('id');
+        $token = Str::uuid()->toString();
 
-        return to_route('admin.siswa.credentials.print.show');
+        $request->session()->forget([
+            'student_credentials_to_print',
+            'student_credentials_print_issues',
+        ]);
+        $request->session()->put('student_credentials_print_job', [
+            'token' => $token,
+            'filters' => $validated,
+            'cursor' => 0,
+            'max_id' => (int) $maxId,
+            'total' => $total,
+            'processed' => 0,
+            'credentials' => [],
+            'issues' => [],
+        ]);
+
+        return response()->json([
+            'token' => $token,
+            'total' => $total,
+            'processed' => 0,
+        ]);
+    }
+
+    public function printCredentialsBatch(Request $request, UsernameGenerator $usernames): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'uuid'],
+        ]);
+        $job = $request->session()->get('student_credentials_print_job');
+
+        if (
+            ! is_array($job)
+            || ! is_string($job['token'] ?? null)
+            || ! hash_equals($job['token'], $validated['token'])
+            || ! is_array($job['filters'] ?? null)
+        ) {
+            return response()->json([
+                'message' => 'Sesi cetak kredensial tidak ditemukan atau sudah kedaluwarsa. Mulai ulang proses cetak.',
+            ], 409);
+        }
+
+        $students = $this->credentialStudentsQuery($job['filters'])
+            ->where('siswas.id', '>', $job['cursor'])
+            ->where('siswas.id', '<=', $job['max_id'])
+            ->with('kelas:id,nama_kelas')
+            ->orderBy('siswas.id')
+            ->limit(self::CREDENTIAL_PRINT_BATCH_SIZE)
+            ->get([
+                'siswas.id',
+                'siswas.user_id',
+                'siswas.kelas_id',
+                'siswas.nama_lengkap',
+                'siswas.nis',
+                'siswas.nisn',
+            ]);
+
+        $batchCredentials = [];
+        $batchIssues = [];
+        $firstStudentId = $students->first()?->id;
+        $lastStudentId = $students->last()?->id;
+
+        if ($students->isNotEmpty()) {
+            try {
+                $batchResult = DB::transaction(function () use ($students, $usernames): array {
+                    $users = User::query()
+                        ->whereKey($students->pluck('user_id')->filter()->unique())
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy('id');
+                    $credentials = [];
+                    $issues = [];
+
+                    foreach ($students as $siswa) {
+                        $user = $siswa->user_id ? $users->get($siswa->user_id) : null;
+
+                        if (! $user || $user->role !== 'siswa') {
+                            $issues[] = "{$siswa->nama_lengkap}: akun pengguna tidak tersedia atau bukan akun siswa; siswa ini dilewati.";
+
+                            continue;
+                        }
+
+                        $username = filled($user->username)
+                            ? $user->username
+                            : $usernames->generate($siswa->nama_lengkap);
+                        $password = Str::password(16);
+
+                        $user->forceFill([
+                            'username' => $username,
+                            'password' => Hash::make($password),
+                            'must_change_password' => true,
+                        ]);
+
+                        if (! $user->save()) {
+                            $issues[] = "{$siswa->nama_lengkap}: kredensial tidak berhasil disimpan; siswa ini dilewati.";
+
+                            continue;
+                        }
+
+                        $credentials[] = [
+                            'nama_lengkap' => $siswa->nama_lengkap,
+                            'kelas' => $siswa->kelas?->nama_kelas ?? 'Belum ditentukan',
+                            'nis' => $siswa->nis,
+                            'nisn' => $siswa->nisn,
+                            'username' => $username,
+                            'password' => $password,
+                        ];
+                    }
+
+                    return [
+                        'credentials' => $credentials,
+                        'issues' => $issues,
+                    ];
+                });
+
+                $batchCredentials = $batchResult['credentials'];
+                $batchIssues = $batchResult['issues'];
+            } catch (QueryException $exception) {
+                Log::error('Batch cetak kredensial siswa gagal disimpan.', [
+                    'admin_id' => $request->user()->id,
+                    'first_siswa_id' => $firstStudentId,
+                    'last_siswa_id' => $lastStudentId,
+                    'exception' => $exception,
+                ]);
+                $batchIssues[] = "Batch siswa ID {$firstStudentId}–{$lastStudentId} gagal disimpan. Perubahan pada batch ini dibatalkan.";
+            }
+        }
+
+        $job['cursor'] = $lastStudentId ?? $job['max_id'];
+        $job['processed'] += $students->count();
+        $job['credentials'] = [...$job['credentials'], ...$batchCredentials];
+        $job['issues'] = [...$job['issues'], ...$batchIssues];
+
+        if ($students->isEmpty()) {
+            $job['cursor'] = $job['max_id'];
+        }
+
+        $completed = $job['cursor'] >= $job['max_id'];
+
+        if (! $completed) {
+            $request->session()->put('student_credentials_print_job', $job);
+
+            return response()->json([
+                'completed' => false,
+                'processed' => $job['processed'],
+                'total' => $job['total'],
+                'issue_count' => count($job['issues']),
+            ]);
+        }
+
+        $credentials = $job['credentials'];
+        usort(
+            $credentials,
+            static fn (array $left, array $right): int => strcasecmp($left['nama_lengkap'], $right['nama_lengkap']),
+        );
+        $issues = $job['issues'];
+
+        if ($credentials !== []) {
+            $request->session()->put('student_credentials_to_print', $credentials);
+            $request->session()->put('student_credentials_print_issues', $issues);
+        } elseif ($issues === []) {
+            $issues[] = 'Tidak ada kredensial yang berhasil dibuat. Silakan periksa data siswa dan coba lagi.';
+        }
+
+        $request->session()->forget('student_credentials_print_job');
+
+        return response()->json([
+            'completed' => true,
+            'processed' => $job['processed'],
+            'total' => $job['total'],
+            'has_credentials' => $credentials !== [],
+            'issue_count' => count($issues),
+            'issues' => array_slice($issues, 0, 5),
+            'message' => $credentials === [] ? $issues[0] : null,
+        ]);
     }
 
     public function showCredentialsPrint(Request $request): Response|RedirectResponse
     {
         $credentials = $request->session()->pull('student_credentials_to_print');
+        $issues = $request->session()->pull('student_credentials_print_issues', []);
 
         if (! is_array($credentials) || $credentials === []) {
             return to_route('admin.siswa.index')->with('error', 'Kredensial cetak sudah tidak tersedia. Silakan buat ulang.');
@@ -805,7 +939,37 @@ class SiswaController extends Controller
 
         return Inertia::render('Admin/Siswa/Credentials', [
             'credentials' => $credentials,
+            'issues' => is_array($issues) ? $issues : [],
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function credentialStudentsQuery(array $filters): Builder
+    {
+        return Siswa::query()
+            ->where('status_siswa', 'aktif')
+            ->when(
+                isset($filters['siswa_id']),
+                fn (Builder $query): Builder => $query->whereKey($filters['siswa_id']),
+            )
+            ->when(
+                ($filters['kelas_id'] ?? null) === 'tanpa_kelas',
+                fn (Builder $query): Builder => $query->whereNull('kelas_id'),
+            )
+            ->when(
+                filled($filters['kelas_id'] ?? null) && $filters['kelas_id'] !== 'tanpa_kelas',
+                fn (Builder $query): Builder => $query->where('kelas_id', $filters['kelas_id']),
+            )
+            ->when(
+                filled($filters['program_keahlian_id'] ?? null),
+                fn (Builder $query): Builder => $query->where('program_keahlian_id', $filters['program_keahlian_id']),
+            )
+            ->when(
+                filled($filters['konsentrasi_keahlian_id'] ?? null),
+                fn (Builder $query): Builder => $query->where('konsentrasi_keahlian_id', $filters['konsentrasi_keahlian_id']),
+            );
     }
 
     public function store(Request $request, UsernameGenerator $usernames): RedirectResponse
