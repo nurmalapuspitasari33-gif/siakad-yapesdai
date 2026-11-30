@@ -1,13 +1,13 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 const tabs = [
-    { id: 'gelombang', label: 'Gelombang Pendaftaran' },
+    { id: 'gelombang', label: 'Gelombang SPMB' },
     { id: 'banner', label: 'Hero Slider & Gambar' },
-    { id: 'konten', label: 'Jalur, Persyaratan & Kontak' },
+    { id: 'konten', label: 'Konten Beranda' },
 ];
 
 const emptyWave = {
@@ -20,6 +20,7 @@ const emptyWave = {
 };
 
 const emptyBanner = {
+    unit: 'smk',
     kicker: '',
     judul: '',
     subjudul: '',
@@ -77,14 +78,31 @@ function TextArea({ id, value, onChange, rows = 3 }) {
     );
 }
 
-export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents = {} }) {
-    const [activeTab, setActiveTab] = useState('gelombang');
+export default function SpmbCmsIndex(props) {
+    return <SpmbCmsPage key={props.unit ?? 'smk'} {...props} />;
+}
+
+function SpmbCmsPage({
+    gelombangs = [],
+    banners = [],
+    contents = {},
+    unit = 'smk',
+    unitName = "SMK Al Mu'allim Kesugihan",
+    units = [],
+}) {
+    const isSmk = unit === 'smk';
+    const availableTabs = isSmk ? tabs : tabs.filter((tab) => tab.id !== 'gelombang');
+    const [activeTab, setActiveTab] = useState(isSmk ? 'gelombang' : 'banner');
     const [editingWave, setEditingWave] = useState(null);
     const [editingBanner, setEditingBanner] = useState(null);
     const [isBannerSubmitting, setIsBannerSubmitting] = useState(false);
     const waveForm = useForm(emptyWave);
-    const bannerForm = useForm(emptyBanner);
+    const bannerDefaults = isSmk
+        ? { ...emptyBanner, unit }
+        : { ...emptyBanner, unit, cta_label: 'Lihat Informasi', cta_url: '/#jalur-seleksi' };
+    const bannerForm = useForm(bannerDefaults);
     const contentsForm = useForm({
+        unit,
         ...emptyContents,
         ...contents,
         kontak: { ...emptyContents.kontak, ...(contents.kontak ?? {}) },
@@ -120,6 +138,7 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
         setEditingBanner(banner);
         bannerForm.clearErrors();
         bannerForm.setData(banner ? {
+            unit,
             kicker: banner.kicker,
             judul: banner.judul,
             subjudul: banner.subjudul,
@@ -128,7 +147,7 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
             cta_url: banner.cta_url,
             urutan: banner.urutan,
             is_active: banner.is_active,
-        } : emptyBanner);
+        } : bannerDefaults);
     };
 
     const submitBanner = (event) => {
@@ -194,22 +213,53 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
             return;
         }
 
-        bannerAction.delete(route('admin.spmb-cms.banner.destroy', banner.id), { preserveScroll: true });
+        bannerAction.delete(
+            route('admin.spmb-cms.banner.destroy', { banner: banner.id, unit }),
+            { preserveScroll: true },
+        );
     };
 
     return (
         <DashboardLayout
-            title="Gelombang & Konten SPMB"
-            subtitle="Kelola periode penerimaan dan seluruh informasi yang ditampilkan di Portal SPMB."
+            title="CMS Beranda & SPMB"
+            subtitle="Kelola gelombang SPMB serta banner dan informasi beranda per unit lembaga."
             roleLabel="Administrator"
             navigation={AdminNavigationItems('spmb-cms')}
         >
-            <Head title="Gelombang & Konten SPMB" />
+            <Head title="CMS Beranda YAPESDAI" />
 
             <div className="flex flex-col gap-6">
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="border-b border-slate-200 bg-slate-50 p-4 sm:px-6 sm:py-5">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-900">Konten per Unit Lembaga</h2>
+                                <p className="mt-1 text-xs text-slate-600">Mengatur banner dan informasi beranda untuk unit terpilih.</p>
+                            </div>
+                            <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800">
+                                {unitName}
+                            </span>
+                        </div>
+                        <nav aria-label="Pilih unit lembaga" className="mt-4 flex gap-2 overflow-x-auto pb-1">
+                            {units.map((unitOption) => (
+                                <Link
+                                    key={unitOption.key}
+                                    href={route('admin.spmb-cms.index', { unit: unitOption.key })}
+                                    className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                                        unit === unitOption.key
+                                            ? 'border-indigo-700 bg-indigo-700 text-white'
+                                            : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400 hover:text-indigo-700'
+                                    }`}
+                                    aria-current={unit === unitOption.key ? 'page' : undefined}
+                                >
+                                    {unitOption.label}
+                                </Link>
+                            ))}
+                        </nav>
+                    </div>
+
                     <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain border-b border-slate-200 px-4 pt-3 no-scrollbar sm:px-6">
-                        {tabs.map((tab) => (
+                        {availableTabs.map((tab) => (
                             <button
                                 key={tab.id}
                                 type="button"
@@ -268,7 +318,7 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
                             <div>
                                 <div className="mb-3 flex items-center justify-between gap-3">
                                     <div>
-                                        <h2 className="font-bold text-slate-900">Gelombang Pendaftaran</h2>
+                                        <h2 className="font-bold text-slate-900">Gelombang SPMB SMK</h2>
                                         <p className="mt-1 text-sm text-slate-600">{gelombangs.length} gelombang terdaftar</p>
                                     </div>
                                 </div>
@@ -400,7 +450,7 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
                             className="flex flex-col gap-8 p-5 sm:p-7"
                         >
                             <ContentList
-                                title="Jalur Seleksi"
+                                title={isSmk ? 'Jalur Seleksi' : 'Program & Informasi Lembaga'}
                                 section="jalur_seleksi"
                                 rows={contentsForm.data.jalur_seleksi}
                                 onAdd={() => addContentRow('jalur_seleksi', { judul: '', badge: '', deskripsi: '', jadwal_kuota: '', status_buka: true })}
@@ -413,10 +463,10 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
                                     { key: 'deskripsi', label: 'Deskripsi', multiline: true },
                                     { key: 'jadwal_kuota', label: 'Jadwal / Kuota', multiline: true },
                                 ]}
-                                withOpenStatus
+                                withOpenStatus={isSmk}
                             />
                             <ContentList
-                                title="Persyaratan & Biaya"
+                                title={isSmk ? 'Persyaratan & Biaya' : 'Persyaratan & Informasi'}
                                 section="persyaratan"
                                 rows={contentsForm.data.persyaratan}
                                 onAdd={() => addContentRow('persyaratan', { judul: '', deskripsi: '' })}
@@ -429,7 +479,7 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
                                 ]}
                             />
                             <ContentList
-                                title="Alur Pendaftaran"
+                                title={isSmk ? 'Alur Pendaftaran' : 'Alur Informasi'}
                                 section="alur"
                                 rows={contentsForm.data.alur}
                                 onAdd={() => addContentRow('alur', { judul: '', deskripsi: '' })}
@@ -445,7 +495,11 @@ export default function SpmbCmsIndex({ gelombangs = [], banners = [], contents =
                             <section>
                                 <div className="mb-4">
                                     <h2 className="font-bold text-slate-900">Helpdesk & Kontak</h2>
-                                    <p className="mt-1 text-sm text-slate-600">Kontak ini muncul pada portal publik dan footer.</p>
+                                    <p className="mt-1 text-sm text-slate-600">
+                                        {isSmk
+                                            ? 'Kontak ini muncul pada portal publik dan footer.'
+                                            : 'Kontak unit ini muncul pada beranda publik dan footer.'}
+                                    </p>
                                 </div>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {[

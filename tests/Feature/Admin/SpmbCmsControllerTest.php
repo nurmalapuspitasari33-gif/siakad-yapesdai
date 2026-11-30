@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\GelombangSpmb;
 use App\Models\SpmbBanner;
+use App\Models\SpmbContent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -14,6 +15,13 @@ use Tests\TestCase;
 class SpmbCmsControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withHeader('Sec-Fetch-Site', 'same-origin');
+    }
 
     public function test_admin_can_create_activate_close_and_delete_an_unused_wave(): void
     {
@@ -96,7 +104,7 @@ class SpmbCmsControllerTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.spmb-cms.banner.store'), $payload)
-            ->assertRedirectToRoute('admin.spmb-cms.index');
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'smk']);
 
         $banner = SpmbBanner::query()->where('judul', 'Masa Depan Vokasi')->firstOrFail();
         $oldPath = $banner->gambar_path;
@@ -111,7 +119,7 @@ class SpmbCmsControllerTest extends TestCase
                 '_method' => 'put',
                 ...$payload,
             ])
-            ->assertRedirectToRoute('admin.spmb-cms.index');
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'smk']);
 
         $banner->refresh();
         $this->assertSame('Vokasi Siap Kerja', $banner->judul);
@@ -127,7 +135,7 @@ class SpmbCmsControllerTest extends TestCase
                 '_method' => 'put',
                 ...$payload,
             ])
-            ->assertRedirectToRoute('admin.spmb-cms.index');
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'smk']);
 
         $banner->refresh();
         $this->assertSame('Vokasi Siap Kerja dengan Gambar', $banner->judul);
@@ -137,7 +145,7 @@ class SpmbCmsControllerTest extends TestCase
 
         $this->actingAs($admin)
             ->delete(route('admin.spmb-cms.banner.destroy', $banner))
-            ->assertRedirectToRoute('admin.spmb-cms.index');
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'smk']);
 
         $this->assertDatabaseMissing('spmb_banners', ['id' => $banner->id]);
         Storage::disk('public')->assertMissing($banner->gambar_path);
@@ -173,7 +181,7 @@ class SpmbCmsControllerTest extends TestCase
             ])
             ->assertSessionHasErrors(['gambar']);
 
-        $this->assertDatabaseCount('spmb_banners', 0);
+        $this->assertDatabaseMissing('spmb_banners', ['judul' => 'Judul']);
     }
 
     public function test_admin_can_update_portal_content_and_it_is_rendered_from_database(): void
@@ -214,7 +222,7 @@ class SpmbCmsControllerTest extends TestCase
                     'alamat' => 'Kesugihan, Cilacap',
                 ],
             ])
-            ->assertRedirectToRoute('admin.spmb-cms.index');
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'smk']);
 
         $this->get(route('home'))
             ->assertOk()
@@ -229,8 +237,85 @@ class SpmbCmsControllerTest extends TestCase
                 ->where('statistics.registration_open', true));
 
         $this->assertDatabaseHas('spmb_contents', [
+            'unit' => 'smk',
             'content_key' => 'jalur_seleksi',
         ]);
+    }
+
+    public function test_admin_can_manage_each_institution_content_without_changing_smk_content(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $smkContent = SpmbContent::create([
+            'unit' => 'smk',
+            'content_key' => 'jalur_seleksi',
+            'content' => [[
+                'judul' => 'Konten SMK Lama',
+                'badge' => 'SMK',
+                'deskripsi' => 'Konten SMK yang sudah tersimpan.',
+                'jadwal_kuota' => 'Jadwal SMK',
+                'status_buka' => true,
+            ]],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.spmb-cms.index', ['unit' => 'mts']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/SpmbCms/Index')
+                ->where('unit', 'mts')
+                ->has('units', 4)
+                ->has('banners', 1)
+                ->where('contents.jalur_seleksi.0.judul', 'Informasi Program Pendidikan'));
+
+        $this->actingAs($admin)
+            ->put(route('admin.spmb-cms.contents.update'), [
+                'unit' => 'mts',
+                'jalur_seleksi' => [[
+                    'judul' => 'Program MTs Terbaru',
+                    'badge' => 'MTs',
+                    'deskripsi' => 'Informasi program MTs yang diperbarui.',
+                    'jadwal_kuota' => 'Hubungi lembaga.',
+                    'status_buka' => true,
+                ]],
+                'persyaratan' => [[
+                    'judul' => 'Informasi Pendaftaran MTs',
+                    'deskripsi' => 'Hubungi lembaga untuk detail persyaratan.',
+                ]],
+                'alur' => [[
+                    'judul' => 'Hubungi MTs',
+                    'deskripsi' => 'Dapatkan informasi pendaftaran.',
+                ]],
+                'kontak' => [
+                    'nomor_whatsapp' => '',
+                    'nomor_telepon' => '',
+                    'email' => '',
+                    'alamat' => '',
+                ],
+            ])
+            ->assertRedirectToRoute('admin.spmb-cms.index', ['unit' => 'mts']);
+
+        $this->assertSame('Konten SMK Lama', $smkContent->refresh()->content[0]['judul']);
+        $this->assertSame(
+            'Program MTs Terbaru',
+            SpmbContent::query()
+                ->where('unit', 'mts')
+                ->where('content_key', 'jalur_seleksi')
+                ->firstOrFail()
+                ->content[0]['judul'],
+        );
+
+        $this->get(route('home', ['unit' => 'mts']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Welcome')
+                ->where('unit', 'mts')
+                ->where('pathways.0.judul', 'Program MTs Terbaru'));
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('unit', 'smk')
+                ->where('pathways.0.judul', 'Konten SMK Lama'));
     }
 
     public function test_admin_cms_is_not_available_to_non_admin_users(): void

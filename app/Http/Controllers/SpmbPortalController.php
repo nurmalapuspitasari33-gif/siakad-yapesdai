@@ -7,6 +7,7 @@ use App\Models\ProgramKeahlian;
 use App\Models\SpmbBanner;
 use App\Models\SpmbContent;
 use App\Models\TahunAjaran;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -14,24 +15,37 @@ use Inertia\Response;
 
 class SpmbPortalController extends Controller
 {
-    public function __invoke(): Response
+    public function __invoke(Request $request): Response
     {
-        $wave = GelombangSpmb::query()
-            ->where('is_active', true)
-            ->latest('tanggal_mulai')
-            ->first();
+        $requestedUnit = $request->query('unit');
+        $unit = is_string($requestedUnit) && array_key_exists($requestedUnit, SpmbContent::UNITS)
+            ? $requestedUnit
+            : 'smk';
+        $isSmk = $unit === 'smk';
+        $wave = $isSmk
+            ? GelombangSpmb::query()
+                ->where('is_active', true)
+                ->latest('tanggal_mulai')
+                ->first()
+            : null;
         $registrationOpen = $wave !== null
             && today()->greaterThanOrEqualTo($wave->tanggal_mulai)
             && today()->lessThanOrEqualTo($wave->tanggal_selesai);
         $contents = SpmbContent::query()
+            ->where('unit', $unit)
             ->get()
             ->mapWithKeys(fn (SpmbContent $content): array => [$content->content_key => $content->content]);
-        $tahunAjaran = TahunAjaran::query()->where('is_aktif', true)->first();
-        $programKeahlians = ProgramKeahlian::query()
-            ->with('konsentrasiKeahlians:id,program_keahlian_id,nama_konsentrasi')
-            ->orderBy('nama_jurusan')
-            ->get(['id', 'kode_jurusan', 'nama_jurusan']);
+        $tahunAjaran = $isSmk
+            ? TahunAjaran::query()->where('is_aktif', true)->first()
+            : null;
+        $programKeahlians = $isSmk
+            ? ProgramKeahlian::query()
+                ->with('konsentrasiKeahlians:id,program_keahlian_id,nama_konsentrasi')
+                ->orderBy('nama_jurusan')
+                ->get(['id', 'kode_jurusan', 'nama_jurusan'])
+            : collect();
         $slides = SpmbBanner::query()
+            ->where('unit', $unit)
             ->where('is_active', true)
             ->orderBy('urutan')
             ->orderBy('id')
@@ -55,6 +69,11 @@ class SpmbPortalController extends Controller
             ->values();
 
         return Inertia::render('Welcome', [
+            'unit' => $unit,
+            'institution' => ['key' => $unit, ...SpmbContent::UNITS[$unit]],
+            'units' => collect(SpmbContent::UNITS)
+                ->map(fn (array $unitData, string $key): array => ['key' => $key, ...$unitData])
+                ->values(),
             'canLogin' => Route::has('login'),
             'canRegister' => Route::has('register'),
             'programKeahlians' => $programKeahlians,

@@ -43,6 +43,25 @@ class WelcomePageTest extends TestCase
                 ->where('canRegister', true));
     }
 
+    public function test_homepage_displays_default_content_for_each_non_smk_institution(): void
+    {
+        foreach ([
+            'mts' => 'Madrasah Tsanawiyah YAPESDAI',
+            'ma' => 'Madrasah Aliyah / Ulya YAPESDAI',
+            'ponpes' => 'Pondok Pesantren Al Fiel Kesugihan',
+        ] as $unit => $institutionName) {
+            $this->get(route('home', ['unit' => $unit]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Welcome')
+                    ->where('unit', $unit)
+                    ->where('institution.name', $institutionName)
+                    ->where('slides.0.judul', 'Selamat Datang di '.$institutionName)
+                    ->where('pathways.0.judul', 'Informasi Program Pendidikan')
+                    ->where('requirements.0.judul', 'Informasi Pendaftaran'));
+        }
+    }
+
     public function test_portal_shows_closed_status_when_no_wave_is_active(): void
     {
         $this->get('/')

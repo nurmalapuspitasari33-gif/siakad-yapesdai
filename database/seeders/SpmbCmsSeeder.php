@@ -42,8 +42,8 @@ class SpmbCmsSeeder extends Seeder
             ],
         ] as $banner) {
             SpmbBanner::query()->firstOrCreate(
-                ['judul' => $banner['judul']],
-                [...$banner, 'is_active' => true],
+                ['unit' => 'smk', 'judul' => $banner['judul']],
+                [...$banner, 'unit' => 'smk', 'is_active' => true],
             );
         }
 
@@ -135,7 +135,7 @@ class SpmbCmsSeeder extends Seeder
 
         foreach ($defaultContents as $contentKey => $content) {
             $contentRecord = SpmbContent::query()->firstOrCreate(
-                ['content_key' => $contentKey],
+                ['unit' => 'smk', 'content_key' => $contentKey],
                 ['content' => $content],
             );
 

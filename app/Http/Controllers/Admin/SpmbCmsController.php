@@ -11,15 +11,26 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
 class SpmbCmsController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $requestedUnit = $request->query('unit');
+        $unit = is_string($requestedUnit) && array_key_exists($requestedUnit, SpmbContent::UNITS)
+            ? $requestedUnit
+            : 'smk';
+
         return Inertia::render('Admin/SpmbCms/Index', [
+            'unit' => $unit,
+            'unitName' => SpmbContent::UNITS[$unit]['name'],
+            'units' => collect(SpmbContent::UNITS)
+                ->map(fn (array $unitData, string $key): array => ['key' => $key, ...$unitData])
+                ->values(),
             'gelombangs' => GelombangSpmb::query()
                 ->withCount('pendaftaranSpmbs')
                 ->orderByDesc('is_active')
@@ -31,6 +42,7 @@ class SpmbCmsController extends Controller
                     'tanggal_selesai' => $wave->tanggal_selesai->format('Y-m-d'),
                 ]),
             'banners' => SpmbBanner::query()
+                ->where('unit', $unit)
                 ->orderBy('urutan')
                 ->orderBy('id')
                 ->get()
@@ -41,6 +53,7 @@ class SpmbCmsController extends Controller
                         : null,
                 ]),
             'contents' => SpmbContent::query()
+                ->where('unit', $unit)
                 ->get()
                 ->mapWithKeys(fn (SpmbContent $content): array => [
                     $content->content_key => $content->content,
@@ -121,6 +134,7 @@ class SpmbCmsController extends Controller
         try {
             SpmbBanner::create([
                 ...$validated,
+                'unit' => $validated['unit'] ?? 'smk',
                 'gambar_path' => $path,
             ]);
         } catch (Throwable $exception) {
@@ -131,7 +145,7 @@ class SpmbCmsController extends Controller
             throw $exception;
         }
 
-        return to_route('admin.spmb-cms.index')
+        return to_route('admin.spmb-cms.index', ['unit' => $validated['unit'] ?? 'smk'])
             ->with('success', 'Slide portal berhasil ditambahkan.');
     }
 
@@ -149,6 +163,7 @@ class SpmbCmsController extends Controller
         try {
             $banner->update([
                 ...$validated,
+                'unit' => $validated['unit'] ?? $banner->unit,
                 ...(is_string($newPath) ? ['gambar_path' => $newPath] : []),
             ]);
         } catch (Throwable $exception) {
@@ -163,12 +178,13 @@ class SpmbCmsController extends Controller
             $this->deleteStoredFile($oldPath, 'Gambar banner lama gagal dihapus setelah penggantian.');
         }
 
-        return to_route('admin.spmb-cms.index')
+        return to_route('admin.spmb-cms.index', ['unit' => $validated['unit'] ?? $banner->unit])
             ->with('success', 'Slide portal berhasil diperbarui.');
     }
 
     public function destroyBanner(SpmbBanner $banner): RedirectResponse
     {
+        $unit = $banner->unit;
         $path = $banner->gambar_path;
         $banner->delete();
 
@@ -176,13 +192,14 @@ class SpmbCmsController extends Controller
             $this->deleteStoredFile($path, 'Gambar banner gagal dihapus dari penyimpanan.');
         }
 
-        return to_route('admin.spmb-cms.index')
+        return to_route('admin.spmb-cms.index', ['unit' => $unit])
             ->with('success', 'Slide portal berhasil dihapus.');
     }
 
     public function updateContents(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'unit' => ['sometimes', 'string', Rule::in(array_keys(SpmbContent::UNITS))],
             'jalur_seleksi' => ['required', 'array', 'min:1', 'max:20'],
             'jalur_seleksi.*.judul' => ['required', 'string', 'max:120'],
             'jalur_seleksi.*.badge' => ['nullable', 'string', 'max:80'],
@@ -200,17 +217,18 @@ class SpmbCmsController extends Controller
             'kontak.email' => ['nullable', 'email', 'max:255'],
             'kontak.alamat' => ['nullable', 'string', 'max:1000'],
         ]);
+        $unit = $validated['unit'] ?? 'smk';
 
-        DB::transaction(function () use ($validated): void {
+        DB::transaction(function () use ($validated, $unit): void {
             foreach (['jalur_seleksi', 'persyaratan', 'alur', 'kontak'] as $contentKey) {
                 SpmbContent::query()->updateOrCreate(
-                    ['content_key' => $contentKey],
+                    ['unit' => $unit, 'content_key' => $contentKey],
                     ['content' => $validated[$contentKey]],
                 );
             }
         });
 
-        return to_route('admin.spmb-cms.index')
+        return to_route('admin.spmb-cms.index', ['unit' => $unit])
             ->with('success', 'Konten portal SPMB berhasil disimpan.');
     }
 
@@ -235,6 +253,7 @@ class SpmbCmsController extends Controller
     private function bannerRules(): array
     {
         return [
+            'unit' => ['sometimes', 'string', Rule::in(array_keys(SpmbContent::UNITS))],
             'kicker' => ['required', 'string', 'max:180'],
             'judul' => ['required', 'string', 'max:255'],
             'subjudul' => ['required', 'string', 'max:2000'],

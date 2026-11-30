@@ -4,6 +4,9 @@ export default function PublicSiteFooter() {
     const { props } = usePage();
     const pengaturanSekolah = props.pengaturanSekolah ?? {};
     const portalContacts = props.portalContacts ?? {};
+    const unit = props.unit ?? 'smk';
+    const institution = props.institution ?? {};
+    const homeHref = route('home', { unit });
     const contactHref = portalContacts.email
         ? `mailto:${portalContacts.email}`
         : portalContacts.nomor_whatsapp
@@ -42,8 +45,8 @@ export default function PublicSiteFooter() {
                         <Link href={route('login')} className="transition hover:text-brand-gold">
                             Sistem Akademik
                         </Link>
-                        <Link href={route('spmb.home')} className="transition hover:text-brand-gold">
-                            Informasi SPMB
+                        <Link href={homeHref} className="transition hover:text-brand-gold">
+                            {unit === 'smk' ? 'Informasi SPMB' : `Beranda ${institution.label ?? 'YAPESDAI'}`}
                         </Link>
                         <a
                             href="https://smk.yapesdai.online"

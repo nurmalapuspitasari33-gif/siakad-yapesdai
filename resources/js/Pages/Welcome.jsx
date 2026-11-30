@@ -112,6 +112,25 @@ const defaultProcessSteps = [
     },
 ];
 
+const defaultInstitutionProcessSteps = [
+    {
+        judul: 'Hubungi Lembaga',
+        deskripsi: 'Tanyakan program dan jadwal pendidikan yang tersedia.',
+    },
+    {
+        judul: 'Dapatkan Informasi',
+        deskripsi: 'Pelajari persyaratan dan ketentuan dari lembaga.',
+    },
+    {
+        judul: 'Lengkapi Persyaratan',
+        deskripsi: 'Siapkan dokumen sesuai informasi resmi lembaga.',
+    },
+    {
+        judul: 'Ikuti Proses Pendaftaran',
+        deskripsi: 'Ikuti arahan panitia atau pengelola lembaga.',
+    },
+];
+
 function StatisticsIcon({ name }) {
     const icons = {
         competencies: (
@@ -171,23 +190,34 @@ export default function Welcome({
     statistics = {},
     portalContacts = {},
     tahunAjaranAktif = null,
+    unit = 'smk',
+    institution = {},
+    units = [],
 }) {
     const [activeSlide, setActiveSlide] = useState(0);
     const [autoSlideResetKey, setAutoSlideResetKey] = useState(0);
     const [isHeroPaused, setIsHeroPaused] = useState(false);
+    const isSmk = unit === 'smk';
+    const currentInstitution = institution.name
+        ? institution
+        : units.find((unitOption) => unitOption.key === unit) ?? {};
     const displaySlides = slides.length > 0 ? slides : [null];
     const registerHref = auth?.user || !canRegister ? route('login') : route('register');
     const sortedProgramKeahlians = [...programKeahlians].sort((first, second) =>
         (first.kode_jurusan ?? '').localeCompare(second.kode_jurusan ?? '', undefined, { numeric: true }),
     );
-    const displayPathways = (pathways.length > 0 ? pathways : defaultPathways).map((pathway, index) => ({
+    const displayPathways = (pathways.length > 0 ? pathways : (isSmk ? defaultPathways : [])).map((pathway, index) => ({
         ...pathway,
         syarat_utama: pathway.syarat_utama
-            || defaultPathways[index]?.syarat_utama
-            || 'Gunakan NIK 16 digit dan lengkapi dokumen sesuai ketentuan sekolah.',
+            || (isSmk
+                ? defaultPathways[index]?.syarat_utama
+                    || 'Gunakan NIK 16 digit dan lengkapi dokumen sesuai ketentuan sekolah.'
+                : ''),
     }));
-    const displayRequirements = requirements.length > 0 ? requirements : defaultRequirements;
-    const displayProcessSteps = defaultProcessSteps.map((step, index) => ({
+    const displayRequirements = requirements.length > 0
+        ? requirements
+        : (isSmk ? defaultRequirements : []);
+    const displayProcessSteps = (isSmk ? defaultProcessSteps : defaultInstitutionProcessSteps).map((step, index) => ({
         ...step,
         ...(processSteps[index] ?? {}),
         number: String(index + 1).padStart(2, '0'),
@@ -202,28 +232,51 @@ export default function Welcome({
     const waveDateRange = wave?.tanggal_mulai && wave?.tanggal_selesai
         ? `${wave.tanggal_mulai} – ${wave.tanggal_selesai}`
         : 'JADWAL PENDAFTARAN AKTIF';
-    const statisticsItems = [
-        {
-            label: 'Program Keahlian',
-            value: statistics.competencies ?? 0,
-            icon: 'competencies',
-        },
-        {
-            label: 'Jalur Seleksi',
-            value: Math.max(3, Number(statistics.pathways) || 0),
-            icon: 'pathways',
-        },
-        {
-            label: waveDateRange,
-            value: wave?.nama_gelombang ?? (registrationIsOpen ? 'Pendaftaran Dibuka' : 'Pendaftaran Ditutup'),
-            icon: 'registration',
-        },
-        {
-            label: 'Pendaftaran Online',
-            value: 'NIK 16 Digit',
-            icon: 'identity',
-        },
-    ];
+    const statisticsItems = isSmk
+        ? [
+            {
+                label: 'Program Keahlian',
+                value: statistics.competencies ?? 0,
+                icon: 'competencies',
+            },
+            {
+                label: 'Jalur Seleksi',
+                value: Math.max(3, Number(statistics.pathways) || 0),
+                icon: 'pathways',
+            },
+            {
+                label: waveDateRange,
+                value: wave?.nama_gelombang ?? (registrationIsOpen ? 'Pendaftaran Dibuka' : 'Pendaftaran Ditutup'),
+                icon: 'registration',
+            },
+            {
+                label: 'Pendaftaran Online',
+                value: 'NIK 16 Digit',
+                icon: 'identity',
+            },
+        ]
+        : [
+            {
+                label: 'Lembaga Pendidikan',
+                value: currentInstitution.label ?? 'YAPESDAI',
+                icon: 'identity',
+            },
+            {
+                label: 'Informasi Program',
+                value: displayPathways.length,
+                icon: 'pathways',
+            },
+            {
+                label: 'Persyaratan',
+                value: displayRequirements.length,
+                icon: 'registration',
+            },
+            {
+                label: 'Kontak Informasi',
+                value: 'YAPESDAI',
+                icon: 'identity',
+            },
+        ];
     const academicYearLabel = wave?.tahun_ajaran
         || tahunAjaranAktif?.nama_tahun
         || tahunAjaranAktif?.tahun;
@@ -260,12 +313,29 @@ export default function Welcome({
 
     return (
         <>
-            <Head title="YAPESDAI | Portal SPMB" />
+            <Head title={`YAPESDAI | ${isSmk ? 'Portal SPMB' : currentInstitution.name ?? currentInstitution.label}`} />
 
             <main className="bg-white font-public text-slate-900">
+                <nav aria-label="Pilih unit pendidikan" className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-4 pt-5 sm:px-6 lg:px-8">
+                    {units.map((unitOption) => (
+                        <Link
+                            key={unitOption.key}
+                            href={route('home', { unit: unitOption.key })}
+                            aria-current={unit === unitOption.key ? 'page' : undefined}
+                            className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                                unit === unitOption.key
+                                    ? 'border-[#0B2C59] bg-[#0B2C59] text-white shadow-sm'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0B2C59] hover:text-[#0B2C59]'
+                            }`}
+                        >
+                            {unitOption.label}
+                        </Link>
+                    ))}
+                </nav>
+
                 <section
                     id="beranda"
-                    aria-label="Informasi utama SPMB"
+                    aria-label={isSmk ? 'Informasi utama SPMB' : `Informasi ${currentInstitution.name ?? 'lembaga'}`}
                     onMouseEnter={() => setIsHeroPaused(true)}
                     onMouseLeave={() => setIsHeroPaused(false)}
                     onTouchStart={() => setIsHeroPaused(true)}
@@ -303,7 +373,7 @@ export default function Welcome({
                                                 <p className={`text-xs font-bold uppercase tracking-[0.16em] sm:text-sm ${
                                                     hasImage ? 'text-amber-300' : 'text-[#004A99]'
                                                 }`}>
-                                                    {slide.kicker || DEFAULT_HERO_KICKER}
+                                                    {slide.kicker || (isSmk ? DEFAULT_HERO_KICKER : `Informasi Pendidikan · ${currentInstitution.label ?? 'YAPESDAI'}`)}
                                                 </p>
                                                 <h1 className={`font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl ${
                                                     hasImage ? 'text-white' : 'text-[#0B2C59]'
@@ -334,10 +404,12 @@ export default function Welcome({
                                                     {DEFAULT_HERO_KICKER}
                                                 </p>
                                                 <h1 className="font-display text-3xl font-extrabold leading-tight text-[#0B2C59] sm:text-4xl">
-                                                    Informasi Penerimaan Murid Baru
+                                                    {isSmk ? 'Informasi Penerimaan Murid Baru' : `Selamat Datang di ${currentInstitution.name ?? 'YAPESDAI'}`}
                                                 </h1>
                                                 <p className="text-sm leading-6 text-slate-700">
-                                                    Informasi SPMB dan pilihan program keahlian YAPESDAI.
+                                                    {isSmk
+                                                        ? 'Informasi SPMB dan pilihan program keahlian YAPESDAI.'
+                                                        : 'Informasi pendidikan, program, dan layanan lembaga YAPESDAI.'}
                                                 </p>
                                             </div>
                                         )}
@@ -411,27 +483,34 @@ export default function Welcome({
                         ))}
                     </div>
                     <div className="relative flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-white/15 px-4 py-2 text-center text-xs text-blue-100">
-                        {academicYearLabel && <span>Tahun Ajaran {academicYearLabel}</span>}
-                        {academicYearLabel && <span aria-hidden="true">·</span>}
-                        <span className="inline-flex items-center gap-2">
-                            {registrationIsOpen && (
-                                <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
-                                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                                </span>
-                            )}
-                            {registrationStatus}
-                        </span>
-                        {wave && (
+                        {isSmk ? (
                             <>
-                                <span aria-hidden="true">·</span>
-                                <span>Kuota {wave.kuota}</span>
+                                {academicYearLabel && <span>Tahun Ajaran {academicYearLabel}</span>}
+                                {academicYearLabel && <span aria-hidden="true">·</span>}
+                                <span className="inline-flex items-center gap-2">
+                                    {registrationIsOpen && (
+                                        <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+                                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                                        </span>
+                                    )}
+                                    {registrationStatus}
+                                </span>
+                                {wave && (
+                                    <>
+                                        <span aria-hidden="true">·</span>
+                                        <span>Kuota {wave.kuota}</span>
+                                    </>
+                                )}
                             </>
+                        ) : (
+                            <span>{currentInstitution.name ?? 'Unit pendidikan YAPESDAI'}</span>
                         )}
                     </div>
                 </section>
 
-                <section                 id="program-keahlian" className="scroll-mt-32 px-4 py-10 sm:px-6 sm:py-12">
+                {isSmk && (
+                    <section id="program-keahlian" className="scroll-mt-32 px-4 py-10 sm:px-6 sm:py-12">
                     <div className="mx-auto max-w-6xl">
                         <div className="flex items-center gap-3">
                             <SectionMark />
@@ -475,52 +554,61 @@ export default function Welcome({
                             )}
                         </div>
                     </div>
-                </section>
+                    </section>
+                )}
 
                 <section id="jalur-seleksi" className="scroll-mt-32 bg-slate-50 px-4 py-10 sm:px-6 sm:py-12">
                     <div className="mx-auto max-w-6xl">
                         <div className="flex items-center gap-3">
                             <SectionMark />
                             <div>
-                                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">Informasi penerimaan</p>
+                                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">
+                                    {isSmk ? 'Informasi penerimaan' : 'Informasi pendidikan'}
+                                </p>
                                 <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
-                                    Pendaftaran yang Dibuka
+                                    {isSmk ? 'Pendaftaran yang Dibuka' : 'Program & Informasi Lembaga'}
                                 </h2>
                             </div>
                         </div>
                         <div className="mt-6 grid gap-4 md:grid-cols-3">
                             {displayPathways.map((pathway) => {
-                                const isRegistrationOpen = pathway.status_buka && statistics.registration_open;
+                                const isRegistrationOpen = isSmk && pathway.status_buka && statistics.registration_open;
 
                                 return (
                                     <article key={pathway.judul} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                                         <div className="flex items-start justify-between gap-3">
                                             <h3 className="font-display text-lg font-bold text-slate-900">{pathway.judul}</h3>
-                                            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
-                                                isRegistrationOpen
-                                                    ? 'bg-emerald-50 text-emerald-800'
-                                                    : 'bg-slate-100 text-slate-700'
-                                            }`}>
-                                                {isRegistrationOpen ? 'Dibuka' : 'Ditutup'}
-                                            </span>
+                                            {isSmk && (
+                                                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                                                    isRegistrationOpen
+                                                        ? 'bg-emerald-50 text-emerald-800'
+                                                        : 'bg-slate-100 text-slate-700'
+                                                }`}>
+                                                    {isRegistrationOpen ? 'Dibuka' : 'Ditutup'}
+                                                </span>
+                                            )}
                                         </div>
                                         {pathway.badge && <p className="mt-2 text-xs font-semibold text-brand-blue">{pathway.badge}</p>}
                                         <p className="mt-3 flex-1 text-sm leading-6 text-slate-600">{pathway.deskripsi}</p>
-                                        <div className="mt-4 rounded-xl bg-slate-50 p-3">
-                                            <p className="text-[10px] font-bold uppercase tracking-wide text-brand-navy">Syarat utama</p>
-                                            <p className="mt-1 text-xs leading-5 text-slate-600">{pathway.syarat_utama}</p>
-                                        </div>
+                                        {pathway.syarat_utama && (
+                                            <div className="mt-4 rounded-xl bg-slate-50 p-3">
+                                                <p className="text-[10px] font-bold uppercase tracking-wide text-brand-navy">Syarat utama</p>
+                                                <p className="mt-1 text-xs leading-5 text-slate-600">{pathway.syarat_utama}</p>
+                                            </div>
+                                        )}
                                         {pathway.jadwal_kuota && (
                                             <p className="mt-3 text-xs font-semibold text-slate-700">{pathway.jadwal_kuota}</p>
                                         )}
-                                        {pathway.status_buka ? (
-                                            <Link href={registerHref} className="mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-brand-navy px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-blue">
-                                                Daftar Jalur Ini <ArrowIcon />
-                                            </Link>
-                                        ) : (
-                                            <span className="mt-5 inline-flex w-fit items-center rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-600">
-                                                Pendaftaran Ditutup
-                                            </span>
+                                        {isSmk && (
+                                            pathway.status_buka ? (
+                                                <Link href={registerHref} className="mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-brand-navy px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-blue">
+                                                    Daftar Jalur Ini <ArrowIcon />
+                                                </Link>
+                                            ) : (
+                                                <span className="mt-5 inline-flex w-fit items-center rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-600">
+                                                    Pendaftaran Ditutup
+                                                </span>
+                                            )
                                         )}
                                     </article>
                                 );
@@ -537,7 +625,7 @@ export default function Welcome({
                                 <div>
                                     <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">Dokumen dan informasi</p>
                                     <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
-                                        Persyaratan &amp; Biaya
+                                        {isSmk ? 'Persyaratan & Biaya' : 'Persyaratan & Informasi'}
                                     </h2>
                                 </div>
                             </div>
@@ -558,8 +646,12 @@ export default function Welcome({
                             </ul>
                         </div>
                         <aside className="rounded-2xl bg-[#0B2C59] p-6 text-white sm:p-8">
-                            <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-200">Bantuan pendaftaran</p>
-                            <h3 className="mt-2 font-display text-xl font-bold">Hubungi Panitia SPMB</h3>
+                            <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-200">
+                                {isSmk ? 'Bantuan pendaftaran' : 'Bantuan informasi'}
+                            </p>
+                            <h3 className="mt-2 font-display text-xl font-bold">
+                                {isSmk ? 'Hubungi Panitia SPMB' : `Hubungi ${currentInstitution.label ?? 'YAPESDAI'}`}
+                            </h3>
                             <a
                                 href={whatsappHref}
                                 target="_blank"
@@ -584,9 +676,11 @@ export default function Welcome({
                         <div className="flex items-center gap-3">
                             <SectionMark />
                             <div>
-                                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">Langkah demi langkah</p>
+                                <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">
+                                    {isSmk ? 'Langkah demi langkah' : 'Informasi layanan'}
+                                </p>
                                 <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
-                                    Alur Pendaftaran SPMB
+                                    {isSmk ? 'Alur Pendaftaran SPMB' : 'Alur Informasi & Pendaftaran'}
                                 </h2>
                             </div>
                         </div>
@@ -602,14 +696,27 @@ export default function Welcome({
                             ))}
                         </ol>
                         <div className="mt-8 text-center">
-                            <Link
-                                href={registerHref}
-                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-blue px-6 py-3 text-sm font-bold text-white transition hover:bg-brand-navy"
-                            >
-                                Daftar Sekarang <ArrowIcon />
-                            </Link>
+                            {isSmk ? (
+                                <Link
+                                    href={registerHref}
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-blue px-6 py-3 text-sm font-bold text-white transition hover:bg-brand-navy"
+                                >
+                                    Daftar Sekarang <ArrowIcon />
+                                </Link>
+                            ) : (
+                                <a
+                                    href={whatsappHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-blue px-6 py-3 text-sm font-bold text-white transition hover:bg-brand-navy"
+                                >
+                                    Hubungi Kami <ArrowIcon />
+                                </a>
+                            )}
                             <p className="mt-2 text-xs text-slate-600">
-                                {tahunAjaranAktif?.label ?? 'Tahun ajaran aktif belum ditetapkan'}
+                                {isSmk
+                                    ? tahunAjaranAktif?.label ?? 'Tahun ajaran aktif belum ditetapkan'
+                                    : currentInstitution.name ?? 'Informasi YAPESDAI'}
                             </p>
                         </div>
                     </div>

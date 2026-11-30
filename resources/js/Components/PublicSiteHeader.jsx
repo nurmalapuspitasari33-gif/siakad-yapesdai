@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-const navigationItems = [
+const baseNavigationItems = [
     { label: 'Beranda', href: '#beranda' },
     { label: 'Program Keahlian', href: '#program-keahlian' },
     { label: 'Jalur Seleksi', href: '#jalur-seleksi' },
@@ -12,10 +12,24 @@ const navigationItems = [
 export default function PublicSiteHeader() {
     const { component, props } = usePage();
     const auth = props.auth ?? {};
+    const unit = props.unit ?? 'smk';
+    const institution = props.institution ?? {};
+    const isSmk = unit === 'smk';
     const tahunAjaranAktif = props.tahunAjaranAktif;
     const [activeSection, setActiveSection] = useState('#beranda');
     const headerRef = useRef(null);
     const scrollAnimationRef = useRef(null);
+    const navigationItems = useMemo(() => (
+        isSmk
+            ? baseNavigationItems
+            : [
+                baseNavigationItems[0],
+                { label: 'Program & Informasi', href: '#jalur-seleksi' },
+                { label: 'Persyaratan', href: '#persyaratan-biaya' },
+                { label: 'Alur Informasi', href: '#alur-pendaftaran' },
+            ]
+    ), [isSmk]);
+    const homeHref = route('home', { unit });
 
     const scrollToSection = (href) => {
         const section = document.getElementById(href.slice(1));
@@ -76,6 +90,7 @@ export default function PublicSiteHeader() {
     };
 
     useEffect(() => {
+        setActiveSection('#beranda');
         let animationFrame = null;
 
         const updateActiveSection = () => {
@@ -118,13 +133,13 @@ export default function PublicSiteHeader() {
                 window.cancelAnimationFrame(scrollAnimationRef.current);
             }
         };
-    }, []);
+    }, [navigationItems]);
 
     return (
         <header ref={headerRef} className="sticky top-0 z-40 text-white shadow-lg">
             <div className="bg-[#0B2C59]">
                 <div className="mx-auto flex min-h-[84px] max-w-[1220px] items-center justify-between gap-3 px-4 py-3.5 sm:min-h-[96px] sm:gap-6 sm:px-6 lg:px-8">
-                    <Link href={route('home')} aria-label="YAPESDAI — Portal SPMB" className="flex min-w-0 items-center gap-3">
+                    <Link href={homeHref} aria-label={`YAPESDAI — ${institution.label ?? 'Beranda'}`} className="flex min-w-0 items-center gap-3">
                         <img src="/yapesdai.png" alt="" className="h-14 w-auto shrink-0 object-contain" />
                         <span className="min-w-0">
                             <span className="block truncate font-display text-lg font-extrabold leading-tight sm:text-2xl">YAPESDAI</span>
@@ -152,7 +167,7 @@ export default function PublicSiteHeader() {
                             return (
                                 <a
                                     key={item.href}
-                                    href={`${route('home')}${item.href}`}
+                                    href={`${homeHref}${item.href}`}
                                     onClick={(event) => handleNavigationClick(event, item.href)}
                                     aria-current={isActive ? 'location' : undefined}
                                     className={`group relative inline-flex h-12 shrink-0 items-center whitespace-nowrap px-3.5 text-sm transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[#FACC15] ${
@@ -172,9 +187,19 @@ export default function PublicSiteHeader() {
                             );
                         })}
                     </nav>
-                    <Link href={auth.user ? route('dashboard') : route('register')} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100">
-                        Daftar Sekarang
-                    </Link>
+                    {isSmk ? (
+                        <Link href={auth.user ? route('dashboard') : route('register')} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100">
+                            Daftar Sekarang
+                        </Link>
+                    ) : (
+                        <a
+                            href={`${homeHref}#persyaratan-biaya`}
+                            onClick={(event) => handleNavigationClick(event, '#persyaratan-biaya')}
+                            className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100"
+                        >
+                            Hubungi Kami
+                        </a>
+                    )}
                 </div>
             </div>
         </header>
