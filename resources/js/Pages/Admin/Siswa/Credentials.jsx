@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 
 export default function StudentCredentials({ credentials = [], issues = [] }) {
     return (
-        <main className="mx-auto min-h-screen max-w-5xl bg-white px-5 py-8 text-slate-900 print:max-w-none print:p-0">
+        <main className="print-document mx-auto min-h-screen max-w-5xl bg-white px-5 py-8 text-slate-900 print:max-w-none print:p-0">
             <Head title="Cetak Kredensial Siswa" />
 
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
