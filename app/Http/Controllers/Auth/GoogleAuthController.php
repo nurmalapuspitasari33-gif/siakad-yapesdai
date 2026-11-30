@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\PendaftaranSpmb;
 use App\Models\User;
+use App\Support\UsernameGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,7 +35,7 @@ class GoogleAuthController extends Controller
             ->redirect();
     }
 
-    public function callback(Request $request): RedirectResponse
+    public function callback(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         try {
             $redirectUrl = config('services.google.redirect') ?: url('/auth/google/callback');
@@ -81,9 +82,10 @@ class GoogleAuthController extends Controller
             $name = trim((string) $googleUser->getName())
                 ?: ($email !== '' ? Str::before($email, '@') : 'Calon Siswa');
 
-            $user = DB::transaction(function () use ($email, $googleId, $googleUser, $name): User {
+            $user = DB::transaction(function () use ($email, $googleId, $googleUser, $name, $usernames): User {
                 $user = User::create([
                     'name' => $name,
+                    'username' => $usernames->generate($name),
                     'email' => $email !== '' ? $email : null,
                     'password' => bcrypt(Str::random(32)),
                     'role' => 'siswa',
@@ -111,11 +113,19 @@ class GoogleAuthController extends Controller
             });
         } else {
             $user = $userByGoogleId ?? $userByEmail;
-            $user->forceFill([
+            $userAttributes = [
                 'google_id' => $googleId,
                 'avatar' => $googleUser->getAvatar(),
                 'email_verified_at' => $user->email_verified_at ?? ($email !== '' ? now() : null),
-            ])->save();
+            ];
+
+            if ($user->role === 'siswa' && blank($user->username)) {
+                $userAttributes['username'] = $usernames->generate(
+                    $user->siswa?->nama_lengkap ?: $user->name,
+                );
+            }
+
+            $user->forceFill($userAttributes)->save();
         }
 
         Auth::login($user, true);

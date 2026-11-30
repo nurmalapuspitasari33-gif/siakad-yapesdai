@@ -62,6 +62,7 @@ class GoogleAuthControllerTest extends TestCase
         $pendaftaran = $user->pendaftaranSpmbs()->firstOrFail();
 
         $this->assertSame('siswa', $user->role);
+        $this->assertSame('calon.g', $user->username);
         $this->assertSame('google-candidate-1', $user->google_id);
         $this->assertSame('https://example.test/avatar.png', $user->avatar);
         $this->assertNull($user->nik);
@@ -81,6 +82,12 @@ class GoogleAuthControllerTest extends TestCase
                 ->component('Siswa/Spmb/Index')
                 ->where('siswa.nama_lengkap', 'Calon Google')
                 ->where('pendaftaran.asal_sekolah', ''));
+
+        $this->get(route('siswa.spmb.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Siswa/Spmb/Print')
+                ->where('pendaftaran.username', 'calon.g'));
     }
 
     public function test_google_can_create_a_candidate_without_an_email_address(): void
@@ -150,7 +157,33 @@ class GoogleAuthControllerTest extends TestCase
             'google_id' => "google-{$role}",
             'avatar' => 'https://example.test/avatar.png',
         ]);
+
+        if ($role === 'siswa') {
+            $this->assertSame('siswa.g', $user->refresh()->username);
+        }
+
         $this->assertDatabaseCount('pendaftaran_spmbs', 0);
+    }
+
+    public function test_google_sign_in_does_not_replace_an_existing_student_username(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'existing-student@example.com',
+            'role' => 'siswa',
+            'username' => 'existing.login',
+        ]);
+        Siswa::create([
+            'user_id' => $user->id,
+            'nisn' => '0000000100',
+            'nama_lengkap' => 'Siswa Google',
+            'status_siswa' => 'aktif',
+        ]);
+        $this->fakeGoogleProfile('existing-student@example.com', 'google-existing-student');
+
+        $this->get(route('google.callback'))
+            ->assertRedirect(route('siswa.dashboard'));
+
+        $this->assertSame('existing.login', $user->refresh()->username);
     }
 
     public function test_unverified_google_email_is_rejected_without_creating_accounts(): void

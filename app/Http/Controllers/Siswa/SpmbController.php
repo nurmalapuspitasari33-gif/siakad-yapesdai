@@ -11,6 +11,7 @@ use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
 use App\Models\User;
 use App\Support\StudentIdentity;
+use App\Support\UsernameGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -138,7 +139,7 @@ class SpmbController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         $siswa = $this->candidate($request);
         $initialPendaftaran = $request->user()->pendaftaranSpmbs()->latest()->first();
@@ -220,6 +221,7 @@ class SpmbController extends Controller
                 $validated,
                 $newPhotoPath,
                 $newDocumentPaths,
+                $usernames,
             ): ?string {
                 $pendaftaran = $initialPendaftaran
                     ? PendaftaranSpmb::query()->lockForUpdate()->findOrFail($initialPendaftaran->id)
@@ -230,6 +232,12 @@ class SpmbController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
                 abort_unless($siswa->status_siswa === 'calon_spmb', 404);
+
+                if (blank($user->username)) {
+                    $user->update([
+                        'username' => $usernames->generate($siswa->nama_lengkap ?: $user->name),
+                    ]);
+                }
 
                 if (! $initialPendaftaran) {
                     $pendaftaran = $user->pendaftaranSpmbs()

@@ -102,6 +102,7 @@ class SpmbControllerTest extends TestCase
         $siswa->refresh();
 
         $this->assertSame('pending', $pendaftaran->status_seleksi);
+        $this->assertSame('calon.s', $candidate->refresh()->username);
         $this->assertSame($wave->id, $pendaftaran->gelombang_spmb_id);
         $this->assertMatchesRegularExpression('/^SPMB-\d{4}-[A-Z0-9]{8}$/', $pendaftaran->no_pendaftaran);
         $this->assertSame('0012345678901234', $candidate->refresh()->nik);
