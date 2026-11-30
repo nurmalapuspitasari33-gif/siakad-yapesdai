@@ -191,6 +191,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::delete('spmb/{spmb}', [AdminSpmbController::class, 'destroy'])->name('spmb.destroy');
         Route::patch('spmb/{spmb}/terima', [AdminSpmbController::class, 'accept'])->name('spmb.accept');
         Route::patch('spmb/{spmb}/tolak', [AdminSpmbController::class, 'reject'])->name('spmb.reject');
+        Route::patch('spmb/{spmb}/targets/{target}/terima', [AdminSpmbController::class, 'acceptTarget'])
+            ->name('spmb.targets.accept');
+        Route::patch('spmb/{spmb}/targets/{target}/tolak', [AdminSpmbController::class, 'rejectTarget'])
+            ->name('spmb.targets.reject');
         Route::get('spmb/{spmb}/berkas-pdf', [AdminSpmbController::class, 'downloadDocumentsPdf'])
             ->name('spmb.berkas-pdf');
         Route::get('spmb/{spmb}/berkas', [AdminSpmbController::class, 'download'])->name('spmb.berkas');

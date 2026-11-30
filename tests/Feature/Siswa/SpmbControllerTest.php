@@ -18,6 +18,79 @@ class SpmbControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeader('Sec-Fetch-Site', 'same-origin');
+    }
+
+    public function test_candidate_can_register_for_a_school_and_ponpes_with_one_biodata(): void
+    {
+        Storage::fake('public');
+        $this->createOpenWave();
+        $candidate = User::factory()->create(['role' => 'siswa', 'email' => null]);
+        Siswa::create([
+            'user_id' => $candidate->id,
+            'nama_lengkap' => 'Calon Paket',
+            'status_siswa' => 'calon_spmb',
+        ]);
+
+        $this->actingAs($candidate)
+            ->post(route('siswa.spmb.store'), [
+                'target_option' => 'mts_ponpes',
+                'nik' => '0012345678901299',
+                'sekolah_asal' => 'SMP Negeri Paket',
+                'no_wa_wali' => '081234567899',
+                'foto_berkas' => [UploadedFile::fake()->image('kk-paket.jpg', 300, 400)],
+            ])
+            ->assertRedirect(route('siswa.spmb.index', absolute: false));
+
+        $pendaftaran = PendaftaranSpmb::query()->where('user_id', $candidate->id)->firstOrFail();
+        $targets = $pendaftaran->targets()->orderBy('unit')->get();
+
+        $this->assertDatabaseCount('pendaftaran_spmbs', 1);
+        $this->assertDatabaseCount('pendaftaran_spmb_targets', 2);
+        $this->assertSame(['mts', 'ponpes'], $targets->pluck('unit')->all());
+        $this->assertSame('reguler', $targets->firstWhere('unit', 'mts')->kategori_daftar_ulang);
+        $this->assertSame(
+            'pondok_pesantren_al_fiel_kesugihan',
+            $targets->firstWhere('unit', 'ponpes')->kategori_daftar_ulang,
+        );
+        $this->assertNull($pendaftaran->program_keahlian_id);
+        $this->assertNull($pendaftaran->konsentrasi_keahlian_id);
+        $this->assertSame('mts_ponpes', $pendaftaran->targetOptionKey());
+    }
+
+    public function test_candidate_cannot_submit_smk_program_details_for_non_smk_targets(): void
+    {
+        Storage::fake('public');
+        $this->createOpenWave();
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        Siswa::create([
+            'user_id' => $candidate->id,
+            'nama_lengkap' => 'Calon Non SMK',
+            'status_siswa' => 'calon_spmb',
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'RPL',
+            'nama_jurusan' => 'Rekayasa Perangkat Lunak',
+        ]);
+
+        $this->actingAs($candidate)
+            ->post(route('siswa.spmb.store'), [
+                'target_option' => 'mts',
+                'nik' => '0012345678901298',
+                'sekolah_asal' => 'SMP Negeri Non SMK',
+                'no_wa_wali' => '081234567898',
+                'foto_berkas' => [UploadedFile::fake()->image('kk-non-smk.jpg', 300, 400)],
+                'program_keahlian_id' => $program->id,
+            ])
+            ->assertSessionHasErrors('program_keahlian_id');
+
+        $this->assertDatabaseCount('pendaftaran_spmbs', 0);
+        $this->assertDatabaseCount('pendaftaran_spmb_targets', 0);
+    }
+
     public function test_candidate_can_submit_biodata_and_upload_multiple_spmb_photos(): void
     {
         Storage::fake('public');
@@ -61,6 +134,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901234',
                 'sekolah_asal' => 'SMP Negeri 1',
                 'no_wa_wali' => '081234567890',
@@ -71,7 +145,6 @@ class SpmbControllerTest extends TestCase
                 'foto_keterangan' => ['Kartu Keluarga', 'Akta Kelahiran'],
                 'foto_siswa' => UploadedFile::fake()->image('foto.jpg', 300, 400),
                 'nisn' => '3000000009',
-                'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
                 'tempat_lahir' => 'Cilacap',
                 'tanggal_lahir' => '2010-02-03',
                 'jenis_kelamin' => 'L',
@@ -113,7 +186,7 @@ class SpmbControllerTest extends TestCase
         $this->assertSame('081234567890', $siswa->no_wa_wali);
         $this->assertSame('3000000009', $siswa->nisn);
         $this->assertSame('3000000009', $pendaftaran->nisn);
-        $this->assertSame('pondok_pesantren_al_fiel_kesugihan', $pendaftaran->kategori_daftar_ulang);
+        $this->assertSame('reguler', $pendaftaran->kategori_daftar_ulang);
         $this->assertSame('santri_internal', $siswa->tipe_program);
         $this->assertSame($program->id, $pendaftaran->program_keahlian_id);
         $this->assertSame($concentration->id, $pendaftaran->konsentrasi_keahlian_id);
@@ -138,6 +211,8 @@ class SpmbControllerTest extends TestCase
                 ->where('pendaftaran.nik', '0012345678901234')
                 ->where('pendaftaran.nisn', '3000000009')
                 ->where('pendaftaran.username', $candidate->username)
+                ->where('pendaftaran.target_option', 'smk')
+                ->has('pendaftaran.targets', 1)
                 ->missing('pendaftaran.password')
                 ->where('pendaftaran.nama_lengkap', 'Calon Siswa')
                 ->has('pendaftaran.berkas', 2));
@@ -155,6 +230,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901235',
                 'asal_sekolah' => 'SMP Negeri 2',
                 'no_wa_wali' => '081234567891',
@@ -176,6 +252,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'sekolah_asal' => 'SMP Negeri 4',
                 'no_wa_wali' => '081234567894',
                 'foto_berkas' => [UploadedFile::fake()->image('ijazah.jpg', 300, 400)],
@@ -208,6 +285,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901234',
                 'sekolah_asal' => 'SMP Negeri 5',
                 'no_wa_wali' => '081234567895',
@@ -249,6 +327,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901237',
                 'sekolah_asal' => 'SMP Negeri 7',
                 'no_wa_wali' => '081234567897',
@@ -300,6 +379,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901238',
                 'sekolah_asal' => 'SMP Negeri 8',
                 'no_wa_wali' => '081234567898',
@@ -335,6 +415,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901236',
                 'sekolah_asal' => 'SMP Negeri 3',
                 'no_wa_wali' => '081234567892',
@@ -360,6 +441,7 @@ class SpmbControllerTest extends TestCase
 
         $this->actingAs($candidate)
             ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
                 'nik' => '0012345678901259',
                 'sekolah_asal' => 'SMP Negeri',
                 'no_wa_wali' => '081234567899',

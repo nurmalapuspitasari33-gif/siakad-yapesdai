@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\KategoriBeasiswa;
 use App\Models\Kelas;
 use App\Models\PendaftaranSpmb;
+use App\Models\PendaftaranSpmbTarget;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
+use App\Models\SpmbContent;
 use App\Models\TahunAjaran;
 use App\Support\SpmbDocumentsPdf;
 use App\Support\StudentIdentity;
@@ -57,6 +59,7 @@ class SpmbController extends Controller
                 'user.siswa.kelas:id,nama_kelas',
                 'user.siswa.kategoriBeasiswa:id,nama_beasiswa,is_afirmasi',
                 'berkas:id,pendaftaran_spmb_id,path,caption,sort_order',
+                'targets.kelas:id,nama_kelas',
                 'kategoriBeasiswa:id,nama_beasiswa,is_afirmasi',
                 'programKeahlian:id,kode_jurusan,nama_jurusan',
                 'konsentrasiKeahlian:id,program_keahlian_id,kode_konsentrasi,nama_konsentrasi',
@@ -66,6 +69,7 @@ class SpmbController extends Controller
             ->withQueryString();
         $pendaftarans->getCollection()->each(function (PendaftaranSpmb $pendaftaran): void {
             $pendaftaran->user?->makeVisible('nik');
+            $pendaftaran->setAttribute('target_options', $this->targetDetails($pendaftaran));
             $pendaftaran->setRelation(
                 'berkas',
                 $pendaftaran->berkas->map(fn ($berkas): array => [
@@ -81,6 +85,7 @@ class SpmbController extends Controller
                 'user.siswa:id,user_id,nama_lengkap,nisn',
                 'programKeahlian:id,nama_jurusan',
                 'konsentrasiKeahlian:id,nama_konsentrasi',
+                'targets.kelas:id,nama_kelas',
             ])
             ->orderByDesc('created_at')
             ->get()
@@ -93,6 +98,7 @@ class SpmbController extends Controller
                 'konsentrasi_keahlian' => $pendaftaran->konsentrasiKeahlian?->nama_konsentrasi,
                 'tipe_program' => $pendaftaran->tipe_program,
                 'status_seleksi' => $pendaftaran->status_seleksi,
+                'targets' => $this->targetDetails($pendaftaran),
             ])
             ->values();
 
@@ -140,8 +146,30 @@ class SpmbController extends Controller
         }
 
         $siswa = $spmb->user?->siswa;
+        $spmb->loadMissing('targets');
+        $hasSmkTarget = $spmb->targets->isEmpty() || $spmb->targets->contains('unit', 'smk');
         $identityRules = StudentIdentity::rules($siswa);
         unset($identityRules['nis']);
+        $programRules = $hasSmkTarget
+            ? [
+                'program_keahlian_id' => [
+                    'nullable',
+                    'integer',
+                    'required_with:konsentrasi_keahlian_id',
+                    Rule::exists('program_keahlians', 'id'),
+                ],
+                'konsentrasi_keahlian_id' => [
+                    'nullable',
+                    'integer',
+                    'required_with:program_keahlian_id',
+                    Rule::exists('konsentrasi_keahlians', 'id')
+                        ->where('program_keahlian_id', $request->input('program_keahlian_id')),
+                ],
+            ]
+            : [
+                'program_keahlian_id' => ['prohibited'],
+                'konsentrasi_keahlian_id' => ['prohibited'],
+            ];
         $validated = $request->validate([
             ...$identityRules,
             'nama_lengkap' => ['required', 'string', 'max:255'],
@@ -151,19 +179,7 @@ class SpmbController extends Controller
                 'required',
                 Rule::in(['reguler', 'pondok_pesantren_al_fiel_kesugihan']),
             ],
-            'program_keahlian_id' => [
-                'nullable',
-                'integer',
-                'required_with:konsentrasi_keahlian_id',
-                Rule::exists('program_keahlians', 'id'),
-            ],
-            'konsentrasi_keahlian_id' => [
-                'nullable',
-                'integer',
-                'required_with:program_keahlian_id',
-                Rule::exists('konsentrasi_keahlians', 'id')
-                    ->where('program_keahlian_id', $request->input('program_keahlian_id')),
-            ],
+            ...$programRules,
         ], [
             'nama_lengkap.required' => 'Nama lengkap wajib diisi.',
             'sekolah_asal.required' => 'Asal sekolah wajib diisi.',
@@ -172,6 +188,11 @@ class SpmbController extends Controller
 
         DB::transaction(function () use ($spmb, $validated): void {
             $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
+            abort_unless(
+                ! $pendaftaran->targets()->where('status_seleksi', '<>', 'pending')->exists(),
+                403,
+                'Data pendaftar tidak dapat diubah setelah keputusan target ditetapkan.',
+            );
             $user = $pendaftaran->user()->lockForUpdate()->firstOrFail();
             $siswa = Siswa::query()
                 ->where('user_id', $user->id)
@@ -249,6 +270,9 @@ class SpmbController extends Controller
     public function accept(Request $request, PendaftaranSpmb $spmb): RedirectResponse
     {
         abort_unless($spmb->status_seleksi === 'pending', 404);
+        $spmb->loadMissing('targets');
+        abort_if($spmb->targets->count() > 1, 409, 'Pendaftaran dengan beberapa target harus diproses per target.');
+        abort_if($spmb->targets->first() && $spmb->targets->first()->unit !== 'smk', 409);
 
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
 
@@ -284,6 +308,9 @@ class SpmbController extends Controller
         DB::transaction(function () use ($spmb, $validated): void {
             $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
             abort_unless($pendaftaran->status_seleksi === 'pending', 404);
+            abort_if($pendaftaran->targets()->count() > 1, 409);
+            $target = $this->legacySmkTarget($pendaftaran);
+            abort_unless($target->unit === 'smk' && $target->status_seleksi === 'pending', 404);
 
             $siswa = Siswa::query()->where('user_id', $pendaftaran->user_id)->firstOrFail();
             abort_unless($siswa->status_siswa === 'calon_spmb', 404);
@@ -320,6 +347,14 @@ class SpmbController extends Controller
                 'diterima_di_kelas' => $kelas->nama_kelas,
                 'tanggal_diterima' => $tanggalDiterima,
             ]);
+            $target->update([
+                'kelas_id' => $kelas->id,
+                'status_seleksi' => 'diterima',
+                'kategori_daftar_ulang' => $kategoriDaftarUlang,
+                'diterima_at' => now(),
+                'notifikasi_penerimaan_dilihat' => false,
+            ]);
+            $this->syncOverallStatus($pendaftaran);
         });
 
         return to_route('admin.spmb.index')->with('success', 'Pendaftar berhasil diterima.');
@@ -328,14 +363,129 @@ class SpmbController extends Controller
     public function reject(PendaftaranSpmb $spmb): RedirectResponse
     {
         abort_unless($spmb->status_seleksi === 'pending', 404);
+        $spmb->loadMissing('targets');
+        abort_if($spmb->targets->count() > 1, 409, 'Pendaftaran dengan beberapa target harus diproses per target.');
+        abort_if($spmb->targets->first() && $spmb->targets->first()->unit !== 'smk', 409);
 
         DB::transaction(function () use ($spmb): void {
             $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
             abort_unless($pendaftaran->status_seleksi === 'pending', 404);
-            $pendaftaran->update(['status_seleksi' => 'ditolak']);
+            $target = $this->legacySmkTarget($pendaftaran);
+            abort_unless($target->unit === 'smk' && $target->status_seleksi === 'pending', 404);
+            $target->update(['status_seleksi' => 'ditolak']);
+            $this->syncOverallStatus($pendaftaran);
         });
 
         return to_route('admin.spmb.index')->with('success', 'Status pendaftar berhasil diperbarui.');
+    }
+
+    public function acceptTarget(
+        Request $request,
+        PendaftaranSpmb $spmb,
+        PendaftaranSpmbTarget $target,
+    ): RedirectResponse {
+        abort_unless($target->pendaftaran_spmb_id === $spmb->id, 404);
+        abort_unless($target->status_seleksi === 'pending', 404);
+
+        $kelasIdRule = null;
+        if ($target->unit === 'smk') {
+            $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+
+            if (! $tahunAjaranAktif) {
+                return back()->with('error', 'Aktifkan tahun ajaran sebelum menerima target SMK.');
+            }
+
+            $kelasIdRule = Rule::exists('kelas', 'id')
+                ->where('tahun_ajaran_id', $tahunAjaranAktif->id);
+
+            if ($spmb->program_keahlian_id) {
+                $kelasIdRule = $kelasIdRule
+                    ->where('program_keahlian_id', $spmb->program_keahlian_id)
+                    ->where('konsentrasi_keahlian_id', $spmb->konsentrasi_keahlian_id);
+            }
+        }
+
+        $validated = $request->validate([
+            'kelas_id' => $target->unit === 'smk'
+                ? ['required', 'integer', $kelasIdRule]
+                : ['prohibited'],
+            'kategori_daftar_ulang' => [
+                'required',
+                Rule::in(array_keys(PendaftaranSpmbTarget::CATEGORIES)),
+            ],
+        ], [
+            'kelas_id.required' => 'Kelas tujuan wajib dipilih untuk target SMK.',
+            'kelas_id.exists' => 'Kelas yang dipilih tidak sesuai dengan tahun ajaran dan pilihan keahlian pendaftar.',
+        ]);
+
+        DB::transaction(function () use ($spmb, $target, $validated): void {
+            $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
+            $lockedTarget = $pendaftaran->targets()->lockForUpdate()->findOrFail($target->id);
+            abort_unless($lockedTarget->status_seleksi === 'pending', 404);
+
+            if ($lockedTarget->unit === 'smk') {
+                $siswa = Siswa::query()
+                    ->where('user_id', $pendaftaran->user_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                abort_unless($siswa->status_siswa === 'calon_spmb', 404);
+
+                $kelas = Kelas::query()->findOrFail($validated['kelas_id']);
+                $tanggalDiterima = now()->toDateString();
+                $studentIdentity = StudentIdentity::attributes($siswa->getAttributes());
+
+                foreach (StudentIdentity::PROFILE_FIELDS as $field) {
+                    if ($pendaftaran->{$field} !== null) {
+                        $studentIdentity[$field] = $pendaftaran->{$field};
+                    }
+                }
+
+                $studentIdentity['foto_siswa_path'] = $pendaftaran->foto_siswa_path ?? $siswa->foto_siswa_path;
+                $studentIdentity['diterima_di_kelas'] = $kelas->nama_kelas;
+                $studentIdentity['tanggal_diterima'] = $tanggalDiterima;
+                $siswa->update([
+                    'kelas_id' => $kelas->id,
+                    'program_keahlian_id' => $pendaftaran->program_keahlian_id,
+                    'konsentrasi_keahlian_id' => $pendaftaran->konsentrasi_keahlian_id,
+                    'status_siswa' => 'aktif',
+                    'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'],
+                    ...$studentIdentity,
+                ]);
+                $pendaftaran->update([
+                    'diterima_di_kelas' => $kelas->nama_kelas,
+                    'tanggal_diterima' => $tanggalDiterima,
+                ]);
+            }
+
+            $lockedTarget->update([
+                'kelas_id' => $validated['kelas_id'] ?? null,
+                'status_seleksi' => 'diterima',
+                'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'],
+                'diterima_at' => now(),
+                'notifikasi_penerimaan_dilihat' => false,
+            ]);
+            $this->syncOverallStatus($pendaftaran);
+        });
+
+        return to_route('admin.spmb.index')->with('success', 'Target pendaftaran berhasil diterima.');
+    }
+
+    public function rejectTarget(
+        PendaftaranSpmb $spmb,
+        PendaftaranSpmbTarget $target,
+    ): RedirectResponse {
+        abort_unless($target->pendaftaran_spmb_id === $spmb->id, 404);
+        abort_unless($target->status_seleksi === 'pending', 404);
+
+        DB::transaction(function () use ($spmb, $target): void {
+            $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
+            $lockedTarget = $pendaftaran->targets()->lockForUpdate()->findOrFail($target->id);
+            abort_unless($lockedTarget->status_seleksi === 'pending', 404);
+            $lockedTarget->update(['status_seleksi' => 'ditolak']);
+            $this->syncOverallStatus($pendaftaran);
+        });
+
+        return to_route('admin.spmb.index')->with('success', 'Status target pendaftaran berhasil diperbarui.');
     }
 
     public function download(PendaftaranSpmb $spmb): StreamedResponse
@@ -365,5 +515,71 @@ class SpmbController extends Controller
             $filename,
             ['Content-Type' => 'application/pdf'],
         );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function targetDetails(PendaftaranSpmb $pendaftaran): array
+    {
+        $targets = $pendaftaran->targets;
+
+        if ($targets->isEmpty()) {
+            return [[
+                'id' => null,
+                'unit' => 'smk',
+                'unit_label' => SpmbContent::UNITS['smk']['name'],
+                'no_pendaftaran' => $pendaftaran->no_pendaftaran,
+                'status_seleksi' => $pendaftaran->status_seleksi,
+                'kategori_daftar_ulang' => $pendaftaran->kategori_daftar_ulang ?? 'reguler',
+                'diterima_at' => $pendaftaran->diterima_at?->toIso8601String(),
+                'notifikasi_penerimaan_dilihat' => $pendaftaran->notifikasi_penerimaan_dilihat,
+                'kelas' => $pendaftaran->diterima_di_kelas,
+            ]];
+        }
+
+        return $targets->map(fn (PendaftaranSpmbTarget $target): array => [
+            'id' => $target->id,
+            'unit' => $target->unit,
+            'unit_label' => SpmbContent::UNITS[$target->unit]['name'],
+            'no_pendaftaran' => $target->no_pendaftaran,
+            'status_seleksi' => $target->status_seleksi,
+            'kategori_daftar_ulang' => $target->kategori_daftar_ulang,
+            'diterima_at' => $target->diterima_at?->toIso8601String(),
+            'notifikasi_penerimaan_dilihat' => $target->notifikasi_penerimaan_dilihat,
+            'kelas' => $target->kelas?->nama_kelas,
+        ])->all();
+    }
+
+    private function legacySmkTarget(PendaftaranSpmb $pendaftaran): PendaftaranSpmbTarget
+    {
+        return $pendaftaran->targets()->first() ?? $pendaftaran->targets()->create([
+            'unit' => 'smk',
+            'no_pendaftaran' => $pendaftaran->no_pendaftaran,
+            'status_seleksi' => $pendaftaran->status_seleksi,
+            'kategori_daftar_ulang' => $pendaftaran->kategori_daftar_ulang ?? 'reguler',
+            'diterima_at' => $pendaftaran->diterima_at,
+            'notifikasi_penerimaan_dilihat' => $pendaftaran->notifikasi_penerimaan_dilihat ?? false,
+        ]);
+    }
+
+    private function syncOverallStatus(PendaftaranSpmb $pendaftaran): void
+    {
+        $targets = $pendaftaran->targets()->orderBy('id')->get();
+        $acceptedTargets = $targets->where('status_seleksi', 'diterima');
+        $hasPendingTargets = $targets->contains('status_seleksi', 'pending');
+        $firstAcceptedTarget = $acceptedTargets->first();
+
+        $pendaftaran->update([
+            'status_seleksi' => $hasPendingTargets
+                ? 'pending'
+                : ($acceptedTargets->isNotEmpty() ? 'diterima' : 'ditolak'),
+            'kategori_daftar_ulang' => $firstAcceptedTarget?->kategori_daftar_ulang
+                ?? $pendaftaran->kategori_daftar_ulang
+                ?? 'reguler',
+            'diterima_at' => $firstAcceptedTarget?->diterima_at,
+            'notifikasi_penerimaan_dilihat' => $acceptedTargets->isNotEmpty()
+                && $acceptedTargets->every(fn (PendaftaranSpmbTarget $target): bool => $target->notifikasi_penerimaan_dilihat),
+        ]);
     }
 }

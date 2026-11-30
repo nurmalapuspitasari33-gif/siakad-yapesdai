@@ -25,6 +25,12 @@ class SiswaDashboardControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeader('Sec-Fetch-Site', 'same-origin');
+    }
+
     public function test_dashboard_summarizes_today_schedule_attendance_exams_and_bills(): void
     {
         $this->travelTo('2026-11-18 10:00:00');
@@ -194,6 +200,71 @@ class SiswaDashboardControllerTest extends TestCase
             'notifikasi_penerimaan_dilihat' => true,
         ]);
         $this->assertSame('aktif', $student->refresh()->status_siswa);
+    }
+
+    public function test_dashboard_lists_each_accepted_target_with_its_own_fee_and_notification_state(): void
+    {
+        $studentUser = User::factory()->create(['role' => 'siswa']);
+        Siswa::create([
+            'user_id' => $studentUser->id,
+            'nama_lengkap' => 'Calon Multi Target',
+            'status_siswa' => 'calon_spmb',
+        ]);
+        $registration = PendaftaranSpmb::create([
+            'user_id' => $studentUser->id,
+            'no_pendaftaran' => 'SPMB-2026-MULTI-02',
+            'asal_sekolah' => 'SMP Negeri Multi',
+            'status_seleksi' => 'diterima',
+            'notifikasi_penerimaan_dilihat' => false,
+        ]);
+        $mtsTarget = $registration->targets()->create([
+            'unit' => 'mts',
+            'no_pendaftaran' => 'SPMB-2026-MTS-MULTI02',
+            'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'reguler',
+            'diterima_at' => now(),
+            'notifikasi_penerimaan_dilihat' => false,
+        ]);
+        $ponpesTarget = $registration->targets()->create([
+            'unit' => 'ponpes',
+            'no_pendaftaran' => 'SPMB-2026-PONPES-MULTI02',
+            'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            'diterima_at' => now(),
+            'notifikasi_penerimaan_dilihat' => false,
+        ]);
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'nominal_daftar_ulang_reguler' => 1250000,
+            'nominal_daftar_ulang_pondok' => 850000,
+        ]);
+
+        $this->actingAs($studentUser)
+            ->get(route('siswa.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pendaftaran.targets', 2)
+                ->where('pendaftaran.targets.0.unit', 'mts')
+                ->where('pendaftaran.targets.0.nominal_daftar_ulang', 1250000)
+                ->where('pendaftaran.targets.1.unit', 'ponpes')
+                ->where('pendaftaran.targets.1.nominal_daftar_ulang', 850000)
+                ->where('pendaftaran.targets.1.notifikasi_penerimaan_dilihat', false));
+
+        $this->actingAs($studentUser)
+            ->patch(route('siswa.spmb.acceptance-notification.seen'))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $mtsTarget->id,
+            'notifikasi_penerimaan_dilihat' => true,
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $ponpesTarget->id,
+            'notifikasi_penerimaan_dilihat' => true,
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $registration->id,
+            'notifikasi_penerimaan_dilihat' => true,
+        ]);
     }
 
     private function createSchedule(

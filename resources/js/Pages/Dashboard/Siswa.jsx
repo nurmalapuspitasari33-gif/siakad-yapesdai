@@ -76,9 +76,12 @@ export default function SiswaDashboard({
     hariIni = 'Hari ini',
 }) {
     const { auth = {} } = usePage().props;
+    const admissionTargets = (pendaftaran?.targets ?? []).filter(
+        (target) => target.status_seleksi === 'diterima',
+    );
     const [startingExamId, setStartingExamId] = useState(null);
-    const [isAdmissionCardOpen, setIsAdmissionCardOpen] = useState(
-        pendaftaran?.status_seleksi === 'diterima' && !pendaftaran?.notifikasi_penerimaan_dilihat,
+    const [isAdmissionCardOpen, setIsAdmissionCardOpen] = useState(() =>
+        admissionTargets.some((target) => !target.notifikasi_penerimaan_dilihat),
     );
     const [isSavingAdmissionCardSeen, setIsSavingAdmissionCardSeen] = useState(false);
     const statusSiswa = siswa?.status_siswa ?? 'calon_spmb';
@@ -207,10 +210,6 @@ export default function SiswaDashboard({
             onFinish: () => setIsSavingAdmissionCardSeen(false),
         });
     };
-    const admissionCategory = pendaftaran?.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
-        ? 'Pondok Pesantren Al Fiel Kesugihan'
-        : 'Reguler';
-
     return (
         <DashboardLayout
             title="Dasbor Siswa"
@@ -239,10 +238,10 @@ export default function SiswaDashboard({
                     ))}
                 </section>
 
-                {pendaftaran?.status_seleksi === 'diterima' && (
+                {admissionTargets.length > 0 && (
                     <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                         <p className="text-sm text-emerald-900">
-                            Selamat diterima di SMK Al Mu'allim Kesugihan.
+                            Selamat diterima di {admissionTargets.map((target) => target.unit_label).join(' dan ')}.
                         </p>
                         <button
                             type="button"
@@ -480,7 +479,7 @@ export default function SiswaDashboard({
                                                 {pendaftaran.no_pendaftaran}
                                             </span>
                                             <span className="mt-0.5 block text-xs text-slate-600">
-                                                Kategori: {admissionCategory}
+                                                Target diterima: {admissionTargets.map((target) => target.unit_label).join(', ') || 'Belum ada'}
                                             </span>
                                         </span>
                                         <span className="flex items-center gap-2">
@@ -515,7 +514,7 @@ export default function SiswaDashboard({
                 </div>
             </div>
             <Modal
-                show={Boolean(isAdmissionCardOpen && pendaftaran?.status_seleksi === 'diterima')}
+                show={Boolean(isAdmissionCardOpen && admissionTargets.length > 0)}
                 maxWidth="xl"
                 closeable={false}
                 panelClassName="p-6 sm:p-8"
@@ -530,7 +529,7 @@ export default function SiswaDashboard({
                             Selamat, Anda Diterima!
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-slate-600">
-                            Anda diterima sebagai murid baru di SMK Al Mu'allim Kesugihan.
+                            Anda diterima pada lembaga berikut. Rincian daftar ulang ditampilkan per target penerimaan.
                         </p>
                     </div>
 
@@ -540,25 +539,41 @@ export default function SiswaDashboard({
                             <dd className="mt-1 font-semibold text-slate-900">{siswa?.nama_lengkap ?? '—'}</dd>
                         </div>
                         <div>
-                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nomor Pendaftaran</dt>
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nomor Pendaftaran Utama</dt>
                             <dd className="mt-1 break-all font-mono font-semibold text-slate-900">{pendaftaran?.no_pendaftaran ?? '—'}</dd>
-                        </div>
-                        <div className="sm:col-span-2">
-                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Kategori</dt>
-                            <dd className="mt-1 font-semibold text-slate-900">{admissionCategory}</dd>
                         </div>
                     </dl>
 
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                        <h3 className="font-bold text-amber-950">Informasi Daftar Ulang</h3>
-                        <p className="mt-1 text-sm leading-6 text-amber-900">
-                            Silakan melakukan daftar ulang dengan nominal{' '}
-                            <strong>{currencyFormatter.format(Number(pendaftaran?.nominal_daftar_ulang ?? 0))}</strong>.
-                            Hubungi panitia SPMB untuk instruksi pembayaran.
-                        </p>
-                        <p className="mt-2 text-xs text-amber-800">
-                            Informasi pembagian rombel/kelas akan disampaikan saat MPLS.
-                        </p>
+                    <div className="flex flex-col gap-3">
+                        {admissionTargets.map((target) => (
+                            <section key={`${target.unit}-${target.no_pendaftaran}`} className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                <h3 className="font-bold text-amber-950">{target.unit_label}</h3>
+                                <dl className="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                                    <div>
+                                        <dt className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nomor Pendaftaran</dt>
+                                        <dd className="mt-1 break-all font-mono font-semibold text-amber-950">{target.no_pendaftaran}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-xs font-semibold uppercase tracking-wide text-amber-800">Kategori</dt>
+                                        <dd className="mt-1 font-semibold text-amber-950">
+                                            {target.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                                                ? 'Pondok Pesantren Al Fiel Kesugihan'
+                                                : 'Reguler'}
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p className="mt-3 text-sm leading-6 text-amber-900">
+                                    Silakan melakukan daftar ulang dengan nominal{' '}
+                                    <strong>{currencyFormatter.format(Number(target.nominal_daftar_ulang ?? 0))}</strong>.
+                                    Hubungi panitia untuk instruksi pembayaran.
+                                </p>
+                                {target.unit === 'smk' && (
+                                    <p className="mt-2 text-xs text-amber-800">
+                                        Informasi pembagian rombel/kelas akan disampaikan saat MPLS.
+                                    </p>
+                                )}
+                            </section>
+                        ))}
                     </div>
 
                     <button

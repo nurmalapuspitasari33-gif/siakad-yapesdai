@@ -48,6 +48,7 @@ export default function SiswaSpmbIndex({
     username = '',
     siswa = {},
     pendaftaran = null,
+    targetOptions = {},
     berkasUrl = null,
     kategoriBeasiswas = [],
     programKeahlians = [],
@@ -56,10 +57,12 @@ export default function SiswaSpmbIndex({
     documentCount = 0,
 }) {
     const { pengaturanSekolah = {} } = usePage().props;
+    const siswaFormData = { ...siswa };
+    delete siswaFormData.kategori_daftar_ulang;
     const form = useForm({
         nik,
         ...studentIdentityDefaults(),
-        ...siswa,
+        ...siswaFormData,
         program_keahlian_id: String(
             pendaftaran?.program_keahlian_id ?? siswa?.program_keahlian_id ?? '',
         ),
@@ -67,7 +70,7 @@ export default function SiswaSpmbIndex({
             pendaftaran?.konsentrasi_keahlian_id ?? siswa?.konsentrasi_keahlian_id ?? '',
         ),
         sekolah_asal: pendaftaran?.asal_sekolah ?? siswa?.sekolah_asal ?? '',
-        kategori_daftar_ulang: pendaftaran?.kategori_daftar_ulang ?? siswa?.kategori_daftar_ulang ?? 'reguler',
+        target_option: pendaftaran?.target_option ?? 'smk',
         no_wa_wali: siswa?.no_wa_wali ?? '',
         foto_berkas: [],
         foto_keterangan: [],
@@ -99,6 +102,8 @@ export default function SiswaSpmbIndex({
     const selectedProgram = programKeahlians.find(
         (program) => String(program.id) === String(form.data.program_keahlian_id),
     );
+    const selectedTargetUnits = targetOptions[form.data.target_option]?.units ?? ['smk'];
+    const hasSmkTarget = selectedTargetUnits.includes('smk');
     const catatanVerifikasi = pendaftaran?.catatan_verifikasi
         || pendaftaran?.catatan_perbaikan
         || pendaftaran?.catatan_admin;
@@ -217,22 +222,24 @@ export default function SiswaSpmbIndex({
                                 Nomor pendaftaran: <span className="font-semibold">{pendaftaran.no_pendaftaran}</span>
                             </p>
                         )}
+                        {pendaftaran?.targets?.length > 0 && (
+                            <div className="mt-3 flex flex-col gap-2">
+                                {pendaftaran.targets.map((target) => (
+                                    <div key={`${target.unit}-${target.no_pendaftaran}`} className="rounded-lg bg-white/10 px-3 py-2 text-sm">
+                                        <p className="font-semibold">{target.unit_label}</p>
+                                        <p className="mt-0.5 text-xs text-white/80">
+                                            {target.no_pendaftaran} · {statusLabels[target.status_seleksi] ?? target.status_seleksi}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                         <p className="mt-1 text-sm text-white/85">
                             Username login: <span className="font-semibold">{username || '—'}</span>
                         </p>
                         <p className="mt-1 text-xs text-white/75">
                             Username ini dapat digunakan untuk login tanpa mengetik ulang NIK 16 digit.
                         </p>
-                        {pendaftaran && (
-                            <p className="mt-1 text-sm text-white/85">
-                                Kategori daftar ulang:{' '}
-                                <span className="font-semibold">
-                                    {pendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
-                                        ? 'Pondok Pesantren Al Fiel Kesugihan'
-                                        : 'Reguler'}
-                                </span>
-                            </p>
-                        )}
                     </div>
                     {catatanVerifikasi && (
                         <div className="border-b border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-950 sm:px-8">
@@ -325,21 +332,44 @@ export default function SiswaSpmbIndex({
                                 kategoriBeasiswas={kategoriBeasiswas}
                             />
                             <div>
-                                <label htmlFor="kategori-daftar-ulang-spmb" className="mb-2 block text-sm font-semibold text-slate-700">
-                                    Kategori Daftar Ulang
+                                <label htmlFor="target-spmb" className="mb-2 block text-sm font-semibold text-slate-700">
+                                    Pilihan Lembaga Pendaftaran
                                 </label>
                                 <select
-                                    id="kategori-daftar-ulang-spmb"
-                                    value={form.data.kategori_daftar_ulang}
-                                    onChange={(event) => form.setData('kategori_daftar_ulang', event.target.value)}
+                                    id="target-spmb"
+                                    value={form.data.target_option}
+                                    onChange={(event) => {
+                                        const units = targetOptions[event.target.value]?.units ?? [];
+                                        form.setData({
+                                            ...form.data,
+                                            target_option: event.target.value,
+                                            program_keahlian_id: units.includes('smk') ? form.data.program_keahlian_id : '',
+                                            konsentrasi_keahlian_id: units.includes('smk') ? form.data.konsentrasi_keahlian_id : '',
+                                        });
+                                    }}
+                                    required
                                     className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 >
-                                    <option value="reguler">Reguler</option>
-                                    <option value="pondok_pesantren_al_fiel_kesugihan">Pondok Pesantren Al Fiel Kesugihan</option>
+                                    {Object.entries(targetOptions).map(([key, option]) => (
+                                        <option key={key} value={key}>{option.label}</option>
+                                    ))}
                                 </select>
-                                <InputError message={form.errors.kategori_daftar_ulang} className="mt-2" />
+                                <InputError message={form.errors.target_option} className="mt-2" />
+                                <p className="mt-2 text-xs leading-5 text-slate-500">
+                                    Data calon siswa diisi satu kali. Pilihan yang menyertakan Ponpes akan dibuat sebagai target pendaftaran terpisah.
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {selectedTargetUnits.map((unit) => (
+                                        <span key={unit} className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
+                                            {(targetOptions[unit]?.label ?? unit).replace(' saja', '')}
+                                            {' · '}
+                                            Kategori: {unit === 'ponpes' ? 'Pondok Pesantren Al Fiel Kesugihan' : 'Reguler'}
+                                        </span>
+                                    ))}
+                                </div>
                             </div>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            {hasSmkTarget && (
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <label htmlFor="program-keahlian-spmb" className="mb-2 block text-sm font-semibold text-slate-700">
                                         Program Keahlian
@@ -382,7 +412,8 @@ export default function SiswaSpmbIndex({
                                     </select>
                                     <InputError message={form.errors.konsentrasi_keahlian_id} className="mt-2" />
                                 </div>
-                            </div>
+                                </div>
+                            )}
                             {fotoSiswaUrl && !form.data.foto_siswa && (
                                 <div className="flex items-center gap-4">
                                     <img src={fotoSiswaUrl} alt="Pas foto siswa saat ini" className="h-24 w-20 rounded-lg border border-slate-200 object-cover" />

@@ -18,6 +18,12 @@ class SpmbControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeader('Sec-Fetch-Site', 'same-origin');
+    }
+
     public function test_admin_can_update_an_applicant_and_sync_its_student_identity(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -377,6 +383,143 @@ class SpmbControllerTest extends TestCase
         ]);
         $this->assertSame('2026-11-16', $siswa->refresh()->tanggal_diterima->toDateString());
         $this->assertSame('2026-11-16', $pendaftaran->refresh()->tanggal_diterima->toDateString());
+    }
+
+    public function test_admin_can_accept_each_registration_target_independently(): void
+    {
+        $this->travelTo('2026-11-20 09:00:00');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        $student = Siswa::create([
+            'user_id' => $candidate->id,
+            'nama_lengkap' => 'Calon Multi Target',
+            'status_siswa' => 'calon_spmb',
+        ]);
+        $application = PendaftaranSpmb::create([
+            'user_id' => $candidate->id,
+            'no_pendaftaran' => 'SPMB-2026-MULTI-01',
+            'asal_sekolah' => 'SMP Negeri Multi',
+            'status_seleksi' => 'pending',
+        ]);
+        $smkTarget = $application->targets()->create([
+            'unit' => 'smk',
+            'no_pendaftaran' => 'SPMB-2026-SMK-MULTI01',
+            'status_seleksi' => 'pending',
+            'kategori_daftar_ulang' => 'reguler',
+        ]);
+        $ponpesTarget = $application->targets()->create([
+            'unit' => 'ponpes',
+            'no_pendaftaran' => 'SPMB-2026-PONPES-MULTI01',
+            'status_seleksi' => 'pending',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+        ]);
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $kelas = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X Multi',
+            'tingkat' => 10,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.spmb.targets.accept', [
+                'spmb' => $application->id,
+                'target' => $ponpesTarget->id,
+            ]), [
+                'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            ])
+            ->assertRedirect(route('admin.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $ponpesTarget->id,
+            'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            'kelas_id' => null,
+            'notifikasi_penerimaan_dilihat' => false,
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $application->id,
+            'status_seleksi' => 'pending',
+        ]);
+        $this->assertDatabaseHas('siswas', [
+            'id' => $student->id,
+            'status_siswa' => 'calon_spmb',
+            'kelas_id' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.spmb.targets.accept', [
+                'spmb' => $application->id,
+                'target' => $smkTarget->id,
+            ]), [
+                'kelas_id' => $kelas->id,
+                'kategori_daftar_ulang' => 'reguler',
+            ])
+            ->assertRedirect(route('admin.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $smkTarget->id,
+            'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'reguler',
+            'kelas_id' => $kelas->id,
+            'diterima_at' => '2026-11-20 09:00:00',
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $application->id,
+            'status_seleksi' => 'diterima',
+        ]);
+        $this->assertDatabaseHas('siswas', [
+            'id' => $student->id,
+            'status_siswa' => 'aktif',
+            'kelas_id' => $kelas->id,
+            'kategori_daftar_ulang' => 'reguler',
+        ]);
+    }
+
+    public function test_rejecting_one_target_keeps_the_other_target_pending(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        $application = PendaftaranSpmb::create([
+            'user_id' => $candidate->id,
+            'no_pendaftaran' => 'SPMB-2026-MULTI-03',
+            'asal_sekolah' => 'SMP Negeri Multi',
+            'status_seleksi' => 'pending',
+        ]);
+        $mtsTarget = $application->targets()->create([
+            'unit' => 'mts',
+            'no_pendaftaran' => 'SPMB-2026-MTS-MULTI03',
+            'status_seleksi' => 'pending',
+        ]);
+        $ponpesTarget = $application->targets()->create([
+            'unit' => 'ponpes',
+            'no_pendaftaran' => 'SPMB-2026-PONPES-MULTI03',
+            'status_seleksi' => 'pending',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.spmb.targets.reject', [
+                'spmb' => $application->id,
+                'target' => $mtsTarget->id,
+            ]))
+            ->assertRedirect(route('admin.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $mtsTarget->id,
+            'status_seleksi' => 'ditolak',
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $ponpesTarget->id,
+            'status_seleksi' => 'pending',
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $application->id,
+            'status_seleksi' => 'pending',
+        ]);
     }
 
     public function test_admin_can_reject_a_pending_application_without_activating_the_student(): void

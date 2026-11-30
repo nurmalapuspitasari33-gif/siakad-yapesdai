@@ -102,7 +102,7 @@ export default function SpmbIndex({
     filters = {},
     openPendaftaranId = null,
 }) {
-    const [acceptingPendaftaran, setAcceptingPendaftaran] = useState(null);
+    const [acceptingTarget, setAcceptingTarget] = useState(null);
     const [rejectingPendaftaran, setRejectingPendaftaran] = useState(null);
     const [viewingPendaftaran, setViewingPendaftaran] = useState(() =>
         pendaftarans.data.find((pendaftaran) => String(pendaftaran.id) === String(openPendaftaranId)) ?? null,
@@ -130,24 +130,33 @@ export default function SpmbIndex({
             : kelasOptions
     );
 
-    const openAcceptModal = (pendaftaran) => {
-        setAcceptingPendaftaran(pendaftaran);
+    const openAcceptModal = (pendaftaran, target) => {
+        setAcceptingTarget({ pendaftaran, target });
         form.setData({
-            kelas_id: String(eligibleClassesFor(pendaftaran)[0]?.id ?? ''),
-            kategori_daftar_ulang: pendaftaran.kategori_daftar_ulang ?? 'reguler',
+            kelas_id: target.unit === 'smk'
+                ? String(eligibleClassesFor(pendaftaran)[0]?.id ?? '')
+                : '',
+            kategori_daftar_ulang: target.kategori_daftar_ulang ?? (
+                target.unit === 'ponpes' ? 'pondok_pesantren_al_fiel_kesugihan' : 'reguler'
+            ),
         });
         form.clearErrors();
     };
 
     const acceptPendaftaran = (event) => {
         event.preventDefault();
-        if (!acceptingPendaftaran) {
+        if (!acceptingTarget) {
             return;
         }
 
-        form.patch(route('admin.spmb.accept', acceptingPendaftaran.id), {
+        const { pendaftaran, target } = acceptingTarget;
+        const acceptRoute = target.id
+            ? route('admin.spmb.targets.accept', { spmb: pendaftaran.id, target: target.id })
+            : route('admin.spmb.accept', pendaftaran.id);
+
+        form.patch(acceptRoute, {
             preserveScroll: true,
-            onSuccess: () => setAcceptingPendaftaran(null),
+            onSuccess: () => setAcceptingTarget(null),
         });
     };
 
@@ -156,7 +165,12 @@ export default function SpmbIndex({
             return;
         }
 
-        rejectForm.patch(route('admin.spmb.reject', rejectingPendaftaran.id), {
+        const { pendaftaran, target } = rejectingPendaftaran;
+        const rejectRoute = target.id
+            ? route('admin.spmb.targets.reject', { spmb: pendaftaran.id, target: target.id })
+            : route('admin.spmb.reject', pendaftaran.id);
+
+        rejectForm.patch(rejectRoute, {
             preserveScroll: true,
             onSuccess: () => setRejectingPendaftaran(null),
         });
@@ -489,34 +503,45 @@ export default function SpmbIndex({
                                             )}
                                         </div>
                                     </td>
-                                    <td className="whitespace-nowrap px-5 py-4">
-                                        <SelectionBadge status={pendaftaran.status_seleksi} />
+                                    <td className="min-w-60 px-5 py-4">
+                                        <div className="flex flex-col gap-2">
+                                            {(pendaftaran.target_options ?? []).map((target) => (
+                                                <div key={`${target.unit}-${target.no_pendaftaran}`} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                                                    <p className="text-xs font-semibold text-slate-800">{target.unit_label}</p>
+                                                    <p className="mt-1 break-all font-mono text-[11px] text-slate-500">{target.no_pendaftaran}</p>
+                                                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                                        <SelectionBadge status={target.status_seleksi} />
+                                                        {target.kelas && <span className="text-xs text-slate-500">Kelas {target.kelas}</span>}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <span className="sr-only">Status keseluruhan: {selectionLabels[pendaftaran.status_seleksi]}</span>
+                                        </div>
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 sm:px-7">
                                         <div className="flex flex-col items-end gap-1">
-                                            {pendaftaran.status_seleksi === 'pending' ? (
-                                                <div className="flex justify-end gap-1">
+                                            {(pendaftaran.target_options ?? []).map((target) => target.status_seleksi === 'pending' ? (
+                                                <div key={`${target.unit}-${target.no_pendaftaran}`} className="flex items-center justify-end gap-1">
+                                                    <span className="mr-1 max-w-28 truncate text-right text-[11px] text-slate-500">
+                                                        {target.unit_label}
+                                                    </span>
                                                     <button
                                                         type="button"
-                                                        disabled={eligibleClassesFor(pendaftaran).length === 0}
-                                                        onClick={() => openAcceptModal(pendaftaran)}
-                                                        className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        disabled={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0}
+                                                        onClick={() => openAcceptModal(pendaftaran, target)}
+                                                        className="rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
                                                         Terima
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => setRejectingPendaftaran(pendaftaran)}
-                                                        className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                        onClick={() => setRejectingPendaftaran({ pendaftaran, target })}
+                                                        className="rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
                                                     >
                                                         Tolak
                                                     </button>
                                                 </div>
-                                            ) : (
-                                                <span className="text-right text-xs text-slate-400">
-                                                    {pendaftaran.user?.siswa?.kelas?.nama_kelas ?? '—'}
-                                                </span>
-                                            )}
+                                            ) : null)}
                                             <div className="flex justify-end gap-1">
                                                 <button
                                                     type="button"
@@ -568,6 +593,9 @@ export default function SpmbIndex({
                         ['Nama Lengkap', student?.nama_lengkap],
                         ['NIK', viewingPendaftaran.user?.nik],
                         ['NISN', viewingPendaftaran.nisn ?? student?.nisn],
+                        ['Target Pendaftaran', (viewingPendaftaran.target_options ?? []).map((target) => (
+                            `${target.unit_label} · ${target.no_pendaftaran} · ${selectionLabels[target.status_seleksi] ?? target.status_seleksi} · ${target.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan' ? 'Pondok Pesantren Al Fiel Kesugihan' : 'Reguler'}`
+                        )).join('\n')],
                         ['Kategori Daftar Ulang', viewingPendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
                             ? 'Pondok Pesantren Al Fiel Kesugihan'
                             : 'Reguler'],
@@ -654,49 +682,53 @@ export default function SpmbIndex({
                     {renderEditField('nisn', 'NISN')}
                     {renderEditField('sekolah_asal', 'Asal Sekolah')}
                     {renderEditField('no_wa_wali', 'No. WhatsApp Wali')}
-                    <div>
-                        <label htmlFor="spmb-edit-program" className="mb-1.5 block text-xs font-semibold text-slate-600">
-                            Program Keahlian
-                        </label>
-                        <select
-                            id="spmb-edit-program"
-                            value={editForm.data.program_keahlian_id}
-                            onChange={(event) => editForm.setData({
-                                ...editForm.data,
-                                program_keahlian_id: event.target.value,
-                                konsentrasi_keahlian_id: '',
-                            })}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                        >
-                            <option value="">Pilih Program</option>
-                            {programKeahlians.map((program) => (
-                                <option key={program.id} value={program.id}>{program.nama_jurusan}</option>
-                            ))}
-                        </select>
-                        <InputError message={editForm.errors.program_keahlian_id} className="mt-1.5" />
-                    </div>
-                    <div>
-                        <label htmlFor="spmb-edit-konsentrasi" className="mb-1.5 block text-xs font-semibold text-slate-600">
-                            Konsentrasi Keahlian
-                        </label>
-                        <select
-                            id="spmb-edit-konsentrasi"
-                            value={editForm.data.konsentrasi_keahlian_id}
-                            onChange={(event) => editForm.setData('konsentrasi_keahlian_id', event.target.value)}
-                            disabled={!editForm.data.program_keahlian_id}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
-                        >
-                            <option value="">Pilih Konsentrasi</option>
-                            {(programKeahlians.find(
-                                (program) => String(program.id) === String(editForm.data.program_keahlian_id),
-                            )?.konsentrasi_keahlians ?? []).map((concentration) => (
-                                <option key={concentration.id} value={concentration.id}>
-                                    {concentration.nama_konsentrasi}
-                                </option>
-                            ))}
-                        </select>
-                        <InputError message={editForm.errors.konsentrasi_keahlian_id} className="mt-1.5" />
-                    </div>
+                    {(editingPendaftaran?.target_options ?? [{ unit: 'smk' }]).some((target) => target.unit === 'smk') && (
+                        <>
+                            <div>
+                                <label htmlFor="spmb-edit-program" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                    Program Keahlian
+                                </label>
+                                <select
+                                    id="spmb-edit-program"
+                                    value={editForm.data.program_keahlian_id}
+                                    onChange={(event) => editForm.setData({
+                                        ...editForm.data,
+                                        program_keahlian_id: event.target.value,
+                                        konsentrasi_keahlian_id: '',
+                                    })}
+                                    className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >
+                                    <option value="">Pilih Program</option>
+                                    {programKeahlians.map((program) => (
+                                        <option key={program.id} value={program.id}>{program.nama_jurusan}</option>
+                                    ))}
+                                </select>
+                                <InputError message={editForm.errors.program_keahlian_id} className="mt-1.5" />
+                            </div>
+                            <div>
+                                <label htmlFor="spmb-edit-konsentrasi" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                    Konsentrasi Keahlian
+                                </label>
+                                <select
+                                    id="spmb-edit-konsentrasi"
+                                    value={editForm.data.konsentrasi_keahlian_id}
+                                    onChange={(event) => editForm.setData('konsentrasi_keahlian_id', event.target.value)}
+                                    disabled={!editForm.data.program_keahlian_id}
+                                    className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                                >
+                                    <option value="">Pilih Konsentrasi</option>
+                                    {(programKeahlians.find(
+                                        (program) => String(program.id) === String(editForm.data.program_keahlian_id),
+                                    )?.konsentrasi_keahlians ?? []).map((concentration) => (
+                                        <option key={concentration.id} value={concentration.id}>
+                                            {concentration.nama_konsentrasi}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError message={editForm.errors.konsentrasi_keahlian_id} className="mt-1.5" />
+                            </div>
+                        </>
+                    )}
                     {renderEditSelect(
                         'tipe_program',
                         'Tipe Program',
@@ -722,15 +754,17 @@ export default function SpmbIndex({
             </AdminResourceModal>
 
             <AdminResourceModal
-                show={Boolean(acceptingPendaftaran)}
-                title="Terima calon siswa"
-                description="Pilih kelas pada tahun ajaran aktif yang sesuai dengan Program dan Konsentrasi Keahlian pendaftar."
+                show={Boolean(acceptingTarget)}
+                title="Tetapkan penerimaan target"
+                description={acceptingTarget?.target?.unit === 'smk'
+                    ? `Terima di ${acceptingTarget.target.unit_label} dan pilih kelas pada tahun ajaran aktif.`
+                    : `Terima target di ${acceptingTarget?.target?.unit_label ?? 'lembaga'} tanpa menetapkan kelas SMK.`}
                 processing={form.processing}
-                submitLabel="Terima Siswa"
-                onClose={() => setAcceptingPendaftaran(null)}
+                submitLabel="Terima Target"
+                onClose={() => setAcceptingTarget(null)}
                 onSubmit={acceptPendaftaran}
             >
-                <div>
+                {acceptingTarget?.target?.unit === 'smk' && <div>
                     <label htmlFor="kelas-terima" className="mb-2 block text-sm font-semibold text-slate-700">
                         Kelas tujuan
                     </label>
@@ -741,17 +775,17 @@ export default function SpmbIndex({
                         className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                     >
                         <option value="">Pilih kelas</option>
-                        {eligibleClassesFor(acceptingPendaftaran).map((kelas) => (
+                        {eligibleClassesFor(acceptingTarget?.pendaftaran).map((kelas) => (
                             <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
                         ))}
                     </select>
                     <InputError message={form.errors.kelas_id} className="mt-2" />
-                    {acceptingPendaftaran?.program_keahlian_id && eligibleClassesFor(acceptingPendaftaran).length === 0 && (
+                    {acceptingTarget?.pendaftaran?.program_keahlian_id && eligibleClassesFor(acceptingTarget.pendaftaran).length === 0 && (
                         <p className="mt-2 text-sm text-rose-600">
                             Belum ada kelas pada tahun ajaran aktif yang sesuai. Atur Program dan Konsentrasi pada menu Kelas terlebih dahulu.
                         </p>
                     )}
-                </div>
+                </div>}
                 <div className="mt-4">
                     <label htmlFor="kategori-daftar-ulang-terima" className="mb-2 block text-sm font-semibold text-slate-700">
                         Kategori daftar ulang
@@ -772,7 +806,9 @@ export default function SpmbIndex({
             <AdminDeleteModal
                 show={Boolean(rejectingPendaftaran)}
                 title="Tolak pendaftaran?"
-                description="Status seleksi pendaftar akan ditandai sebagai ditolak."
+                description={rejectingPendaftaran
+                    ? `Tolak target ${rejectingPendaftaran.target.unit_label} untuk ${rejectingPendaftaran.pendaftaran.user?.siswa?.nama_lengkap ?? rejectingPendaftaran.pendaftaran.user?.name ?? 'pendaftar'}?`
+                    : 'Status target seleksi akan ditandai sebagai ditolak.'}
                 confirmLabel="Ya, tolak"
                 processing={rejectForm.processing}
                 onClose={() => setRejectingPendaftaran(null)}

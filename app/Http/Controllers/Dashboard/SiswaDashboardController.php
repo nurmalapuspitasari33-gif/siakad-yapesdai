@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\PendaftaranSpmbTarget;
 use App\Models\PengaturanSekolah;
+use App\Models\SpmbContent;
 use App\Models\TahunAjaran;
 use App\Support\StudentAttendanceSummary;
 use Illuminate\Http\Request;
@@ -15,7 +17,10 @@ class SiswaDashboardController extends Controller
     public function __invoke(Request $request, StudentAttendanceSummary $attendanceSummary): Response
     {
         $siswa = $request->user()->siswa;
-        $pendaftaran = $request->user()->pendaftaranSpmbs()->latest()->first();
+        $pendaftaran = $request->user()->pendaftaranSpmbs()
+            ->with('targets')
+            ->latest()
+            ->first();
         $pengaturanSekolah = PengaturanSekolah::query()->find(1);
         $tahunAjaranAktif = TahunAjaran::query()
             ->where('is_aktif', true)
@@ -32,6 +37,40 @@ class SiswaDashboardController extends Controller
             5 => 'jumat',
             6 => 'sabtu',
         ][$localNow->dayOfWeek];
+        $targetPenerimaan = $pendaftaran?->targets->map(function (PendaftaranSpmbTarget $target) use ($pengaturanSekolah): array {
+            $nominal = $target->kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                ? (float) ($pengaturanSekolah?->nominal_daftar_ulang_pondok ?? 0)
+                : (float) ($pengaturanSekolah?->nominal_daftar_ulang_reguler ?? 0);
+
+            return [
+                'id' => $target->id,
+                'unit' => $target->unit,
+                'unit_label' => SpmbContent::UNITS[$target->unit]['name'],
+                'no_pendaftaran' => $target->no_pendaftaran,
+                'status_seleksi' => $target->status_seleksi,
+                'kategori_daftar_ulang' => $target->kategori_daftar_ulang,
+                'diterima_at' => $target->diterima_at?->toIso8601String(),
+                'notifikasi_penerimaan_dilihat' => $target->notifikasi_penerimaan_dilihat,
+                'nominal_daftar_ulang' => $nominal,
+            ];
+        }) ?? collect();
+
+        if ($pendaftaran && $targetPenerimaan->isEmpty()) {
+            $kategori = $pendaftaran->kategori_daftar_ulang ?? 'reguler';
+            $targetPenerimaan->push([
+                'id' => null,
+                'unit' => 'smk',
+                'unit_label' => SpmbContent::UNITS['smk']['name'],
+                'no_pendaftaran' => $pendaftaran->no_pendaftaran,
+                'status_seleksi' => $pendaftaran->status_seleksi,
+                'kategori_daftar_ulang' => $kategori,
+                'diterima_at' => $pendaftaran->diterima_at?->toIso8601String(),
+                'notifikasi_penerimaan_dilihat' => $pendaftaran->notifikasi_penerimaan_dilihat,
+                'nominal_daftar_ulang' => $kategori === 'pondok_pesantren_al_fiel_kesugihan'
+                    ? (float) ($pengaturanSekolah?->nominal_daftar_ulang_pondok ?? 0)
+                    : (float) ($pengaturanSekolah?->nominal_daftar_ulang_reguler ?? 0),
+            ]);
+        }
 
         $jadwals = collect();
         $tagihans = collect();
@@ -175,6 +214,7 @@ class SiswaDashboardController extends Controller
                     ? (float) ($pengaturanSekolah?->nominal_daftar_ulang_pondok ?? 0)
                     : (float) ($pengaturanSekolah?->nominal_daftar_ulang_reguler ?? 0),
                 'nisn' => $pendaftaran->nisn ?? $siswa?->nisn,
+                'targets' => $targetPenerimaan,
             ] : null,
             'jadwals' => $jadwals,
             'tagihans' => $tagihans,

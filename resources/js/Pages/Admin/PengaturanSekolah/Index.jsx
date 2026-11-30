@@ -236,7 +236,7 @@ export default function PengaturanSekolahIndex() {
                         <div className="md:col-span-2 border-t border-slate-100 pt-5">
                             <h3 className="text-base font-bold text-slate-900">Nominal Daftar Ulang SPMB</h3>
                             <p className="mt-1 text-sm text-slate-500">
-                                Nominal ini ditampilkan kepada pendaftar yang diterima sesuai kategori yang ditetapkan.
+                                Nominal berlaku per target yang diterima; kategori Reguler atau Pondok dapat ditetapkan admin untuk setiap target.
                             </p>
                         </div>
                         <div>

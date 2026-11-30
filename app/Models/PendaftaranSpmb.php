@@ -50,6 +50,37 @@ use Illuminate\Support\Str;
 ])]
 class PendaftaranSpmb extends Model
 {
+    public const TARGET_OPTIONS = [
+        'smk' => [
+            'label' => "SMK Al Mu'allim Kesugihan saja",
+            'units' => ['smk'],
+        ],
+        'mts' => [
+            'label' => 'MTs saja',
+            'units' => ['mts'],
+        ],
+        'ma' => [
+            'label' => 'MA / Ulya saja',
+            'units' => ['ma'],
+        ],
+        'ponpes' => [
+            'label' => 'Pondok Pesantren Al Fiel Kesugihan saja',
+            'units' => ['ponpes'],
+        ],
+        'smk_ponpes' => [
+            'label' => "SMK Al Mu'allim Kesugihan + Pondok Pesantren Al Fiel Kesugihan",
+            'units' => ['smk', 'ponpes'],
+        ],
+        'mts_ponpes' => [
+            'label' => 'MTs + Pondok Pesantren Al Fiel Kesugihan',
+            'units' => ['mts', 'ponpes'],
+        ],
+        'ma_ponpes' => [
+            'label' => 'MA / Ulya + Pondok Pesantren Al Fiel Kesugihan',
+            'units' => ['ma', 'ponpes'],
+        ],
+    ];
+
     public static function generateNoPendaftaran(): string
     {
         do {
@@ -99,5 +130,29 @@ class PendaftaranSpmb extends Model
         return $this->hasMany(PendaftaranSpmbBerkas::class)
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    public function targets(): HasMany
+    {
+        return $this->hasMany(PendaftaranSpmbTarget::class)->orderBy('id');
+    }
+
+    public function targetOptionKey(): string
+    {
+        $units = $this->relationLoaded('targets')
+            ? $this->targets->pluck('unit')->all()
+            : $this->targets()->pluck('unit')->all();
+        sort($units);
+
+        foreach (self::TARGET_OPTIONS as $key => $option) {
+            $optionUnits = $option['units'];
+            sort($optionUnits);
+
+            if ($optionUnits === $units) {
+                return $key;
+            }
+        }
+
+        return 'smk';
     }
 }

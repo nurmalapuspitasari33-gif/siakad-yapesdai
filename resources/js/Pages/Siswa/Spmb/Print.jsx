@@ -17,6 +17,9 @@ function PrintField({ label, value }) {
 }
 
 export default function SiswaSpmbPrint({ pendaftaran = {} }) {
+    const targets = pendaftaran.targets ?? [];
+    const hasSmkTarget = targets.some((target) => target.unit === 'smk');
+
     useEffect(() => {
         const timer = window.setTimeout(() => window.print(), 400);
 
@@ -42,7 +45,7 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                     <div>
                         <p className="font-bold uppercase tracking-wide">Panitia Sistem Penerimaan Murid Baru</p>
                         <h1 className="spmb-form-school-name mt-0.5 font-display font-extrabold uppercase">
-                            SMK Al Mu'allim Kesugihan
+                            {hasSmkTarget ? "SMK Al Mu'allim Kesugihan" : 'YAPESDAI'}
                         </h1>
                         <p className="mt-0.5 font-semibold">
                             Yayasan Pengembangan Sumberdaya Insani (YAPESDAI)
@@ -51,7 +54,9 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                 </header>
 
                 <h2 className="spmb-form-title mt-2 text-center font-bold uppercase">
-                    Formulir Pendaftaran Murid Baru
+                    {targets.some((target) => target.unit === 'ponpes')
+                        ? 'Formulir Pendaftaran Murid / Santri Baru'
+                        : 'Formulir Pendaftaran Murid Baru'}
                 </h2>
 
                 <div className="spmb-registration-meta-row mt-2 grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_30mm]">
@@ -104,12 +109,6 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                             <PrintField label="NIK 16 Digit" value={pendaftaran.nik} />
                             <PrintField label="Nama Lengkap" value={pendaftaran.nama_lengkap} />
                             <PrintField label="NISN" value={pendaftaran.nisn} />
-                            <PrintField
-                                label="Kategori Daftar Ulang"
-                                value={pendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
-                                    ? 'Pondok Pesantren Al Fiel Kesugihan'
-                                    : 'Reguler'}
-                            />
                             <PrintField label="Tempat/Tanggal Lahir" value={[pendaftaran.tempat_lahir, pendaftaran.tanggal_lahir].filter(Boolean).join(', ')} />
                             <PrintField label="Jenis Kelamin" value={pendaftaran.jenis_kelamin} />
                             <PrintField label="Alamat" value={pendaftaran.alamat} />
@@ -124,8 +123,25 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                             </h3>
                             <dl>
                                 <PrintField label="Sekolah Asal" value={pendaftaran.sekolah_asal} />
-                                <PrintField label="Kompetensi Keahlian" value={pendaftaran.program_keahlian} />
-                                <PrintField label="Konsentrasi Keahlian" value={pendaftaran.konsentrasi_keahlian} />
+                                {targets.map((target) => (
+                                    <div key={`${target.unit}-${target.no_pendaftaran}`} className="border-b border-slate-200 py-1">
+                                        <dt className="font-semibold">{target.unit_label}</dt>
+                                        <dd className="break-words font-mono">{target.no_pendaftaran}</dd>
+                                        <dd className="break-words text-sm">
+                                            {selectionLabels[target.status_seleksi] ?? target.status_seleksi}
+                                            {' · '}
+                                            {target.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                                                ? 'Pondok Pesantren Al Fiel Kesugihan'
+                                                : 'Reguler'}
+                                        </dd>
+                                    </div>
+                                ))}
+                                {hasSmkTarget && (
+                                    <>
+                                        <PrintField label="Kompetensi Keahlian" value={pendaftaran.program_keahlian} />
+                                        <PrintField label="Konsentrasi Keahlian" value={pendaftaran.konsentrasi_keahlian} />
+                                    </>
+                                )}
                             </dl>
                         </section>
 
