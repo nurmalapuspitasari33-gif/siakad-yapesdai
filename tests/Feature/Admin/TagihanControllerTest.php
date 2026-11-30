@@ -198,6 +198,123 @@ class TagihanControllerTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_bulk_delete_unpaid_bills_without_deleting_unselected_bills(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent(null, '0000000031', 'aktif');
+        $billToDelete = Tagihan::create([
+            'siswa_id' => $student->id,
+            'judul_tagihan' => 'SPP Keliru',
+            'nominal' => 250000,
+            'jatuh_tempo' => '2026-11-30',
+            'status_bayar' => 'belum_lunas',
+        ]);
+        $unselectedBill = Tagihan::create([
+            'siswa_id' => $student->id,
+            'judul_tagihan' => 'SPP Benar',
+            'nominal' => 250000,
+            'jatuh_tempo' => '2026-11-30',
+            'status_bayar' => 'belum_lunas',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tagihan.bulk-destroy'), [
+                'tagihan_ids' => [$billToDelete->id],
+                'status' => 'belum_lunas',
+            ])
+            ->assertRedirect(route('admin.tagihan.index', ['status' => 'belum_lunas'], absolute: false))
+            ->assertSessionHas('success', '1 tagihan berhasil dihapus.');
+
+        $this->assertModelMissing($billToDelete);
+        $this->assertModelExists($unselectedBill);
+    }
+
+    public function test_admin_must_confirm_before_bulk_deleting_paid_bills(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent(null, '0000000032', 'aktif');
+        $paidBill = Tagihan::create([
+            'siswa_id' => $student->id,
+            'judul_tagihan' => 'SPP Lunas',
+            'nominal' => 250000,
+            'jatuh_tempo' => '2026-11-30',
+            'status_bayar' => 'lunas',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tagihan.bulk-destroy'), [
+                'tagihan_ids' => [$paidBill->id],
+                'status' => 'lunas',
+            ])
+            ->assertSessionHasErrors([
+                'confirm_lunas' => 'Konfirmasi khusus diperlukan karena pilihan mencakup tagihan lunas.',
+            ]);
+
+        $this->assertModelExists($paidBill);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tagihan.bulk-destroy'), [
+                'tagihan_ids' => [$paidBill->id],
+                'status' => 'lunas',
+                'confirm_lunas' => true,
+            ])
+            ->assertRedirect(route('admin.tagihan.index', ['status' => 'lunas'], absolute: false))
+            ->assertSessionHas('success', '1 tagihan berhasil dihapus.');
+
+        $this->assertModelMissing($paidBill);
+    }
+
+    public function test_admin_must_confirm_before_deleting_a_paid_bill_individually(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent(null, '0000000033', 'aktif');
+        $paidBill = Tagihan::create([
+            'siswa_id' => $student->id,
+            'judul_tagihan' => 'Tagihan Lunas',
+            'nominal' => 100000,
+            'jatuh_tempo' => '2026-11-30',
+            'status_bayar' => 'lunas',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tagihan.destroy', $paidBill))
+            ->assertSessionHasErrors([
+                'confirm_lunas' => 'Konfirmasi khusus diperlukan untuk menghapus tagihan lunas.',
+            ]);
+
+        $this->assertModelExists($paidBill);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tagihan.destroy', $paidBill), ['confirm_lunas' => true])
+            ->assertRedirect(route('admin.tagihan.index', absolute: false))
+            ->assertSessionHas('success', 'Tagihan berhasil dihapus.');
+
+        $this->assertModelMissing($paidBill);
+    }
+
+    public function test_non_admin_cannot_delete_a_bill(): void
+    {
+        $studentUser = User::factory()->create(['role' => 'siswa']);
+        $student = Siswa::create([
+            'user_id' => $studentUser->id,
+            'nama_lengkap' => 'Siswa Uji',
+            'status_siswa' => 'aktif',
+        ]);
+        $bill = Tagihan::create([
+            'siswa_id' => $student->id,
+            'judul_tagihan' => 'SPP Terlindungi',
+            'nominal' => 250000,
+            'jatuh_tempo' => '2026-11-30',
+            'status_bayar' => 'belum_lunas',
+        ]);
+
+        $this->actingAs($studentUser)
+            ->delete(route('admin.tagihan.destroy', $bill))
+            ->assertForbidden();
+
+        $this->assertModelExists($bill);
+    }
+
     private function createStudent(?int $kelasId, string $nisn, string $status, ?string $guardianPhone = null): Siswa
     {
         $user = User::factory()->create(['role' => 'siswa']);

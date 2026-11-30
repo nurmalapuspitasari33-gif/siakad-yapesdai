@@ -148,6 +148,10 @@ class SiswaControllerTest extends TestCase
             ->patch(route('admin.siswa.reset-password', $siswaProfile))
             ->assertForbidden();
 
+        $this->actingAs($siswa)
+            ->post(route('admin.siswa.credentials.print'), ['siswa_id' => $siswaProfile->id])
+            ->assertForbidden();
+
         $this->assertFalse(Hash::check('password', $siswa->refresh()->password));
     }
 
@@ -209,6 +213,94 @@ class SiswaControllerTest extends TestCase
 
         $this->assertSame('dyas.f2', $firstUser->refresh()->username);
         $this->assertSame('rizky', $secondUser->refresh()->username);
+    }
+
+    public function test_admin_can_print_one_students_new_temporary_credentials_once(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $class = $this->createKelas('X RPL 1');
+        $studentUser = User::factory()->create([
+            'role' => 'siswa',
+            'username' => null,
+            'password' => 'old-password',
+            'must_change_password' => false,
+        ]);
+        $student = Siswa::create([
+            'user_id' => $studentUser->id,
+            'kelas_id' => $class->id,
+            'nisn' => '1000000063',
+            'nis' => 'SMK-0063',
+            'nama_lengkap' => 'Dyas Fiansyah',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.credentials.print'), ['siswa_id' => $student->id])
+            ->assertRedirect(route('admin.siswa.credentials.print.show', absolute: false));
+
+        $studentUser->refresh();
+        $this->assertSame('dyas.f', $studentUser->username);
+        $this->assertTrue($studentUser->must_change_password);
+        $this->assertFalse(Hash::check('old-password', $studentUser->password));
+
+        $printResponse = $this->actingAs($admin)
+            ->get(route('admin.siswa.credentials.print.show'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Siswa/Credentials')
+                ->has('credentials', 1)
+                ->where('credentials.0.nama_lengkap', 'Dyas Fiansyah')
+                ->where('credentials.0.kelas', 'X RPL 1')
+                ->where('credentials.0.nisn', '1000000063')
+                ->where('credentials.0.nis', 'SMK-0063')
+                ->where('credentials.0.username', 'dyas.f'));
+        $pageData = $printResponse->getOriginalContent()->getData()['page'];
+        $printedPassword = $pageData['props']['credentials'][0]['password'];
+
+        $this->assertIsString($printedPassword);
+        $this->assertTrue(Hash::check($printedPassword, $studentUser->password));
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.credentials.print.show'))
+            ->assertRedirect(route('admin.siswa.index', absolute: false));
+    }
+
+    public function test_admin_can_print_credentials_for_all_students_in_the_active_class_filter(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $selectedClass = $this->createKelas('X RPL 2');
+        $otherClass = $this->createKelas('X TKJ 1');
+        $selectedUser = User::factory()->create(['role' => 'siswa']);
+        $otherUser = User::factory()->create(['role' => 'siswa']);
+        $selectedStudent = Siswa::create([
+            'user_id' => $selectedUser->id,
+            'kelas_id' => $selectedClass->id,
+            'nisn' => '1000000064',
+            'nama_lengkap' => 'Siswa Terpilih',
+            'status_siswa' => 'aktif',
+        ]);
+        Siswa::create([
+            'user_id' => $otherUser->id,
+            'kelas_id' => $otherClass->id,
+            'nisn' => '1000000065',
+            'nama_lengkap' => 'Siswa Kelas Lain',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.credentials.print'), ['kelas_id' => (string) $selectedClass->id])
+            ->assertRedirect(route('admin.siswa.credentials.print.show', absolute: false));
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.credentials.print.show'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Siswa/Credentials')
+                ->has('credentials', 1)
+                ->where('credentials.0.nama_lengkap', $selectedStudent->nama_lengkap));
+
+        $this->assertTrue($selectedUser->refresh()->must_change_password);
+        $this->assertFalse($otherUser->refresh()->must_change_password);
     }
 
     public function test_admin_can_reset_active_student_password(): void

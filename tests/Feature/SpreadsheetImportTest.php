@@ -81,7 +81,7 @@ class SpreadsheetImportTest extends TestCase
         $this->assertSame($guru->id, $kelas->fresh()->wali_kelas_id);
         $this->assertTrue($guru->is_wali_kelas);
         $this->assertTrue(Hash::check('password', $guru->user->password));
-        $this->assertSame('dewi.puspita', $guru->user->username);
+        $this->assertSame('dewi.p', $guru->user->username);
         $this->assertNull($guru->user->email);
         $this->assertTrue($guru->user->must_change_password);
     }

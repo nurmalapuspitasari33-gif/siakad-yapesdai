@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\StudentIdentity;
-use App\Support\StudentUsernameGenerator;
+use App\Support\UsernameGenerator;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +33,7 @@ class RegisteredUserController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(Request $request, StudentUsernameGenerator $usernames): RedirectResponse
+    public function store(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',

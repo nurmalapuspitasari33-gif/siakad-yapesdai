@@ -81,6 +81,9 @@ export default function SiswaIndex({
     const [selectedSiswaIds, setSelectedSiswaIds] = useState([]);
     const [isBatchClassModalOpen, setIsBatchClassModalOpen] = useState(false);
     const [isBatchRemoveModalOpen, setIsBatchRemoveModalOpen] = useState(false);
+    const [credentialPrintTarget, setCredentialPrintTarget] = useState(null);
+    const [isCredentialPrintModalOpen, setIsCredentialPrintModalOpen] = useState(false);
+    const [isPrintingCredentials, setIsPrintingCredentials] = useState(false);
 
     const form = useForm({ ...emptyFormData });
     const filterForm = useForm({
@@ -103,6 +106,26 @@ export default function SiswaIndex({
     const selectedFilterProgram = programKeahlians.find(
         (program) => String(program.id) === String(filterForm.data.program_keahlian_id),
     );
+
+    const openCredentialPrint = (siswa = null) => {
+        setCredentialPrintTarget(siswa);
+        setIsCredentialPrintModalOpen(true);
+    };
+
+    const printCredentials = () => {
+        const payload = credentialPrintTarget
+            ? { siswa_id: credentialPrintTarget.id }
+            : Object.fromEntries(
+                Object.entries(filters).filter(([, value]) => value !== ''),
+            );
+
+        router.post(route('admin.siswa.credentials.print'), payload, {
+            preserveScroll: true,
+            onStart: () => setIsPrintingCredentials(true),
+            onSuccess: () => setIsCredentialPrintModalOpen(false),
+            onFinish: () => setIsPrintingCredentials(false),
+        });
+    };
 
     const isAllSelected =
         siswas.data.length > 0 &&
@@ -378,22 +401,32 @@ export default function SiswaIndex({
                                 )}
                             </p>
                         </div>
-                        <button
-                            type="button"
-                            onClick={handleOpenCreateForm}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-                        >
-                            <span className="text-lg leading-none" aria-hidden="true">+</span>
-                            Tambah Siswa
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => router.patch(route('admin.siswa.generate-usernames'), {}, { preserveScroll: true })}
-                            disabled={studentsWithoutUsername === 0}
-                            className="inline-flex items-center justify-center rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Buat Username Siswa ({studentsWithoutUsername})
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={() => openCredentialPrint()}
+                                disabled={siswas.total === 0}
+                                className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Cetak Username & Password
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => router.patch(route('admin.siswa.generate-usernames'), {}, { preserveScroll: true })}
+                                disabled={studentsWithoutUsername === 0}
+                                className="inline-flex items-center justify-center rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Generate Username Kosong ({studentsWithoutUsername})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleOpenCreateForm}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+                            >
+                                <span className="text-lg leading-none" aria-hidden="true">+</span>
+                                Tambah Siswa
+                            </button>
+                        </div>
                     </div>
 
                     {/* Filter Bar */}
@@ -624,7 +657,7 @@ export default function SiswaIndex({
                                                     NIK: {siswa.user?.nik ?? '—'}
                                                 </p>
                                                 <p className="font-mono text-xs font-semibold text-indigo-700">
-                                                    Username: {siswa.user?.username ?? 'belum tersedia'}
+                                                    Username: {siswa.user?.username || 'belum tersedia'}
                                                 </p>
                                                 <p className="text-xs text-slate-500">
                                                     {siswa.user?.email ?? 'Tanpa email'}
@@ -694,6 +727,13 @@ export default function SiswaIndex({
                                                         </button>
                                                     )}
 
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openCredentialPrint(siswa)}
+                                                        className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
+                                                    >
+                                                        Cetak Username & Password
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => openEditForm(siswa)}
@@ -1511,6 +1551,56 @@ export default function SiswaIndex({
                     </p>
                 )}
             </AdminResourceModal>
+
+            <Modal
+                show={isCredentialPrintModalOpen}
+                onClose={() => {
+                    if (!isPrintingCredentials) {
+                        setIsCredentialPrintModalOpen(false);
+                        setCredentialPrintTarget(null);
+                    }
+                }}
+                maxWidth="lg"
+                labelledBy="student-credentials-confirm-title"
+                closeable={!isPrintingCredentials}
+            >
+                <div className="flex flex-col gap-5 p-6">
+                    <div>
+                        <h2 id="student-credentials-confirm-title" className="text-lg font-bold text-slate-900">
+                            Buat dan Cetak Kredensial
+                        </h2>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                            {credentialPrintTarget
+                                ? `Password ${credentialPrintTarget.nama_lengkap} akan direset dan diganti dengan password sementara baru.`
+                                : `Password ${siswas.total} siswa sesuai filter aktif akan direset dan diganti dengan password sementara baru.`}
+                            {' '}Semua siswa wajib mengganti password saat login berikutnya.
+                        </p>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+                        Username ditampilkan pada lembar cetak. Password lama tidak dapat dipulihkan; tindakan ini akan
+                        menggantinya dengan kredensial sementara yang hanya ditampilkan sekali.
+                    </div>
+                    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <SecondaryButton
+                            disabled={isPrintingCredentials}
+                            onClick={() => {
+                                setIsCredentialPrintModalOpen(false);
+                                setCredentialPrintTarget(null);
+                            }}
+                        >
+                            Batal
+                        </SecondaryButton>
+                        <button
+                            type="button"
+                            disabled={isPrintingCredentials}
+                            onClick={printCredentials}
+                            className="inline-flex items-center justify-center rounded-xl bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-800 disabled:cursor-wait disabled:opacity-60"
+                        >
+                            {isPrintingCredentials ? 'Menyiapkan...' : 'Reset & Lanjut Cetak'}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
         </DashboardLayout>
     );
 }

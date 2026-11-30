@@ -149,6 +149,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->except(['create', 'edit', 'show'])
             ->parameters(['tugas-mengajar' => 'tugasMengajar']);
 
+        Route::post('siswa/credentials/print', [AdminSiswaController::class, 'printCredentials'])
+            ->name('siswa.credentials.print');
+        Route::get('siswa/credentials/print', [AdminSiswaController::class, 'showCredentialsPrint'])
+            ->name('siswa.credentials.print.show');
         Route::patch('siswa/batch-kelas', [AdminSiswaController::class, 'batchUpdateKelas'])
             ->name('siswa.batch-update-kelas');
         Route::patch('siswa/{siswa}/kelas', [AdminSiswaController::class, 'updateKelas'])
@@ -200,7 +204,11 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->parameters(['jadwal' => 'jadwal']);
 
         Route::get('tagihan', [AdminTagihanController::class, 'index'])->name('tagihan.index');
+        Route::delete('tagihan/bulk', [AdminTagihanController::class, 'destroyMany'])
+            ->name('tagihan.bulk-destroy');
         Route::post('tagihan/generate', [AdminTagihanController::class, 'generate'])->name('tagihan.generate');
+        Route::delete('tagihan/{tagihan}', [AdminTagihanController::class, 'destroy'])
+            ->name('tagihan.destroy');
         Route::patch('tagihan/{tagihan}/lunas', [AdminTagihanController::class, 'markPaid'])->name('tagihan.mark-paid');
         Route::patch('tagihan/{tagihan}/whatsapp-terkirim', [AdminTagihanController::class, 'markWhatsAppSent'])
             ->name('tagihan.mark-whatsapp-sent');

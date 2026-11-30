@@ -12,7 +12,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
 use App\Support\StudentIdentity;
-use App\Support\StudentUsernameGenerator;
+use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -143,7 +143,9 @@ class SiswaController extends Controller
             'tanpaKelasCount' => $tanpaKelasCount,
             'studentsWithoutUsername' => User::query()
                 ->where('role', 'siswa')
-                ->whereNull('username')
+                ->where(fn (Builder $query): Builder => $query
+                    ->whereNull('username')
+                    ->orWhere('username', ''))
                 ->whereHas('siswa', fn (Builder $query): Builder => $query->where('status_siswa', 'aktif'))
                 ->count(),
         ]);
@@ -154,7 +156,7 @@ class SiswaController extends Controller
         return SpreadsheetFile::downloadTemplate('template-siswa.xlsx', self::IMPORT_HEADERS);
     }
 
-    public function import(Request $request, StudentUsernameGenerator $usernames): RedirectResponse
+    public function import(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         set_time_limit(300);
 
@@ -622,7 +624,7 @@ class SiswaController extends Controller
                         $userAttributes['nik'] = $data['nik'];
                     }
 
-                    if ($user->username === null) {
+                    if (blank($user->username)) {
                         $userAttributes['username'] = $usernames->generate($data['nama_lengkap']);
                     }
 
@@ -667,13 +669,16 @@ class SiswaController extends Controller
         );
     }
 
-    public function generateUsernames(StudentUsernameGenerator $usernames): RedirectResponse
+    public function generateUsernames(UsernameGenerator $usernames): RedirectResponse
     {
         $generatedCount = 0;
 
         Siswa::query()
             ->where('status_siswa', 'aktif')
-            ->whereHas('user', fn (Builder $query): Builder => $query->whereNull('username'))
+            ->whereHas('user', fn (Builder $query): Builder => $query
+                ->where(fn (Builder $userQuery): Builder => $userQuery
+                    ->whereNull('username')
+                    ->orWhere('username', '')))
             ->with('user')
             ->orderBy('id')
             ->chunkById(100, function ($siswas) use ($usernames, &$generatedCount): void {
@@ -681,7 +686,7 @@ class SiswaController extends Controller
                     foreach ($siswas as $siswa) {
                         $user = $siswa->user;
 
-                        if ($user && $user->username === null) {
+                        if ($user && blank($user->username)) {
                             $user->update([
                                 'username' => $usernames->generate($siswa->nama_lengkap),
                             ]);
@@ -697,7 +702,113 @@ class SiswaController extends Controller
         );
     }
 
-    public function store(Request $request, StudentUsernameGenerator $usernames): RedirectResponse
+    public function printCredentials(Request $request, UsernameGenerator $usernames): RedirectResponse
+    {
+        $validated = $request->validate([
+            'siswa_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('siswas', 'id')->where('status_siswa', 'aktif'),
+            ],
+            'kelas_id' => [
+                'nullable',
+                'string',
+                Rule::in(array_merge(
+                    ['tanpa_kelas'],
+                    Kelas::query()->pluck('id')->map(static fn ($id): string => (string) $id)->all(),
+                )),
+            ],
+            'program_keahlian_id' => ['nullable', 'integer', Rule::exists('program_keahlians', 'id')],
+            'konsentrasi_keahlian_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('konsentrasi_keahlians', 'id')
+                    ->where('program_keahlian_id', $request->input('program_keahlian_id')),
+            ],
+        ]);
+
+        if (
+            isset($validated['siswa_id'])
+            && collect(['kelas_id', 'program_keahlian_id', 'konsentrasi_keahlian_id'])
+                ->contains(fn (string $filter): bool => filled($validated[$filter] ?? null))
+        ) {
+            throw ValidationException::withMessages([
+                'siswa_id' => 'Cetak satu siswa atau gunakan filter, jangan keduanya.',
+            ]);
+        }
+
+        $studentsQuery = Siswa::query()
+            ->where('status_siswa', 'aktif')
+            ->whereHas('user', fn (Builder $query): Builder => $query->where('role', 'siswa'))
+            ->with(['user:id,username', 'kelas:id,nama_kelas'])
+            ->when(
+                isset($validated['siswa_id']),
+                fn (Builder $query): Builder => $query->whereKey($validated['siswa_id']),
+            )
+            ->when(
+                ($validated['kelas_id'] ?? null) === 'tanpa_kelas',
+                fn (Builder $query): Builder => $query->whereNull('kelas_id'),
+            )
+            ->when(
+                filled($validated['kelas_id'] ?? null) && $validated['kelas_id'] !== 'tanpa_kelas',
+                fn (Builder $query): Builder => $query->where('kelas_id', $validated['kelas_id']),
+            )
+            ->when(
+                filled($validated['program_keahlian_id'] ?? null),
+                fn (Builder $query): Builder => $query->where('program_keahlian_id', $validated['program_keahlian_id']),
+            )
+            ->when(
+                filled($validated['konsentrasi_keahlian_id'] ?? null),
+                fn (Builder $query): Builder => $query->where('konsentrasi_keahlian_id', $validated['konsentrasi_keahlian_id']),
+            )
+            ->orderBy('nama_lengkap');
+
+        $credentials = DB::transaction(function () use ($studentsQuery, $usernames): array {
+            return $studentsQuery->lockForUpdate()->get()->map(function (Siswa $siswa) use ($usernames): array {
+                $user = $siswa->user;
+                $username = $user->username ?: $usernames->generate($siswa->nama_lengkap);
+                $password = Str::password(16);
+
+                $user->forceFill([
+                    'username' => $username,
+                    'password' => Hash::make($password),
+                    'must_change_password' => true,
+                ])->save();
+
+                return [
+                    'nama_lengkap' => $siswa->nama_lengkap,
+                    'kelas' => $siswa->kelas?->nama_kelas ?? 'Belum ditentukan',
+                    'nis' => $siswa->nis,
+                    'nisn' => $siswa->nisn,
+                    'username' => $username,
+                    'password' => $password,
+                ];
+            })->all();
+        });
+
+        if ($credentials === []) {
+            return back()->with('error', 'Tidak ada akun siswa aktif yang cocok dengan pilihan cetak.');
+        }
+
+        $request->session()->put('student_credentials_to_print', $credentials);
+
+        return to_route('admin.siswa.credentials.print.show');
+    }
+
+    public function showCredentialsPrint(Request $request): Response|RedirectResponse
+    {
+        $credentials = $request->session()->pull('student_credentials_to_print');
+
+        if (! is_array($credentials) || $credentials === []) {
+            return to_route('admin.siswa.index')->with('error', 'Kredensial cetak sudah tidak tersedia. Silakan buat ulang.');
+        }
+
+        return Inertia::render('Admin/Siswa/Credentials', [
+            'credentials' => $credentials,
+        ]);
+    }
+
+    public function store(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         $request->merge([
             'nisn' => blank($request->input('nisn')) ? null : $request->input('nisn'),

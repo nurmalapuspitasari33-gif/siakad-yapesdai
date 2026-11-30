@@ -31,7 +31,11 @@ createInertiaApp({
             import.meta.glob('./Pages/**/*.jsx'),
         );
 
-        if (name === 'Siswa/Spmb/Print' || name === 'Kepesantrenan/RaporPrint') {
+        if (
+            name === 'Siswa/Spmb/Print'
+            || name === 'Kepesantrenan/RaporPrint'
+            || name === 'Admin/Siswa/Credentials'
+        ) {
             page.default.layout = (page) => page;
         } else if (/^(Admin|Guru|Siswa|Profile)\//.test(name) || /^Dashboard\/(Admin|Guru|Siswa)$/.test(name)) {
             page.default.layout = withDashboardLayout;

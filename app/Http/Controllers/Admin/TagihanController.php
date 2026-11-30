@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -185,5 +186,78 @@ class TagihanController extends Controller
         $tagihan->update(['status_wa' => 'terkirim']);
 
         return back()->with('success', 'Status notifikasi WhatsApp berhasil diperbarui.');
+    }
+
+    public function destroy(Request $request, Tagihan $tagihan): RedirectResponse
+    {
+        $validated = $request->validate([
+            'confirm_lunas' => ['sometimes', 'boolean'],
+            'status' => ['nullable', Rule::in(['belum_lunas', 'lunas'])],
+        ]);
+
+        if ($tagihan->status_bayar === 'lunas' && ! ($validated['confirm_lunas'] ?? false)) {
+            throw ValidationException::withMessages([
+                'confirm_lunas' => 'Konfirmasi khusus diperlukan untuk menghapus tagihan lunas.',
+            ]);
+        }
+
+        $tagihan->delete();
+
+        return to_route('admin.tagihan.index', array_filter([
+            'status' => $validated['status'] ?? null,
+        ]))->with('success', 'Tagihan berhasil dihapus.');
+    }
+
+    public function destroyMany(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'tagihan_ids' => ['required', 'array', 'min:1', 'max:15'],
+            'tagihan_ids.*' => ['required', 'integer', 'distinct', Rule::exists('tagihans', 'id')],
+            'confirm_lunas' => ['sometimes', 'boolean'],
+            'status' => ['nullable', Rule::in(['belum_lunas', 'lunas'])],
+        ], [
+            'tagihan_ids.required' => 'Pilih minimal satu tagihan.',
+            'tagihan_ids.min' => 'Pilih minimal satu tagihan.',
+            'tagihan_ids.max' => 'Hapus maksimal 15 tagihan per proses.',
+            'tagihan_ids.*.distinct' => 'Tagihan yang sama tidak boleh dipilih lebih dari sekali.',
+        ]);
+
+        $deletedCount = DB::transaction(function () use ($validated): int {
+            $tagihans = Tagihan::query()
+                ->whereIn('id', $validated['tagihan_ids'])
+                ->lockForUpdate()
+                ->get(['id', 'status_bayar']);
+
+            if ($tagihans->count() !== count($validated['tagihan_ids'])) {
+                throw ValidationException::withMessages([
+                    'tagihan_ids' => 'Daftar tagihan berubah. Muat ulang halaman sebelum menghapus.',
+                ]);
+            }
+
+            if (
+                isset($validated['status'])
+                && $tagihans->contains(fn (Tagihan $tagihan): bool => $tagihan->status_bayar !== $validated['status'])
+            ) {
+                throw ValidationException::withMessages([
+                    'tagihan_ids' => 'Pilihan tidak lagi sesuai dengan filter status yang aktif.',
+                ]);
+            }
+
+            $containsPaidBills = $tagihans->contains(
+                fn (Tagihan $tagihan): bool => $tagihan->status_bayar === 'lunas',
+            );
+
+            if ($containsPaidBills && ! ($validated['confirm_lunas'] ?? false)) {
+                throw ValidationException::withMessages([
+                    'confirm_lunas' => 'Konfirmasi khusus diperlukan karena pilihan mencakup tagihan lunas.',
+                ]);
+            }
+
+            return Tagihan::query()->whereIn('id', $validated['tagihan_ids'])->delete();
+        });
+
+        return to_route('admin.tagihan.index', array_filter([
+            'status' => $validated['status'] ?? null,
+        ]))->with('success', "{$deletedCount} tagihan berhasil dihapus.");
     }
 }

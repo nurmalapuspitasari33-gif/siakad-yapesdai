@@ -8,7 +8,7 @@ use App\Models\Kelas;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
-use App\Support\TeacherUsername;
+use App\Support\UsernameGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -98,7 +98,7 @@ class GuruController extends Controller
         return SpreadsheetFile::downloadTemplate('template-guru.xlsx', self::IMPORT_HEADERS);
     }
 
-    public function import(Request $request): RedirectResponse
+    public function import(Request $request, UsernameGenerator $usernames): RedirectResponse
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
@@ -216,12 +216,12 @@ class GuruController extends Controller
             throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
         }
 
-        DB::transaction(function () use ($teachers): void {
+        DB::transaction(function () use ($teachers, $usernames): void {
             foreach ($teachers as $teacher) {
                 $data = $teacher['data'];
                 $user = User::create([
                     'name' => $data['nama_lengkap'],
-                    'username' => $this->generateUsername($data['nama_lengkap']),
+                    'username' => $usernames->generate($data['nama_lengkap']),
                     'email' => $data['email'] ?? null,
                     'no_wa' => $data['no_wa'] ?? null,
                     'password' => 'password',
@@ -422,24 +422,6 @@ class GuruController extends Controller
 
         return to_route('admin.guru.index')
             ->with('success', 'Kata sandi akun guru berhasil direset menjadi password dan wajib diganti saat login berikutnya.');
-    }
-
-    private function generateUsername(string $namaLengkap): string
-    {
-        $baseUsername = TeacherUsername::baseFromName($namaLengkap);
-        $username = $baseUsername;
-        $suffix = 2;
-
-        while (
-            User::query()
-                ->where('username', $username)
-                ->exists()
-        ) {
-            $suffixText = (string) $suffix++;
-            $username = substr($baseUsername, 0, 254 - strlen($suffixText)).'.'.$suffixText;
-        }
-
-        return $username;
     }
 
     private function normalizeUsernameInput(Request $request): void
