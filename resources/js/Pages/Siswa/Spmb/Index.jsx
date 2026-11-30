@@ -45,6 +45,7 @@ async function compressPhoto(file) {
 
 export default function SiswaSpmbIndex({
     nik = '',
+    username = '',
     siswa = {},
     pendaftaran = null,
     berkasUrl = null,
@@ -66,6 +67,7 @@ export default function SiswaSpmbIndex({
             pendaftaran?.konsentrasi_keahlian_id ?? siswa?.konsentrasi_keahlian_id ?? '',
         ),
         sekolah_asal: pendaftaran?.asal_sekolah ?? siswa?.sekolah_asal ?? '',
+        kategori_daftar_ulang: pendaftaran?.kategori_daftar_ulang ?? siswa?.kategori_daftar_ulang ?? 'reguler',
         no_wa_wali: siswa?.no_wa_wali ?? '',
         foto_berkas: [],
         foto_keterangan: [],
@@ -215,6 +217,22 @@ export default function SiswaSpmbIndex({
                                 Nomor pendaftaran: <span className="font-semibold">{pendaftaran.no_pendaftaran}</span>
                             </p>
                         )}
+                        <p className="mt-1 text-sm text-white/85">
+                            Username login: <span className="font-semibold">{username || '—'}</span>
+                        </p>
+                        <p className="mt-1 text-xs text-white/75">
+                            Username ini dapat digunakan untuk login tanpa mengetik ulang NIK 16 digit.
+                        </p>
+                        {pendaftaran && (
+                            <p className="mt-1 text-sm text-white/85">
+                                Kategori daftar ulang:{' '}
+                                <span className="font-semibold">
+                                    {pendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                                        ? 'Pondok Pesantren Al Fiel Kesugihan'
+                                        : 'Reguler'}
+                                </span>
+                            </p>
+                        )}
                     </div>
                     {catatanVerifikasi && (
                         <div className="border-b border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-950 sm:px-8">
@@ -306,6 +324,21 @@ export default function SiswaSpmbIndex({
                                 form={form}
                                 kategoriBeasiswas={kategoriBeasiswas}
                             />
+                            <div>
+                                <label htmlFor="kategori-daftar-ulang-spmb" className="mb-2 block text-sm font-semibold text-slate-700">
+                                    Kategori Daftar Ulang
+                                </label>
+                                <select
+                                    id="kategori-daftar-ulang-spmb"
+                                    value={form.data.kategori_daftar_ulang}
+                                    onChange={(event) => form.setData('kategori_daftar_ulang', event.target.value)}
+                                    className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >
+                                    <option value="reguler">Reguler</option>
+                                    <option value="pondok_pesantren_al_fiel_kesugihan">Pondok Pesantren Al Fiel Kesugihan</option>
+                                </select>
+                                <InputError message={form.errors.kategori_daftar_ulang} className="mt-2" />
+                            </div>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <label htmlFor="program-keahlian-spmb" className="mb-2 block text-sm font-semibold text-slate-700">

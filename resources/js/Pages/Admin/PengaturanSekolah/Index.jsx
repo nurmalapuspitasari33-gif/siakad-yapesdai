@@ -18,6 +18,8 @@ export default function PengaturanSekolahIndex() {
         niky_kepala_sekolah: pengaturanSekolah?.niky_kepala_sekolah ?? '',
         tarif_spp_reguler: pengaturanSekolah?.tarif_spp_reguler ?? '0.00',
         tarif_praktikum: pengaturanSekolah?.tarif_praktikum ?? '0.00',
+        nominal_daftar_ulang_reguler: pengaturanSekolah?.nominal_daftar_ulang_reguler ?? '0.00',
+        nominal_daftar_ulang_pondok: pengaturanSekolah?.nominal_daftar_ulang_pondok ?? '0.00',
     });
 
     const submit = (event) => {
@@ -229,6 +231,43 @@ export default function PengaturanSekolahIndex() {
                                 className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
                             <InputError message={form.errors.tarif_praktikum} className="mt-2" />
+                        </div>
+
+                        <div className="md:col-span-2 border-t border-slate-100 pt-5">
+                            <h3 className="text-base font-bold text-slate-900">Nominal Daftar Ulang SPMB</h3>
+                            <p className="mt-1 text-sm text-slate-500">
+                                Nominal ini ditampilkan kepada pendaftar yang diterima sesuai kategori yang ditetapkan.
+                            </p>
+                        </div>
+                        <div>
+                            <label htmlFor="nominal-daftar-ulang-reguler" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Reguler (Rp)
+                            </label>
+                            <input
+                                id="nominal-daftar-ulang-reguler"
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={form.data.nominal_daftar_ulang_reguler}
+                                onChange={(event) => form.setData('nominal_daftar_ulang_reguler', event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <InputError message={form.errors.nominal_daftar_ulang_reguler} className="mt-2" />
+                        </div>
+                        <div>
+                            <label htmlFor="nominal-daftar-ulang-pondok" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Pondok Pesantren Al Fiel Kesugihan (Rp)
+                            </label>
+                            <input
+                                id="nominal-daftar-ulang-pondok"
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={form.data.nominal_daftar_ulang_pondok}
+                                onChange={(event) => form.setData('nominal_daftar_ulang_pondok', event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <InputError message={form.errors.nominal_daftar_ulang_pondok} className="mt-2" />
                         </div>
 
                     </div>

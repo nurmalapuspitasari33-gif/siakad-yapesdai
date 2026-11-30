@@ -107,6 +107,8 @@ class HandleInertiaRequests extends Middleware
                     'niky_kepala_sekolah' => $settings->niky_kepala_sekolah,
                     'tarif_spp_reguler' => $settings->tarif_spp_reguler,
                     'tarif_praktikum' => $settings->tarif_praktikum,
+                    'nominal_daftar_ulang_reguler' => $settings->nominal_daftar_ulang_reguler,
+                    'nominal_daftar_ulang_pondok' => $settings->nominal_daftar_ulang_pondok,
                 ];
             },
         ];

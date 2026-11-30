@@ -100,6 +100,36 @@ class ProfileTest extends TestCase
         $this->assertNull($user->email_verified_at);
     }
 
+    public function test_student_can_change_their_login_username(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'siswa',
+            'username' => 'old.name',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('profile.username.update'), ['username' => 'New.Name_2'])
+            ->assertRedirect();
+
+        $this->assertSame('new.name_2', $user->refresh()->username);
+    }
+
+    public function test_username_must_be_unique_and_use_only_allowed_characters(): void
+    {
+        $user = User::factory()->create(['role' => 'siswa', 'username' => 'student.one']);
+        User::factory()->create(['username' => 'taken.name']);
+
+        $this->actingAs($user)
+            ->from('/profile')
+            ->patch(route('profile.username.update'), ['username' => 'taken.name'])
+            ->assertSessionHasErrors('username');
+
+        $this->actingAs($user)
+            ->from('/profile')
+            ->patch(route('profile.username.update'), ['username' => 'invalid-name'])
+            ->assertSessionHasErrors('username');
+    }
+
     public function test_profile_email_can_be_cleared_without_changing_the_account_identity(): void
     {
         $user = User::factory()->create([

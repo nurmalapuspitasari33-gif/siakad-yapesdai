@@ -2,7 +2,7 @@ import InputError from '@/Components/InputError';
 
 export function studentIdentityDefaults() {
     return {
-        nis: '',
+        nisn: '',
         tempat_lahir: '',
         tanggal_lahir: '',
         jenis_kelamin: '',
@@ -103,7 +103,7 @@ export default function StudentIdentityFields({
                 </p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <TextField form={form} name="nis" label="NIS" maxLength="255" />
+                <TextField form={form} name="nisn" label="NISN (opsional)" maxLength="255" />
                 <TextField form={form} name="tempat_lahir" label="Tempat Lahir" maxLength="100" />
                 <TextField form={form} name="tanggal_lahir" label="Tanggal Lahir" type="date" />
                 <SelectField

@@ -35,6 +35,8 @@ class PengaturanSekolahController extends Controller
             'niky_kepala_sekolah' => ['nullable', 'string', 'max:50'],
             'tarif_spp_reguler' => ['required', 'numeric', 'gte:0', 'max:9999999999.99'],
             'tarif_praktikum' => ['required', 'numeric', 'gte:0', 'max:9999999999.99'],
+            'nominal_daftar_ulang_reguler' => ['sometimes', 'required', 'numeric', 'gte:0', 'max:9999999999.99'],
+            'nominal_daftar_ulang_pondok' => ['sometimes', 'required', 'numeric', 'gte:0', 'max:9999999999.99'],
         ], [
             'nama_sekolah.required' => 'Nama sekolah wajib diisi.',
             'email.email' => 'Format email sekolah tidak valid.',

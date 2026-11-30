@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
     'konsentrasi_keahlian_id',
     'no_pendaftaran',
     'asal_sekolah',
+    'nisn',
     'berkas_path',
     'status_seleksi',
     'nis',
@@ -43,6 +44,9 @@ use Illuminate\Support\Str;
     'ukuran_seragam',
     'tipe_program',
     'kategori_beasiswa_id',
+    'kategori_daftar_ulang',
+    'diterima_at',
+    'notifikasi_penerimaan_dilihat',
 ])]
 class PendaftaranSpmb extends Model
 {
@@ -60,6 +64,8 @@ class PendaftaranSpmb extends Model
         return [
             'tanggal_lahir' => 'date',
             'tanggal_diterima' => 'date',
+            'diterima_at' => 'datetime',
+            'notifikasi_penerimaan_dilihat' => 'boolean',
         ];
     }
 

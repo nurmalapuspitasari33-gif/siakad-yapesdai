@@ -59,6 +59,7 @@ export default function SiswaIndex({
     kategoriBeasiswas = [],
     filters = {},
     tanpaKelasCount = 0,
+    studentsWithoutUsername = 0,
     openCreateForm = false,
 }) {
     const [isFormOpen, setIsFormOpen] = useState(openCreateForm);
@@ -385,6 +386,14 @@ export default function SiswaIndex({
                             <span className="text-lg leading-none" aria-hidden="true">+</span>
                             Tambah Siswa
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => router.patch(route('admin.siswa.generate-usernames'), {}, { preserveScroll: true })}
+                            disabled={studentsWithoutUsername === 0}
+                            className="inline-flex items-center justify-center rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Buat Username Siswa ({studentsWithoutUsername})
+                        </button>
                     </div>
 
                     {/* Filter Bar */}
@@ -613,6 +622,9 @@ export default function SiswaIndex({
                                                 </p>
                                                 <p className="font-mono text-xs text-slate-600">
                                                     NIK: {siswa.user?.nik ?? '—'}
+                                                </p>
+                                                <p className="font-mono text-xs font-semibold text-indigo-700">
+                                                    Username: {siswa.user?.username ?? 'belum tersedia'}
                                                 </p>
                                                 <p className="text-xs text-slate-500">
                                                     {siswa.user?.email ?? 'Tanpa email'}

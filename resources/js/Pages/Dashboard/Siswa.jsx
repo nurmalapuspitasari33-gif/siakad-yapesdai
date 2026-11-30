@@ -1,9 +1,10 @@
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import Modal from '@/Components/Modal';
 import SpmbVerificationBadge from '@/Components/SpmbVerificationBadge';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 const numberFormatter = new Intl.NumberFormat('id-ID');
@@ -74,7 +75,12 @@ export default function SiswaDashboard({
     tagihanSummary = {},
     hariIni = 'Hari ini',
 }) {
+    const { auth = {} } = usePage().props;
     const [startingExamId, setStartingExamId] = useState(null);
+    const [isAdmissionCardOpen, setIsAdmissionCardOpen] = useState(
+        pendaftaran?.status_seleksi === 'diterima' && !pendaftaran?.notifikasi_penerimaan_dilihat,
+    );
+    const [isSavingAdmissionCardSeen, setIsSavingAdmissionCardSeen] = useState(false);
     const statusSiswa = siswa?.status_siswa ?? 'calon_spmb';
     const isCandidate = statusSiswa === 'calon_spmb';
     const catatanVerifikasi = pendaftaran?.catatan_verifikasi
@@ -117,7 +123,7 @@ export default function SiswaDashboard({
             {
                 label: 'Profil akun',
                 value: 'Periksa data',
-                detail: 'Email tidak wajib; NIK menjadi identitas',
+                detail: 'Gunakan username singkat untuk login',
                 icon: 'users',
                 href: route('profile.edit'),
                 tone: 'blue',
@@ -189,6 +195,21 @@ export default function SiswaDashboard({
             onFinish: () => setStartingExamId(null),
         });
     };
+    const closeAdmissionCard = () => {
+        if (isSavingAdmissionCardSeen) {
+            return;
+        }
+
+        setIsSavingAdmissionCardSeen(true);
+        router.patch(route('siswa.spmb.acceptance-notification.seen'), {}, {
+            preserveScroll: true,
+            onSuccess: () => setIsAdmissionCardOpen(false),
+            onFinish: () => setIsSavingAdmissionCardSeen(false),
+        });
+    };
+    const admissionCategory = pendaftaran?.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+        ? 'Pondok Pesantren Al Fiel Kesugihan'
+        : 'Reguler';
 
     return (
         <DashboardLayout
@@ -202,10 +223,11 @@ export default function SiswaDashboard({
             <div className="flex flex-col gap-5">
                 <section
                     aria-label="Identitas siswa"
-                    className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+                    className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
                 >
                     {[
                         { label: 'Nama', value: siswa?.nama_lengkap ?? 'Belum tersedia' },
+                        { label: 'Username', value: auth?.user?.username ?? 'Belum tersedia' },
                         { label: 'NIK', value: siswa?.nik ?? 'Belum terdaftar' },
                         { label: 'Kelas / Rombel', value: siswa?.kelas ?? 'Belum ditetapkan' },
                         { label: 'Tahun ajaran · semester', value: tahunAjaranLabel },
@@ -216,6 +238,21 @@ export default function SiswaDashboard({
                         </div>
                     ))}
                 </section>
+
+                {pendaftaran?.status_seleksi === 'diterima' && (
+                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                        <p className="text-sm text-emerald-900">
+                            Selamat diterima di SMK Al Mu'allim Kesugihan.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setIsAdmissionCardOpen(true)}
+                            className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                        >
+                            Lihat Kartu Penerimaan
+                        </button>
+                    </section>
+                )}
 
                 <DashboardKpiStrip items={kpis} />
 
@@ -355,7 +392,7 @@ export default function SiswaDashboard({
                         {isCandidate ? (
                             <div className="flex flex-col gap-3">
                                 <p className="text-sm leading-6 text-slate-600">
-                                    NIK 16 digit menjadi identitas utama akun. Jika perlu bantuan akses, hubungi admin/operator sekolah.
+                                    Gunakan username singkat untuk login. NIK, NIS, NISN, atau email tetap bisa digunakan sebagai alternatif.
                                 </p>
                                 <Link
                                     href={route('profile.edit')}
@@ -442,6 +479,9 @@ export default function SiswaDashboard({
                                             <span className="mt-0.5 block text-xs text-slate-600">
                                                 {pendaftaran.no_pendaftaran}
                                             </span>
+                                            <span className="mt-0.5 block text-xs text-slate-600">
+                                                Kategori: {admissionCategory}
+                                            </span>
                                         </span>
                                         <span className="flex items-center gap-2">
                                             <StatusBadge status={pendaftaran.status_seleksi} />
@@ -474,6 +514,63 @@ export default function SiswaDashboard({
                     </DashboardWorkPanel>
                 </div>
             </div>
+            <Modal
+                show={Boolean(isAdmissionCardOpen && pendaftaran?.status_seleksi === 'diterima')}
+                maxWidth="xl"
+                closeable={false}
+                panelClassName="p-6 sm:p-8"
+                labelledBy="admission-card-title"
+            >
+                <div className="flex flex-col gap-5">
+                    <div className="text-center">
+                        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-3xl text-emerald-700" aria-hidden="true">
+                            ✓
+                        </span>
+                        <h2 id="admission-card-title" className="mt-4 text-2xl font-bold text-slate-900">
+                            Selamat, Anda Diterima!
+                        </h2>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                            Anda diterima sebagai murid baru di SMK Al Mu'allim Kesugihan.
+                        </p>
+                    </div>
+
+                    <dl className="grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nama Lengkap</dt>
+                            <dd className="mt-1 font-semibold text-slate-900">{siswa?.nama_lengkap ?? '—'}</dd>
+                        </div>
+                        <div>
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nomor Pendaftaran</dt>
+                            <dd className="mt-1 break-all font-mono font-semibold text-slate-900">{pendaftaran?.no_pendaftaran ?? '—'}</dd>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Kategori</dt>
+                            <dd className="mt-1 font-semibold text-slate-900">{admissionCategory}</dd>
+                        </div>
+                    </dl>
+
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <h3 className="font-bold text-amber-950">Informasi Daftar Ulang</h3>
+                        <p className="mt-1 text-sm leading-6 text-amber-900">
+                            Silakan melakukan daftar ulang dengan nominal{' '}
+                            <strong>{currencyFormatter.format(Number(pendaftaran?.nominal_daftar_ulang ?? 0))}</strong>.
+                            Hubungi panitia SPMB untuk instruksi pembayaran.
+                        </p>
+                        <p className="mt-2 text-xs text-amber-800">
+                            Informasi pembagian rombel/kelas akan disampaikan saat MPLS.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={closeAdmissionCard}
+                        disabled={isSavingAdmissionCardSeen}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-navy px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-blue disabled:cursor-wait disabled:opacity-60"
+                    >
+                        {isSavingAdmissionCardSeen ? 'Menyimpan...' : 'Saya Mengerti & Lanjutkan ke Dasbor'}
+                    </button>
+                </div>
+            </Modal>
         </DashboardLayout>
     );
 }

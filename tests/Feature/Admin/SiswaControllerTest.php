@@ -53,6 +53,7 @@ class SiswaControllerTest extends TestCase
         $user = $siswa->user;
 
         $this->assertSame('siswa', $user->role);
+        $this->assertSame('rani.p', $user->username);
         $this->assertSame('0012345678901001', $user->nik);
         $this->assertNull($user->email);
         $this->assertSame('aktif', $siswa->status_siswa);
@@ -175,6 +176,39 @@ class SiswaControllerTest extends TestCase
                 ->component('Admin/Siswa/Index')
                 ->has('siswas.data', 1)
                 ->where('siswas.data.0.nisn', '1000000006'));
+    }
+
+    public function test_admin_can_generate_short_usernames_for_active_students_without_one(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        User::factory()->create(['username' => 'dyas.f']);
+        $firstUser = User::factory()->create(['role' => 'siswa', 'username' => null]);
+        $secondUser = User::factory()->create(['role' => 'siswa', 'username' => null]);
+        Siswa::create([
+            'user_id' => $firstUser->id,
+            'nisn' => '1000000061',
+            'nama_lengkap' => 'Dyas Fiansyah',
+            'status_siswa' => 'aktif',
+        ]);
+        Siswa::create([
+            'user_id' => $secondUser->id,
+            'nisn' => '1000000062',
+            'nama_lengkap' => 'Rizky',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('studentsWithoutUsername', 2));
+
+        $this->actingAs($admin)
+            ->patch(route('admin.siswa.generate-usernames'))
+            ->assertRedirect(route('admin.siswa.index', absolute: false))
+            ->assertSessionHas('success', '2 username siswa berhasil dibuat.');
+
+        $this->assertSame('dyas.f2', $firstUser->refresh()->username);
+        $this->assertSame('rizky', $secondUser->refresh()->username);
     }
 
     public function test_admin_can_reset_active_student_password(): void

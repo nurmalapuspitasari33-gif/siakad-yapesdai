@@ -90,6 +90,14 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                         <dl>
                             <PrintField label="NIK 16 Digit" value={pendaftaran.nik} />
                             <PrintField label="Nama Lengkap" value={pendaftaran.nama_lengkap} />
+                            <PrintField label="Username Login" value={pendaftaran.username} />
+                            <PrintField label="NISN" value={pendaftaran.nisn} />
+                            <PrintField
+                                label="Kategori Daftar Ulang"
+                                value={pendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                                    ? 'Pondok Pesantren Al Fiel Kesugihan'
+                                    : 'Reguler'}
+                            />
                             <PrintField label="Tempat/Tanggal Lahir" value={[pendaftaran.tempat_lahir, pendaftaran.tanggal_lahir].filter(Boolean).join(', ')} />
                             <PrintField label="Jenis Kelamin" value={pendaftaran.jenis_kelamin} />
                             <PrintField label="Alamat" value={pendaftaran.alamat} />

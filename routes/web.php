@@ -155,6 +155,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->name('siswa.update-kelas');
         Route::patch('siswa/{siswa}/reset-password', [AdminSiswaController::class, 'resetPassword'])
             ->name('siswa.reset-password');
+        Route::patch('siswa/generate-usernames', [AdminSiswaController::class, 'generateUsernames'])
+            ->name('siswa.generate-usernames');
         Route::get('siswa/template', [AdminSiswaController::class, 'template'])->name('siswa.template');
         Route::post('siswa/import', [AdminSiswaController::class, 'import'])->name('siswa.import');
         Route::resource('siswa', AdminSiswaController::class)
@@ -312,6 +314,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])
         Route::get('spmb/cetak', [SiswaSpmbController::class, 'print'])->name('spmb.cetak');
         Route::get('spmb', [SiswaSpmbController::class, 'index'])->name('spmb.index');
         Route::post('spmb', [SiswaSpmbController::class, 'store'])->name('spmb.store');
+        Route::patch('spmb/notifikasi-penerimaan', [SiswaSpmbController::class, 'markAcceptanceNotificationSeen'])
+            ->name('spmb.acceptance-notification.seen');
         Route::delete('spmb/berkas/{berkas}', [SiswaSpmbController::class, 'destroyDocument'])
             ->name('spmb.berkas.destroy');
         Route::get('spmb/berkas', [SiswaSpmbController::class, 'download'])->name('spmb.berkas');
@@ -331,6 +335,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])
 Route::middleware(['auth', 'force-password-change'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/username', [ProfileController::class, 'updateUsername'])->name('profile.username.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 

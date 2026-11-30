@@ -28,6 +28,7 @@ class StudentIdentity
      */
     public const PROFILE_FIELDS = [
         'nis',
+        'nisn',
         'tempat_lahir',
         'tanggal_lahir',
         'jenis_kelamin',
@@ -65,6 +66,12 @@ class StudentIdentity
                 'string',
                 'max:255',
                 Rule::unique('siswas', 'nis')->ignore($siswa?->id),
+            ],
+            'nisn' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('siswas', 'nisn')->ignore($siswa?->id),
             ],
             'tempat_lahir' => ['nullable', 'string', 'max:100'],
             'tanggal_lahir' => ['nullable', 'date_format:Y-m-d'],

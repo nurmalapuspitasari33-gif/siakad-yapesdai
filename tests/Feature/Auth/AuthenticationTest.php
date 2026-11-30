@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\PengaturanSekolah;
+use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -90,6 +91,43 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('profile.edit', absolute: false));
+    }
+
+    public function test_student_can_authenticate_with_nisn_as_a_fallback_identifier(): void
+    {
+        $user = User::factory()->create(['role' => 'siswa', 'email' => null]);
+        Siswa::create([
+            'user_id' => $user->id,
+            'nisn' => '0099887766',
+            'nama_lengkap' => 'Siswa Uji',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->post('/login', [
+            'email' => '0099887766',
+            'password' => 'password',
+        ])->assertRedirect(route('siswa.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_student_can_authenticate_with_nis_as_a_fallback_identifier(): void
+    {
+        $user = User::factory()->create(['role' => 'siswa', 'email' => null]);
+        Siswa::create([
+            'user_id' => $user->id,
+            'nisn' => null,
+            'nis' => 'SMK-2026-001',
+            'nama_lengkap' => 'Siswa Uji',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->post('/login', [
+            'email' => 'SMK-2026-001',
+            'password' => 'password',
+        ])->assertRedirect(route('siswa.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_login_rejects_a_non_string_identifier(): void

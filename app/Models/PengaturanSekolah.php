@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
     'template_kokurikuler',
     'tarif_spp_reguler',
     'tarif_praktikum',
+    'nominal_daftar_ulang_reguler',
+    'nominal_daftar_ulang_pondok',
 ])]
 class PengaturanSekolah extends Model
 {
@@ -29,6 +31,8 @@ class PengaturanSekolah extends Model
             'tanggal_rapor' => 'date',
             'tarif_spp_reguler' => 'decimal:2',
             'tarif_praktikum' => 'decimal:2',
+            'nominal_daftar_ulang_reguler' => 'decimal:2',
+            'nominal_daftar_ulang_pondok' => 'decimal:2',
         ];
     }
 }

@@ -12,6 +12,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
 use App\Support\StudentIdentity;
+use App\Support\StudentUsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -99,7 +100,7 @@ class SiswaController extends Controller
         $siswas = Siswa::query()
             ->where('status_siswa', 'aktif')
             ->with([
-                'user:id,name,email,nik',
+                'user:id,name,username,email,nik',
                 'kelas:id,nama_kelas,tahun_ajaran_id',
                 'kelas.tahunAjaran:id,nama_tahun,semester',
                 'programKeahlian:id,kode_jurusan,nama_jurusan',
@@ -140,6 +141,11 @@ class SiswaController extends Controller
                 'konsentrasi_keahlian_id' => (string) ($concentrationFilter ?? ''),
             ],
             'tanpaKelasCount' => $tanpaKelasCount,
+            'studentsWithoutUsername' => User::query()
+                ->where('role', 'siswa')
+                ->whereNull('username')
+                ->whereHas('siswa', fn (Builder $query): Builder => $query->where('status_siswa', 'aktif'))
+                ->count(),
         ]);
     }
 
@@ -148,7 +154,7 @@ class SiswaController extends Controller
         return SpreadsheetFile::downloadTemplate('template-siswa.xlsx', self::IMPORT_HEADERS);
     }
 
-    public function import(Request $request): RedirectResponse
+    public function import(Request $request, StudentUsernameGenerator $usernames): RedirectResponse
     {
         set_time_limit(300);
 
@@ -219,7 +225,7 @@ class SiswaController extends Controller
             ->unique()
             ->values();
         $existingStudentRelations = [
-            'user:id,name,email,nik',
+            'user:id,name,username,email,nik',
             'programKeahlian:id,kode_jurusan,nama_jurusan',
             'konsentrasiKeahlian:id,program_keahlian_id,kode_konsentrasi,nama_konsentrasi',
         ];
@@ -563,7 +569,7 @@ class SiswaController extends Controller
             static fn (array $student): bool => ! ($student['existing'] instanceof Siswa),
         ) ? Hash::make('password') : null;
 
-        DB::transaction(function () use ($students, $newStudentPasswordHash): void {
+        DB::transaction(function () use ($students, $newStudentPasswordHash, $usernames): void {
             foreach ($students as $student) {
                 $data = $student['data'];
                 $studentAttributes = [
@@ -616,6 +622,10 @@ class SiswaController extends Controller
                         $userAttributes['nik'] = $data['nik'];
                     }
 
+                    if ($user->username === null) {
+                        $userAttributes['username'] = $usernames->generate($data['nama_lengkap']);
+                    }
+
                     $user->forceFill($userAttributes)->save();
                     $existingStudent->update($studentAttributes);
 
@@ -624,6 +634,7 @@ class SiswaController extends Controller
 
                 $user = User::create([
                     'name' => $data['nama_lengkap'],
+                    'username' => $usernames->generate($data['nama_lengkap']),
                     'email' => $data['email'] ?? null,
                     'nik' => $data['nik'],
                     'password' => $newStudentPasswordHash,
@@ -656,7 +667,37 @@ class SiswaController extends Controller
         );
     }
 
-    public function store(Request $request): RedirectResponse
+    public function generateUsernames(StudentUsernameGenerator $usernames): RedirectResponse
+    {
+        $generatedCount = 0;
+
+        Siswa::query()
+            ->where('status_siswa', 'aktif')
+            ->whereHas('user', fn (Builder $query): Builder => $query->whereNull('username'))
+            ->with('user')
+            ->orderBy('id')
+            ->chunkById(100, function ($siswas) use ($usernames, &$generatedCount): void {
+                DB::transaction(function () use ($siswas, $usernames, &$generatedCount): void {
+                    foreach ($siswas as $siswa) {
+                        $user = $siswa->user;
+
+                        if ($user && $user->username === null) {
+                            $user->update([
+                                'username' => $usernames->generate($siswa->nama_lengkap),
+                            ]);
+                            $generatedCount++;
+                        }
+                    }
+                });
+            });
+
+        return to_route('admin.siswa.index')->with(
+            'success',
+            "{$generatedCount} username siswa berhasil dibuat.",
+        );
+    }
+
+    public function store(Request $request, StudentUsernameGenerator $usernames): RedirectResponse
     {
         $request->merge([
             'nisn' => blank($request->input('nisn')) ? null : $request->input('nisn'),
@@ -688,9 +729,10 @@ class SiswaController extends Controller
             return back()->with('error', 'Pas foto gagal disimpan. Silakan coba kembali.');
         }
 
-        DB::transaction(function () use ($validated, $photoPath): void {
+        DB::transaction(function () use ($validated, $photoPath, $usernames): void {
             $user = User::create([
                 'name' => $validated['nama_lengkap'],
+                'username' => $usernames->generate($validated['nama_lengkap']),
                 'email' => $validated['email'] ?? null,
                 'nik' => $validated['nik'] ?? null,
                 'password' => $validated['password'],

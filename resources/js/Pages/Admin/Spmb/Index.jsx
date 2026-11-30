@@ -19,11 +19,11 @@ const selectionLabels = {
 const emptyEditFormData = {
     nama_lengkap: '',
     nisn: '',
+    kategori_daftar_ulang: 'reguler',
     sekolah_asal: '',
     no_wa_wali: '',
     program_keahlian_id: '',
     konsentrasi_keahlian_id: '',
-    nis: '',
     tempat_lahir: '',
     tanggal_lahir: '',
     jenis_kelamin: '',
@@ -50,7 +50,6 @@ const emptyEditFormData = {
 };
 
 const editProfileFields = [
-    { field: 'nis', label: 'NIS' },
     { field: 'tempat_lahir', label: 'Tempat Lahir' },
     { field: 'tanggal_lahir', label: 'Tanggal Lahir', type: 'date' },
     { field: 'jenis_kelamin', label: 'Jenis Kelamin', type: 'select', options: [['L', 'Laki-laki'], ['P', 'Perempuan']] },
@@ -109,7 +108,7 @@ export default function SpmbIndex({
         pendaftarans.data.find((pendaftaran) => String(pendaftaran.id) === String(openPendaftaranId)) ?? null,
     );
     const [editingPendaftaran, setEditingPendaftaran] = useState(null);
-    const form = useForm({ kelas_id: '' });
+    const form = useForm({ kelas_id: '', kategori_daftar_ulang: 'reguler' });
     const rejectForm = useForm({});
     const editForm = useForm({ ...emptyEditFormData });
     const filterForm = useForm({
@@ -133,7 +132,10 @@ export default function SpmbIndex({
 
     const openAcceptModal = (pendaftaran) => {
         setAcceptingPendaftaran(pendaftaran);
-        form.setData('kelas_id', String(eligibleClassesFor(pendaftaran)[0]?.id ?? ''));
+        form.setData({
+            kelas_id: String(eligibleClassesFor(pendaftaran)[0]?.id ?? ''),
+            kategori_daftar_ulang: pendaftaran.kategori_daftar_ulang ?? 'reguler',
+        });
         form.clearErrors();
     };
 
@@ -167,12 +169,12 @@ export default function SpmbIndex({
         editForm.setData({
             ...emptyEditFormData,
             nama_lengkap: student.nama_lengkap ?? pendaftaran.user?.name ?? '',
-            nisn: student.nisn ?? '',
+            nisn: pendaftaran.nisn ?? student.nisn ?? '',
+            kategori_daftar_ulang: pendaftaran.kategori_daftar_ulang ?? 'reguler',
             sekolah_asal: pendaftaran.sekolah_asal ?? pendaftaran.asal_sekolah ?? '',
             no_wa_wali: student.no_wa_wali ?? '',
             program_keahlian_id: String(pendaftaran.program_keahlian_id ?? student.program_keahlian_id ?? ''),
             konsentrasi_keahlian_id: String(pendaftaran.konsentrasi_keahlian_id ?? student.konsentrasi_keahlian_id ?? ''),
-            nis: profileValue('nis'),
             tempat_lahir: profileValue('tempat_lahir'),
             tanggal_lahir: dateInputValue(profileValue('tanggal_lahir')),
             jenis_kelamin: profileValue('jenis_kelamin'),
@@ -440,6 +442,9 @@ export default function SpmbIndex({
                                                 {pendaftaran.user.email}
                                             </p>
                                         )}
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Username {pendaftaran.user?.username ?? 'belum tersedia'}
+                                        </p>
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4">
                                         <button
@@ -562,8 +567,10 @@ export default function SpmbIndex({
                     const details = [
                         ['Nama Lengkap', student?.nama_lengkap],
                         ['NIK', viewingPendaftaran.user?.nik],
-                        ['NIS', viewingPendaftaran.nis ?? student?.nis],
-                        ['NISN', student?.nisn],
+                        ['NISN', viewingPendaftaran.nisn ?? student?.nisn],
+                        ['Kategori Daftar Ulang', viewingPendaftaran.kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                            ? 'Pondok Pesantren Al Fiel Kesugihan'
+                            : 'Reguler'],
                         ['No. WhatsApp Wali', student?.no_wa_wali],
                         ['Tempat, Tanggal Lahir', [viewingPendaftaran.tempat_lahir, viewingPendaftaran.tanggal_lahir?.slice(0, 10)].filter(Boolean).join(', ')],
                         ['Jenis Kelamin', viewingPendaftaran.jenis_kelamin],
@@ -744,6 +751,21 @@ export default function SpmbIndex({
                             Belum ada kelas pada tahun ajaran aktif yang sesuai. Atur Program dan Konsentrasi pada menu Kelas terlebih dahulu.
                         </p>
                     )}
+                </div>
+                <div className="mt-4">
+                    <label htmlFor="kategori-daftar-ulang-terima" className="mb-2 block text-sm font-semibold text-slate-700">
+                        Kategori daftar ulang
+                    </label>
+                    <select
+                        id="kategori-daftar-ulang-terima"
+                        value={form.data.kategori_daftar_ulang}
+                        onChange={(event) => form.setData('kategori_daftar_ulang', event.target.value)}
+                        className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    >
+                        <option value="reguler">Reguler</option>
+                        <option value="pondok_pesantren_al_fiel_kesugihan">Pondok Pesantren Al Fiel Kesugihan</option>
+                    </select>
+                    <InputError message={form.errors.kategori_daftar_ulang} className="mt-2" />
                 </div>
             </AdminResourceModal>
 

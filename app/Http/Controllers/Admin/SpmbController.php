@@ -9,8 +9,8 @@ use App\Models\PendaftaranSpmb;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
-use App\Support\StudentIdentity;
 use App\Support\SpmbDocumentsPdf;
+use App\Support\StudentIdentity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +52,7 @@ class SpmbController extends Controller
             );
         $pendaftarans = (clone $query)
             ->with([
-                'user:id,name,email,nik',
+                'user:id,name,username,email,nik',
                 'user.siswa',
                 'user.siswa.kelas:id,nama_kelas',
                 'user.siswa.kategoriBeasiswa:id,nama_beasiswa,is_afirmasi',
@@ -87,7 +87,7 @@ class SpmbController extends Controller
             ->map(fn (PendaftaranSpmb $pendaftaran): array => [
                 'no_pendaftaran' => $pendaftaran->no_pendaftaran,
                 'nama_lengkap' => $pendaftaran->user?->siswa?->nama_lengkap ?? $pendaftaran->user?->name,
-                'nisn' => $pendaftaran->user?->siswa?->nisn,
+                'nisn' => $pendaftaran->nisn ?? $pendaftaran->user?->siswa?->nisn,
                 'asal_sekolah' => $pendaftaran->sekolah_asal ?? $pendaftaran->asal_sekolah,
                 'program_keahlian' => $pendaftaran->programKeahlian?->nama_jurusan,
                 'konsentrasi_keahlian' => $pendaftaran->konsentrasiKeahlian?->nama_konsentrasi,
@@ -140,17 +140,17 @@ class SpmbController extends Controller
         }
 
         $siswa = $spmb->user?->siswa;
+        $identityRules = StudentIdentity::rules($siswa);
+        unset($identityRules['nis']);
         $validated = $request->validate([
-            ...StudentIdentity::rules($siswa),
+            ...$identityRules,
             'nama_lengkap' => ['required', 'string', 'max:255'],
-            'nisn' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::unique('siswas', 'nisn')->ignore($siswa?->id),
-            ],
             'sekolah_asal' => ['required', 'string', 'max:255'],
             'no_wa_wali' => ['required', 'string', 'max:30'],
+            'kategori_daftar_ulang' => [
+                'required',
+                Rule::in(['reguler', 'pondok_pesantren_al_fiel_kesugihan']),
+            ],
             'program_keahlian_id' => [
                 'nullable',
                 'integer',
@@ -166,8 +166,6 @@ class SpmbController extends Controller
             ],
         ], [
             'nama_lengkap.required' => 'Nama lengkap wajib diisi.',
-            'nisn.required' => 'NISN wajib diisi.',
-            'nisn.unique' => 'NISN sudah digunakan.',
             'sekolah_asal.required' => 'Asal sekolah wajib diisi.',
             'no_wa_wali.required' => 'Nomor WhatsApp wali wajib diisi.',
         ]);
@@ -180,17 +178,22 @@ class SpmbController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
             $profileAttributes = StudentIdentity::attributes($validated);
+            unset($profileAttributes['nis']);
+            $profileAttributes['nisn'] = array_key_exists('nisn', $validated)
+                ? $validated['nisn']
+                : $siswa->nisn;
             $programKeahlianId = $validated['program_keahlian_id'] ?? null;
             $konsentrasiKeahlianId = $validated['konsentrasi_keahlian_id'] ?? null;
 
             $pendaftaran->update([
                 'asal_sekolah' => $validated['sekolah_asal'],
+                'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'],
                 'program_keahlian_id' => $programKeahlianId,
                 'konsentrasi_keahlian_id' => $konsentrasiKeahlianId,
                 ...$profileAttributes,
             ]);
             $siswa->update([
-                'nisn' => $validated['nisn'],
+                'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'],
                 'nama_lengkap' => $validated['nama_lengkap'],
                 'no_wa_wali' => $validated['no_wa_wali'],
                 'program_keahlian_id' => $programKeahlianId,
@@ -268,6 +271,11 @@ class SpmbController extends Controller
                 'integer',
                 $kelasIdRule,
             ],
+            'kategori_daftar_ulang' => [
+                'sometimes',
+                'required',
+                Rule::in(['reguler', 'pondok_pesantren_al_fiel_kesugihan']),
+            ],
         ], [
             'kelas_id.required' => 'Kelas tujuan wajib dipilih.',
             'kelas_id.exists' => 'Kelas yang dipilih tidak sesuai dengan tahun ajaran dan pilihan keahlian pendaftar.',
@@ -292,16 +300,23 @@ class SpmbController extends Controller
             $studentIdentity['foto_siswa_path'] = $pendaftaran->foto_siswa_path ?? $siswa->foto_siswa_path;
             $studentIdentity['diterima_di_kelas'] = $kelas->nama_kelas;
             $studentIdentity['tanggal_diterima'] = $tanggalDiterima;
+            $kategoriDaftarUlang = $validated['kategori_daftar_ulang']
+                ?? $pendaftaran->kategori_daftar_ulang
+                ?? 'reguler';
 
             $siswa->update([
                 'kelas_id' => $validated['kelas_id'],
                 'program_keahlian_id' => $pendaftaran->program_keahlian_id,
                 'konsentrasi_keahlian_id' => $pendaftaran->konsentrasi_keahlian_id,
                 'status_siswa' => 'aktif',
+                'kategori_daftar_ulang' => $kategoriDaftarUlang,
                 ...$studentIdentity,
             ]);
             $pendaftaran->update([
                 'status_seleksi' => 'diterima',
+                'kategori_daftar_ulang' => $kategoriDaftarUlang,
+                'diterima_at' => now(),
+                'notifikasi_penerimaan_dilihat' => false,
                 'diterima_di_kelas' => $kelas->nama_kelas,
                 'tanggal_diterima' => $tanggalDiterima,
             ]);

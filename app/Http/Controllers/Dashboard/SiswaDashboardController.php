@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\PengaturanSekolah;
 use App\Models\TahunAjaran;
 use App\Support\StudentAttendanceSummary;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ class SiswaDashboardController extends Controller
     {
         $siswa = $request->user()->siswa;
         $pendaftaran = $request->user()->pendaftaranSpmbs()->latest()->first();
+        $pengaturanSekolah = PengaturanSekolah::query()->find(1);
         $tahunAjaranAktif = TahunAjaran::query()
             ->where('is_aktif', true)
             ->first(['id', 'nama_tahun', 'semester']);
@@ -166,6 +168,13 @@ class SiswaDashboardController extends Controller
             'pendaftaran' => $pendaftaran ? [
                 'no_pendaftaran' => $pendaftaran->no_pendaftaran,
                 'status_seleksi' => $pendaftaran->status_seleksi,
+                'kategori_daftar_ulang' => $pendaftaran->kategori_daftar_ulang,
+                'diterima_at' => $pendaftaran->diterima_at?->toIso8601String(),
+                'notifikasi_penerimaan_dilihat' => $pendaftaran->notifikasi_penerimaan_dilihat,
+                'nominal_daftar_ulang' => $pendaftaran->kategori_daftar_ulang === 'pondok_pesantren_al_fiel_kesugihan'
+                    ? (float) ($pengaturanSekolah?->nominal_daftar_ulang_pondok ?? 0)
+                    : (float) ($pengaturanSekolah?->nominal_daftar_ulang_reguler ?? 0),
+                'nisn' => $pendaftaran->nisn ?? $siswa?->nisn,
             ] : null,
             'jadwals' => $jadwals,
             'tagihans' => $tagihans,

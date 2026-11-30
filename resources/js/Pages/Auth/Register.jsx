@@ -8,6 +8,7 @@ export default function Register() {
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         nik: '',
+        nisn: '',
         no_wa: '',
         email: '',
         password: '',
@@ -99,6 +100,25 @@ export default function Register() {
                         placeholder="Masukkan nama lengkap sesuai identitas"
                     />
                     <InputError id="name-error" message={errors.name} className="mt-2" />
+                </div>
+
+                <div>
+                    <label htmlFor="nisn" className="block text-sm font-semibold text-slate-700">
+                        NISN (Opsional)
+                    </label>
+                    <input
+                        id="nisn"
+                        name="nisn"
+                        type="text"
+                        value={data.nisn}
+                        autoComplete="off"
+                        onChange={(event) => setData('nisn', event.target.value)}
+                        aria-invalid={Boolean(errors.nisn)}
+                        aria-describedby={errors.nisn ? 'nisn-error' : undefined}
+                        className="mt-2 block w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:bg-white focus:ring-4 focus:ring-brand-gold/30"
+                        placeholder="Masukkan NISN jika tersedia"
+                    />
+                    <InputError id="nisn-error" message={errors.nisn} className="mt-2" />
                 </div>
 
                 <div>

@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Siswa;
 
 use App\Http\Controllers\Controller;
-use App\Models\KategoriBeasiswa;
 use App\Models\GelombangSpmb;
+use App\Models\KategoriBeasiswa;
 use App\Models\PendaftaranSpmb;
 use App\Models\PendaftaranSpmbBerkas;
 use App\Models\ProgramKeahlian;
@@ -37,17 +37,23 @@ class SpmbController extends Controller
 
         return Inertia::render('Siswa/Spmb/Index', [
             'nik' => $request->user()->nik,
+            'username' => $request->user()->username,
             'siswa' => [
                 'nama_lengkap' => $siswa->nama_lengkap,
                 'no_wa_wali' => $siswa->no_wa_wali,
                 'program_keahlian_id' => $siswa->program_keahlian_id,
                 'konsentrasi_keahlian_id' => $siswa->konsentrasi_keahlian_id,
+                'kategori_daftar_ulang' => $pendaftaran?->kategori_daftar_ulang
+                    ?? $siswa->kategori_daftar_ulang
+                    ?? 'reguler',
                 ...$identity,
             ],
             'pendaftaran' => $pendaftaran ? [
                 'no_pendaftaran' => $pendaftaran->no_pendaftaran,
                 'asal_sekolah' => $pendaftaran->sekolah_asal ?? $pendaftaran->asal_sekolah,
                 'status_seleksi' => $pendaftaran->status_seleksi,
+                'nisn' => $pendaftaran->nisn ?? $siswa->nisn,
+                'kategori_daftar_ulang' => $pendaftaran->kategori_daftar_ulang,
                 'gelombang' => $pendaftaran->gelombangSpmb?->nama_gelombang,
                 'can_edit' => $pendaftaran->status_seleksi === 'pending',
                 'has_berkas' => (bool) ($pendaftaran->berkas_path || $pendaftaran->berkas->isNotEmpty()),
@@ -102,7 +108,10 @@ class SpmbController extends Controller
                     ?? str($pendaftaran->tipe_program)->replace('_', ' ')->title()->toString(),
                 'status_seleksi' => $pendaftaran->status_seleksi,
                 'nik' => $user->nik,
+                'username' => $user->username,
                 'nama_lengkap' => $siswa?->nama_lengkap ?? $user->name,
+                'nisn' => $pendaftaran->nisn ?? $siswa?->nisn,
+                'kategori_daftar_ulang' => $pendaftaran->kategori_daftar_ulang,
                 'tempat_lahir' => $pendaftaran->tempat_lahir,
                 'tanggal_lahir' => $pendaftaran->tanggal_lahir?->format('d-m-Y'),
                 'jenis_kelamin' => $pendaftaran->jenis_kelamin === 'L'
@@ -140,6 +149,7 @@ class SpmbController extends Controller
 
         $identityRules = StudentIdentity::rules($siswa);
         unset($identityRules['sekolah_asal']);
+        unset($identityRules['nis']);
         $hasExistingDocuments = (bool) (
             $initialPendaftaran?->berkas_path
             || $initialPendaftaran?->berkas()->exists()
@@ -149,6 +159,11 @@ class SpmbController extends Controller
             'nik' => StudentIdentity::nikRules($request->user()),
             'sekolah_asal' => ['required', 'string', 'max:255'],
             'no_wa_wali' => ['required', 'string', 'max:30'],
+            'kategori_daftar_ulang' => [
+                'sometimes',
+                'required',
+                Rule::in(['reguler', 'pondok_pesantren_al_fiel_kesugihan']),
+            ],
             'foto_berkas' => [Rule::requiredIf(! $hasExistingDocuments), 'array', 'max:20'],
             'foto_berkas.*' => ['required', 'image', 'mimes:jpg,jpeg', 'max:5120'],
             'foto_keterangan' => ['nullable', 'array', 'max:20'],
@@ -242,10 +257,14 @@ class SpmbController extends Controller
                 $oldPhotoPath = $pendaftaran?->foto_siswa_path ?? $siswa->foto_siswa_path;
                 $attributes = [
                     'asal_sekolah' => $validated['sekolah_asal'],
+                    'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'] ?? 'reguler',
                     'program_keahlian_id' => $validated['program_keahlian_id'] ?? null,
                     'konsentrasi_keahlian_id' => $validated['konsentrasi_keahlian_id'] ?? null,
                     ...StudentIdentity::attributes($validated),
                 ];
+                $attributes['nisn'] = array_key_exists('nisn', $validated)
+                    ? $validated['nisn']
+                    : $siswa->nisn;
 
                 if (is_string($newPhotoPath)) {
                     $attributes['foto_siswa_path'] = $newPhotoPath;
@@ -275,7 +294,9 @@ class SpmbController extends Controller
 
                 $user->update(['nik' => $validated['nik']]);
                 $siswa->update([
+                    'kategori_daftar_ulang' => $validated['kategori_daftar_ulang'] ?? 'reguler',
                     'no_wa_wali' => $validated['no_wa_wali'],
+                    'nisn' => $attributes['nisn'],
                     'program_keahlian_id' => $validated['program_keahlian_id'] ?? null,
                     'konsentrasi_keahlian_id' => $validated['konsentrasi_keahlian_id'] ?? null,
                     ...StudentIdentity::attributes($validated),
@@ -342,6 +363,17 @@ class SpmbController extends Controller
         }
 
         return back()->with('success', 'Foto berkas persyaratan berhasil dihapus.');
+    }
+
+    public function markAcceptanceNotificationSeen(Request $request): RedirectResponse
+    {
+        $pendaftaran = $request->user()->pendaftaranSpmbs()
+            ->where('status_seleksi', 'diterima')
+            ->latest()
+            ->firstOrFail();
+        $pendaftaran->update(['notifikasi_penerimaan_dilihat' => true]);
+
+        return back();
     }
 
     public function download(Request $request): StreamedResponse

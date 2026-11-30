@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\Siswa;
+use App\Models\User;
 use Closure;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -68,7 +70,30 @@ class LoginRequest extends FormRequest
             'password' => $this->input('password'),
         ];
 
-        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
+        $authenticated = Auth::attempt($credentials, $this->boolean('remember'));
+
+        if (! $authenticated && ! $isEmail) {
+            $knownLoginExists = User::query()
+                ->where($identifierField, $credentials[$identifierField])
+                ->exists();
+            $matchingStudents = $knownLoginExists
+                ? collect()
+                : Siswa::query()
+                    ->where(fn ($query) => $query
+                        ->where('nisn', $identifier)
+                        ->orWhere('nis', $identifier))
+                    ->limit(2)
+                    ->get(['id', 'user_id']);
+
+            if ($matchingStudents->count() === 1) {
+                $authenticated = Auth::attempt([
+                    'id' => $matchingStudents->first()->user_id,
+                    'password' => $this->input('password'),
+                ], $this->boolean('remember'));
+            }
+        }
+
+        if (! $authenticated) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

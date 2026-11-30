@@ -52,7 +52,7 @@ class SpmbControllerTest extends TestCase
                 'no_wa_wali' => '08123456789',
                 'program_keahlian_id' => $program->id,
                 'konsentrasi_keahlian_id' => $concentration->id,
-                'nis' => 'NIS-0013',
+                'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
                 'tempat_lahir' => 'Cilacap',
                 'tanggal_lahir' => '2008-05-04',
                 'jenis_kelamin' => 'P',
@@ -70,6 +70,7 @@ class SpmbControllerTest extends TestCase
             'id' => $siswa->id,
             'nama_lengkap' => 'Nama Baru',
             'nisn' => '2000000013',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
             'no_wa_wali' => '08123456789',
             'program_keahlian_id' => $program->id,
             'konsentrasi_keahlian_id' => $concentration->id,
@@ -81,7 +82,8 @@ class SpmbControllerTest extends TestCase
             'id' => $pendaftaran->id,
             'asal_sekolah' => 'SMP Baru',
             'sekolah_asal' => 'SMP Baru',
-            'nis' => 'NIS-0013',
+            'nisn' => '2000000013',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
             'nama_ayah' => 'Ayah Baru',
             'program_keahlian_id' => $program->id,
             'konsentrasi_keahlian_id' => $concentration->id,
@@ -342,12 +344,18 @@ class SpmbControllerTest extends TestCase
             ->assertSessionHasErrors('kelas_id');
 
         $this->actingAs($admin)
-            ->patch(route('admin.spmb.accept', $pendaftaran), ['kelas_id' => $kelasAktif->id])
+            ->patch(route('admin.spmb.accept', $pendaftaran), [
+                'kelas_id' => $kelasAktif->id,
+                'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            ])
             ->assertRedirect(route('admin.spmb.index', absolute: false));
 
         $this->assertDatabaseHas('pendaftaran_spmbs', [
             'id' => $pendaftaran->id,
             'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            'notifikasi_penerimaan_dilihat' => false,
+            'diterima_at' => '2026-11-16 08:00:00',
         ]);
         $this->assertDatabaseHas('siswas', [
             'id' => $siswa->id,
@@ -356,6 +364,8 @@ class SpmbControllerTest extends TestCase
             'program_keahlian_id' => $program->id,
             'konsentrasi_keahlian_id' => $concentration->id,
             'nis' => 'SMK-2001',
+            'nisn' => '2000000001',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
             'tipe_program' => 'santri_eksternal',
             'foto_siswa_path' => 'foto-siswa/calon.jpg',
             'nama_ayah' => 'Budi',

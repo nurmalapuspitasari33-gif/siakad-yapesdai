@@ -254,6 +254,7 @@ class SpreadsheetImportTest extends TestCase
         $student = Siswa::query()->where('nisn', '1000000001')->firstOrFail();
 
         $this->assertSame($kelas->id, $student->kelas_id);
+        $this->assertSame('siswa.c', $student->user->username);
         $this->assertSame('SMK-1001', $student->nis);
         $this->assertSame('SMP Asal', $student->sekolah_asal);
         $this->assertSame('santri_internal', $student->tipe_program);

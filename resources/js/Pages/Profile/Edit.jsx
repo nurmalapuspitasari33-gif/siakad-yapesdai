@@ -4,6 +4,7 @@ import { Head, usePage } from '@inertiajs/react';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
+import UpdateUsernameForm from './Partials/UpdateUsernameForm';
 
 export default function Edit({
     mustVerifyEmail,
@@ -50,6 +51,12 @@ export default function Edit({
                         status={status}
                     />
                 </section>
+
+                {user.role === 'siswa' && (
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                        <UpdateUsernameForm />
+                    </section>
+                )}
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                     <UpdatePasswordForm />

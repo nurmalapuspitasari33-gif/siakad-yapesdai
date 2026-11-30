@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'ukuran_seragam',
     'tipe_program',
     'kategori_beasiswa_id',
+    'kategori_daftar_ulang',
 ])]
 class Siswa extends Model
 {

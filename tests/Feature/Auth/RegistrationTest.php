@@ -37,6 +37,7 @@ class RegistrationTest extends TestCase
         $siswa = Siswa::query()->where('user_id', $user->id)->firstOrFail();
 
         $this->assertSame('siswa', $user->role);
+        $this->assertSame('test.u', $user->username);
         $this->assertSame('0012345678901234', $user->nik);
         $this->assertSame('081234567890', $user->no_wa);
         $this->assertArrayNotHasKey('nik', $user->toArray());
@@ -52,6 +53,43 @@ class RegistrationTest extends TestCase
                 ->component('Siswa/Spmb/Index')
                 ->where('siswa.nama_lengkap', 'Test User')
                 ->where('pendaftaran', null));
+    }
+
+    public function test_registration_generates_a_short_username_and_saves_an_optional_nisn(): void
+    {
+        $this->post('/register', [
+            'name' => 'Dyas Fiansyah',
+            'nik' => '0012345678901111',
+            'nisn' => '0011223344',
+            'no_wa' => '081234567890',
+            'email' => '',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertRedirect(route('siswa.spmb.index', absolute: false));
+
+        $user = User::query()->where('nik', '0012345678901111')->firstOrFail();
+
+        $this->assertSame('dyas.f', $user->username);
+        $this->assertSame('0011223344', $user->siswa->nisn);
+    }
+
+    public function test_registration_suffixes_a_short_username_when_it_is_already_used(): void
+    {
+        User::factory()->create(['username' => 'dyas.f']);
+
+        $this->post('/register', [
+            'name' => 'Dyas Fiansyah',
+            'nik' => '0012345678901112',
+            'no_wa' => '081234567892',
+            'email' => '',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertRedirect(route('siswa.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('users', [
+            'nik' => '0012345678901112',
+            'username' => 'dyas.f2',
+        ]);
     }
 
     public function test_new_users_can_register_without_an_email_address(): void

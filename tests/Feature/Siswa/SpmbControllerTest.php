@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Siswa;
 
-use App\Models\KategoriBeasiswa;
 use App\Models\GelombangSpmb;
+use App\Models\KategoriBeasiswa;
 use App\Models\PendaftaranSpmb;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
@@ -70,7 +70,8 @@ class SpmbControllerTest extends TestCase
                 ],
                 'foto_keterangan' => ['Kartu Keluarga', 'Akta Kelahiran'],
                 'foto_siswa' => UploadedFile::fake()->image('foto.jpg', 300, 400),
-                'nis' => 'SMK-3001',
+                'nisn' => '3000000009',
+                'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
                 'tempat_lahir' => 'Cilacap',
                 'tanggal_lahir' => '2010-02-03',
                 'jenis_kelamin' => 'L',
@@ -109,7 +110,9 @@ class SpmbControllerTest extends TestCase
         $this->assertSame('SMP Negeri 1', $pendaftaran->asal_sekolah);
         $this->assertSame('SMP Negeri 1', $pendaftaran->sekolah_asal);
         $this->assertSame('081234567890', $siswa->no_wa_wali);
-        $this->assertSame('SMK-3001', $siswa->nis);
+        $this->assertSame('3000000009', $siswa->nisn);
+        $this->assertSame('3000000009', $pendaftaran->nisn);
+        $this->assertSame('pondok_pesantren_al_fiel_kesugihan', $pendaftaran->kategori_daftar_ulang);
         $this->assertSame('santri_internal', $siswa->tipe_program);
         $this->assertSame($program->id, $pendaftaran->program_keahlian_id);
         $this->assertSame($concentration->id, $pendaftaran->konsentrasi_keahlian_id);
@@ -132,6 +135,8 @@ class SpmbControllerTest extends TestCase
                 ->component('Siswa/Spmb/Print')
                 ->where('pendaftaran.nomor', $pendaftaran->no_pendaftaran)
                 ->where('pendaftaran.nik', '0012345678901234')
+                ->where('pendaftaran.nisn', '3000000009')
+                ->where('pendaftaran.username', $candidate->username)
                 ->where('pendaftaran.nama_lengkap', 'Calon Siswa')
                 ->has('pendaftaran.berkas', 2));
     }

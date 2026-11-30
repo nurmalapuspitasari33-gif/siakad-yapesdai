@@ -40,6 +40,8 @@ class PengaturanSekolahControllerTest extends TestCase
             'niky_kepala_sekolah' => 'NIKY-001',
             'tarif_spp_reguler' => 250000,
             'tarif_praktikum' => 150000,
+            'nominal_daftar_ulang_reguler' => 1250000,
+            'nominal_daftar_ulang_pondok' => 850000,
         ])->assertRedirectToRoute('admin.pengaturan.index');
 
         $settings = PengaturanSekolah::query()->findOrFail(1);
@@ -51,6 +53,8 @@ class PengaturanSekolahControllerTest extends TestCase
         $this->assertSame('NIKY-001', $settings->niky_kepala_sekolah);
         $this->assertSame('250000.00', $settings->tarif_spp_reguler);
         $this->assertSame('150000.00', $settings->tarif_praktikum);
+        $this->assertSame('1250000.00', $settings->nominal_daftar_ulang_reguler);
+        $this->assertSame('850000.00', $settings->nominal_daftar_ulang_pondok);
     }
 
     public function test_logo_upload_does_not_change_the_static_school_logo(): void

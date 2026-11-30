@@ -9,6 +9,8 @@ use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
 use App\Models\Nilai;
+use App\Models\PendaftaranSpmb;
+use App\Models\PengaturanSekolah;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\Tagihan;
@@ -148,6 +150,50 @@ class SiswaDashboardControllerTest extends TestCase
                 ->where('nilaiRataRata', fn ($value): bool => (float) $value === 88.0)
                 ->where('tagihanSummary.belum_lunas', 1)
                 ->where('tagihanSummary.lunas', 1));
+    }
+
+    public function test_newly_accepted_student_sees_the_reenrollment_card_until_acknowledged(): void
+    {
+        $studentUser = User::factory()->create(['role' => 'siswa']);
+        $student = Siswa::create([
+            'user_id' => $studentUser->id,
+            'nisn' => '0000000099',
+            'nama_lengkap' => 'Siswa Diterima',
+            'status_siswa' => 'aktif',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+        ]);
+        $registration = PendaftaranSpmb::create([
+            'user_id' => $studentUser->id,
+            'no_pendaftaran' => 'SPMB-2026-ABCD0099',
+            'asal_sekolah' => 'SMP Negeri',
+            'status_seleksi' => 'diterima',
+            'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
+            'diterima_at' => now(),
+            'notifikasi_penerimaan_dilihat' => false,
+        ]);
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'nominal_daftar_ulang_reguler' => 1000000,
+            'nominal_daftar_ulang_pondok' => 750000,
+        ]);
+
+        $this->actingAs($studentUser)
+            ->get(route('siswa.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pendaftaran.status_seleksi', 'diterima')
+                ->where('pendaftaran.kategori_daftar_ulang', 'pondok_pesantren_al_fiel_kesugihan')
+                ->where('pendaftaran.notifikasi_penerimaan_dilihat', false)
+                ->where('pendaftaran.nominal_daftar_ulang', 750000));
+
+        $this->actingAs($studentUser)
+            ->patch(route('siswa.spmb.acceptance-notification.seen'))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $registration->id,
+            'notifikasi_penerimaan_dilihat' => true,
+        ]);
+        $this->assertSame('aktif', $student->refresh()->status_siswa);
     }
 
     private function createSchedule(
