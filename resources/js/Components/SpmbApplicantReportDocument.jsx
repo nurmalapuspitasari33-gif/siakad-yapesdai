@@ -28,9 +28,9 @@ function formatLongDate(value) {
 
 function programTypeLabel(value) {
     return {
-        reguler: 'Reguler',
-        santri_internal: 'Santri Internal',
-        santri_eksternal: 'Santri Eksternal',
+        reguler: 'Reguler · Potongan SPP 30%',
+        santri_internal: 'Mondok di PP Al Fiel · Bebas SPP',
+        santri_eksternal: 'Di luar PP Al Fiel · Potongan SPP 30%',
     }[value] ?? printValue(value);
 }
 
@@ -89,7 +89,7 @@ export default function SpmbApplicantReportDocument({
                         <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">NISN</th>
                         <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">Asal Sekolah</th>
                         <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">Program &amp; Konsentrasi Keahlian</th>
-                        <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">Tipe Program</th>
+                        <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">Status Mondok / Program</th>
                         <th className="text-[9pt] leading-tight px-2 py-1.5 whitespace-normal break-words">Status Seleksi</th>
                     </tr>
                 </thead>

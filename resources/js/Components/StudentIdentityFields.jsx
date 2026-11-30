@@ -153,13 +153,16 @@ export default function StudentIdentityFields({
                 <SelectField
                     form={form}
                     name="tipe_program"
-                    label="Program"
+                    label="Status Mondok / Program"
                     options={[
-                        { value: 'reguler', label: 'Reguler' },
-                        { value: 'santri_internal', label: 'Santri Internal PP Al Fiel Kesugihan' },
-                        { value: 'santri_eksternal', label: 'Santri Eksternal di luar PP Al Fiel Kesugihan' },
+                        { value: 'reguler', label: 'Reguler di luar PP Al Fiel (Potongan SPP 30%)' },
+                        { value: 'santri_internal', label: 'Mondok di PP Al Fiel (Bebas SPP)' },
+                        { value: 'santri_eksternal', label: 'Santri di luar PP Al Fiel (Potongan SPP 30%)' },
                     ]}
                 />
+                <p className="text-xs leading-5 text-slate-500 sm:col-span-2">
+                    Pilihan ini disimpan pada data siswa. Santri internal bebas SPP; seluruh siswa/santri di luar PP Al Fiel mendapat potongan SPP otomatis 30%.
+                </p>
                 <SelectField
                     form={form}
                     name="kategori_beasiswa_id"

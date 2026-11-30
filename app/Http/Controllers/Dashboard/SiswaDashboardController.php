@@ -7,6 +7,7 @@ use App\Models\PendaftaranSpmbTarget;
 use App\Models\PengaturanSekolah;
 use App\Models\SpmbContent;
 use App\Models\TahunAjaran;
+use App\Support\SppFeeCalculator;
 use App\Support\StudentAttendanceSummary;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -14,14 +15,37 @@ use Inertia\Response;
 
 class SiswaDashboardController extends Controller
 {
-    public function __invoke(Request $request, StudentAttendanceSummary $attendanceSummary): Response
-    {
+    public function __invoke(
+        Request $request,
+        StudentAttendanceSummary $attendanceSummary,
+        SppFeeCalculator $sppFeeCalculator,
+    ): Response {
         $siswa = $request->user()->siswa;
         $pendaftaran = $request->user()->pendaftaranSpmbs()
             ->with('targets')
             ->latest()
             ->first();
         $pengaturanSekolah = PengaturanSekolah::query()->find(1);
+        $spp = null;
+
+        if ($siswa) {
+            $siswa->loadMissing('kategoriBeasiswa:id,nama_beasiswa,jenis_potongan,nilai_potongan,is_afirmasi');
+            $tarifNormalInCents = (int) round((float) ($pengaturanSekolah?->tarif_spp_reguler ?? 0) * 100);
+            $sppBreakdown = $sppFeeCalculator->breakdown($siswa, $tarifNormalInCents);
+            $isSantriInternal = $siswa->tipe_program === 'santri_internal';
+
+            $spp = [
+                'label' => $isSantriInternal
+                    ? 'Bebas SPP sebagai santri Pondok Pesantren Al Fiel Kesugihan.'
+                    : 'Potongan SPP otomatis 30% untuk siswa/santri di luar Pondok Pesantren Al Fiel Kesugihan.',
+                'nama_beasiswa' => $siswa->kategoriBeasiswa?->nama_beasiswa,
+                'tarif_normal' => $sppBreakdown['tarif_normal'] / 100,
+                'potongan_program_persen' => $sppBreakdown['potongan_program_persen'],
+                'potongan_program' => $sppBreakdown['potongan_program'] / 100,
+                'potongan_beasiswa' => $sppBreakdown['potongan_beasiswa'] / 100,
+                'nominal_setelah_potongan' => $sppBreakdown['nominal_setelah_potongan'] / 100,
+            ];
+        }
         $tahunAjaranAktif = TahunAjaran::query()
             ->where('is_aktif', true)
             ->first(['id', 'nama_tahun', 'semester']);
@@ -204,6 +228,7 @@ class SiswaDashboardController extends Controller
                 'status_siswa' => $siswa?->status_siswa ?? 'calon_spmb',
                 'kelas' => $siswa?->kelas?->nama_kelas,
             ],
+            'spp' => $spp,
             'pendaftaran' => $pendaftaran ? [
                 'no_pendaftaran' => $pendaftaran->no_pendaftaran,
                 'status_seleksi' => $pendaftaran->status_seleksi,

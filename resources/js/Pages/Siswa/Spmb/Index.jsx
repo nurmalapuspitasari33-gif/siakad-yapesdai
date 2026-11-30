@@ -83,14 +83,21 @@ export default function SiswaSpmbIndex({
     const sppBase = Number(pengaturanSekolah?.tarif_spp_reguler ?? 0);
     const practicalBase = Number(pengaturanSekolah?.tarif_praktikum ?? 0);
     const programDiscounts = {
-        reguler: 0,
-        santri_internal: 70,
+        reguler: 30,
+        santri_internal: 100,
         santri_eksternal: 30,
     };
-    const programSpp = Math.round(sppBase * (100 - (programDiscounts[form.data.tipe_program] ?? 0)) / 100);
+    const automaticDiscountPercent = programDiscounts[form.data.tipe_program] ?? 30;
+    const programSpp = Math.round(sppBase * (100 - automaticDiscountPercent) / 100);
+    const estimatedProgramDiscount = Math.max(0, sppBase - programSpp);
     const selectedCategory = kategoriBeasiswas.find(
         (category) => String(category.id) === String(form.data.kategori_beasiswa_id),
     );
+    const estimatedCategoryDiscount = selectedCategory?.is_afirmasi
+        ? programSpp
+        : selectedCategory?.jenis_potongan === 'persen'
+            ? Math.min(programSpp, Math.round(programSpp * Number(selectedCategory.nilai_potongan) / 100))
+            : Math.min(programSpp, Number(selectedCategory?.nilai_potongan ?? 0));
     const estimatedSpp = selectedCategory?.is_afirmasi
         ? 0
         : selectedCategory?.jenis_potongan === 'persen'
@@ -287,20 +294,40 @@ export default function SiswaSpmbIndex({
                         <div className="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm leading-6 text-indigo-950">
                             <h3 className="font-bold">Informasi program dan biaya</h3>
                             <ul className="mt-1 list-inside list-disc">
-                                <li>Reguler: SPP {currencyFormatter.format(sppBase)}.</li>
-                                <li>Santri Internal: potongan 70%, SPP {currencyFormatter.format(Math.round(sppBase * 0.3))}.</li>
-                                <li>Santri Eksternal: potongan 30%, SPP {currencyFormatter.format(Math.round(sppBase * 0.7))}.</li>
+                                <li>Santri internal PP Al Fiel: bebas SPP, potongan 100%.</li>
+                                <li>Reguler dan siswa/santri di luar PP Al Fiel: potongan SPP otomatis 30% dari tarif normal.</li>
                                 <li>Praktikum {currencyFormatter.format(practicalBase)} tanpa potongan program Santri.</li>
                             </ul>
                             <p className="mt-2">
                                 Kategori afirmasi membebaskan SPP dan Praktikum. Tagihan khusus seperti seragam, PKL, dan kunjungan industri tetap penuh.
                                 Potongan kategori non-afirmasi berlaku untuk SPP.
                             </p>
-                            <p className="mt-2 font-semibold">
-                                Perkiraan berdasarkan pilihan saat ini: SPP {currencyFormatter.format(estimatedSpp)} dan Praktikum {currencyFormatter.format(estimatedPractical)}.
-                            </p>
+                            <dl className="mt-3 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                                <div>
+                                    <dt>Tarif SPP normal</dt>
+                                    <dd className="font-semibold">{currencyFormatter.format(sppBase)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Potongan program otomatis ({automaticDiscountPercent}%)</dt>
+                                    <dd className="font-semibold">−{currencyFormatter.format(estimatedProgramDiscount)}</dd>
+                                </div>
+                                {selectedCategory && estimatedCategoryDiscount > 0 && (
+                                    <div>
+                                        <dt>Potongan {selectedCategory.nama_beasiswa}</dt>
+                                        <dd className="font-semibold">−{currencyFormatter.format(estimatedCategoryDiscount)}</dd>
+                                    </div>
+                                )}
+                                <div>
+                                    <dt>Perkiraan SPP setelah beasiswa</dt>
+                                    <dd className="font-bold">{currencyFormatter.format(estimatedSpp)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Perkiraan Praktikum</dt>
+                                    <dd className="font-semibold">{currencyFormatter.format(estimatedPractical)}</dd>
+                                </div>
+                            </dl>
                             <p className="mt-1 text-xs text-indigo-800">
-                                Nilai dapat berubah mengikuti kebijakan sekolah; nominal di atas belum menghitung tagihan khusus.
+                                Tagihan SPP massal akan menerapkan potongan otomatis ini. Nominal dapat berubah mengikuti tarif dan kebijakan sekolah; tagihan khusus belum termasuk.
                             </p>
                         </div>
                         <form onSubmit={submit} className="flex flex-col gap-5">

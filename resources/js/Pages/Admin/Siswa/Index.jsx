@@ -450,9 +450,9 @@ export default function SiswaIndex({
     };
 
     const programLabels = {
-        reguler: 'Reguler',
-        santri_internal: 'Santri Internal',
-        santri_eksternal: 'Santri Eksternal',
+        reguler: 'Reguler · Potongan SPP 30%',
+        santri_internal: 'Santri Internal · Bebas SPP',
+        santri_eksternal: 'Santri Eksternal · Potongan SPP 30%',
     };
 
     return (
@@ -1044,7 +1044,7 @@ export default function SiswaIndex({
 
                             <div>
                                 <label htmlFor="tipe-program" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                                    Tipe Program <span className="text-rose-500">*</span>
+                                    Status Mondok / Program <span className="text-rose-500">*</span>
                                 </label>
                                 <select
                                     id="tipe-program"
@@ -1053,11 +1053,14 @@ export default function SiswaIndex({
                                     onChange={(event) => form.setData('tipe_program', event.target.value)}
                                     className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 >
-                                    <option value="reguler">Reguler</option>
-                                    <option value="santri_internal">Santri Internal PP Al Fiel Kesugihan</option>
-                                    <option value="santri_eksternal">Santri Eksternal di luar PP Al Fiel Kesugihan</option>
+                                    <option value="reguler">Reguler di luar PP Al Fiel (Potongan SPP 30%)</option>
+                                    <option value="santri_internal">Mondok di PP Al Fiel (Bebas SPP)</option>
+                                    <option value="santri_eksternal">Santri di luar PP Al Fiel (Potongan SPP 30%)</option>
                                 </select>
                                 <InputError message={form.errors.tipe_program} className="mt-1" />
+                                <p className="mt-1 text-xs leading-5 text-slate-500">
+                                    Status ini menentukan potongan SPP otomatis saat tagihan massal dibuat.
+                                </p>
                             </div>
 
                             <div>

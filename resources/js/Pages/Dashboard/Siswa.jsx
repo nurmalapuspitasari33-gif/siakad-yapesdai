@@ -64,6 +64,7 @@ function StatusBadge({ status }) {
 export default function SiswaDashboard({
     siswa = {},
     pendaftaran = null,
+    spp = null,
     jadwals = [],
     tagihans = [],
     ujians = [],
@@ -543,6 +544,48 @@ export default function SiswaDashboard({
                             <dd className="mt-1 break-all font-mono font-semibold text-slate-900">{pendaftaran?.no_pendaftaran ?? '—'}</dd>
                         </div>
                     </dl>
+
+                    {spp && (
+                        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                            <h3 className="font-bold text-emerald-950">Rincian Beasiswa SPP</h3>
+                            <p className="mt-1 text-sm leading-6 text-emerald-900">{spp.label}</p>
+                            <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                                <div>
+                                    <dt className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Tarif SPP normal</dt>
+                                    <dd className="mt-1 font-semibold text-emerald-950">
+                                        {currencyFormatter.format(Number(spp.tarif_normal ?? 0))}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                                        Potongan otomatis ({spp.potongan_program_persen}%)
+                                    </dt>
+                                    <dd className="mt-1 font-semibold text-emerald-950">
+                                        -{currencyFormatter.format(Number(spp.potongan_program ?? 0))}
+                                    </dd>
+                                </div>
+                                {Number(spp.potongan_beasiswa ?? 0) > 0 && (
+                                    <div>
+                                        <dt className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                                            Potongan {spp.nama_beasiswa || 'beasiswa tambahan'}
+                                        </dt>
+                                        <dd className="mt-1 font-semibold text-emerald-950">
+                                            -{currencyFormatter.format(Number(spp.potongan_beasiswa))}
+                                        </dd>
+                                    </div>
+                                )}
+                                <div>
+                                    <dt className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Perkiraan SPP setelah beasiswa</dt>
+                                    <dd className="mt-1 font-bold text-emerald-950">
+                                        {currencyFormatter.format(Number(spp.nominal_setelah_potongan ?? 0))}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <p className="mt-3 text-xs leading-5 text-emerald-800">
+                                Nominal tagihan SPP akan mengikuti tarif aktif saat Admin membuat tagihan massal.
+                            </p>
+                        </section>
+                    )}
 
                     <div className="flex flex-col gap-3">
                         {admissionTargets.map((target) => (

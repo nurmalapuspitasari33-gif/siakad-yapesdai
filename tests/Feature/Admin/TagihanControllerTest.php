@@ -15,6 +15,12 @@ class TagihanControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeader('Sec-Fetch-Site', 'same-origin');
+    }
+
     public function test_admin_generates_bills_only_for_active_students_in_the_selected_class(): void
     {
         $this->travelTo('2026-11-15 01:00:00');
@@ -49,7 +55,7 @@ class TagihanControllerTest extends TestCase
             'siswa_id' => $activeStudent->id,
             'judul_tagihan' => 'SPP November 2026',
             'jenis_tagihan' => 'spp',
-            'nominal' => 250000,
+            'nominal' => 175000,
             'status_bayar' => 'belum_lunas',
             'status_wa' => 'belum_terkirim',
         ]);
@@ -80,7 +86,7 @@ class TagihanControllerTest extends TestCase
         $externalStudent->update(['tipe_program' => 'santri_eksternal']);
         $affirmationStudent->update(['kategori_beasiswa_id' => $affirmation->id]);
         $achievementStudent->update([
-            'tipe_program' => 'santri_internal',
+            'tipe_program' => 'santri_eksternal',
             'kategori_beasiswa_id' => $achievement->id,
         ]);
 
@@ -97,12 +103,13 @@ class TagihanControllerTest extends TestCase
         $this->assertDatabaseHas('tagihans', [
             'siswa_id' => $regularStudent->id,
             'jenis_tagihan' => 'spp',
-            'nominal' => 100000,
+            'nominal' => 70000,
             'status_bayar' => 'belum_lunas',
         ]);
         $this->assertDatabaseHas('tagihans', [
             'siswa_id' => $internalStudent->id,
-            'nominal' => 30000,
+            'nominal' => 0,
+            'status_bayar' => 'lunas',
         ]);
         $this->assertDatabaseHas('tagihans', [
             'siswa_id' => $externalStudent->id,
@@ -115,7 +122,7 @@ class TagihanControllerTest extends TestCase
         ]);
         $this->assertDatabaseHas('tagihans', [
             'siswa_id' => $achievementStudent->id,
-            'nominal' => 22500,
+            'nominal' => 52500,
         ]);
     }
 

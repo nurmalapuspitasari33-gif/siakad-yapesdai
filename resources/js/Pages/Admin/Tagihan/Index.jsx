@@ -471,7 +471,7 @@ export default function TagihanIndex({ tagihans, kelasOptions, filters, tarif })
                     <InputError message={form.errors.jenis_tagihan} className="mt-2" />
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                         {form.data.jenis_tagihan === 'spp'
-                            ? 'Nominal dasar mengikuti tarif SPP Reguler; diskon program Santri dan kategori beasiswa dihitung otomatis.'
+                            ? 'Santri internal PP Al Fiel bebas SPP; siswa/santri di luar PP Al Fiel mendapat potongan otomatis 30%. Potongan kategori beasiswa tambahan dihitung setelahnya.'
                             : form.data.jenis_tagihan === 'praktikum'
                                 ? 'Nominal mengikuti tarif Praktikum. Afirmasi gratis; siswa lainnya membayar penuh.'
                                 : 'Nominal penuh dibebankan kepada semua siswa tanpa potongan.'}

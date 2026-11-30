@@ -7,6 +7,7 @@ use App\Models\Kelas;
 use App\Models\PengaturanSekolah;
 use App\Models\Siswa;
 use App\Models\Tagihan;
+use App\Support\SppFeeCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +45,7 @@ class TagihanController extends Controller
         ]);
     }
 
-    public function generate(Request $request): RedirectResponse
+    public function generate(Request $request, SppFeeCalculator $sppFeeCalculator): RedirectResponse
     {
         $validated = $request->validate([
             'target' => ['required', Rule::in(['semua', 'kelas'])],
@@ -81,10 +82,17 @@ class TagihanController extends Controller
 
         $count = 0;
 
-        DB::transaction(function () use ($siswas, $validated, $jenisTagihan, &$count): void {
+        DB::transaction(function () use (
+            $siswas,
+            $validated,
+            $jenisTagihan,
+            $sppFeeCalculator,
+            &$count,
+        ): void {
             $siswas->orderBy('id')->chunkById(500, function ($siswaBatch) use (
                 $validated,
                 $jenisTagihan,
+                $sppFeeCalculator,
                 &$count,
             ): void {
                 $now = now();
@@ -94,8 +102,14 @@ class TagihanController extends Controller
                     $jenisTagihan,
                     $baseAmountInCents,
                     $now,
+                    $sppFeeCalculator,
                 ): array {
-                    $amountInCents = $this->amountForStudent($siswa, $jenisTagihan, $baseAmountInCents);
+                    $amountInCents = $this->amountForStudent(
+                        $siswa,
+                        $jenisTagihan,
+                        $baseAmountInCents,
+                        $sppFeeCalculator,
+                    );
 
                     return [
                         'siswa_id' => $siswa->id,
@@ -132,8 +146,12 @@ class TagihanController extends Controller
         ];
     }
 
-    private function amountForStudent(Siswa $siswa, string $jenisTagihan, int $baseAmountInCents): int
-    {
+    private function amountForStudent(
+        Siswa $siswa,
+        string $jenisTagihan,
+        int $baseAmountInCents,
+        SppFeeCalculator $sppFeeCalculator,
+    ): int {
         $kategoriBeasiswa = $siswa->kategoriBeasiswa;
 
         if ($jenisTagihan === 'khusus_non_afirmasi') {
@@ -148,22 +166,7 @@ class TagihanController extends Controller
             return $baseAmountInCents;
         }
 
-        $programDiscount = match ($siswa->tipe_program) {
-            'santri_internal' => 70,
-            'santri_eksternal' => 30,
-            default => 0,
-        };
-        $amountInCents = (int) round($baseAmountInCents * (100 - $programDiscount) / 100);
-
-        if (! $kategoriBeasiswa) {
-            return $amountInCents;
-        }
-
-        $scholarshipDiscount = $kategoriBeasiswa->jenis_potongan === 'persen'
-            ? (int) round($amountInCents * (float) $kategoriBeasiswa->nilai_potongan / 100)
-            : (int) round((float) $kategoriBeasiswa->nilai_potongan * 100);
-
-        return max(0, $amountInCents - $scholarshipDiscount);
+        return $sppFeeCalculator->amountInCents($siswa, $baseAmountInCents);
     }
 
     public function markPaid(Tagihan $tagihan): RedirectResponse

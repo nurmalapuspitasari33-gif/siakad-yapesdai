@@ -166,6 +166,7 @@ class SiswaDashboardControllerTest extends TestCase
             'nisn' => '0000000099',
             'nama_lengkap' => 'Siswa Diterima',
             'status_siswa' => 'aktif',
+            'tipe_program' => 'santri_internal',
             'kategori_daftar_ulang' => 'pondok_pesantren_al_fiel_kesugihan',
         ]);
         $registration = PendaftaranSpmb::create([
@@ -180,6 +181,7 @@ class SiswaDashboardControllerTest extends TestCase
         PengaturanSekolah::query()->findOrFail(1)->update([
             'nominal_daftar_ulang_reguler' => 1000000,
             'nominal_daftar_ulang_pondok' => 750000,
+            'tarif_spp_reguler' => 250000,
         ]);
 
         $this->actingAs($studentUser)
@@ -189,7 +191,11 @@ class SiswaDashboardControllerTest extends TestCase
                 ->where('pendaftaran.status_seleksi', 'diterima')
                 ->where('pendaftaran.kategori_daftar_ulang', 'pondok_pesantren_al_fiel_kesugihan')
                 ->where('pendaftaran.notifikasi_penerimaan_dilihat', false)
-                ->where('pendaftaran.nominal_daftar_ulang', 750000));
+                ->where('pendaftaran.nominal_daftar_ulang', 750000)
+                ->where('spp.label', 'Bebas SPP sebagai santri Pondok Pesantren Al Fiel Kesugihan.')
+                ->where('spp.potongan_program_persen', 100)
+                ->where('spp.tarif_normal', 250000)
+                ->where('spp.nominal_setelah_potongan', 0));
 
         $this->actingAs($studentUser)
             ->patch(route('siswa.spmb.acceptance-notification.seen'))
@@ -209,6 +215,7 @@ class SiswaDashboardControllerTest extends TestCase
             'user_id' => $studentUser->id,
             'nama_lengkap' => 'Calon Multi Target',
             'status_siswa' => 'calon_spmb',
+            'tipe_program' => 'santri_eksternal',
         ]);
         $registration = PendaftaranSpmb::create([
             'user_id' => $studentUser->id,
@@ -236,6 +243,7 @@ class SiswaDashboardControllerTest extends TestCase
         PengaturanSekolah::query()->findOrFail(1)->update([
             'nominal_daftar_ulang_reguler' => 1250000,
             'nominal_daftar_ulang_pondok' => 850000,
+            'tarif_spp_reguler' => 250000,
         ]);
 
         $this->actingAs($studentUser)
@@ -247,7 +255,11 @@ class SiswaDashboardControllerTest extends TestCase
                 ->where('pendaftaran.targets.0.nominal_daftar_ulang', 1250000)
                 ->where('pendaftaran.targets.1.unit', 'ponpes')
                 ->where('pendaftaran.targets.1.nominal_daftar_ulang', 850000)
-                ->where('pendaftaran.targets.1.notifikasi_penerimaan_dilihat', false));
+                ->where('pendaftaran.targets.1.notifikasi_penerimaan_dilihat', false)
+                ->where('spp.potongan_program_persen', 30)
+                ->where('spp.tarif_normal', 250000)
+                ->where('spp.potongan_program', 75000)
+                ->where('spp.nominal_setelah_potongan', 175000));
 
         $this->actingAs($studentUser)
             ->patch(route('siswa.spmb.acceptance-notification.seen'))
