@@ -25,9 +25,15 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'jadwal', label: 'Jadwal Mengajar', sectionTitle: 'Akademik & Ujian', href: route('guru.jadwal.index') },
         { id: 'nilai', label: 'Input Nilai', href: route('guru.nilai.index') },
         { id: 'nilai-pesantren', label: 'Input Nilai Pesantren', href: route('guru.nilai-pesantren.index') },
+        ...(options.isKaprogPkl
+            ? [{ id: 'nilai-pkl', label: 'Nilai PKL', sectionTitle: 'Praktik Kerja Lapangan', href: route('guru.nilai-pkl.index') }]
+            : []),
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
+        ...(options.hasPklClass
+            ? [{ id: 'rapor-pkl', label: 'Rapor PKL', href: route('walikelas.rapor-pkl.index') }]
+            : []),
         { id: 'rapor-pesantren', label: 'Rapor Kepesantrenan', href: route('walikelas.rapor-pesantren.index') },
         ...(options.isKaprog
             ? [{ id: 'rekap-sholat', label: 'Rekap Sholat Pesantren', sectionTitle: 'Kepesantrenan', href: route('kepesantrenan.rekap-sholat.index') }]
@@ -51,6 +57,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         guru: guruItems
             .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
+            .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
             .map((item) => item.id === 'rapor-wali'
                 ? { ...item, badge: options.waliKelasName }
                 : item),

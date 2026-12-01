@@ -10,7 +10,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
-export default function GuruIndex({ gurus }) {
+export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuruOptions = [] }) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingGuru, setEditingGuru] = useState(null);
     const [deletingGuru, setDeletingGuru] = useState(null);
@@ -28,6 +28,12 @@ export default function GuruIndex({ gurus }) {
     });
     const deleteForm = useForm({});
     const resetPasswordForm = useForm({});
+    const kaprogForm = useForm({
+        kaprog_assignments: kaprogConcentrations.map((concentration) => ({
+            konsentrasi_keahlian_id: concentration.id,
+            user_id: concentration.user_id,
+        })),
+    });
 
     const closeForm = () => {
         setIsFormOpen(false);
@@ -113,6 +119,19 @@ export default function GuruIndex({ gurus }) {
         });
     };
 
+    const updateKaprogAssignment = (index, userId) => {
+        kaprogForm.setData('kaprog_assignments', kaprogForm.data.kaprog_assignments.map((assignment, assignmentIndex) =>
+            assignmentIndex === index ? { ...assignment, user_id: userId } : assignment,
+        ));
+    };
+
+    const submitKaprogAssignments = (event) => {
+        event.preventDefault();
+        kaprogForm.put(route('admin.guru.penugasan-kaprog.update'), {
+            preserveScroll: true,
+        });
+    };
+
     const submitCredentialsPdf = (event) => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         const csrfInput = event.currentTarget.querySelector('input[name="_token"]');
@@ -142,6 +161,65 @@ export default function GuruIndex({ gurus }) {
             navigation={AdminNavigationItems('guru')}
         >
             <Head title="Data Guru" />
+
+            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h2 className="font-bold text-slate-900">Penugasan Kaprog Konsentrasi Keahlian</h2>
+                        <p className="mt-1 text-sm text-slate-600">
+                            Pilih akun guru untuk setiap konsentrasi. Satu guru dapat menangani lebih dari satu konsentrasi.
+                        </p>
+                    </div>
+                    <span className="text-xs font-medium text-slate-600">Akun guru yang sama tetap digunakan</span>
+                </div>
+
+                {kaprogConcentrations.length > 0 ? (
+                    <form onSubmit={submitKaprogAssignments} className="flex flex-col gap-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                            {kaprogConcentrations.map((concentration, index) => (
+                                <div key={concentration.id}>
+                                    <label
+                                        htmlFor={`kaprog-konsentrasi-${concentration.id}`}
+                                        className="mb-2 block text-sm font-semibold text-slate-800"
+                                    >
+                                        {concentration.program}
+                                        <span className="mt-1 block font-normal text-slate-600">{concentration.nama}</span>
+                                    </label>
+                                    <select
+                                        id={`kaprog-konsentrasi-${concentration.id}`}
+                                        value={kaprogForm.data.kaprog_assignments[index]?.user_id ?? ''}
+                                        onChange={(event) => updateKaprogAssignment(index, event.target.value)}
+                                        className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                    >
+                                        <option value="">Belum ditugaskan</option>
+                                        {kaprogGuruOptions.map((guru) => (
+                                            <option key={guru.id} value={guru.id}>{guru.nama}</option>
+                                        ))}
+                                    </select>
+                                    <InputError
+                                        message={kaprogForm.errors[`kaprog_assignments.${index}.user_id`]}
+                                        className="mt-2"
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                        <InputError message={kaprogForm.errors.kaprog_assignments} />
+                        <div>
+                            <button
+                                type="submit"
+                                disabled={kaprogForm.processing}
+                                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {kaprogForm.processing ? 'Menyimpan...' : 'Simpan Penugasan Kaprog'}
+                            </button>
+                        </div>
+                    </form>
+                ) : (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        Data konsentrasi keahlian belum tersedia. Periksa data master program keahlian.
+                    </p>
+                )}
+            </section>
 
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">

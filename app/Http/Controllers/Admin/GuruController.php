@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\KonsentrasiKeahlian;
+use App\Models\PenugasanKaprogKonsentrasi;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
@@ -24,6 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GuruController extends Controller
 {
+    private const KAPROG_CONCENTRATION_CODES = ['FI', 'AK', 'TKR', 'TSM'];
+
     private const IMPORT_HEADERS = [
         'niky',
         'nama_lengkap',
@@ -39,13 +43,99 @@ class GuruController extends Controller
 
     public function index(): Response
     {
+        $kaprogConcentrations = KonsentrasiKeahlian::query()
+            ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+            ->with([
+                'programKeahlian:id,nama_jurusan',
+                'penugasanKaprog.user:id,name',
+            ])
+            ->orderBy('id')
+            ->get(['id', 'program_keahlian_id', 'kode_konsentrasi', 'nama_konsentrasi']);
+
         return Inertia::render('Admin/Guru/Index', [
             'gurus' => Guru::query()
                 ->with('user:id,name,username,email,no_wa,is_kaprog_kepesantrenan')
                 ->orderBy('nama_lengkap')
                 ->paginate(10)
                 ->withQueryString(),
+            'kaprogConcentrations' => $kaprogConcentrations->map(fn (KonsentrasiKeahlian $concentration): array => [
+                'id' => $concentration->id,
+                'kode' => $concentration->kode_konsentrasi,
+                'nama' => $concentration->nama_konsentrasi,
+                'program' => $concentration->programKeahlian?->nama_jurusan,
+                'user_id' => (string) ($concentration->penugasanKaprog?->user_id ?? ''),
+                'kaprog' => $concentration->penugasanKaprog?->user?->name,
+            ]),
+            'kaprogGuruOptions' => Guru::query()
+                ->whereHas('user', fn ($query) => $query->where('role', 'guru'))
+                ->with('user:id,name')
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'user_id', 'nama_lengkap'])
+                ->map(fn (Guru $guru): array => [
+                    'id' => $guru->user_id,
+                    'nama' => $guru->nama_lengkap,
+                ]),
         ]);
+    }
+
+    public function updateKaprogKonsentrasi(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kaprog_assignments' => ['required', 'array'],
+            'kaprog_assignments.*.konsentrasi_keahlian_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('konsentrasi_keahlians', 'id')
+                    ->where(fn ($query) => $query->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)),
+            ],
+            'kaprog_assignments.*.user_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where('role', 'guru'),
+                Rule::exists('gurus', 'user_id'),
+            ],
+        ]);
+        $expectedConcentrationIds = KonsentrasiKeahlian::query()
+            ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn (int $id): int => $id)
+            ->all();
+        $submittedConcentrationIds = collect($validated['kaprog_assignments'])
+            ->pluck('konsentrasi_keahlian_id')
+            ->map(fn (int $id): int => $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($expectedConcentrationIds !== $submittedConcentrationIds) {
+            throw ValidationException::withMessages([
+                'kaprog_assignments' => 'Pilih penugasan untuk setiap konsentrasi keahlian yang tersedia.',
+            ]);
+        }
+
+        DB::transaction(function () use ($validated): void {
+            foreach ($validated['kaprog_assignments'] as $assignment) {
+                $concentrationId = (int) $assignment['konsentrasi_keahlian_id'];
+                $userId = $assignment['user_id'] ?? null;
+
+                if ($userId === null) {
+                    PenugasanKaprogKonsentrasi::query()
+                        ->where('konsentrasi_keahlian_id', $concentrationId)
+                        ->delete();
+
+                    continue;
+                }
+
+                PenugasanKaprogKonsentrasi::query()->updateOrCreate(
+                    ['konsentrasi_keahlian_id' => $concentrationId],
+                    ['user_id' => (int) $userId],
+                );
+            }
+        });
+
+        return to_route('admin.guru.index')->with('success', 'Penugasan Kaprog konsentrasi berhasil diperbarui.');
     }
 
     public function credentialsPdf(): HttpResponse

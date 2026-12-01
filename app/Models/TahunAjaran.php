@@ -36,6 +36,11 @@ class TahunAjaran extends Model
         return $this->hasMany(Nilai::class);
     }
 
+    public function nilaiPkls(): HasMany
+    {
+        return $this->hasMany(NilaiPkl::class);
+    }
+
     public function catatanRapors(): HasMany
     {
         return $this->hasMany(CatatanRapor::class);

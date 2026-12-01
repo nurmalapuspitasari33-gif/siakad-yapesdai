@@ -14,10 +14,13 @@ export default function GuruDashboard({
     ujiansAktif = 0,
     bankSoalAktif = 0,
     kelasWalian = [],
+    hasRaporPkl = false,
 }) {
     const isWaliKelas = Boolean(guru?.is_wali_kelas);
     const navigation = roleNavigationItems('guru', 'dashboard', {
         isWaliKelas,
+        isKaprogPkl: Boolean(guru?.is_kaprog_konsentrasi),
+        hasPklClass: hasRaporPkl,
         waliKelasName: guru?.wali_kelas_nama_kelas ?? '',
     });
     const mataPelajaranCount = new Set(
@@ -172,19 +175,27 @@ export default function GuruDashboard({
                                                 {numberFormatter.format(jumlahSiswaWalian)} siswa perwalian.
                                             </p>
                                         </div>
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap gap-2">
                                             <Link
                                                 href={route('guru.rapor-wali.index')}
-                                                className="shrink-0 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy"
+                                                className="inline-flex min-h-11 items-center rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
                                             >
                                                 Rapor Umum
                                             </Link>
                                             <Link
                                                 href={route('walikelas.rapor-pesantren.index')}
-                                                className="shrink-0 rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
+                                                className="inline-flex min-h-11 items-center rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
                                             >
                                                 Rapor Kepesantrenan
                                             </Link>
+                                            {hasRaporPkl && (
+                                                <Link
+                                                    href={route('walikelas.rapor-pkl.index')}
+                                                    className="inline-flex min-h-11 items-center rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-xs font-semibold text-brand-navy transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+                                                >
+                                                    Cetak Rapor PKL
+                                                </Link>
+                                            )}
                                         </div>
                                     </div>
                                     <ul className="flex flex-col gap-2">
@@ -192,7 +203,7 @@ export default function GuruDashboard({
                                             <li key={kelas.nama_kelas} className="rounded-xl bg-slate-50 px-3 py-2.5">
                                                 <div className="flex items-center justify-between gap-3">
                                                     <span className="text-sm font-semibold text-slate-800">{kelas.nama_kelas}</span>
-                                                    <span className="text-xs text-slate-600">{kelas.jumlah_siswa} siswa</span>
+                                                    <span className="tabular-nums text-xs text-slate-600">{kelas.jumlah_siswa} siswa</span>
                                                 </div>
                                                 <div className="mt-2 flex items-center justify-between gap-3 text-xs">
                                                     <span className="text-slate-600">Catatan rapor terisi</span>

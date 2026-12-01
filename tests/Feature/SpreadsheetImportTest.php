@@ -667,6 +667,7 @@ class SpreadsheetImportTest extends TestCase
                 'file' => $this->xlsxUpload(
                     ['pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e', 'kunci_jawaban'],
                     [['Berapakah 2 + 2?', '3', '4', '5', '6', '7', 'E']],
+                    'Data Soal',
                 ),
             ])
             ->assertRedirect(route('guru.ujian.index', absolute: false));
@@ -728,7 +729,7 @@ class SpreadsheetImportTest extends TestCase
 
         $this->actingAs($teacherUser)
             ->post(route('guru.ujian.soal.import', $exam), [
-                'file' => $this->xlsxUpload($headers, [$row]),
+                'file' => $this->xlsxUpload($headers, [$row], 'Data Soal'),
             ])
             ->assertRedirect(route('guru.ujian.index', absolute: false))
             ->assertSessionHas('success', '1 soal berhasil diimpor.');
@@ -816,10 +817,11 @@ class SpreadsheetImportTest extends TestCase
      * @param  array<int, string>  $headers
      * @param  array<int, array<int, string>>  $rows
      */
-    private function xlsxUpload(array $headers, array $rows): UploadedFile
+    private function xlsxUpload(array $headers, array $rows, string $sheetName = 'Worksheet'): UploadedFile
     {
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle($sheetName);
         $sheet->fromArray($headers, null, 'A1');
 
         foreach ($rows as $index => $row) {

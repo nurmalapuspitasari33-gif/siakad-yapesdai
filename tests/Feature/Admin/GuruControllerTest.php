@@ -4,7 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\KonsentrasiKeahlian;
 use App\Models\MataPelajaran;
+use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
@@ -16,6 +18,119 @@ use Tests\TestCase;
 class GuruControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_admin_can_assign_multiple_kaprog_concentrations_and_replace_an_assignment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $firstTeacher = User::factory()->create(['role' => 'guru']);
+        $secondTeacher = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $firstTeacher->id,
+            'nip' => '19870040',
+            'nama_lengkap' => 'Kaprog Pertama',
+            'is_wali_kelas' => false,
+        ]);
+        Guru::create([
+            'user_id' => $secondTeacher->id,
+            'nip' => '19870041',
+            'nama_lengkap' => 'Kaprog Kedua',
+            'is_wali_kelas' => false,
+        ]);
+        $concentrations = $this->createKaprogConcentrations();
+        $assignments = [
+            ['konsentrasi_keahlian_id' => $concentrations['FI'], 'user_id' => $firstTeacher->id],
+            ['konsentrasi_keahlian_id' => $concentrations['AK'], 'user_id' => $firstTeacher->id],
+            ['konsentrasi_keahlian_id' => $concentrations['TKR'], 'user_id' => $secondTeacher->id],
+            ['konsentrasi_keahlian_id' => $concentrations['TSM'], 'user_id' => null],
+        ];
+
+        $this->withoutVite();
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Guru/Index')
+                ->has('kaprogConcentrations', 4)
+                ->where('kaprogConcentrations.0.kode', 'FI')
+                ->has('kaprogGuruOptions', 2));
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-kaprog.update'), [
+                'kaprog_assignments' => $assignments,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHas('success', 'Penugasan Kaprog konsentrasi berhasil diperbarui.');
+
+        $this->assertDatabaseCount('penugasan_kaprog_konsentrasis', 3);
+        $this->assertDatabaseHas('penugasan_kaprog_konsentrasis', [
+            'konsentrasi_keahlian_id' => $concentrations['FI'],
+            'user_id' => $firstTeacher->id,
+        ]);
+        $this->assertDatabaseHas('penugasan_kaprog_konsentrasis', [
+            'konsentrasi_keahlian_id' => $concentrations['AK'],
+            'user_id' => $firstTeacher->id,
+        ]);
+
+        $assignments[2]['user_id'] = $firstTeacher->id;
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-kaprog.update'), [
+                'kaprog_assignments' => $assignments,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false));
+
+        $this->assertDatabaseCount('penugasan_kaprog_konsentrasis', 3);
+        $this->assertDatabaseHas('penugasan_kaprog_konsentrasis', [
+            'konsentrasi_keahlian_id' => $concentrations['TKR'],
+            'user_id' => $firstTeacher->id,
+        ]);
+    }
+
+    public function test_admin_must_submit_all_four_allowed_kaprog_concentrations(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $concentrations = $this->createKaprogConcentrations();
+
+        $this->actingAs($admin)
+            ->from(route('admin.guru.index'))
+            ->put(route('admin.guru.penugasan-kaprog.update'), [
+                'kaprog_assignments' => [
+                    ['konsentrasi_keahlian_id' => $concentrations['FI'], 'user_id' => null],
+                    ['konsentrasi_keahlian_id' => $concentrations['AK'], 'user_id' => null],
+                    ['konsentrasi_keahlian_id' => $concentrations['TKR'], 'user_id' => null],
+                ],
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHasErrors('kaprog_assignments');
+
+        $this->assertDatabaseCount('penugasan_kaprog_konsentrasis', 0);
+    }
+
+    public function test_admin_cannot_assign_a_kaprog_to_an_unsupported_concentration(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $concentrations = $this->createKaprogConcentrations();
+        $program = ProgramKeahlian::query()->firstOrFail();
+        $unsupportedConcentration = KonsentrasiKeahlian::create([
+            'program_keahlian_id' => $program->id,
+            'kode_konsentrasi' => 'PPLG',
+            'nama_konsentrasi' => 'Pengembangan Perangkat Lunak dan Gim',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.guru.index'))
+            ->put(route('admin.guru.penugasan-kaprog.update'), [
+                'kaprog_assignments' => [
+                    ['konsentrasi_keahlian_id' => $unsupportedConcentration->id, 'user_id' => null],
+                    ['konsentrasi_keahlian_id' => $concentrations['AK'], 'user_id' => null],
+                    ['konsentrasi_keahlian_id' => $concentrations['TKR'], 'user_id' => null],
+                    ['konsentrasi_keahlian_id' => $concentrations['TSM'], 'user_id' => null],
+                ],
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHasErrors('kaprog_assignments.0.konsentrasi_keahlian_id');
+
+        $this->assertDatabaseCount('penugasan_kaprog_konsentrasis', 0);
+    }
 
     public function test_admin_can_create_update_and_delete_a_teacher_account(): void
     {
@@ -247,6 +362,10 @@ class GuruControllerTest extends TestCase
             ->post(route('admin.guru.credentials-pdf'))
             ->assertForbidden();
 
+        $this->actingAs($guru)
+            ->put(route('admin.guru.penugasan-kaprog.update'), [])
+            ->assertForbidden();
+
         $this->assertFalse(Hash::check('password', $guru->refresh()->password));
     }
 
@@ -343,5 +462,32 @@ class GuruControllerTest extends TestCase
             ->assertRedirect(route('login'));
 
         $this->assertFalse(Hash::check('password', $teacher->refresh()->password));
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function createKaprogConcentrations(): array
+    {
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'TO',
+            'nama_jurusan' => 'Teknik Otomotif',
+        ]);
+        $concentrations = [];
+
+        foreach ([
+            'FI' => 'Farmasi Industri',
+            'AK' => 'Akuntansi dan Keuangan Lembaga',
+            'TKR' => 'Teknik Kendaraan Ringan',
+            'TSM' => 'Teknik Sepeda Motor',
+        ] as $code => $name) {
+            $concentration = $program->konsentrasiKeahlians()->create([
+                'kode_konsentrasi' => $code,
+                'nama_konsentrasi' => $name,
+            ]);
+            $concentrations[$code] = $concentration->id;
+        }
+
+        return $concentrations;
     }
 }

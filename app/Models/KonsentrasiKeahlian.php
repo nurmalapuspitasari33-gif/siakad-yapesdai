@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['program_keahlian_id', 'kode_konsentrasi', 'nama_konsentrasi'])]
 class KonsentrasiKeahlian extends Model
@@ -43,5 +44,10 @@ class KonsentrasiKeahlian extends Model
     public function pendaftaranSpmbs(): HasMany
     {
         return $this->hasMany(PendaftaranSpmb::class);
+    }
+
+    public function penugasanKaprog(): HasOne
+    {
+        return $this->hasOne(PenugasanKaprogKonsentrasi::class);
     }
 }

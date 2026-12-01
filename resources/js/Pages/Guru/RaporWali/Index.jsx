@@ -93,6 +93,7 @@ export default function GuruRaporWaliIndex({
     selectedKelasId = '',
     kelas = null,
     fase = null,
+    raporPklAvailable = false,
     namaWaliKelas = null,
     waliNiky = null,
     waliKelasName = '',
@@ -278,7 +279,11 @@ export default function GuruRaporWaliIndex({
             title="Rapor Kelas Wali"
             subtitle="Kelola catatan rapor, pantau nilai akhir dan capaian, serta cetak dokumen siswa."
             roleLabel="Wali Kelas"
-            navigation={roleNavigationItems('guru', 'rapor-wali', { isWaliKelas: kelasOptions.length > 0, waliKelasName })}
+            navigation={roleNavigationItems('guru', 'rapor-wali', {
+                isWaliKelas: kelasOptions.length > 0,
+                hasPklClass: raporPklAvailable,
+                waliKelasName,
+            })}
         >
             <Head title="Rapor Kelas Wali" />
 
@@ -299,9 +304,19 @@ export default function GuruRaporWaliIndex({
                             ))}
                         </select>
                     </div>
-                    <div className="text-sm text-slate-600">
-                        <p>{tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'}</p>
-                        <p className="mt-1">Wali kelas: {namaWaliKelas ?? '—'}{waliNiky ? ` · NIKY ${waliNiky}` : ''}</p>
+                    <div className="flex flex-col gap-3 text-sm text-slate-600 sm:items-end">
+                        <div>
+                            <p>{tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'}</p>
+                            <p className="mt-1">Wali kelas: {namaWaliKelas ?? '—'}{waliNiky ? ` · NIKY ${waliNiky}` : ''}</p>
+                        </div>
+                        {raporPklAvailable && (
+                            <Link
+                                href={route('walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })}
+                                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-brand-navy transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+                            >
+                                Cetak Rapor PKL
+                            </Link>
+                        )}
                     </div>
                 </section>
 

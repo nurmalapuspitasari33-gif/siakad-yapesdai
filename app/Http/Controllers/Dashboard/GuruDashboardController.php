@@ -65,11 +65,17 @@ class GuruDashboardController extends Controller
                 ]);
         }
         $kelasWalian = $kelasWalianAktif->map(fn ($kelas): array => [
+            'id' => $kelas->id,
             'nama_kelas' => $kelas->nama_kelas,
+            'tingkat' => $kelas->tingkat,
             'tahun_ajaran' => $kelas->tahunAjaran?->nama_tahun,
             'jumlah_siswa' => $kelas->siswa_aktif_count ?? 0,
             'jumlah_catatan_rapor' => $kelas->siswa_dengan_catatan_count ?? 0,
         ]);
+        $hasRaporPkl = $tahunAjaranAktif?->semester === 'ganjil'
+            && $kelasWalianAktif->contains(fn ($kelas): bool => $kelas->tingkat === 12);
+        $isKaprogKonsentrasi = $guru
+            && $request->user()->penugasanKaprogKonsentrasis()->exists();
         $ujiansAktif = $guru && $tahunAjaranAktif
             ? $guru->ujians()
                 ->whereHas('kelas', fn ($query) => $query
@@ -98,6 +104,7 @@ class GuruDashboardController extends Controller
                 'is_wali_kelas' => $kelasWalianAktif->isNotEmpty(),
                 'wali_kelas_nama_kelas' => $kelasWalianAktif->pluck('nama_kelas')->implode(', '),
                 'jumlah_siswa_walian' => $kelasWalian->sum('jumlah_siswa'),
+                'is_kaprog_konsentrasi' => (bool) $isKaprogKonsentrasi,
             ],
             'jadwals' => $jadwals,
             'jadwalHariIni' => $jadwalHariIni,
@@ -105,6 +112,7 @@ class GuruDashboardController extends Controller
             'ujiansAktif' => $ujiansAktif->count(),
             'bankSoalAktif' => $ujiansAktif->sum('bank_soals_count'),
             'kelasWalian' => $kelasWalian,
+            'hasRaporPkl' => $hasRaporPkl,
         ]);
     }
 }

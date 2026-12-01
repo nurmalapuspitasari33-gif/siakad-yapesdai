@@ -245,6 +245,8 @@ class RaporWaliController extends Controller
             'kelasOptions' => $kelasOptions,
             'selectedKelasId' => (string) ($selectedKelasId ?? ''),
             'kelas' => $kelas?->nama_kelas,
+            'raporPklAvailable' => $tahunAjaranAktif?->semester === 'ganjil'
+                && $kelas?->tingkat === 12,
             'fase' => $kelas?->fase,
             'namaWaliKelas' => $guru->nama_lengkap,
             'waliNiky' => $guru->nip,

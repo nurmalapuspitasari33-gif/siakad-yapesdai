@@ -27,6 +27,8 @@ use App\Http\Controllers\Ekstrakurikuler\NilaiController as EkstrakurikulerNilai
 use App\Http\Controllers\Guru\JadwalController as GuruJadwalController;
 use App\Http\Controllers\Guru\NilaiController as GuruNilaiController;
 use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenController;
+use App\Http\Controllers\Guru\NilaiPklController;
+use App\Http\Controllers\Guru\RaporPklController;
 use App\Http\Controllers\Guru\RaporWaliController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
 use App\Http\Controllers\GuruBk\RekapAbsensiController as GuruBkRekapAbsensiController;
@@ -111,6 +113,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->name('guru.reset-password');
         Route::get('guru/template', [AdminGuruController::class, 'template'])->name('guru.template');
         Route::post('guru/import', [AdminGuruController::class, 'import'])->name('guru.import');
+        Route::put('guru/penugasan-kaprog', [AdminGuruController::class, 'updateKaprogKonsentrasi'])
+            ->name('guru.penugasan-kaprog.update');
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
@@ -267,6 +271,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
         Route::post('nilai', [GuruNilaiController::class, 'store'])->name('nilai.store');
         Route::get('nilai-pesantren', [GuruNilaiPesantrenController::class, 'index'])->name('nilai-pesantren.index');
         Route::post('nilai-pesantren', [GuruNilaiPesantrenController::class, 'store'])->name('nilai-pesantren.store');
+        Route::get('nilai-pkl', [NilaiPklController::class, 'index'])->name('nilai-pkl.index');
+        Route::post('nilai-pkl', [NilaiPklController::class, 'store'])->name('nilai-pkl.store');
+        Route::post('nilai-pkl/import', [NilaiPklController::class, 'import'])->name('nilai-pkl.import');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
     });
@@ -319,6 +326,14 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('rapor-pesantren.kelas.cetak');
         Route::get('rapor-pesantren/{kelas}/{siswa}/cetak', [RaporPesantrenController::class, 'waliPrintStudent'])
             ->name('rapor-pesantren.siswa.cetak');
+        Route::get('rapor-pkl', [RaporPklController::class, 'index'])
+            ->name('rapor-pkl.index');
+        Route::put('rapor-pkl', [RaporPklController::class, 'store'])
+            ->name('rapor-pkl.store');
+        Route::get('rapor-pkl/{kelas}/cetak', [RaporPklController::class, 'printClass'])
+            ->name('rapor-pkl.kelas.cetak');
+        Route::get('rapor-pkl/{kelas}/{siswa}/cetak', [RaporPklController::class, 'printStudent'])
+            ->name('rapor-pkl.siswa.cetak');
     });
 
 Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])

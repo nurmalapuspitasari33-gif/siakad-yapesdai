@@ -55,6 +55,7 @@ class SpreadsheetFile
         array $headerAliases = [],
         array $optionalHeaders = [],
         ?string $sheetName = null,
+        int $headerRow = 1,
     ): array {
         try {
             $spreadsheet = IOFactory::load($file->getRealPath());
@@ -67,12 +68,20 @@ class SpreadsheetFile
         try {
             $sheet = $sheetName === null
                 ? $spreadsheet->getActiveSheet()
-                : ($spreadsheet->getSheetByName($sheetName) ?? $spreadsheet->getActiveSheet());
+                : $spreadsheet->getSheetByName($sheetName);
+
+            if ($sheet === null) {
+                throw ValidationException::withMessages([
+                    'file' => "Sheet {$sheetName} tidak ditemukan pada file Excel.",
+                ]);
+            }
+
             $uploadedLastColumn = Coordinate::columnIndexFromString(
-                $sheet->getHighestDataColumn(1),
+                $sheet->getHighestDataColumn($headerRow),
             );
             $lastColumn = Coordinate::stringFromColumnIndex($uploadedLastColumn);
-            $uploadedHeaders = $sheet->rangeToArray("A1:{$lastColumn}1", null, true, false)[0] ?? [];
+            $uploadedHeaders = $sheet
+                ->rangeToArray("A{$headerRow}:{$lastColumn}{$headerRow}", null, true, false)[0] ?? [];
             $uploadedHeaders = array_map(
                 static fn (mixed $header): string => mb_strtolower(trim((string) $header)),
                 $uploadedHeaders,
@@ -117,7 +126,7 @@ class SpreadsheetFile
             $rows = [];
             $expectedHeaderNames = array_combine($normalizedHeaders, $expectedHeaders);
 
-            for ($rowNumber = 2; $rowNumber <= $sheet->getHighestDataRow(); $rowNumber++) {
+            for ($rowNumber = $headerRow + 1; $rowNumber <= $sheet->getHighestDataRow(); $rowNumber++) {
                 $cells = [];
 
                 foreach ($uploadedHeaders as $index => $header) {
