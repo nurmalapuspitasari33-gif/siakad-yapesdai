@@ -35,3 +35,9 @@ cat << 'EOF' > DESIGN.md
 EOF
 ## 5. Sticky Header & Scroll Offset
 - **Zero Header Overlap:** Every page below the sticky/fixed navigation header must reserve sufficient top padding (pt-*) and anchor targets (#beranda, #program, etc.) must include matching scroll-mt-* offsets so clicking nav links never hides content or unit tabs underneath the header on either desktop or mobile.
+
+## 6. Automated Self-Audit Rules (Zero Manual Prompting)
+Whenever asked to audit any page, automatically inspect and fix these without waiting for user hints:
+- **Hero & Carousel Controls:** Ensure prev/next arrows (left-4 / ight-4) never touch or sit within 16px of hero text blocks on desktop, and remain hidden on mobile (hidden md:flex).
+- **Auth & Registration Cards (/login, /register):** Use compact vertical spacing (py-2, space-y-3) or a clean 2-column grid on desktop (md:grid-cols-2) for long forms so the submit button stays visible without excessive scrolling.
+- **Admin Dashboard & Data Tables:** Preserve clean card metrics (	abular-nums), keep sidebar navigation collapsible on mobile, and wrap all tables in overflow-x-auto.
