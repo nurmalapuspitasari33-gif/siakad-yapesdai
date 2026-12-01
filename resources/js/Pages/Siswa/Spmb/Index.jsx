@@ -84,11 +84,11 @@ export default function SiswaSpmbIndex({
     const sppBase = Number(pengaturanSekolah?.tarif_spp_reguler ?? 0);
     const practicalBase = Number(pengaturanSekolah?.tarif_praktikum ?? 0);
     const programDiscounts = {
-        reguler: 30,
+        reguler: 0,
         santri_internal: 100,
         santri_eksternal: 30,
     };
-    const automaticDiscountPercent = programDiscounts[form.data.tipe_program] ?? 30;
+    const automaticDiscountPercent = programDiscounts[form.data.tipe_program] ?? 0;
     const programSpp = Math.round(sppBase * (100 - automaticDiscountPercent) / 100);
     const estimatedProgramDiscount = Math.max(0, sppBase - programSpp);
     const selectedCategory = kategoriBeasiswas.find(
@@ -296,7 +296,8 @@ export default function SiswaSpmbIndex({
                             <h3 className="font-bold">Informasi program dan biaya</h3>
                             <ul className="mt-1 list-inside list-disc">
                                 <li>Santri internal PP Al Fiel: bebas SPP, potongan 100%.</li>
-                                <li>Reguler dan siswa/santri di luar PP Al Fiel: potongan SPP otomatis 30% dari tarif normal.</li>
+                                <li>Reguler (sekolah saja, tidak mondok): tidak ada potongan SPP program.</li>
+                                <li>Santri di luar PP Al Fiel: potongan SPP otomatis 30% dari tarif normal.</li>
                                 <li>Praktikum {currencyFormatter.format(practicalBase)} tanpa potongan program Santri.</li>
                             </ul>
                             <p className="mt-2">

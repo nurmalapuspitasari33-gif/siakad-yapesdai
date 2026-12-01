@@ -28,9 +28,9 @@ function formatLongDate(value) {
 
 function programTypeLabel(value) {
     return {
-        reguler: 'Reguler · Potongan SPP 30%',
+        reguler: 'Reguler · Tanpa potongan SPP program',
         santri_internal: 'Mondok di PP Al Fiel · Bebas SPP',
-        santri_eksternal: 'Di luar PP Al Fiel · Potongan SPP 30%',
+        santri_eksternal: 'Santri di luar PP Al Fiel · Potongan SPP 30%',
     }[value] ?? printValue(value);
 }
 

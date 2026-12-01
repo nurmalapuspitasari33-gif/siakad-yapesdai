@@ -450,7 +450,7 @@ export default function SiswaIndex({
     };
 
     const programLabels = {
-        reguler: 'Reguler · Potongan SPP 30%',
+        reguler: 'Reguler · Tanpa potongan SPP program',
         santri_internal: 'Santri Internal · Bebas SPP',
         santri_eksternal: 'Santri Eksternal · Potongan SPP 30%',
     };
@@ -1053,7 +1053,7 @@ export default function SiswaIndex({
                                     onChange={(event) => form.setData('tipe_program', event.target.value)}
                                     className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 >
-                                    <option value="reguler">Reguler di luar PP Al Fiel (Potongan SPP 30%)</option>
+                                    <option value="reguler">Reguler (Sekolah saja, tidak mondok · Tanpa potongan SPP)</option>
                                     <option value="santri_internal">Mondok di PP Al Fiel (Bebas SPP)</option>
                                     <option value="santri_eksternal">Santri di luar PP Al Fiel (Potongan SPP 30%)</option>
                                 </select>

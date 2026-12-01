@@ -32,12 +32,12 @@ class SiswaDashboardController extends Controller
             $siswa->loadMissing('kategoriBeasiswa:id,nama_beasiswa,jenis_potongan,nilai_potongan,is_afirmasi');
             $tarifNormalInCents = (int) round((float) ($pengaturanSekolah?->tarif_spp_reguler ?? 0) * 100);
             $sppBreakdown = $sppFeeCalculator->breakdown($siswa, $tarifNormalInCents);
-            $isSantriInternal = $siswa->tipe_program === 'santri_internal';
-
             $spp = [
-                'label' => $isSantriInternal
-                    ? 'Bebas SPP sebagai santri Pondok Pesantren Al Fiel Kesugihan.'
-                    : 'Potongan SPP otomatis 30% untuk siswa/santri di luar Pondok Pesantren Al Fiel Kesugihan.',
+                'label' => match ($siswa->tipe_program) {
+                    'santri_internal' => 'Bebas SPP sebagai santri Pondok Pesantren Al Fiel Kesugihan.',
+                    'santri_eksternal' => 'Potongan SPP otomatis 30% untuk santri di luar Pondok Pesantren Al Fiel Kesugihan.',
+                    default => 'Tidak ada potongan SPP program untuk siswa reguler yang tidak mondok.',
+                },
                 'nama_beasiswa' => $siswa->kategoriBeasiswa?->nama_beasiswa,
                 'tarif_normal' => $sppBreakdown['tarif_normal'] / 100,
                 'potongan_program_persen' => $sppBreakdown['potongan_program_persen'],

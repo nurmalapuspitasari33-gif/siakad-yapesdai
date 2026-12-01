@@ -98,7 +98,7 @@ export default function BeasiswaIndex({ kategoriBeasiswas, tarif }) {
                 <section className="rounded-2xl border border-indigo-100 bg-indigo-50 p-5 text-sm leading-6 text-indigo-950 sm:p-6">
                     <h2 className="font-bold">Aturan biaya program</h2>
                     <p className="mt-2">
-                        Tarif SPP normal {currencyFormatter.format(sppBase)}; santri internal PP Al Fiel bebas SPP; siswa/santri di luar PP Al Fiel (termasuk reguler) mendapat potongan otomatis 30%.
+                        Tarif SPP normal {currencyFormatter.format(sppBase)}; santri internal PP Al Fiel bebas SPP; santri di luar PP Al Fiel mendapat potongan otomatis 30%; siswa reguler yang tidak mondok tidak mendapat potongan program.
                     </p>
                     <p>
                         Praktikum {currencyFormatter.format(practicalBase)}; tidak ada potongan program santri.

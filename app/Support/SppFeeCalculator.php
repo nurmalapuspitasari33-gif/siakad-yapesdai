@@ -18,7 +18,11 @@ class SppFeeCalculator
     public function breakdown(Siswa $siswa, int $baseAmountInCents): array
     {
         $baseAmountInCents = max(0, $baseAmountInCents);
-        $programDiscountPercent = $siswa->tipe_program === 'santri_internal' ? 100 : 30;
+        $programDiscountPercent = match ($siswa->tipe_program) {
+            'santri_internal' => 100,
+            'santri_eksternal' => 30,
+            default => 0,
+        };
         $amountAfterProgramDiscount = (int) round(
             $baseAmountInCents * (100 - $programDiscountPercent) / 100,
         );

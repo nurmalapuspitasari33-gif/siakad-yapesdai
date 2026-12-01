@@ -55,7 +55,7 @@ class TagihanControllerTest extends TestCase
             'siswa_id' => $activeStudent->id,
             'judul_tagihan' => 'SPP November 2026',
             'jenis_tagihan' => 'spp',
-            'nominal' => 175000,
+            'nominal' => 250000,
             'status_bayar' => 'belum_lunas',
             'status_wa' => 'belum_terkirim',
         ]);
@@ -103,7 +103,7 @@ class TagihanControllerTest extends TestCase
         $this->assertDatabaseHas('tagihans', [
             'siswa_id' => $regularStudent->id,
             'jenis_tagihan' => 'spp',
-            'nominal' => 70000,
+            'nominal' => 100000,
             'status_bayar' => 'belum_lunas',
         ]);
         $this->assertDatabaseHas('tagihans', [

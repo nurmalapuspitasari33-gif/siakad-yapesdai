@@ -585,9 +585,9 @@ export default function SpmbIndex({
                 {viewingPendaftaran && (() => {
                     const student = viewingPendaftaran.user?.siswa;
                     const programLabels = {
-                        reguler: 'Reguler · Potongan SPP 30%',
+                        reguler: 'Reguler · Tanpa potongan SPP program',
                         santri_internal: 'Mondok di PP Al Fiel · Bebas SPP',
-                        santri_eksternal: 'Di luar PP Al Fiel · Potongan SPP 30%',
+                        santri_eksternal: 'Santri di luar PP Al Fiel · Potongan SPP 30%',
                     };
                     const details = [
                         ['Nama Lengkap', student?.nama_lengkap],
@@ -609,7 +609,7 @@ export default function SpmbIndex({
                         ['Sekolah Asal', viewingPendaftaran.sekolah_asal ?? viewingPendaftaran.asal_sekolah],
                         ['Program Keahlian', viewingPendaftaran.program_keahlian?.nama_jurusan],
                         ['Konsentrasi Keahlian', viewingPendaftaran.konsentrasi_keahlian?.nama_konsentrasi],
-                        ['Status Mondok / Program', programLabels[viewingPendaftaran.tipe_program] ?? 'Reguler · Potongan SPP 30%'],
+                        ['Status Mondok / Program', programLabels[viewingPendaftaran.tipe_program] ?? 'Reguler · Tanpa potongan SPP program'],
                         ['Kategori Beasiswa', viewingPendaftaran.kategori_beasiswa?.nama_beasiswa],
                         ['Ukuran Seragam', viewingPendaftaran.ukuran_seragam],
                         ['Nama Ayah / Pekerjaan', [viewingPendaftaran.nama_ayah, viewingPendaftaran.pekerjaan_ayah].filter(Boolean).join(' / ')],
@@ -733,7 +733,7 @@ export default function SpmbIndex({
                         'tipe_program',
                         'Tipe Program',
                         [
-                            ['reguler', 'Reguler di luar PP Al Fiel (Potongan SPP 30%)'],
+                            ['reguler', 'Reguler (Sekolah saja, tidak mondok · Tanpa potongan SPP)'],
                             ['santri_internal', 'Mondok di PP Al Fiel (Bebas SPP)'],
                             ['santri_eksternal', 'Santri di luar PP Al Fiel (Potongan SPP 30%)'],
                         ],

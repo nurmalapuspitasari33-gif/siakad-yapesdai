@@ -155,13 +155,13 @@ export default function StudentIdentityFields({
                     name="tipe_program"
                     label="Status Mondok / Program"
                     options={[
-                        { value: 'reguler', label: 'Reguler (Sekolah saja, tidak mondok · Potongan SPP 30%)' },
+                        { value: 'reguler', label: 'Reguler (Sekolah saja, tidak mondok · Tanpa potongan SPP)' },
                         { value: 'santri_internal', label: 'Mondok di PP Al Fiel (Bebas SPP)' },
                         { value: 'santri_eksternal', label: 'Santri di luar PP Al Fiel (Potongan SPP 30%)' },
                     ]}
                 />
                 <p className="text-xs leading-5 text-slate-500 sm:col-span-2">
-                    Pilihan ini disimpan pada data siswa. Santri internal bebas SPP; seluruh siswa/santri di luar PP Al Fiel mendapat potongan SPP otomatis 30%.
+                    Pilihan ini disimpan pada data siswa. Santri internal PP Al Fiel bebas SPP, santri di luar PP Al Fiel mendapat potongan SPP otomatis 30%, dan siswa reguler yang tidak mondok tidak mendapat potongan program.
                 </p>
                 <SelectField
                     form={form}
