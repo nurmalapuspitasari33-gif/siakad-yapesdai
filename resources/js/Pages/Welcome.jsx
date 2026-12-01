@@ -316,13 +316,13 @@ export default function Welcome({
             <Head title={`YAPESDAI | ${isSmk ? 'Portal SPMB' : currentInstitution.name ?? currentInstitution.label}`} />
 
             <main className="bg-white font-public text-slate-900">
-                <nav aria-label="Pilih unit pendidikan" className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-4 pt-5 sm:px-6 lg:px-8">
+                <nav aria-label="Pilih unit pendidikan" className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto whitespace-nowrap overscroll-x-contain scroll-smooth no-scrollbar px-4 pr-6 pt-5 sm:px-6 sm:pr-8 lg:px-8 lg:pr-10">
                     {units.map((unitOption) => (
                         <Link
                             key={unitOption.key}
                             href={route('home', { unit: unitOption.key })}
                             aria-current={unit === unitOption.key ? 'page' : undefined}
-                            className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                            className={`min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
                                 unit === unitOption.key
                                     ? 'border-[#0B2C59] bg-[#0B2C59] text-white shadow-sm'
                                     : 'border-slate-200 bg-white text-slate-700 hover:border-[#0B2C59] hover:text-[#0B2C59]'
@@ -363,7 +363,7 @@ export default function Welcome({
                                                 alt=""
                                                 className="absolute inset-0 h-full w-full object-cover"
                                             />
-                                            <div className="absolute inset-0 bg-gradient-to-r from-[#0B2447]/90 via-[#0B2447]/65 to-transparent" />
+                                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/60 to-slate-900/35" />
                                         </>
                                     )}
 
@@ -425,7 +425,7 @@ export default function Welcome({
                                 type="button"
                                 aria-label="Slide sebelumnya"
                                 onClick={() => changeSlide(-1)}
-                                className="absolute left-4 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:left-8"
+                                className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:left-8 md:inline-flex"
                             >
                                 <ChevronIcon direction="left" />
                             </button>
@@ -433,7 +433,7 @@ export default function Welcome({
                                 type="button"
                                 aria-label="Slide berikutnya"
                                 onClick={() => changeSlide(1)}
-                                className="absolute right-4 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:right-8"
+                                className="absolute right-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:right-8 md:inline-flex"
                             >
                                 <ChevronIcon />
                             </button>

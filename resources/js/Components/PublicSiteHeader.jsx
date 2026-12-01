@@ -159,8 +159,8 @@ export default function PublicSiteHeader() {
                 </div>
             </div>
             <div className="bg-[#004A99]">
-                <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-                    <nav aria-label="Navigasi utama" className="relative flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain scroll-smooth no-scrollbar">
+                <div className="mx-auto flex min-h-[48px] max-w-6xl flex-col items-stretch px-4 py-2 sm:h-12 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-0 lg:px-8">
+                    <nav aria-label="Navigasi utama" className="relative flex w-full min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap overscroll-x-contain scroll-smooth no-scrollbar sm:flex-1">
                         {navigationItems.map((item) => {
                             const isActive = activeSection === item.href;
 
@@ -188,14 +188,14 @@ export default function PublicSiteHeader() {
                         })}
                     </nav>
                     {isSmk ? (
-                        <Link href={auth.user ? route('dashboard') : route('register')} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100">
+                        <Link href={auth.user ? route('dashboard') : route('register')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100 sm:mt-0 sm:w-auto">
                             Daftar Sekarang
                         </Link>
                     ) : (
                         <a
                             href={`${homeHref}#persyaratan-biaya`}
                             onClick={(event) => handleNavigationClick(event, '#persyaratan-biaya')}
-                            className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100"
+                            className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100 sm:mt-0 sm:w-auto"
                         >
                             Hubungi Kami
                         </a>
