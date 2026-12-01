@@ -1,5 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import Modal from '@/Components/Modal';
 import SpmbVerificationBadge from '@/Components/SpmbVerificationBadge';
 import StudentIdentityFields, { studentIdentityDefaults } from '@/Components/StudentIdentityFields';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
@@ -20,6 +21,26 @@ const currencyFormatter = new Intl.NumberFormat('id-ID', {
 
 const maxPhotoBytes = 5 * 1024 * 1024;
 const maxPhotoCount = 20;
+const fieldLabels = {
+    nik: 'NIK',
+    sekolah_asal: 'Sekolah asal',
+    no_wa_wali: 'Nomor WhatsApp wali',
+    target_option: 'Pilihan lembaga pendaftaran',
+    foto_berkas: 'Foto berkas persyaratan',
+    program_keahlian_id: 'Program keahlian',
+    konsentrasi_keahlian_id: 'Konsentrasi keahlian',
+    foto_siswa: 'Pas foto calon siswa',
+    tipe_program: 'Status mondok / program',
+    kategori_beasiswa_id: 'Kategori beasiswa',
+    ukuran_seragam: 'Ukuran seragam',
+};
+
+function validationFieldLabel(field) {
+    const normalizedField = field.replace(/\.\d+$/, '');
+
+    return fieldLabels[normalizedField]
+        ?? normalizedField.replaceAll('_', ' ');
+}
 
 async function compressPhoto(file) {
     const image = await createImageBitmap(file);
@@ -80,6 +101,7 @@ export default function SiswaSpmbIndex({
     const [queuedPhotos, setQueuedPhotos] = useState([]);
     const [photoProcessing, setPhotoProcessing] = useState(false);
     const [photoError, setPhotoError] = useState('');
+    const [submissionNotice, setSubmissionNotice] = useState(null);
     const queuedPhotoUrls = useRef([]);
     const sppBase = Number(pengaturanSekolah?.tarif_spp_reguler ?? 0);
     const practicalBase = Number(pengaturanSekolah?.tarif_praktikum ?? 0);
@@ -130,7 +152,12 @@ export default function SiswaSpmbIndex({
         setPhotoError('');
 
         if (documentCount + queuedPhotos.length + files.length > maxPhotoCount) {
-            setPhotoError(`Maksimal ${maxPhotoCount} foto dapat diunggah untuk satu pendaftaran.`);
+            const message = `Maksimal ${maxPhotoCount} foto dapat diunggah untuk satu pendaftaran.`;
+            setPhotoError(message);
+            setSubmissionNotice({
+                type: 'error',
+                errors: [{ field: 'Foto berkas persyaratan', message }],
+            });
 
             return;
         }
@@ -155,7 +182,12 @@ export default function SiswaSpmbIndex({
                 foto_keterangan: nextPhotos.map((photo) => photo.caption),
             });
         } catch (error) {
-            setPhotoError(error.message || 'Foto tidak dapat dikompresi. Pilih berkas gambar lain.');
+            const message = error.message || 'Foto tidak dapat dikompresi. Pilih berkas gambar lain.';
+            setPhotoError(message);
+            setSubmissionNotice({
+                type: 'error',
+                errors: [{ field: 'Foto berkas persyaratan', message }],
+            });
         } finally {
             setPhotoProcessing(false);
         }
@@ -189,6 +221,35 @@ export default function SiswaSpmbIndex({
 
     const submit = (event) => {
         event.preventDefault();
+
+        const missingFields = [];
+
+        if (!String(form.data.nik ?? '').trim()) {
+            missingFields.push({ field: 'NIK', message: 'NIK wajib diisi.' });
+        }
+
+        if (!String(form.data.sekolah_asal ?? '').trim()) {
+            missingFields.push({ field: 'Sekolah asal', message: 'Asal sekolah wajib diisi.' });
+        }
+
+        if (!String(form.data.no_wa_wali ?? '').trim()) {
+            missingFields.push({ field: 'Nomor WhatsApp wali', message: 'Nomor WhatsApp wali wajib diisi.' });
+        }
+
+        if (!pendaftaran?.has_berkas && documentCount + queuedPhotos.length === 0) {
+            missingFields.push({
+                field: 'Foto berkas persyaratan',
+                message: 'Unggah minimal satu foto berkas persyaratan.',
+            });
+        }
+
+        if (missingFields.length > 0) {
+            setSubmissionNotice({ type: 'error', errors: missingFields });
+
+            return;
+        }
+
+        setSubmissionNotice(null);
         form.post(route('siswa.spmb.store'), {
             preserveScroll: true,
             onSuccess: () => {
@@ -196,6 +257,16 @@ export default function SiswaSpmbIndex({
                 setQueuedPhotos([]);
                 form.reset('foto_berkas', 'foto_keterangan');
                 form.reset('foto_siswa');
+                setSubmissionNotice({ type: 'success' });
+            },
+            onError: (errors) => {
+                setSubmissionNotice({
+                    type: 'error',
+                    errors: Object.entries(errors).map(([field, message]) => ({
+                        field: validationFieldLabel(field),
+                        message,
+                    })),
+                });
             },
         });
     };
@@ -332,7 +403,7 @@ export default function SiswaSpmbIndex({
                                 Tagihan SPP massal akan menerapkan potongan otomatis ini. Nominal dapat berubah mengikuti tarif dan kebijakan sekolah; tagihan khusus belum termasuk.
                             </p>
                         </div>
-                        <form onSubmit={submit} className="flex flex-col gap-5">
+                        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
                             <div>
                                 <label htmlFor="nik-spmb" className="mb-2 block text-sm font-semibold text-slate-700">
                                     NIK sesuai Kartu Keluarga (16 digit)
@@ -607,6 +678,71 @@ export default function SiswaSpmbIndex({
                     </section>
                 )}
             </div>
+            <Modal
+                show={Boolean(submissionNotice)}
+                onClose={() => setSubmissionNotice(null)}
+                maxWidth="md"
+                labelledBy="spmb-submission-notice-title"
+                panelClassName="p-6 sm:p-7"
+            >
+                {submissionNotice?.type === 'success' ? (
+                    <div className="flex flex-col items-center gap-4 text-center">
+                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700" aria-hidden="true">
+                            ✓
+                        </span>
+                        <div>
+                            <h2 id="spmb-submission-notice-title" className="text-xl font-bold text-slate-900">
+                                Pendaftaran berhasil disimpan
+                            </h2>
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                                Data Anda sudah tersimpan. Pantau status verifikasi secara berkala melalui halaman ini. Setelah pendaftaran dinyatakan diterima, silakan cetak formulir pendaftaran.
+                            </p>
+                        </div>
+                        <div className="flex w-full flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+                            <button
+                                type="button"
+                                onClick={() => setSubmissionNotice(null)}
+                                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                                Tutup
+                            </button>
+                            {pendaftaran && (
+                                <Link
+                                    href={route('siswa.spmb.cetak')}
+                                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                                >
+                                    Cetak Formulir
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="flex flex-col gap-4">
+                        <div>
+                            <h2 id="spmb-submission-notice-title" className="text-xl font-bold text-rose-800">
+                                Periksa kembali isian formulir
+                            </h2>
+                            <p className="mt-1 text-sm leading-6 text-slate-600">
+                                Pendaftaran belum tersimpan. Perbaiki bagian berikut, lalu simpan kembali.
+                            </p>
+                        </div>
+                        <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-900">
+                            {(submissionNotice?.errors ?? []).map((error, index) => (
+                                <li key={`${error.field}-${index}`}>
+                                    <span className="font-semibold">{error.field}:</span> {error.message}
+                                </li>
+                            ))}
+                        </ul>
+                        <button
+                            type="button"
+                            onClick={() => setSubmissionNotice(null)}
+                            className="inline-flex min-h-11 items-center justify-center self-end rounded-xl bg-rose-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-800"
+                        >
+                            Periksa Isian
+                        </button>
+                    </div>
+                )}
+            </Modal>
         </DashboardLayout>
     );
 }
