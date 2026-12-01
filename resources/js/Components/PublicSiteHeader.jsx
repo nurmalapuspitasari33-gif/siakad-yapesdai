@@ -44,9 +44,16 @@ export default function PublicSiteHeader() {
 
         const startPosition = window.scrollY;
         const headerHeight = headerRef.current?.offsetHeight ?? 0;
+        const institutionNavigationHeight = document.querySelector(
+            '[aria-label="Pilih unit pendidikan"]',
+        )?.offsetHeight ?? 0;
         const targetPosition = Math.max(
             0,
-            startPosition + section.getBoundingClientRect().top - headerHeight - 24,
+            startPosition
+                + section.getBoundingClientRect().top
+                - headerHeight
+                - institutionNavigationHeight
+                - 24,
         );
 
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

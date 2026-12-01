@@ -33,3 +33,5 @@ cat << 'EOF' > DESIGN.md
 - **A4 Print Views (Rapor Umum, Rapor Kepesantrenan, Kartu Login):**
   - Strictly isolate print styles inside `@media print` (`bg-white text-black shadow-none`) so UI updates never alter A4 margins, watermarks, or signature blocks.
 EOF
+## 5. Sticky Header & Scroll Offset
+- **Zero Header Overlap:** Every page below the sticky/fixed navigation header must reserve sufficient top padding (pt-*) and anchor targets (#beranda, #program, etc.) must include matching scroll-mt-* offsets so clicking nav links never hides content or unit tabs underneath the header on either desktop or mobile.

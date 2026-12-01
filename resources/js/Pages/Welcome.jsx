@@ -316,7 +316,7 @@ export default function Welcome({
             <Head title={`YAPESDAI | ${isSmk ? 'Portal SPMB' : currentInstitution.name ?? currentInstitution.label}`} />
 
             <main className="bg-white font-public text-slate-900">
-                <nav aria-label="Pilih unit pendidikan" className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto whitespace-nowrap overscroll-x-contain scroll-smooth no-scrollbar px-4 pr-6 pt-5 sm:px-6 sm:pr-8 lg:px-8 lg:pr-10">
+                <nav aria-label="Pilih unit pendidikan" className="sticky top-[200px] z-30 mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto whitespace-nowrap overscroll-x-contain scroll-smooth no-scrollbar bg-white px-4 pr-6 pt-5 sm:top-36 sm:px-6 sm:pr-8 lg:px-8 lg:pr-10">
                     {units.map((unitOption) => (
                         <Link
                             key={unitOption.key}
@@ -341,7 +341,7 @@ export default function Welcome({
                     onTouchStart={() => setIsHeroPaused(true)}
                     onTouchEnd={() => setIsHeroPaused(false)}
                     onTouchCancel={() => setIsHeroPaused(false)}
-                    className="relative isolate flex min-h-[500px] w-full items-center scroll-mt-32 overflow-hidden rounded-t-none rounded-b-3xl bg-gradient-to-br from-slate-50 via-white to-amber-50 py-14 shadow-sm sm:min-h-[480px] md:h-[480px] md:rounded-b-[2.5rem] md:py-0"
+                    className="relative isolate flex min-h-[500px] w-full items-center scroll-mt-[288px] overflow-hidden rounded-t-none rounded-b-3xl bg-gradient-to-br from-slate-50 via-white to-amber-50 py-14 shadow-sm sm:min-h-[480px] sm:scroll-mt-[232px] md:h-[480px] md:rounded-b-[2.5rem] md:py-0"
                 >
                     <div
                         className="absolute inset-0 flex h-full w-full transition-transform duration-500 ease-in-out"
@@ -425,7 +425,7 @@ export default function Welcome({
                                 type="button"
                                 aria-label="Slide sebelumnya"
                                 onClick={() => changeSlide(-1)}
-                                className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:left-8 md:inline-flex"
+                                className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:inline-flex"
                             >
                                 <ChevronIcon direction="left" />
                             </button>
@@ -510,7 +510,7 @@ export default function Welcome({
                 </section>
 
                 {isSmk && (
-                    <section id="program-keahlian" className="scroll-mt-32 px-4 py-10 sm:px-6 sm:py-12">
+                    <section id="program-keahlian" className="scroll-mt-[288px] px-4 py-10 sm:scroll-mt-[232px] sm:px-6 sm:py-12">
                     <div className="mx-auto max-w-6xl">
                         <div className="flex items-center gap-3">
                             <SectionMark />
@@ -557,7 +557,7 @@ export default function Welcome({
                     </section>
                 )}
 
-                <section id="jalur-seleksi" className="scroll-mt-32 bg-slate-50 px-4 py-10 sm:px-6 sm:py-12">
+                <section id="jalur-seleksi" className="scroll-mt-[288px] bg-slate-50 px-4 py-10 sm:scroll-mt-[232px] sm:px-6 sm:py-12">
                     <div className="mx-auto max-w-6xl">
                         <div className="flex items-center gap-3">
                             <SectionMark />
@@ -617,7 +617,7 @@ export default function Welcome({
                     </div>
                 </section>
 
-                <section id="persyaratan-biaya" className="scroll-mt-32 px-4 py-10 sm:px-6 sm:py-12">
+                <section id="persyaratan-biaya" className="scroll-mt-[288px] px-4 py-10 sm:scroll-mt-[232px] sm:px-6 sm:py-12">
                     <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.2fr_0.8fr]">
                         <div>
                             <div className="flex items-center gap-3">
@@ -671,7 +671,7 @@ export default function Welcome({
                     </div>
                 </section>
 
-                <section id="alur-pendaftaran" className="scroll-mt-32 bg-blue-50/60 px-4 py-10 sm:px-6 sm:py-12">
+                <section id="alur-pendaftaran" className="scroll-mt-[288px] bg-blue-50/60 px-4 py-10 sm:scroll-mt-[232px] sm:px-6 sm:py-12">
                     <div className="mx-auto max-w-6xl">
                         <div className="flex items-center gap-3">
                             <SectionMark />
