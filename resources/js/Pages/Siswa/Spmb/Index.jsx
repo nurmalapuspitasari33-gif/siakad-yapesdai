@@ -63,6 +63,7 @@ export default function SiswaSpmbIndex({
         nik,
         ...studentIdentityDefaults(),
         ...siswaFormData,
+        tipe_program: siswaFormData.tipe_program || 'reguler',
         program_keahlian_id: String(
             pendaftaran?.program_keahlian_id ?? siswa?.program_keahlian_id ?? '',
         ),

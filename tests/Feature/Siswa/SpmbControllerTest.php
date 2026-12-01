@@ -218,6 +218,38 @@ class SpmbControllerTest extends TestCase
                 ->has('pendaftaran.berkas', 2));
     }
 
+    public function test_candidate_can_submit_regular_program_and_save_its_existing_value(): void
+    {
+        Storage::fake('public');
+        $this->createOpenWave();
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        Siswa::create([
+            'user_id' => $candidate->id,
+            'nama_lengkap' => 'Calon Reguler',
+            'status_siswa' => 'calon_spmb',
+        ]);
+
+        $this->actingAs($candidate)
+            ->post(route('siswa.spmb.store'), [
+                'target_option' => 'smk',
+                'nik' => '0012345678901240',
+                'sekolah_asal' => 'SMP Negeri Reguler',
+                'no_wa_wali' => '081234567890',
+                'tipe_program' => 'reguler',
+                'foto_berkas' => [UploadedFile::fake()->image('kk-reguler.jpg', 300, 400)],
+            ])
+            ->assertRedirect(route('siswa.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('siswas', [
+            'user_id' => $candidate->id,
+            'tipe_program' => 'reguler',
+        ]);
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'user_id' => $candidate->id,
+            'tipe_program' => 'reguler',
+        ]);
+    }
+
     public function test_candidate_must_upload_a_document_before_submitting(): void
     {
         $candidate = User::factory()->create(['role' => 'siswa']);

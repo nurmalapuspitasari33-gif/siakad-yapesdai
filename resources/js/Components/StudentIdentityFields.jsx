@@ -155,7 +155,7 @@ export default function StudentIdentityFields({
                     name="tipe_program"
                     label="Status Mondok / Program"
                     options={[
-                        { value: 'reguler', label: 'Reguler di luar PP Al Fiel (Potongan SPP 30%)' },
+                        { value: 'reguler', label: 'Reguler (Sekolah saja, tidak mondok · Potongan SPP 30%)' },
                         { value: 'santri_internal', label: 'Mondok di PP Al Fiel (Bebas SPP)' },
                         { value: 'santri_eksternal', label: 'Santri di luar PP Al Fiel (Potongan SPP 30%)' },
                     ]}
