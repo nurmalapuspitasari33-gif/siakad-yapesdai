@@ -84,7 +84,7 @@ export default function StatisticCard({ label, value, detail, icon = 'document',
                 <span className={`mt-1 h-2 w-2 rounded-full ${accent ?? 'bg-slate-200'}`} aria-hidden="true" />
             </div>
             <p className="mt-3 text-sm font-medium text-slate-600">{label}</p>
-            <p className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-950">
+            <p className="mt-1 break-words text-2xl font-bold tabular-nums tracking-tight text-slate-950">
                 {value}
             </p>
             <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>

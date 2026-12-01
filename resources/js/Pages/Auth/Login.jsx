@@ -62,7 +62,7 @@ export default function Login({ canResetPassword = true, status = null }) {
                         onChange={(event) => setData('email', event.target.value)}
                         aria-invalid={Boolean(errors.email)}
                         aria-describedby={errors.email ? 'login-identifier-error' : 'login-identifier-hint'}
-                        className="mt-2 block min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:bg-white focus:ring-4 focus:ring-brand-gold/30"
+                        className="mt-2 block min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm tabular-nums text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:bg-white focus:ring-4 focus:ring-brand-gold/30"
                         placeholder="Nama pengguna, 16 digit NIK, atau email"
                     />
                     <p id="login-identifier-hint" className="mt-1.5 text-xs leading-5 text-slate-500">

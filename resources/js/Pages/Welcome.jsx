@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import isRegistrationStatusOpen from '@/Components/isRegistrationStatusOpen';
 
 const DEFAULT_HERO_KICKER = 'SISTEM PENERIMAAN MURID BARU (SPMB) • YAPESDAI';
 
@@ -37,9 +38,21 @@ function ChevronIcon({ direction = 'right' }) {
 
 function SectionMark() {
     return (
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#0B2C59] bg-[#0B2C59]" aria-hidden="true">
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#0B3B78] bg-[#0B3B78]" aria-hidden="true">
             <span className="h-5 w-[3px] rounded-full bg-[#FACC15]" />
         </span>
+    );
+}
+
+function ClosedRegistrationButton({ className = '' }) {
+    return (
+        <button
+            type="button"
+            disabled
+            className={`inline-flex min-h-11 items-center justify-center rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-600 opacity-50 cursor-not-allowed pointer-events-none ${className}`}
+        >
+            Pendaftaran Ditutup
+        </button>
     );
 }
 
@@ -47,7 +60,7 @@ const defaultPathways = [
     {
         judul: 'Jalur Reguler',
         badge: 'Penerimaan Umum',
-        deskripsi: 'Jalur penerimaan bagi calon murid baru sesuai minat dan kuota program keahlian.',
+        deskripsi: 'Pilih jalur sesuai minat dan kuota program keahlian.',
         syarat_utama: 'NIK 16 digit, Kartu Keluarga, dan biodata calon murid.',
         jadwal_kuota: 'Mengikuti periode gelombang pendaftaran aktif.',
         status_buka: true,
@@ -55,7 +68,7 @@ const defaultPathways = [
     {
         judul: 'Jalur Prestasi Akademik / Non-Akademik',
         badge: 'Akademik & Non-Akademik',
-        deskripsi: 'Jalur bagi calon murid yang memiliki capaian akademik maupun non-akademik.',
+        deskripsi: 'Untuk calon murid dengan prestasi akademik atau non-akademik.',
         syarat_utama: 'NIK 16 digit, Kartu Keluarga, dan bukti prestasi yang dapat diverifikasi.',
         jadwal_kuota: 'Berkas prestasi diverifikasi oleh panitia SPMB.',
         status_buka: true,
@@ -63,7 +76,7 @@ const defaultPathways = [
     {
         judul: 'Jalur Afirmasi / Beasiswa',
         badge: 'Dukungan Pendidikan',
-        deskripsi: 'Jalur dukungan pendidikan bagi calon murid yang memenuhi kriteria afirmasi sekolah.',
+        deskripsi: 'Bantuan pendidikan bagi calon murid yang memenuhi kriteria afirmasi.',
         syarat_utama: 'NIK 16 digit, Kartu Keluarga, dan dokumen pendukung sesuai kategori.',
         jadwal_kuota: 'Kuota dan ketentuan mengikuti kebijakan sekolah.',
         status_buka: true,
@@ -228,7 +241,8 @@ export default function Welcome({
     const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber}` : null;
     const helpdeskEmail = portalContacts.email || sharedSettings.email;
     const helpdeskAddress = portalContacts.alamat || sharedSettings.alamat;
-    const registrationIsOpen = Boolean(statistics.registration_open);
+    const registrationIsOpen = isRegistrationStatusOpen(statistics.registration_open);
+    const registrationIsAvailable = registrationIsOpen && canRegister;
     const waveDateRange = wave?.tanggal_mulai && wave?.tanggal_selesai
         ? `${wave.tanggal_mulai} – ${wave.tanggal_selesai}`
         : 'JADWAL PENDAFTARAN AKTIF';
@@ -324,8 +338,8 @@ export default function Welcome({
                             aria-current={unit === unitOption.key ? 'page' : undefined}
                             className={`min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
                                 unit === unitOption.key
-                                    ? 'border-[#0B2C59] bg-[#0B2C59] text-white shadow-sm'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0B2C59] hover:text-[#0B2C59]'
+                                    ? 'border-[#0B3B78] bg-[#0B3B78] text-white shadow-sm'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0B3B78] hover:text-[#0B3B78]'
                             }`}
                         >
                             {unitOption.label}
@@ -376,7 +390,7 @@ export default function Welcome({
                                                     {slide.kicker || (isSmk ? DEFAULT_HERO_KICKER : `Informasi Pendidikan · ${currentInstitution.label ?? 'YAPESDAI'}`)}
                                                 </p>
                                                 <h1 className={`font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl ${
-                                                    hasImage ? 'text-white' : 'text-[#0B2C59]'
+                                                    hasImage ? 'text-white' : 'text-[#0B3B78]'
                                                 }`}>
                                                     {slide.judul}
                                                 </h1>
@@ -385,25 +399,29 @@ export default function Welcome({
                                                 }`}>
                                                     {slide.subjudul}
                                                 </p>
-                                                <Link
-                                                    href={slide.cta_url || registerHref}
-                                                    tabIndex={activeSlide === index ? undefined : -1}
-                                                    className={`inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 text-sm font-bold uppercase tracking-wide shadow-md transition focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 ${
-                                                        hasImage
-                                                            ? 'bg-amber-400 text-[#0B2447] hover:bg-amber-300'
-                                                            : 'bg-[#0B2C59] text-white hover:bg-[#004A99]'
-                                                    }`}
-                                                >
-                                                    {slide.cta_label || 'Daftar Sekarang'}
-                                                    <ArrowIcon />
-                                                </Link>
+                                                {slide.cta_url || registrationIsAvailable ? (
+                                                    <Link
+                                                        href={slide.cta_url || registerHref}
+                                                        tabIndex={activeSlide === index ? undefined : -1}
+                                                        className={`inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 text-sm font-bold uppercase tracking-wide shadow-md transition focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 ${
+                                                            hasImage
+                                                                ? 'bg-amber-400 text-[#0B2447] hover:bg-amber-300'
+                                                                : 'bg-[#0B3B78] text-white hover:bg-[#004A99]'
+                                                        }`}
+                                                    >
+                                                        {slide.cta_label || 'Daftar Sekarang'}
+                                                        <ArrowIcon />
+                                                    </Link>
+                                                ) : (
+                                                    <ClosedRegistrationButton className="px-6 py-3 text-sm uppercase tracking-wide" />
+                                                )}
                                             </div>
                                         ) : (
                                             <div className="w-full max-w-5xl space-y-3 sm:space-y-4">
                                                 <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#004A99]">
                                                     {DEFAULT_HERO_KICKER}
                                                 </p>
-                                                <h1 className="font-display text-3xl font-extrabold leading-tight text-[#0B2C59] sm:text-4xl">
+                                                <h1 className="font-display text-3xl font-extrabold leading-tight text-[#0B3B78] sm:text-4xl">
                                                     {isSmk ? 'Informasi Penerimaan Murid Baru' : `Selamat Datang di ${currentInstitution.name ?? 'YAPESDAI'}`}
                                                 </h1>
                                                 <p className="text-sm leading-6 text-slate-700">
@@ -425,7 +443,7 @@ export default function Welcome({
                                 type="button"
                                 aria-label="Slide sebelumnya"
                                 onClick={() => changeSlide(-1)}
-                                className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:inline-flex"
+                                className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B3B78]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:inline-flex"
                             >
                                 <ChevronIcon direction="left" />
                             </button>
@@ -433,7 +451,7 @@ export default function Welcome({
                                 type="button"
                                 aria-label="Slide berikutnya"
                                 onClick={() => changeSlide(1)}
-                                className="absolute right-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B2C59]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:right-8 md:inline-flex"
+                                className="absolute right-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0B3B78]/70 text-[#FACC15] shadow-md backdrop-blur-md transition-colors duration-200 hover:bg-[#004A99]/90 focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 md:right-8 md:inline-flex"
                             >
                                 <ChevronIcon />
                             </button>
@@ -451,7 +469,7 @@ export default function Welcome({
                                 aria-pressed={activeSlide === index}
                                 onClick={() => selectSlide(index)}
                                 className={`h-2.5 transition-all ${
-                                    activeSlide === index ? 'w-8 rounded-full bg-[#0B2C59]' : 'w-2.5 rounded-full bg-slate-300'
+                                    activeSlide === index ? 'w-8 rounded-full bg-[#0B3B78]' : 'w-2.5 rounded-full bg-slate-300'
                                 }`}
                             />
                         ))}
@@ -516,7 +534,7 @@ export default function Welcome({
                             <SectionMark />
                             <div>
                                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">Program keahlian</p>
-                                <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
+                                <h2 className="font-display text-xl font-extrabold text-[#0B3B78] sm:text-2xl">
                                     Program Keahlian
                                 </h2>
                             </div>
@@ -536,20 +554,28 @@ export default function Welcome({
                                             </li>
                                         ))}
                                     </ul>
-                                    <Link
-                                        href={route('register')}
-                                        className="mt-5 inline-flex w-fit items-center gap-1.5 border-t border-slate-100 pt-4 text-sm font-bold text-brand-blue transition hover:text-brand-navy"
-                                    >
-                                        Daftar Jurusan Ini <ArrowIcon />
-                                    </Link>
+                                    {registrationIsAvailable ? (
+                                        <Link
+                                            href={registerHref}
+                                            className="mt-5 inline-flex min-h-11 w-fit items-center gap-1.5 border-t border-slate-100 pt-4 text-sm font-bold text-brand-blue transition hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
+                                        >
+                                            Daftar Jurusan Ini <ArrowIcon />
+                                        </Link>
+                                    ) : (
+                                        <ClosedRegistrationButton className="mt-5 w-fit" />
+                                    )}
                                 </article>
                             ))}
                             {sortedProgramKeahlians.length === 0 && (
                                 <article className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm leading-6 text-slate-600 sm:col-span-2 lg:col-span-3">
                                     Informasi program keahlian dapat dikonfirmasi kepada panitia SPMB.
-                                    <Link href={route('register')} className="ml-1 font-bold text-brand-blue hover:text-brand-navy">
-                                        Buat akun untuk mulai mendaftar.
-                                    </Link>
+                                    {registrationIsAvailable ? (
+                                        <Link href={registerHref} className="ml-1 font-bold text-brand-blue hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2">
+                                            Buat akun untuk mulai mendaftar.
+                                        </Link>
+                                    ) : (
+                                        <ClosedRegistrationButton className="mt-3" />
+                                    )}
                                 </article>
                             )}
                         </div>
@@ -565,14 +591,16 @@ export default function Welcome({
                                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">
                                     {isSmk ? 'Informasi penerimaan' : 'Informasi pendidikan'}
                                 </p>
-                                <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
+                                <h2 className="font-display text-xl font-extrabold text-[#0B3B78] sm:text-2xl">
                                     {isSmk ? 'Pendaftaran yang Dibuka' : 'Program & Informasi Lembaga'}
                                 </h2>
                             </div>
                         </div>
                         <div className="mt-6 grid gap-4 md:grid-cols-3">
                             {displayPathways.map((pathway) => {
-                                const isRegistrationOpen = isSmk && pathway.status_buka && statistics.registration_open;
+                                const isRegistrationOpen = isSmk
+                                    && isRegistrationStatusOpen(pathway.status_buka)
+                                    && registrationIsAvailable;
 
                                 return (
                                     <article key={pathway.judul} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -600,14 +628,12 @@ export default function Welcome({
                                             <p className="mt-3 text-xs font-semibold text-slate-700">{pathway.jadwal_kuota}</p>
                                         )}
                                         {isSmk && (
-                                            pathway.status_buka ? (
-                                                <Link href={registerHref} className="mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-brand-navy px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-blue">
+                                            isRegistrationOpen ? (
+                                                <Link href={registerHref} className="mt-5 inline-flex min-h-11 w-fit items-center gap-2 rounded-full bg-brand-navy px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2">
                                                     Daftar Jalur Ini <ArrowIcon />
                                                 </Link>
                                             ) : (
-                                                <span className="mt-5 inline-flex w-fit items-center rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-600">
-                                                    Pendaftaran Ditutup
-                                                </span>
+                                                <ClosedRegistrationButton className="mt-5 w-fit" />
                                             )
                                         )}
                                     </article>
@@ -624,7 +650,7 @@ export default function Welcome({
                                 <SectionMark />
                                 <div>
                                     <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">Dokumen dan informasi</p>
-                                    <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
+                                    <h2 className="font-display text-xl font-extrabold text-[#0B3B78] sm:text-2xl">
                                         {isSmk ? 'Persyaratan & Biaya' : 'Persyaratan & Informasi'}
                                     </h2>
                                 </div>
@@ -645,7 +671,7 @@ export default function Welcome({
                                 ))}
                             </ul>
                         </div>
-                        <aside className="rounded-2xl bg-[#0B2C59] p-6 text-white sm:p-8">
+                        <aside className="rounded-2xl bg-[#0B3B78] p-6 text-white sm:p-8">
                             <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-200">
                                 {isSmk ? 'Bantuan pendaftaran' : 'Bantuan informasi'}
                             </p>
@@ -656,7 +682,7 @@ export default function Welcome({
                                 href={whatsappHref}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0B2C59] transition hover:bg-amber-50"
+                                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0B3B78] transition hover:bg-amber-50"
                             >
                                 WhatsApp {portalContacts.nomor_whatsapp || helpdeskPhone}
                             </a>
@@ -679,7 +705,7 @@ export default function Welcome({
                                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-blue">
                                     {isSmk ? 'Langkah demi langkah' : 'Informasi layanan'}
                                 </p>
-                                <h2 className="font-display text-xl font-extrabold text-[#0B2C59] sm:text-2xl">
+                                <h2 className="font-display text-xl font-extrabold text-[#0B3B78] sm:text-2xl">
                                     {isSmk ? 'Alur Pendaftaran SPMB' : 'Alur Informasi & Pendaftaran'}
                                 </h2>
                             </div>
@@ -696,13 +722,15 @@ export default function Welcome({
                             ))}
                         </ol>
                         <div className="mt-8 text-center">
-                            {isSmk ? (
+                            {isSmk && registrationIsAvailable ? (
                                 <Link
                                     href={registerHref}
-                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-blue px-6 py-3 text-sm font-bold text-white transition hover:bg-brand-navy"
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand-navy px-6 py-3 text-sm font-bold text-white transition hover:bg-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
                                 >
                                     Daftar Sekarang <ArrowIcon />
                                 </Link>
+                            ) : isSmk ? (
+                                <ClosedRegistrationButton className="px-6 py-3" />
                             ) : (
                                 <a
                                     href={whatsappHref}

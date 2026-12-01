@@ -1,6 +1,19 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
-import colors from 'tailwindcss/colors';
+
+const brandNavyScale = {
+    50: '#EFF6FC',
+    100: '#DCEAF7',
+    200: '#B8D3EC',
+    300: '#8DB5DC',
+    400: '#5D91C4',
+    500: '#3274A8',
+    600: '#0B3B78',
+    700: '#0B2C59',
+    800: '#09244A',
+    900: '#071B39',
+    950: '#030B18',
+};
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -20,15 +33,15 @@ export default {
             },
             colors: {
                 brand: {
-                    navy: '#0B2C59',
+                    navy: '#0B3B78',
                     blue: '#004A99',
                     gold: '#FACC15',
                 },
-                indigo: colors.blue,
-                purple: colors.blue,
-                violet: colors.blue,
-                blue: colors.blue,
-                sky: colors.blue,
+                indigo: brandNavyScale,
+                purple: brandNavyScale,
+                violet: brandNavyScale,
+                blue: brandNavyScale,
+                sky: brandNavyScale,
             },
         },
     },

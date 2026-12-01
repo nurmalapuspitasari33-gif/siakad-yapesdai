@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+    body,
+    input,
+    select,
+    textarea {
+        font-variant-numeric: tabular-nums;
+    }
+
     .dashboard-theme main h1,
     .dashboard-theme main h2,
     .dashboard-theme main h3 {

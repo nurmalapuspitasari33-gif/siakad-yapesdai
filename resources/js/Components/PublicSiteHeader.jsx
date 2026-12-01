@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import isRegistrationStatusOpen from '@/Components/isRegistrationStatusOpen';
 
 const baseNavigationItems = [
     { label: 'Beranda', href: '#beranda' },
@@ -15,6 +16,8 @@ export default function PublicSiteHeader() {
     const unit = props.unit ?? 'smk';
     const institution = props.institution ?? {};
     const isSmk = unit === 'smk';
+    const registrationIsClosed = component === 'Welcome'
+        && (!isRegistrationStatusOpen(props.statistics?.registration_open) || props.canRegister === false);
     const tahunAjaranAktif = props.tahunAjaranAktif;
     const [activeSection, setActiveSection] = useState('#beranda');
     const headerRef = useRef(null);
@@ -144,7 +147,7 @@ export default function PublicSiteHeader() {
 
     return (
         <header ref={headerRef} className="sticky top-0 z-40 text-white shadow-lg">
-            <div className="bg-[#0B2C59]">
+            <div className="bg-[#0B3B78]">
                 <div className="mx-auto flex min-h-[84px] max-w-[1220px] items-center justify-between gap-3 px-4 py-3.5 sm:min-h-[96px] sm:gap-6 sm:px-6 lg:px-8">
                     <Link href={homeHref} aria-label={`YAPESDAI — ${institution.label ?? 'Beranda'}`} className="flex min-w-0 items-center gap-3">
                         <img src="/yapesdai.png" alt="" className="h-14 w-auto shrink-0 object-contain" />
@@ -195,14 +198,28 @@ export default function PublicSiteHeader() {
                         })}
                     </nav>
                     {isSmk ? (
-                        <Link href={auth.user ? route('dashboard') : route('register')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100 sm:mt-0 sm:w-auto">
-                            Daftar Sekarang
-                        </Link>
+                        auth.user ? (
+                            <Link href={route('dashboard')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:mt-0 sm:w-auto">
+                                Daftar Sekarang
+                            </Link>
+                        ) : registrationIsClosed ? (
+                            <button
+                                type="button"
+                                disabled
+                                className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-slate-100 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 opacity-50 cursor-not-allowed pointer-events-none sm:mt-0 sm:w-auto"
+                            >
+                                Pendaftaran Ditutup
+                            </button>
+                        ) : (
+                            <Link href={route('register')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:mt-0 sm:w-auto">
+                                Daftar Sekarang
+                            </Link>
+                        )
                     ) : (
                         <a
                             href={`${homeHref}#persyaratan-biaya`}
                             onClick={(event) => handleNavigationClick(event, '#persyaratan-biaya')}
-                            className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B2C59] transition-colors hover:bg-amber-100 sm:mt-0 sm:w-auto"
+                            className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 sm:mt-0 sm:w-auto"
                         >
                             Hubungi Kami
                         </a>
