@@ -87,17 +87,15 @@ export default function SiswaSpmbPrint({ pendaftaran = {} }) {
                     </div>
                 </div>
 
-                <section className="spmb-registration-account mt-3 grid grid-cols-1 gap-2 border border-slate-400 px-3 py-2 sm:grid-cols-2 print:grid-cols-2">
-                    <div className="min-w-0">
-                        <p className="font-semibold">Username Login</p>
-                        <p className="break-words font-mono font-bold">{pendaftaran.username || '—'}</p>
-                    </div>
-                    <div>
-                        <p className="font-semibold">Password</p>
-                        <p>
-                            Gunakan password yang Anda masukkan saat membuat akun, atau password terbaru jika sudah diubah melalui Pengaturan Akun. Password tidak dicetak pada formulir ini.
-                        </p>
-                    </div>
+                <section className="spmb-registration-account mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1 border border-slate-400 px-2 py-1 print:text-[10pt] print:leading-tight">
+                    <p className="min-w-0 break-words">
+                        <span className="font-semibold">Username:</span>{' '}
+                        <span className="font-mono font-bold">{pendaftaran.username || '—'}</span>
+                    </p>
+                    <p>
+                        <span className="font-semibold">Password:</span>{' '}
+                        Gunakan password akun Anda untuk login; tidak dicetak demi keamanan.
+                    </p>
                 </section>
 
                 <div className="spmb-registration-columns mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 print:grid-cols-2 print:gap-x-6 print:gap-y-3">
