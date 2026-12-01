@@ -28,6 +28,14 @@ class GuruController extends Controller
 {
     private const KAPROG_CONCENTRATION_CODES = ['FI', 'AK', 'TKR', 'TSM'];
 
+    private const KAPROG_CONCENTRATION_NAMES = [
+        'Farmasi Industri',
+        'Akuntansi',
+        'Akuntansi dan Keuangan Lembaga',
+        'Teknik Kendaraan Ringan',
+        'Teknik Sepeda Motor',
+    ];
+
     private const IMPORT_HEADERS = [
         'niky',
         'nama_lengkap',
@@ -44,7 +52,9 @@ class GuruController extends Controller
     public function index(): Response
     {
         $kaprogConcentrations = KonsentrasiKeahlian::query()
-            ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+            ->where(fn ($query) => $query
+                ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+                ->orWhereIn('nama_konsentrasi', self::KAPROG_CONCENTRATION_NAMES))
             ->with([
                 'programKeahlian:id,nama_jurusan',
                 'penugasanKaprog.user:id,name',
@@ -87,7 +97,9 @@ class GuruController extends Controller
                 'integer',
                 'distinct',
                 Rule::exists('konsentrasi_keahlians', 'id')
-                    ->where(fn ($query) => $query->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)),
+                    ->where(fn ($query) => $query
+                        ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+                        ->orWhereIn('nama_konsentrasi', self::KAPROG_CONCENTRATION_NAMES)),
             ],
             'kaprog_assignments.*.user_id' => [
                 'nullable',
@@ -97,7 +109,9 @@ class GuruController extends Controller
             ],
         ]);
         $expectedConcentrationIds = KonsentrasiKeahlian::query()
-            ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+            ->where(fn ($query) => $query
+                ->whereIn('kode_konsentrasi', self::KAPROG_CONCENTRATION_CODES)
+                ->orWhereIn('nama_konsentrasi', self::KAPROG_CONCENTRATION_NAMES))
             ->orderBy('id')
             ->pluck('id')
             ->map(fn (int $id): int => $id)

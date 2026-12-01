@@ -85,6 +85,92 @@ class GuruControllerTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_assign_kaprog_using_existing_kk_concentration_codes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $teacher = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $teacher->id,
+            'nip' => '19870042',
+            'nama_lengkap' => 'Kaprog Konsentrasi',
+            'is_wali_kelas' => false,
+        ]);
+        $programs = [
+            [
+                'kode_jurusan' => 'P002',
+                'nama_jurusan' => 'Akuntansi dan Keuangan Lembaga',
+                'kode_konsentrasi' => 'KK03',
+                'nama_konsentrasi' => 'Akuntansi',
+            ],
+            [
+                'kode_jurusan' => 'P001',
+                'nama_jurusan' => 'Teknik Otomotif',
+                'kode_konsentrasi' => 'KK01',
+                'nama_konsentrasi' => 'Teknik Kendaraan Ringan',
+            ],
+            [
+                'kode_jurusan' => 'P003',
+                'nama_jurusan' => 'Teknologi Farmasi',
+                'kode_konsentrasi' => 'KK04',
+                'nama_konsentrasi' => 'Farmasi Industri',
+            ],
+        ];
+        $concentrationIds = [];
+
+        foreach ($programs as $programData) {
+            $program = ProgramKeahlian::create([
+                'kode_jurusan' => $programData['kode_jurusan'],
+                'nama_jurusan' => $programData['nama_jurusan'],
+            ]);
+            $concentrationIds[] = $program->konsentrasiKeahlians()->create([
+                'kode_konsentrasi' => $programData['kode_konsentrasi'],
+                'nama_konsentrasi' => $programData['nama_konsentrasi'],
+            ])->id;
+        }
+
+        $motorProgram = ProgramKeahlian::create([
+            'kode_jurusan' => 'P004',
+            'nama_jurusan' => 'Teknik Sepeda Motor',
+        ]);
+        $concentrationIds[] = $motorProgram->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'KK02',
+            'nama_konsentrasi' => 'Teknik Sepeda Motor',
+        ])->id;
+
+        $this->withoutVite();
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Guru/Index')
+                ->has('kaprogConcentrations', 4)
+                ->where('kaprogConcentrations.0.kode', 'KK03')
+                ->where('kaprogConcentrations.1.kode', 'KK01')
+                ->where('kaprogConcentrations.2.kode', 'KK04')
+                ->where('kaprogConcentrations.3.kode', 'KK02'));
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-kaprog.update'), [
+                'kaprog_assignments' => array_map(
+                    fn (int $id): array => [
+                        'konsentrasi_keahlian_id' => $id,
+                        'user_id' => $teacher->id,
+                    ],
+                    $concentrationIds,
+                ),
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHas('success', 'Penugasan Kaprog konsentrasi berhasil diperbarui.');
+
+        $this->assertDatabaseCount('penugasan_kaprog_konsentrasis', 4);
+        foreach ($concentrationIds as $concentrationId) {
+            $this->assertDatabaseHas('penugasan_kaprog_konsentrasis', [
+                'konsentrasi_keahlian_id' => $concentrationId,
+                'user_id' => $teacher->id,
+            ]);
+        }
+    }
+
     public function test_admin_must_submit_all_four_allowed_kaprog_concentrations(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
