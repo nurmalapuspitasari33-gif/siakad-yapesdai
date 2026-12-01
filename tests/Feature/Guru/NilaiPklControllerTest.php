@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -68,6 +69,41 @@ class NilaiPklControllerTest extends TestCase
         $this->actingAs($teacher)
             ->get(route('guru.nilai-pkl.index'))
             ->assertForbidden();
+
+        $this->actingAs($teacher)
+            ->get(route('guru.nilai-pkl.template'))
+            ->assertForbidden();
+    }
+
+    public function test_pkl_capabilities_are_shared_on_other_teacher_pages(): void
+    {
+        [$kaprogUser, , , , $class] = $this->createKaprogFixture();
+        $waliUser = User::factory()->create(['role' => 'guru']);
+        $wali = Guru::create([
+            'user_id' => $waliUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Wali Kelas',
+            'is_wali_kelas' => true,
+        ]);
+        $class->update(['wali_kelas_id' => $wali->id]);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.ujian.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/Ujian/Index')
+                ->where('roleCapabilities.is_kaprog_pkl', true)
+                ->where('roleCapabilities.is_wali_kelas', false)
+                ->where('roleCapabilities.has_rapor_pkl', false));
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.ujian.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/Ujian/Index')
+                ->where('roleCapabilities.is_wali_kelas', true)
+                ->where('roleCapabilities.has_rapor_pkl', true)
+                ->where('roleCapabilities.wali_kelas_name', 'XII TKR 1'));
     }
 
     public function test_assigned_kaprog_can_save_scores_and_pkl_attendance_with_default_descriptions(): void
@@ -240,6 +276,54 @@ class NilaiPklControllerTest extends TestCase
             'tanpa_keterangan' => 0,
             'catatan_wali_kelas' => 'Catatan wali dari leger.',
         ]);
+    }
+
+    public function test_assigned_kaprog_can_download_the_leger_template_with_headers_on_row_seven(): void
+    {
+        [$kaprogUser] = $this->createKaprogFixture();
+        $headers = [
+            'nama_lengkap',
+            'nisn',
+            'tp1_skor',
+            'tp1_deskripsi',
+            'tp2_skor',
+            'tp2_deskripsi',
+            'tp3_skor',
+            'tp3_deskripsi',
+            'tp4_skor',
+            'tp4_deskripsi',
+            'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            'catatan_wali_kelas',
+        ];
+
+        $response = $this->actingAs($kaprogUser)
+            ->get(route('guru.nilai-pkl.template'))
+            ->assertOk()
+            ->assertDownload('template-leger-pkl.xlsx')
+            ->assertStreamed();
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'leger-pkl-');
+        $this->assertNotFalse($temporaryPath);
+        file_put_contents($temporaryPath, $response->streamedContent());
+        $spreadsheet = IOFactory::load($temporaryPath);
+
+        try {
+            $sheet = $spreadsheet->getActiveSheet();
+            $this->assertSame('LEGER', $sheet->getTitle());
+            $this->assertSame($headers, $sheet->rangeToArray('A7:T7', null, true, false)[0]);
+            $this->assertSame(null, $sheet->getCell('A1')->getValue());
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unlink($temporaryPath);
+        }
     }
 
     public function test_assigned_kaprog_import_rejects_a_student_outside_the_selected_class(): void

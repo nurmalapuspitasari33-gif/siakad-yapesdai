@@ -109,6 +109,58 @@ function DashboardFrame({
             : []),
     ];
     const navigationItems = [...navigation, ...additionalNavigationItems];
+    const insertNavigationItem = (item, anchors) => {
+        if (navigationItems.some((navigationItem) => navigationItem.id === item.id)) {
+            return;
+        }
+
+        const anchorIndex = navigationItems.findIndex((navigationItem) => anchors.includes(navigationItem.id));
+        navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, item);
+    };
+
+    if (user?.role === 'guru') {
+        if (roleCapabilities.is_kaprog_pkl) {
+            insertNavigationItem({
+                id: 'nilai-pkl',
+                label: 'Nilai PKL',
+                sectionTitle: 'Praktik Kerja Lapangan',
+                href: route('guru.nilai-pkl.index'),
+                isRoute: true,
+                active: route().current('guru.nilai-pkl.index'),
+            }, ['ujian', 'hasil-ujian']);
+        }
+
+        if (roleCapabilities.is_wali_kelas) {
+            insertNavigationItem({
+                id: 'rapor-wali',
+                label: 'Rapor Kelas Wali',
+                sectionTitle: 'Laporan & Pengaturan',
+                href: route('guru.rapor-wali.index'),
+                isRoute: true,
+                active: route().current('guru.rapor-wali.index'),
+                badge: roleCapabilities.wali_kelas_name,
+            }, ['rapor-pkl', 'rapor-pesantren', 'pengaturan']);
+
+            if (roleCapabilities.has_rapor_pkl) {
+                insertNavigationItem({
+                    id: 'rapor-pkl',
+                    label: 'Rapor PKL',
+                    href: route('walikelas.rapor-pkl.index'),
+                    isRoute: true,
+                    active: route().current('walikelas.rapor-pkl.index'),
+                }, ['rapor-pesantren', 'pengaturan']);
+            }
+
+            insertNavigationItem({
+                id: 'rapor-pesantren',
+                label: 'Rapor Kepesantrenan',
+                href: route('walikelas.rapor-pesantren.index'),
+                isRoute: true,
+                active: route().current('walikelas.rapor-pesantren.index'),
+            }, ['pengaturan']);
+        }
+    }
+
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
         typeof window !== 'undefined'

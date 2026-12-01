@@ -128,6 +128,12 @@ export default function NilaiPklIndex({
                                     Pilih file Excel dengan sheet LEGER, header pada baris 7, dan data mulai baris 8. Siswa dicocokkan berdasarkan NISN atau nama unik di kelas terpilih.
                                 </p>
                             </div>
+                            <a
+                                href={route('guru.nilai-pkl.template')}
+                                className="mb-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+                            >
+                                Unduh template LEGER PKL
+                            </a>
                             <form onSubmit={importLeger} className="flex flex-col gap-3 sm:flex-row sm:items-end">
                                 <input type="hidden" value={selectedKelasId} readOnly />
                                 <div className="min-w-0 flex-1">

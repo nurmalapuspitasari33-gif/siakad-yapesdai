@@ -18,6 +18,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NilaiPklController extends Controller
 {
@@ -77,6 +78,18 @@ class NilaiPklController extends Controller
         'tanpa keterangan' => 'tanpa_keterangan',
         'catatan wali' => 'catatan_wali_kelas',
     ];
+
+    public function template(Request $request): StreamedResponse
+    {
+        abort_unless($this->assignedConcentrations($request->user())->isNotEmpty(), 403);
+
+        return SpreadsheetFile::downloadTemplate(
+            'template-leger-pkl.xlsx',
+            self::IMPORT_HEADERS,
+            'LEGER',
+            7,
+        );
+    }
 
     public function index(Request $request): Response
     {

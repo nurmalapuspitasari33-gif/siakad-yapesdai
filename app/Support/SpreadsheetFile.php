@@ -18,12 +18,21 @@ class SpreadsheetFile
     /**
      * @param  array<int, string>  $headers
      */
-    public static function downloadTemplate(string $filename, array $headers): StreamedResponse
-    {
+    public static function downloadTemplate(
+        string $filename,
+        array $headers,
+        ?string $sheetName = null,
+        int $headerRow = 1,
+    ): StreamedResponse {
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->fromArray($headers, null, 'A1');
-        $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getFont()->setBold(true);
+
+        if ($sheetName !== null) {
+            $sheet->setTitle($sheetName);
+        }
+
+        $sheet->fromArray($headers, null, "A{$headerRow}");
+        $sheet->getStyle("A{$headerRow}:".$sheet->getHighestColumn().$headerRow)->getFont()->setBold(true);
 
         $lastColumnIndex = Coordinate::columnIndexFromString($sheet->getHighestColumn());
 

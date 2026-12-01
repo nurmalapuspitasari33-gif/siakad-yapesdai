@@ -45,10 +45,24 @@ class HandleInertiaRequests extends Middleware
                     return [
                         'guru_bk' => false,
                         'pembina_ekstra' => false,
+                        'is_kaprog_pkl' => false,
+                        'is_wali_kelas' => false,
+                        'has_rapor_pkl' => false,
+                        'wali_kelas_name' => '',
                     ];
                 }
 
-                $activeYearId = TahunAjaran::query()->where('is_aktif', true)->value('id');
+                $activeYear = TahunAjaran::query()
+                    ->where('is_aktif', true)
+                    ->first(['id', 'semester']);
+                $activeYearId = $activeYear?->id;
+                $guru = $user->guru;
+                $waliClasses = $activeYear && $guru
+                    ? $guru->kelasWalian()
+                        ->where('tahun_ajaran_id', $activeYearId)
+                        ->orderBy('nama_kelas')
+                        ->get(['id', 'nama_kelas', 'tingkat'])
+                    : collect();
 
                 return [
                     'guru_bk' => $activeYearId !== null && PenugasanGuruBk::query()
@@ -59,6 +73,11 @@ class HandleInertiaRequests extends Middleware
                         ->where('user_id', $user->id)
                         ->where('tahun_ajaran_id', $activeYearId)
                         ->exists(),
+                    'is_kaprog_pkl' => $user->penugasanKaprogKonsentrasis()->exists(),
+                    'is_wali_kelas' => $waliClasses->isNotEmpty(),
+                    'has_rapor_pkl' => $activeYear?->semester === 'ganjil'
+                        && $waliClasses->contains(fn ($kelas): bool => (int) $kelas->tingkat === 12),
+                    'wali_kelas_name' => $waliClasses->pluck('nama_kelas')->implode(', '),
                 ];
             },
             'activeTahunAjaran' => function (): ?array {

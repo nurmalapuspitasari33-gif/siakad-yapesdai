@@ -272,6 +272,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
         Route::get('nilai-pesantren', [GuruNilaiPesantrenController::class, 'index'])->name('nilai-pesantren.index');
         Route::post('nilai-pesantren', [GuruNilaiPesantrenController::class, 'store'])->name('nilai-pesantren.store');
         Route::get('nilai-pkl', [NilaiPklController::class, 'index'])->name('nilai-pkl.index');
+        Route::get('nilai-pkl/template', [NilaiPklController::class, 'template'])->name('nilai-pkl.template');
         Route::post('nilai-pkl', [NilaiPklController::class, 'store'])->name('nilai-pkl.store');
         Route::post('nilai-pkl/import', [NilaiPklController::class, 'import'])->name('nilai-pkl.import');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');

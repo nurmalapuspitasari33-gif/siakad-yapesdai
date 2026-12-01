@@ -235,7 +235,7 @@ export default function RaporPklPrint({
                 </button>
             </div>
 
-            <main id="rapor-pkl-area">
+            <main id="rapor-pkl-area" className="print-document">
                 {reports.length === 0 ? (
                     <article className="rapor-pkl-sheet">
                         <p>Tidak ada siswa aktif untuk dicetak pada kelas ini.</p>
