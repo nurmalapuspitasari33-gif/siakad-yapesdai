@@ -74,6 +74,10 @@ function DashboardFrame({
         activeTahunAjaran = null,
         roleCapabilities = {},
     } = usePage().props;
+    const activeRoleLabel = Array.isArray(roleCapabilities.role_labels)
+        && roleCapabilities.role_labels.length > 0
+        ? roleCapabilities.role_labels.join(' · ')
+        : roleLabel;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
     const additionalNavigationItems = [
@@ -291,8 +295,11 @@ function DashboardFrame({
 
                     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                         {roleLabel && (
-                            <span className="hidden rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-brand-navy md:inline-flex">
-                                {roleLabel}
+                            <span
+                                aria-label="Peran aktif"
+                                className="hidden max-w-[min(55vw,34rem)] overflow-x-auto whitespace-nowrap rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-brand-navy md:inline-flex"
+                            >
+                                {activeRoleLabel}
                             </span>
                         )}
                         <span

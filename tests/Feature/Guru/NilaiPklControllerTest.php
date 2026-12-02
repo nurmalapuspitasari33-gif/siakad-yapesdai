@@ -113,7 +113,12 @@ class NilaiPklControllerTest extends TestCase
                 ->where('roleCapabilities.is_kaprog_pkl', true)
                 ->where('roleCapabilities.is_wali_kelas', false)
                 ->where('roleCapabilities.has_rapor_pkl', false)
-                ->where('roleCapabilities.has_nilai_pesantren', true));
+                ->where('roleCapabilities.has_nilai_pesantren', true)
+                ->where('roleCapabilities.role_labels', [
+                    'Guru',
+                    'Kepala Konsentrasi Keahlian',
+                    'Kepesantrenan',
+                ]));
 
         $this->actingAs($waliUser)
             ->get(route('guru.ujian.index'))
@@ -123,7 +128,8 @@ class NilaiPklControllerTest extends TestCase
                 ->where('roleCapabilities.is_wali_kelas', true)
                 ->where('roleCapabilities.has_rapor_pkl', true)
                 ->where('roleCapabilities.wali_kelas_name', 'XII TKR 1')
-                ->where('roleCapabilities.has_nilai_pesantren', false));
+                ->where('roleCapabilities.has_nilai_pesantren', false)
+                ->where('roleCapabilities.role_labels', ['Guru', 'Wali Kelas']));
     }
 
     public function test_assigned_kaprog_can_save_scores_and_pkl_attendance_with_default_descriptions(): void

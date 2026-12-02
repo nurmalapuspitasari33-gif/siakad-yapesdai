@@ -73,13 +73,29 @@ class RaporPklController extends Controller
                 ])
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nisn'])
-                ->map(function (Siswa $student): array {
+                ->map(function (Siswa $student) use ($selectedClass): array {
                     $record = $student->nilaiPkls->first();
+                    $objectives = PklLearningObjectives::normalize(
+                        $record?->tujuan_pembelajaran_pkl
+                            ?? $selectedClass->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+                    );
+                    $scores = $record?->skor_tujuan_pembelajaran ?? [];
+                    $isScoreComplete = $objectives !== [];
+
+                    foreach (array_keys($objectives) as $index) {
+                        $score = $scores[$index] ?? $record?->{'tp'.($index + 1).'_skor'};
+
+                        if ($score === null || $score === '') {
+                            $isScoreComplete = false;
+                            break;
+                        }
+                    }
 
                     return [
                         'id' => $student->id,
                         'nama_lengkap' => $student->nama_lengkap,
                         'nisn' => $student->nisn,
+                        'status_nilai_lengkap' => $isScoreComplete,
                         'nilai_pkl' => $record?->only([
                             'tempat_pkl',
                             'tanggal_mulai',

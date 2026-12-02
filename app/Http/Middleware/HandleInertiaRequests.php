@@ -42,8 +42,9 @@ class HandleInertiaRequests extends Middleware
             'roleCapabilities' => function () use ($request): array {
                 $user = $request->user();
 
-                if (! $user || $user->role !== 'guru') {
+                if (! $user) {
                     return [
+                        'role_labels' => [],
                         'guru_bk' => false,
                         'pembina_ekstra' => false,
                         'has_nilai_pesantren' => false,
@@ -65,23 +66,40 @@ class HandleInertiaRequests extends Middleware
                         ->orderBy('nama_kelas')
                         ->get(['id', 'nama_kelas', 'tingkat'])
                     : collect();
-
-                return [
-                    'guru_bk' => $activeYearId !== null && PenugasanGuruBk::query()
-                        ->where('user_id', $user->id)
-                        ->where('tahun_ajaran_id', $activeYearId)
-                        ->exists(),
-                    'pembina_ekstra' => $activeYearId !== null && PenugasanPembinaEkstra::query()
-                        ->where('user_id', $user->id)
-                        ->where('tahun_ajaran_id', $activeYearId)
-                        ->exists(),
-                    'has_nilai_pesantren' => $activeYear !== null && PenugasanGuruPesantren::query()
+                $isGuru = $user->role === 'guru' || $guru !== null;
+                $hasNilaiPesantren = (bool) $user->is_kaprog_kepesantrenan
+                    || ($activeYear !== null && PenugasanGuruPesantren::query()
                         ->where('user_id', $user->id)
                         ->where('tahun_ajaran_id', $activeYear->id)
                         ->where('semester', $activeYear->semester)
-                        ->exists(),
-                    'is_kaprog_pkl' => $user->penugasanKaprogKonsentrasis()->exists(),
-                    'is_wali_kelas' => $waliClasses->isNotEmpty(),
+                        ->exists());
+                $isKaprogPkl = $user->penugasanKaprogKonsentrasis()->exists();
+                $hasGuruBk = $activeYearId !== null && PenugasanGuruBk::query()
+                    ->where('user_id', $user->id)
+                    ->where('tahun_ajaran_id', $activeYearId)
+                    ->exists();
+                $isPembinaEkstra = $activeYearId !== null && PenugasanPembinaEkstra::query()
+                    ->where('user_id', $user->id)
+                    ->where('tahun_ajaran_id', $activeYearId)
+                    ->exists();
+                $isWaliKelas = $waliClasses->isNotEmpty();
+                $roleLabels = array_values(array_filter([
+                    $user->role === 'admin' ? 'Admin' : null,
+                    $isGuru ? 'Guru' : null,
+                    $isWaliKelas ? 'Wali Kelas' : null,
+                    $isKaprogPkl ? 'Kepala Konsentrasi Keahlian' : null,
+                    $hasNilaiPesantren ? 'Kepesantrenan' : null,
+                    $hasGuruBk ? 'Guru BK' : null,
+                    $isPembinaEkstra ? 'Pembina Ekstrakurikuler' : null,
+                ]));
+
+                return [
+                    'role_labels' => $roleLabels,
+                    'guru_bk' => $hasGuruBk,
+                    'pembina_ekstra' => $isPembinaEkstra,
+                    'has_nilai_pesantren' => $hasNilaiPesantren,
+                    'is_kaprog_pkl' => $isKaprogPkl,
+                    'is_wali_kelas' => $isWaliKelas,
                     'has_rapor_pkl' => $activeYear?->semester === 'ganjil'
                         && $waliClasses->contains(fn ($kelas): bool => (int) $kelas->tingkat === 12),
                     'wali_kelas_name' => $waliClasses->pluck('nama_kelas')->implode(', '),

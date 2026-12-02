@@ -115,13 +115,20 @@ class RaporWaliController extends Controller
                 ->keyBy('siswa_id')
             : collect();
 
-        $students = $siswas->map(function (Siswa $siswa) use ($guru, $attendanceByStudent): array {
+        $students = $siswas->map(function (Siswa $siswa) use ($guru, $attendanceByStudent, $mataPelajarans): array {
             $catatan = $siswa->catatanRapors->first();
             $attendance = $attendanceByStudent->get($siswa->id);
+            $requiredMapelIds = $mataPelajarans->pluck('id');
             $scores = $siswa->nilais
                 ->pluck('nilai_akhir')
                 ->filter(fn ($nilai): bool => $nilai !== null)
                 ->map(fn ($nilai): float => (float) $nilai);
+            $completedSubjectCount = $siswa->nilais
+                ->whereIn('mapel_id', $requiredMapelIds)
+                ->filter(fn (Nilai $nilai): bool => $nilai->nilai_akhir !== null)
+                ->pluck('mapel_id')
+                ->unique()
+                ->count();
             $jumlahNilai = round($scores->sum(), 2);
 
             return [
@@ -148,6 +155,8 @@ class RaporWaliController extends Controller
                     ]];
                 })->all(),
                 'has_nilai' => $scores->isNotEmpty(),
+                'status_nilai_lengkap' => $requiredMapelIds->isNotEmpty()
+                    && $completedSubjectCount === $requiredMapelIds->count(),
                 'jumlah_nilai' => $jumlahNilai,
                 'rata_rata' => $scores->isNotEmpty()
                     ? round($jumlahNilai / $scores->count(), 2)

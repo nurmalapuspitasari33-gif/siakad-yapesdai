@@ -91,18 +91,38 @@ class RaporPesantrenController extends Controller
         }
 
         $class = $classes->firstWhere('id', $selectedClassId);
+        $level = $class ? (self::LEVELS[$class->tingkat] ?? null) : null;
         $students = $class
             ? Siswa::query()
                 ->where('kelas_id', $class->id)
                 ->where('status_siswa', 'aktif')
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nisn', 'nama_lengkap'])
-                ->map(fn (Siswa $student): array => [
-                    'id' => $student->id,
-                    'nisn' => $student->nisn,
-                    'nama_lengkap' => $student->nama_lengkap,
-                ])
             : collect();
+        $subjectIds = $class && $level
+            ? MapelPesantren::query()
+                ->where('is_active', true)
+                ->whereHas('tingkat', fn ($query) => $query->where('tingkat', $level))
+                ->pluck('id')
+            : collect();
+        $completedSubjectsByStudent = $class && $activeYear && $subjectIds->isNotEmpty()
+            ? NilaiPesantren::query()
+                ->where('kelas_id', $class->id)
+                ->where('tahun_ajaran_id', $activeYear->id)
+                ->where('semester', $activeYear->semester)
+                ->whereIn('mapel_pesantren_id', $subjectIds)
+                ->whereNotNull('nilai_akhir')
+                ->get(['siswa_id', 'mapel_pesantren_id'])
+                ->groupBy('siswa_id')
+                ->map(fn ($scores): int => $scores->pluck('mapel_pesantren_id')->unique()->count())
+            : collect();
+        $students = $students->map(fn (Siswa $student): array => [
+            'id' => $student->id,
+            'nisn' => $student->nisn,
+            'nama_lengkap' => $student->nama_lengkap,
+            'status_nilai_lengkap' => $subjectIds->isNotEmpty()
+                && ($completedSubjectsByStudent->get($student->id, 0) === $subjectIds->count()),
+        ]);
 
         return Inertia::render('Kepesantrenan/RaporIndex', [
             'kelasOptions' => $classes->map(fn (Kelas $item): array => [

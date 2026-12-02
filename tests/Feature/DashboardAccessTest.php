@@ -101,6 +101,7 @@ class DashboardAccessTest extends TestCase
         $response->assertOk();
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard/Admin')
+            ->where('roleCapabilities.role_labels', ['Admin'])
             ->where('statistics.siswa', 2)
             ->where('statistics.guru', 2)
             ->where('statistics.pendaftarSpmb', 1)

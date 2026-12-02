@@ -1,5 +1,6 @@
 import InputError from '@/Components/InputError';
 import ClassLedgerPrintDocument from '@/Components/ClassLedgerPrintDocument';
+import ReportStudentList from '@/Components/ReportStudentList';
 import StudentReportDocument from '@/Components/StudentReportDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
@@ -294,11 +295,11 @@ export default function GuruRaporWaliIndex({
         });
     };
 
-    const setPrint = (mode) => {
+    const setPrint = (mode, studentsToPrint = selectedPrintStudents) => {
         setIsLedgerPrinting(false);
         setPrintTarget({
             mode,
-            documents: selectedPrintStudents.map((student) => ({
+            documents: studentsToPrint.map((student) => ({
                 student,
                 semester: mode === 'semester' && tahunAjaran ? {
                     ...tahunAjaran,
@@ -333,37 +334,25 @@ export default function GuruRaporWaliIndex({
             <Head title="Rapor Kelas Wali" />
 
             <div className="flex flex-col gap-5 print:hidden">
-                <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between">
-                    <div className="w-full sm:max-w-xs">
-                        <label htmlFor="kelas-rapor-wali" className="mb-2 block text-sm font-semibold text-slate-700">Pilih kelas wali</label>
-                        <select
-                            id="kelas-rapor-wali"
-                            value={selectedKelasId}
-                            onChange={changeClass}
-                            disabled={kelasOptions.length === 0}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
-                        >
-                            <option value="">Belum ada kelas wali</option>
-                            {kelasOptions.map((option) => (
-                                <option key={option.id} value={option.id}>{option.nama_kelas}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="flex flex-col gap-3 text-sm text-slate-600 sm:items-end">
-                        <div>
-                            <p>{tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'}</p>
-                            <p className="mt-1">Wali kelas: {namaWaliKelas ?? '—'}{waliNiky ? ` · NIKY ${waliNiky}` : ''}</p>
-                        </div>
-                        {raporPklAvailable && (
-                            <Link
-                                href={route('walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })}
-                                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-brand-navy transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                            >
-                                Cetak Rapor PKL
-                            </Link>
-                        )}
-                    </div>
-                </section>
+                <ReportStudentList
+                    key={selectedKelasId}
+                    students={siswas}
+                    classOptions={kelasOptions}
+                    selectedClassId={selectedKelasId}
+                    onClassChange={changeClass}
+                    classLabel="Pilih kelas wali"
+                    summary={`${tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'} · Wali kelas: ${
+                        namaWaliKelas ?? '—'
+                    }${waliNiky ? ` · NIKY ${waliNiky}` : ''}`}
+                    classPrintLabel="Cetak Semua Rapor"
+                    onPrintClass={() => setPrint('semester', siswas)}
+                    classPrintDisabled={!tahunAjaran}
+                    extraActionHref={raporPklAvailable
+                        ? route('walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })
+                        : null}
+                    extraActionLabel="Cetak Rapor PKL"
+                    onPrintStudent={(student) => setPrint('semester', [student])}
+                />
 
                 {kelas ? (
                     <>

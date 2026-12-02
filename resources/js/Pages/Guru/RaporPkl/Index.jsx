@@ -1,6 +1,7 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
+import ReportStudentList from '@/Components/ReportStudentList';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -90,44 +91,28 @@ export default function RaporPklIndex({
             <Head title="Rapor PKL" />
 
             <div className="flex flex-col gap-5">
-                <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7">
-                    <div className="w-full sm:max-w-sm">
-                        <label htmlFor="kelas-rapor-pkl" className="mb-2 block text-sm font-semibold text-slate-800">
-                            Kelas XII
-                        </label>
-                        <select
-                            id="kelas-rapor-pkl"
-                            value={selectedKelasId}
-                            onChange={changeClass}
-                            disabled={kelasOptions.length === 0}
-                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue disabled:cursor-not-allowed disabled:bg-slate-100"
-                        >
-                            <option value="">Pilih kelas XII</option>
-                            {kelasOptions.map((option) => (
-                                <option key={option.id} value={option.id}>
-                                    {option.nama_kelas} · {option.nama_konsentrasi}
-                                </option>
-                            ))}
-                        </select>
-                        <InputError message={form.errors.kelas_id} className="mt-2" />
-                    </div>
-                    <div className="flex flex-col gap-3 text-sm text-slate-600 sm:items-end">
-                        <p>
-                            {tahunAjaran
-                                ? `${tahunAjaran.nama_tahun} · Semester Ganjil`
-                                : 'Rapor PKL hanya tersedia saat tahun ajaran aktif berada pada Semester Ganjil.'}
-                        </p>
-                        {kelas && (
-                            <Link
-                                href={route('walikelas.rapor-pkl.kelas.cetak', kelas.id)}
-                                target="_blank"
-                                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                            >
-                                Cetak Semua Rapor PKL
-                            </Link>
-                        )}
-                    </div>
-                </section>
+                <ReportStudentList
+                    key={selectedKelasId}
+                    students={siswas.map((siswa) => ({
+                        ...siswa,
+                        status_nilai_lengkap: siswa.status_nilai_lengkap === true,
+                    }))}
+                    classOptions={kelasOptions}
+                    selectedClassId={selectedKelasId}
+                    onClassChange={changeClass}
+                    classLabel="Kelas XII"
+                    summary={`${kelas?.nama_kelas ?? 'Pilih kelas'} · ${
+                        tahunAjaran
+                            ? `${tahunAjaran.nama_tahun} · Semester Ganjil`
+                            : 'Rapor PKL hanya tersedia saat tahun ajaran aktif berada pada Semester Ganjil.'
+                    }`}
+                    classPrintLabel="Cetak Semua Rapor PKL"
+                    classPrintHref={kelas ? route('walikelas.rapor-pkl.kelas.cetak', kelas.id) : null}
+                    getStudentPrintHref={(student) => kelas
+                        ? route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: student.id })
+                        : null}
+                />
+                <InputError message={form.errors.kelas_id} />
 
                 {kelas ? (
                     siswas.length > 0 ? (

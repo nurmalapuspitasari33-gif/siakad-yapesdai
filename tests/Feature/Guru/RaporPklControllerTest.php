@@ -66,6 +66,34 @@ class RaporPklControllerTest extends TestCase
         $this->assertSame(1, $record->tanpa_keterangan);
     }
 
+    public function test_pkl_roster_marks_students_complete_only_when_all_objective_scores_exist(): void
+    {
+        [$waliUser, , $class, $student] = $this->createWaliFixture();
+        $incompleteStudent = $this->createStudent($class, null, null, 'Siswa Belum Lengkap', '0000000002');
+        NilaiPkl::create([
+            'siswa_id' => $student->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $class->tahun_ajaran_id,
+            'semester' => 'ganjil',
+            'skor_tujuan_pembelajaran' => [85, 90, 88, 92],
+        ]);
+        NilaiPkl::create([
+            'siswa_id' => $incompleteStudent->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $class->tahun_ajaran_id,
+            'semester' => 'ganjil',
+            'tp1_skor' => 80,
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('walikelas.rapor-pkl.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/RaporPkl/Index')
+                ->where('siswas.0.status_nilai_lengkap', true)
+                ->where('siswas.1.status_nilai_lengkap', false));
+    }
+
     public function test_wali_can_save_a_note_at_the_180_character_limit(): void
     {
         [$waliUser, , $class, $student] = $this->createWaliFixture();
