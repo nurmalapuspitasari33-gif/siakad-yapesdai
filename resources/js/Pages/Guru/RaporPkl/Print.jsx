@@ -52,24 +52,24 @@ const styles = {
         marginBottom: '8px',
     },
     identityLabel: {
-        padding: 0,
+        padding: '1.5px 0',
         fontWeight: 400,
         verticalAlign: 'top',
         whiteSpace: 'nowrap',
     },
     identityColon: {
         width: '10px',
-        padding: 0,
+        padding: '1.5px 0',
         textAlign: 'center',
         verticalAlign: 'top',
     },
     identityValue: {
-        padding: 0,
+        padding: '1.5px 0',
         verticalAlign: 'top',
         overflowWrap: 'anywhere',
     },
     identityDate: {
-        padding: 0,
+        padding: '1.5px 0',
         verticalAlign: 'top',
         paddingLeft: '14px',
     },
@@ -303,7 +303,7 @@ export default function RaporPklPrint({
                                         <td style={styles.identityLabel}>Nama Peserta Didik</td>
                                         <td style={styles.identityColon}>:</td>
                                         <td style={styles.identityValue}>{report.nama_lengkap ?? ''}</td>
-                                        <td colSpan={3} />
+                                        <td colSpan={3} style={{ padding: '1.5px 0' }} />
                                     </tr>
                                     <tr>
                                         <td style={styles.identityLabel}>NISN</td>
@@ -319,7 +319,7 @@ export default function RaporPklPrint({
                                         <td style={styles.identityValue}>{report.nama_kelas ?? report.kelas ?? ''}</td>
                                         <td style={styles.identityLabel}>Tanggal PKL</td>
                                         <td style={styles.identityColon}>:</td>
-                                        <td />
+                                        <td style={{ padding: '1.5px 0' }} />
                                     </tr>
                                     <tr>
                                         <td style={styles.identityLabel}>Program Keahlian</td>
@@ -452,34 +452,44 @@ export default function RaporPklPrint({
                                         </td>
                                         <td
                                             className="report-signature-teacher"
-                                            style={{ width: '220px', textAlign: 'left', fontWeight: 'normal' }}
+                                            style={{ textAlign: 'left', fontWeight: 'normal' }}
                                         >
-                                            <p>Kesugihan, {tanggalRapor}</p>
-                                            <p>Wali Kelas</p>
-                                            <div style={{ height: '48px' }} />
-                                            <p className="report-signature-name" style={{ fontWeight: 'normal' }}>
-                                                {report.wali_kelas ?? ''}
-                                            </p>
-                                            <p>NIKY. {report.wali_niky ?? ''}</p>
+                                            <div style={{ width: '210px', marginLeft: 'auto', paddingRight: '12px', textAlign: 'left', fontWeight: 'normal' }}>
+                                                <p>Kesugihan, {tanggalRapor}</p>
+                                                <p>Wali Kelas</p>
+                                                <div style={{ height: '48px' }} />
+                                                <p className="report-signature-name" style={{ fontWeight: 'normal' }}>
+                                                    {report.wali_kelas ?? ''}
+                                                </p>
+                                                <p>NIKY. {report.wali_niky ?? ''}</p>
+                                            </div>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td colSpan="2" className="report-signature-principal">
                                             <div
                                                 style={{
-                                                    width: '220px',
-                                                    margin: '-8px auto 0',
-                                                    textAlign: 'left',
-                                                    fontWeight: 'normal',
+                                                    display: 'flex',
+                                                    justifyContent: 'center',
+                                                    width: '100%',
                                                 }}
                                             >
-                                                <p>Mengetahui,</p>
-                                                <p>Kepala Sekolah</p>
-                                                <div style={{ height: '48px' }} />
-                                                <p className="report-signature-name" style={{ fontWeight: 'normal' }}>
-                                                    {kepalaSekolah}
-                                                </p>
-                                                <p>NIKY. {nikyKepalaSekolah}</p>
+                                                <div
+                                                    style={{
+                                                        width: '220px',
+                                                        marginTop: '-8px',
+                                                        textAlign: 'left',
+                                                        fontWeight: 'normal',
+                                                    }}
+                                                >
+                                                    <p>Mengetahui,</p>
+                                                    <p>Kepala Sekolah</p>
+                                                    <div style={{ height: '48px' }} />
+                                                    <p className="report-signature-name" style={{ fontWeight: 'normal' }}>
+                                                        {kepalaSekolah}
+                                                    </p>
+                                                    <p>NIKY. {nikyKepalaSekolah}</p>
+                                                </div>
                                             </div>
                                         </td>
                                     </tr>
@@ -500,7 +510,7 @@ function AbsenceRow({ label, value }) {
         <tr>
             <td style={{ ...styles.absenceCell, ...styles.absenceLabel }}>{label}</td>
             <td style={{ ...styles.absenceCell, ...styles.absenceValue }}>
-                : <span style={{ display: 'inline-block', width: '28px', textAlign: 'center' }}>
+                <span style={{ display: 'inline-block', width: '28px', textAlign: 'center' }}>
                     {absenceCount > 0 ? absenceCount : '-'}
                 </span> Hari
             </td>
