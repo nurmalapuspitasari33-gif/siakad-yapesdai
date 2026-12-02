@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
     'alamat',
     'tempat_rapor',
     'tanggal_rapor',
+    'tanggal_diterima_default',
+    'tanggal_ttd_identitas',
     'status_rilis_rapor',
     'telepon',
     'email',
@@ -29,6 +31,8 @@ class PengaturanSekolah extends Model
     {
         return [
             'tanggal_rapor' => 'date',
+            'tanggal_diterima_default' => 'date',
+            'tanggal_ttd_identitas' => 'date',
             'tarif_spp_reguler' => 'decimal:2',
             'tarif_praktikum' => 'decimal:2',
             'nominal_daftar_ulang_reguler' => 'decimal:2',

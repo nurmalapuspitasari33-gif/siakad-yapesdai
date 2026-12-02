@@ -11,6 +11,11 @@ export default function PengaturanSekolahIndex() {
         alamat: pengaturanSekolah?.alamat ?? '',
         tempat_rapor: pengaturanSekolah?.tempat_rapor ?? '',
         tanggal_rapor: String(pengaturanSekolah?.tanggal_rapor ?? '').slice(0, 10),
+        tanggal_diterima_default: String(pengaturanSekolah?.tanggal_diterima_default ?? '').slice(0, 10),
+        tanggal_ttd_identitas: String(pengaturanSekolah?.tanggal_ttd_identitas ?? '').slice(0, 10),
+        terapkan_tanggal_diterima: false,
+        target_tanggal_diterima: 'semua_aktif',
+        timpa_tanggal_diterima: false,
         status_rilis_rapor: pengaturanSekolah?.status_rilis_rapor ?? 'otomatis',
         telepon: pengaturanSekolah?.telepon ?? '',
         email: pengaturanSekolah?.email ?? '',
@@ -182,6 +187,96 @@ export default function PengaturanSekolahIndex() {
                                 className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
                             <InputError message={form.errors.tanggal_rapor} className="mt-2" />
+                        </div>
+
+                        <div className="md:col-span-2 border-t border-slate-100 pt-5">
+                            <h3 className="text-base font-bold text-slate-900">Tanggal Identitas Murid</h3>
+                            <p className="mt-1 text-sm leading-6 text-slate-500">
+                                Tanggal diterima menjadi nilai bawaan pada Identitas Murid. Tanggal tanda tangan diatur terpisah dari tanggal rapor.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label htmlFor="tanggal-diterima-default" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Tanggal Diterima Siswa
+                            </label>
+                            <input
+                                id="tanggal-diterima-default"
+                                type="date"
+                                value={form.data.tanggal_diterima_default}
+                                onChange={(event) => form.setData('tanggal_diterima_default', event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <InputError message={form.errors.tanggal_diterima_default} className="mt-2" />
+                        </div>
+
+                        <div>
+                            <label htmlFor="tanggal-ttd-identitas" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Tanggal Tanda Tangan Identitas
+                            </label>
+                            <input
+                                id="tanggal-ttd-identitas"
+                                type="date"
+                                value={form.data.tanggal_ttd_identitas}
+                                onChange={(event) => form.setData('tanggal_ttd_identitas', event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <InputError message={form.errors.tanggal_ttd_identitas} className="mt-2" />
+                        </div>
+
+                        <div className="md:col-span-2 flex flex-col gap-4 rounded-xl border border-slate-200 p-4">
+                            <label className="flex items-start gap-3 text-sm text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.terapkan_tanggal_diterima}
+                                    onChange={(event) => form.setData('terapkan_tanggal_diterima', event.target.checked)}
+                                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <span>
+                                    <span className="block font-semibold">Terapkan tanggal diterima ke data siswa saat disimpan</span>
+                                    <span className="mt-1 block text-slate-500">
+                                        Jika tidak diaktifkan, tanggal hanya disimpan sebagai nilai bawaan cetak.
+                                    </span>
+                                </span>
+                            </label>
+
+                            {form.data.terapkan_tanggal_diterima && (
+                                <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                                    <div>
+                                        <label htmlFor="target-tanggal-diterima" className="mb-2 block text-sm font-semibold text-slate-700">
+                                            Target Siswa
+                                        </label>
+                                        <select
+                                            id="target-tanggal-diterima"
+                                            value={form.data.target_tanggal_diterima}
+                                            onChange={(event) => form.setData('target_tanggal_diterima', event.target.value)}
+                                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        >
+                                            <option value="semua_aktif">Semua Siswa Aktif</option>
+                                            <option value="10">Kelas X</option>
+                                            <option value="11">Kelas XI</option>
+                                            <option value="12">Kelas XII</option>
+                                        </select>
+                                        <InputError message={form.errors.target_tanggal_diterima} className="mt-2" />
+                                    </div>
+
+                                    <label className="flex items-start gap-3 self-center text-sm text-slate-700">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.timpa_tanggal_diterima}
+                                            onChange={(event) => form.setData('timpa_tanggal_diterima', event.target.checked)}
+                                            className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span>
+                                            Timpa tanggal siswa yang sudah terisi
+                                            <span className="mt-1 block text-slate-500">
+                                                Jika tidak dicentang, hanya tanggal yang masih kosong yang diperbarui.
+                                            </span>
+                                        </span>
+                                    </label>
+                                    <InputError message={form.errors.timpa_tanggal_diterima} className="sm:col-span-2" />
+                                </div>
+                            )}
                         </div>
 
                         <div>

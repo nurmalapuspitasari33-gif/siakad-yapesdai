@@ -32,8 +32,8 @@ function formatLongDate(value) {
     }).format(date);
 }
 
-function reportPlaceAndDate(settings) {
-    const date = formatLongDate(settings.tanggal_rapor);
+function reportPlaceAndDate(settings, dateKey = 'tanggal_rapor') {
+    const date = formatLongDate(settings[dateKey]);
 
     return [settings.tempat_rapor, date].filter(Boolean).join(', ') || '—';
 }
@@ -65,6 +65,9 @@ function IdentityEntry({ number, label, value, isSubentry = false }) {
 
 function IdentityDocument({ student, settings, isBatch = false, isLast = true }) {
     const nomorInduk = [student.nis, student.nisn].filter(Boolean).join(' / ');
+    const acceptedClass = printValue(student.diterima_di_kelas)
+        || ['X', student.program_keahlian, student.konsentrasi_keahlian].filter(Boolean).join(' - ');
+    const acceptedDate = student.tanggal_diterima || settings.tanggal_diterima_default;
     const identityEntries = [
         { number: '1', label: 'Nama Murid', value: student.nama_lengkap },
         { number: '2', label: 'Nomor Induk. NISN', value: nomorInduk },
@@ -81,8 +84,8 @@ function IdentityDocument({ student, settings, isBatch = false, isLast = true })
         { number: '9', label: 'Nomor telepon rumah', value: student.telepon_rumah },
         { number: '10', label: 'Sekolah Asal', value: student.sekolah_asal },
         { number: '11', label: 'Diterima di sekolah ini', value: '' },
-        { label: 'Di Kelas', value: student.diterima_di_kelas, isSubentry: true },
-        { label: 'Pada Tanggal', value: formatLongDate(student.tanggal_diterima), isSubentry: true },
+        { label: 'Di Kelas', value: acceptedClass, isSubentry: true },
+        { label: 'Pada Tanggal', value: formatLongDate(acceptedDate), isSubentry: true },
         { number: '12', label: 'Nama Orang Tua', value: '' },
         { label: 'Ayah', value: student.nama_ayah, isSubentry: true },
         { label: 'Ibu', value: student.nama_ibu, isSubentry: true },
@@ -139,7 +142,7 @@ function IdentityDocument({ student, settings, isBatch = false, isLast = true })
                         </td>
                         <td className="identity-footer-gap" />
                         <td className="identity-signature">
-                            <p>{reportPlaceAndDate(settings)}</p>
+                            <p>{reportPlaceAndDate(settings, 'tanggal_ttd_identitas')}</p>
                             <p>Kepala {printValue(settings.nama_sekolah) || 'Sekolah'}</p>
                             <div className="identity-signature-space" />
                             <p className="identity-signature-name">

@@ -454,8 +454,8 @@ export default function RaporPklPrint({
                                             className="report-signature-teacher"
                                             style={{ textAlign: 'left', fontWeight: 'normal' }}
                                         >
-                                            <div style={{ width: '210px', marginLeft: 'auto', paddingRight: '12px', textAlign: 'left', fontWeight: 'normal' }}>
-                                                <p>Kesugihan, {tanggalRapor}</p>
+                                            <div style={{ width: '245px', marginLeft: 'auto', paddingRight: '12px', textAlign: 'left', fontWeight: 'normal' }}>
+                                                <p style={{ whiteSpace: 'nowrap' }}>Kesugihan, {tanggalRapor}</p>
                                                 <p>Wali Kelas</p>
                                                 <div style={{ height: '48px' }} />
                                                 <p className="report-signature-name" style={{ fontWeight: 'normal' }}>

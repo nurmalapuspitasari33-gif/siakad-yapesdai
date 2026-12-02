@@ -126,6 +126,8 @@ class HandleInertiaRequests extends Middleware
                     'alamat' => $settings->alamat,
                     'tempat_rapor' => $settings->tempat_rapor,
                     'tanggal_rapor' => $settings->tanggal_rapor?->toDateString(),
+                    'tanggal_diterima_default' => $settings->tanggal_diterima_default?->toDateString(),
+                    'tanggal_ttd_identitas' => $settings->tanggal_ttd_identitas?->toDateString(),
                     'status_rilis_rapor' => $settings->status_rilis_rapor,
                     'telepon' => $settings->telepon,
                     'email' => $settings->email,
