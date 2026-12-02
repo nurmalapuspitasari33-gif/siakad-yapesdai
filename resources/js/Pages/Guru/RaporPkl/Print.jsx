@@ -56,15 +56,7 @@ const styles = {
         width: '100%',
         borderCollapse: 'collapse',
         tableLayout: 'fixed',
-    },
-    identityColumn: {
-        padding: 0,
-        verticalAlign: 'top',
-    },
-    identityRows: {
-        width: '100%',
-        borderCollapse: 'collapse',
-        tableLayout: 'fixed',
+        marginBottom: '8px',
     },
     identityLabel: {
         padding: 0,
@@ -83,9 +75,10 @@ const styles = {
         verticalAlign: 'top',
         overflowWrap: 'anywhere',
     },
-    dateValue: {
+    identityDate: {
         padding: 0,
         verticalAlign: 'top',
+        paddingLeft: '14px',
     },
     mainTable: {
         width: '100%',
@@ -133,7 +126,7 @@ const styles = {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginTop: '8px',
+        marginTop: '12px',
         gap: '8%',
     },
     absenceTable: {
@@ -303,41 +296,61 @@ export default function RaporPklPrint({
                                 <p style={styles.term}>Tahun Ajaran {report.tahun_ajaran ?? ''}</p>
                             </header>
 
-                            <table
-                                className="report-table report-student-header"
-                                style={styles.identityTable}
-                                aria-label="Identitas peserta didik dan PKL"
-                            >
+                            <table style={styles.identityTable} aria-label="Identitas peserta didik dan PKL">
                                 <colgroup>
-                                    <col style={{ width: '56%' }} />
-                                    <col style={{ width: '44%' }} />
+                                    <col style={{ width: '145px' }} />
+                                    <col style={{ width: '10px' }} />
+                                    <col style={{ width: '38%' }} />
+                                    <col style={{ width: '105px' }} />
+                                    <col style={{ width: '10px' }} />
+                                    <col />
                                 </colgroup>
                                 <tbody>
-                                    <tr style={{ verticalAlign: 'top' }}>
-                                        <td style={styles.identityColumn}>
-                                            <IdentityTable labelWidth="135px">
-                                                <IdentityRow label="Nama Peserta Didik" value={report.nama_lengkap} />
-                                                <IdentityRow label="NISN" value={report.nisn} labelWidth="135px" />
-                                                <IdentityRow label="Kelas" value={report.nama_kelas ?? report.kelas} labelWidth="135px" />
-                                                <IdentityRow label="Program Keahlian" value={report.program_keahlian} labelWidth="135px" />
-                                                <IdentityRow label="Konsentrasi Keahlian" value={report.konsentrasi_keahlian} labelWidth="135px" />
-                                                <IdentityRow label="Nama Pembimbing" value={report.nama_pembimbing} labelWidth="135px" />
-                                            </IdentityTable>
+                                    <tr>
+                                        <td style={styles.identityLabel}>Nama Peserta Didik</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.nama_lengkap ?? ''}</td>
+                                        <td colSpan={3} />
+                                    </tr>
+                                    <tr>
+                                        <td style={styles.identityLabel}>NISN</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.nisn ?? ''}</td>
+                                        <td style={styles.identityLabel}>Tempat PKL</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.tempat_pkl ?? ''}</td>
+                                    </tr>
+                                    <tr>
+                                        <td style={styles.identityLabel}>Kelas</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.nama_kelas ?? report.kelas ?? ''}</td>
+                                        <td style={styles.identityLabel}>Tanggal PKL</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td />
+                                    </tr>
+                                    <tr>
+                                        <td style={styles.identityLabel}>Program Keahlian</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.program_keahlian ?? ''}</td>
+                                        <td colSpan={3} style={styles.identityDate}>
+                                            Mulai: {formatDate(report.tanggal_mulai)}
                                         </td>
-                                        <td style={styles.identityColumn}>
-                                            <IdentityTable labelWidth="95px">
-                                                <IdentityRow label="Tempat PKL" value={report.tempat_pkl} labelWidth="95px" />
-                                                <tr>
-                                                    <td style={{ ...styles.identityLabel, width: '95px' }}>Tanggal PKL</td>
-                                                    <td style={styles.identityColon}>:</td>
-                                                    <td style={styles.dateValue}>
-                                                        <div>Mulai: {formatDate(report.tanggal_mulai)}</div>
-                                                        <div>Selesai: {formatDate(report.tanggal_selesai)}</div>
-                                                    </td>
-                                                </tr>
-                                                <IdentityRow label="Nama Instruktur" value={report.nama_instruktur} labelWidth="95px" />
-                                            </IdentityTable>
+                                    </tr>
+                                    <tr>
+                                        <td style={styles.identityLabel}>Konsentrasi Keahlian</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.konsentrasi_keahlian ?? ''}</td>
+                                        <td colSpan={3} style={styles.identityDate}>
+                                            Selesai: {formatDate(report.tanggal_selesai)}
                                         </td>
+                                    </tr>
+                                    <tr>
+                                        <td style={styles.identityLabel}>Nama Pembimbing</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.nama_pembimbing ?? ''}</td>
+                                        <td style={styles.identityLabel}>Nama Instruktur</td>
+                                        <td style={styles.identityColon}>:</td>
+                                        <td style={styles.identityValue}>{report.nama_instruktur ?? ''}</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -419,7 +432,10 @@ export default function RaporPklPrint({
                                 </table>
                             </div>
 
-                            <table className="report-table report-data-table parent-response-table">
+                            <table
+                                className="report-table report-data-table parent-response-table"
+                                style={{ marginTop: '12px' }}
+                            >
                                 <thead>
                                     <tr>
                                         <th style={styles.sectionHeader}>Tanggapan Orang Tua/Wali</th>
@@ -483,29 +499,6 @@ export default function RaporPklPrint({
                 })}
             </main>
         </>
-    );
-}
-
-function IdentityTable({ children, labelWidth }) {
-    return (
-        <table className="report-table" style={styles.identityRows}>
-            <colgroup>
-                <col style={{ width: labelWidth }} />
-                <col style={{ width: '10px' }} />
-                <col />
-            </colgroup>
-            <tbody>{children}</tbody>
-        </table>
-    );
-}
-
-function IdentityRow({ label, value, labelWidth = '135px' }) {
-    return (
-        <tr>
-            <td style={{ ...styles.identityLabel, width: labelWidth }}>{label}</td>
-            <td style={styles.identityColon}>:</td>
-            <td style={styles.identityValue}>{value ?? ''}</td>
-        </tr>
     );
 }
 

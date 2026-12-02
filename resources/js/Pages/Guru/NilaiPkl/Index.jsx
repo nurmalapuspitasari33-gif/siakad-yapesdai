@@ -1,10 +1,25 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 const tpNumbers = [1, 2, 3, 4];
+const gridPasteKeys = [
+    null, null, null,
+    ...tpNumbers.flatMap((number) => [`tp${number}_skor`, `tp${number}_deskripsi`]),
+    'catatan_pkl',
+    'tanggal_mulai',
+    'tanggal_selesai',
+    'tempat_pkl',
+    'nama_pembimbing',
+    'nama_instruktur',
+    'sakit',
+    'izin',
+    'tanpa_keterangan',
+    null,
+];
 
 function makeInitialRecords(siswas, deskripsiDefault) {
     return siswas.map((siswa) => {
@@ -67,6 +82,50 @@ export default function NilaiPklIndex({
         form.setData('records', form.data.records.map((record, index) =>
             index === recordIndex ? { ...record, [key]: value } : record,
         ));
+    };
+
+    const fillDefaultDescriptions = () => {
+        form.setData('records', form.data.records.map((record) => ({
+            ...record,
+            ...Object.fromEntries(tpNumbers.map((number) => [
+                `tp${number}_deskripsi`,
+                deskripsiDefault[number] ?? '',
+            ])),
+        })));
+    };
+
+    const pasteGridValues = (event, startRow, startColumn) => {
+        const pastedText = event.clipboardData.getData('text/plain');
+        if (!pastedText) {
+            return;
+        }
+
+        event.preventDefault();
+        const rows = pastedText.replace(/\r\n?/g, '\n').split('\n');
+        if (rows[rows.length - 1] === '') {
+            rows.pop();
+        }
+
+        const records = form.data.records.map((record) => ({ ...record }));
+        rows.forEach((row, rowOffset) => {
+            const recordIndex = startRow + rowOffset;
+            if (!records[recordIndex]) {
+                return;
+            }
+
+            row.split('\t').forEach((value, columnOffset) => {
+                const field = gridPasteKeys[startColumn + columnOffset];
+                if (!field) {
+                    return;
+                }
+
+                records[recordIndex][field] = field.startsWith('tanggal_')
+                    ? normalizePastedDate(value)
+                    : value;
+            });
+        });
+
+        form.setData('records', records);
     };
 
     const saveRecords = (event) => {
@@ -174,163 +233,108 @@ export default function NilaiPklIndex({
                                 <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-600">
                                     Belum ada siswa aktif di kelas {kelas.nama_kelas}.
                                 </p>
-                            ) : form.data.records.map((record, index) => {
-                                const siswa = siswas[index];
-
-                                return (
-                                    <section key={siswa.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                                        <div className="mb-5 flex flex-col gap-1 border-b border-slate-100 pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-                                            <h2 className="font-bold text-slate-900">{siswa.nama_lengkap}</h2>
-                                            <p className="tabular-nums text-sm text-slate-600">NISN {siswa.nisn || 'Belum diisi'}</p>
+                            ) : (
+                                <>
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <InputError message={form.errors.records} />
+                                        <div className="flex flex-wrap gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={fillDefaultDescriptions}
+                                                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Isi Deskripsi Default
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={form.processing}
+                                                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-blue px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {form.processing ? 'Menyimpan...' : 'Simpan Semua'}
+                                            </button>
                                         </div>
+                                    </div>
 
-                                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                                            <Field
-                                                id={`tempat-pkl-${siswa.id}`}
-                                                label="Tempat PKL"
-                                                value={record.tempat_pkl}
-                                                onChange={(value) => updateRecord(index, 'tempat_pkl', value)}
-                                                error={form.errors[`records.${index}.tempat_pkl`]}
-                                            />
-                                            <Field
-                                                id={`nama-pembimbing-${siswa.id}`}
-                                                label="Nama Pembimbing"
-                                                value={record.nama_pembimbing}
-                                                onChange={(value) => updateRecord(index, 'nama_pembimbing', value)}
-                                                error={form.errors[`records.${index}.nama_pembimbing`]}
-                                            />
-                                            <Field
-                                                id={`nama-instruktur-${siswa.id}`}
-                                                label="Nama Instruktur"
-                                                value={record.nama_instruktur}
-                                                onChange={(value) => updateRecord(index, 'nama_instruktur', value)}
-                                                error={form.errors[`records.${index}.nama_instruktur`]}
-                                            />
-                                            <Field
-                                                id={`tanggal-mulai-${siswa.id}`}
-                                                label="Tanggal Mulai"
-                                                type="date"
-                                                value={record.tanggal_mulai}
-                                                onChange={(value) => updateRecord(index, 'tanggal_mulai', value)}
-                                                error={form.errors[`records.${index}.tanggal_mulai`]}
-                                            />
-                                            <Field
-                                                id={`tanggal-selesai-${siswa.id}`}
-                                                label="Tanggal Selesai"
-                                                type="date"
-                                                value={record.tanggal_selesai}
-                                                onChange={(value) => updateRecord(index, 'tanggal_selesai', value)}
-                                                error={form.errors[`records.${index}.tanggal_selesai`]}
-                                            />
-                                        </div>
+                                    <div className="overflow-x-auto border border-slate-300">
+                                        <table className="min-w-max border-collapse text-left text-xs" aria-label="Leger input nilai PKL">
+                                            <PklLegerTableHeader />
+                                            <tbody>
+                                                {form.data.records.map((record, index) => {
+                                                    const siswa = siswas[index];
+                                                    let columnIndex = 3;
 
-                                        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                                            {tpNumbers.map((number) => (
-                                                <div key={number} className="rounded-xl border border-slate-200 p-4">
-                                                    <h3 className="mb-3 text-sm font-semibold text-brand-navy">
-                                                        Tujuan Pembelajaran {number}
-                                                    </h3>
-                                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                                                        <div>
-                                                            <label
-                                                                htmlFor={`tp${number}-skor-${siswa.id}`}
-                                                                className="mb-2 block text-sm font-medium text-slate-700"
-                                                            >
-                                                                Skor
-                                                            </label>
-                                                            <input
-                                                                id={`tp${number}-skor-${siswa.id}`}
-                                                                type="number"
-                                                                min="0"
-                                                                max="100"
-                                                                value={record[`tp${number}_skor`]}
-                                                                onChange={(event) => updateRecord(index, `tp${number}_skor`, event.target.value)}
-                                                                className="block min-h-11 w-full rounded-lg border-slate-300 text-sm tabular-nums focus:border-brand-blue focus:ring-brand-blue"
+                                                    return (
+                                                        <tr key={siswa.id} className="bg-white">
+                                                            <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-2 py-1 text-center">{index + 1}</td>
+                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
+                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
+                                                            {tpNumbers.flatMap((number) => {
+                                                                const scoreColumn = columnIndex;
+                                                                const descriptionColumn = columnIndex + 1;
+                                                                columnIndex += 2;
+
+                                                                return [
+                                                                    <EditableCell
+                                                                        key={`tp${number}-score`}
+                                                                        rowIndex={index}
+                                                                        columnIndex={scoreColumn}
+                                                                        field={`tp${number}_skor`}
+                                                                        value={record[`tp${number}_skor`]}
+                                                                        error={form.errors[`records.${index}.tp${number}_skor`]}
+                                                                        onChange={updateRecord}
+                                                                        onPaste={pasteGridValues}
+                                                                    />,
+                                                                    <EditableCell
+                                                                        key={`tp${number}-description`}
+                                                                        rowIndex={index}
+                                                                        columnIndex={descriptionColumn}
+                                                                        field={`tp${number}_deskripsi`}
+                                                                        value={record[`tp${number}_deskripsi`]}
+                                                                        error={form.errors[`records.${index}.tp${number}_deskripsi`]}
+                                                                        onChange={updateRecord}
+                                                                        onPaste={pasteGridValues}
+                                                                    />,
+                                                                ];
+                                                            })}
+                                                            <EditableCell
+                                                                rowIndex={index}
+                                                                columnIndex={11}
+                                                                field="catatan_pkl"
+                                                                value={record.catatan_pkl}
+                                                                error={form.errors[`records.${index}.catatan_pkl`]}
+                                                                onChange={updateRecord}
+                                                                onPaste={pasteGridValues}
                                                             />
-                                                            <InputError message={form.errors[`records.${index}.tp${number}_skor`]} className="mt-2" />
-                                                        </div>
-                                                        <div>
-                                                            <label
-                                                                htmlFor={`tp${number}-deskripsi-${siswa.id}`}
-                                                                className="mb-2 block text-sm font-medium text-slate-700"
-                                                            >
-                                                                Deskripsi
-                                                            </label>
-                                                            <textarea
-                                                                id={`tp${number}-deskripsi-${siswa.id}`}
-                                                                rows="3"
-                                                                maxLength="5000"
-                                                                value={record[`tp${number}_deskripsi`]}
-                                                                onChange={(event) => updateRecord(index, `tp${number}_deskripsi`, event.target.value)}
-                                                                className="block w-full rounded-lg border-slate-300 text-sm leading-5 focus:border-brand-blue focus:ring-brand-blue"
-                                                            />
-                                                            <InputError message={form.errors[`records.${index}.tp${number}_deskripsi`]} className="mt-2" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                            <div>
-                                                <label htmlFor={`catatan-pkl-${siswa.id}`} className="mb-2 block text-sm font-semibold text-slate-800">
-                                                    Catatan PKL
-                                                </label>
-                                                <textarea
-                                                    id={`catatan-pkl-${siswa.id}`}
-                                                    rows="3"
-                                                    maxLength="5000"
-                                                    value={record.catatan_pkl}
-                                                    onChange={(event) => updateRecord(index, 'catatan_pkl', event.target.value)}
-                                                    className="block w-full rounded-lg border-slate-300 text-sm leading-5 focus:border-brand-blue focus:ring-brand-blue"
-                                                />
-                                                <InputError message={form.errors[`records.${index}.catatan_pkl`]} className="mt-2" />
-                                            </div>
-                                            <fieldset>
-                                                <legend className="mb-2 text-sm font-semibold text-slate-800">Ketidakhadiran PKL</legend>
-                                                <div className="grid grid-cols-3 gap-3">
-                                                    {[
-                                                        ['sakit', 'Sakit'],
-                                                        ['izin', 'Izin'],
-                                                        ['tanpa_keterangan', 'Tanpa keterangan'],
-                                                    ].map(([key, label]) => (
-                                                        <div key={key}>
-                                                            <label
-                                                                htmlFor={`${key}-pkl-${siswa.id}`}
-                                                                className="mb-2 block min-h-10 text-sm text-slate-700"
-                                                            >
-                                                                {label}
-                                                            </label>
-                                                            <input
-                                                                id={`${key}-pkl-${siswa.id}`}
-                                                                type="number"
-                                                                min="0"
-                                                                max="365"
-                                                                value={record[key]}
-                                                                onChange={(event) => updateRecord(index, key, event.target.value)}
-                                                                className="block min-h-11 w-full rounded-lg border-slate-300 text-sm tabular-nums focus:border-brand-blue focus:ring-brand-blue"
-                                                            />
-                                                            <InputError message={form.errors[`records.${index}.${key}`]} className="mt-2" />
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </fieldset>
-                                        </div>
-                                    </section>
-                                );
-                            })}
-
-                            {siswas.length > 0 && (
-                                <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-slate-200 bg-slate-50/95 p-3 sm:flex-row sm:items-center sm:justify-between sm:rounded-xl">
-                                    <InputError message={form.errors.records} />
-                                    <button
-                                        type="submit"
-                                        disabled={form.processing}
-                                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        {form.processing ? 'Menyimpan...' : 'Simpan Nilai PKL'}
-                                    </button>
-                                </div>
+                                                            {[
+                                                                ['tanggal_mulai', 'date'],
+                                                                ['tanggal_selesai', 'date'],
+                                                                ['tempat_pkl'],
+                                                                ['nama_pembimbing'],
+                                                                ['nama_instruktur'],
+                                                                ['sakit', 'number'],
+                                                                ['izin', 'number'],
+                                                                ['tanpa_keterangan', 'number'],
+                                                            ].map(([field, type], fieldIndex) => (
+                                                                <EditableCell
+                                                                    key={field}
+                                                                    rowIndex={index}
+                                                                    columnIndex={12 + fieldIndex}
+                                                                    field={field}
+                                                                    type={type}
+                                                                    value={record[field]}
+                                                                    error={form.errors[`records.${index}.${field}`]}
+                                                                    onChange={updateRecord}
+                                                                    onPaste={pasteGridValues}
+                                                                />
+                                                            ))}
+                                                            <td className="border-r border-b border-slate-300 px-2 py-1 text-slate-500">—</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
                             )}
                         </form>
                     </>
@@ -349,18 +353,77 @@ export default function NilaiPklIndex({
     );
 }
 
-function Field({ id, label, type = 'text', value, onChange, error }) {
+function EditableCell({
+    rowIndex,
+    columnIndex,
+    field,
+    type = 'text',
+    value,
+    error,
+    onChange,
+    onPaste,
+}) {
     return (
-        <div>
-            <label htmlFor={id} className="mb-2 block text-sm font-medium text-slate-700">{label}</label>
+        <td className="p-0 align-top">
             <input
-                id={id}
                 type={type}
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                min={type === 'number' ? '0' : undefined}
+                max={field.endsWith('_skor') ? '100' : undefined}
+                maxLength={type === 'text' && (field.endsWith('_deskripsi') || field === 'catatan_pkl') ? 5000 : undefined}
+                value={value ?? ''}
+                aria-label={field.replaceAll('_', ' ')}
+                aria-invalid={Boolean(error)}
+                title={error || undefined}
+                data-grid-row={rowIndex}
+                data-grid-column={columnIndex}
+                onChange={(event) => onChange(rowIndex, field, event.target.value)}
+                onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
+                className="block h-9 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
             />
-            <InputError message={error} className="mt-2" />
-        </div>
+            {error && <span className="block max-w-[280px] px-1 text-[10px] text-rose-700">{error}</span>}
+        </td>
     );
+}
+
+function normalizePastedDate(value) {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        return text;
+    }
+
+    const numericDate = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (numericDate) {
+        const [, day, month, year] = numericDate;
+        return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    }
+
+    const namedDate = text.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/i);
+    if (namedDate) {
+        const months = {
+            jan: '01', januari: '01', january: '01',
+            feb: '02', februari: '02', february: '02',
+            mar: '03', maret: '03', march: '03',
+            apr: '04', april: '04',
+            mei: '05', may: '05',
+            jun: '06', juni: '06', june: '06',
+            jul: '07', juli: '07', july: '07',
+            agu: '08', agustus: '08', aug: '08', august: '08',
+            sep: '09', september: '09',
+            okt: '10', oktober: '10', oct: '10', october: '10',
+            nov: '11', november: '11',
+            des: '12', desember: '12', dec: '12', december: '12',
+        };
+        const [, day, monthName, year] = namedDate;
+        const month = months[monthName.toLowerCase()];
+        if (month) {
+            return `${year}-${month}-${day.padStart(2, '0')}`;
+        }
+    }
+
+    const serialDate = Number(text);
+    if (Number.isInteger(serialDate) && serialDate >= 20000 && serialDate <= 80000) {
+        return new Date(Date.UTC(1899, 11, 30) + serialDate * 86400000).toISOString().slice(0, 10);
+    }
+
+    return value;
 }

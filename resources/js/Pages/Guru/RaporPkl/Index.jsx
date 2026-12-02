@@ -1,5 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -44,6 +45,29 @@ export default function RaporPklIndex({
         form.setData('catatan', form.data.catatan.map((note, noteIndex) =>
             noteIndex === index ? { ...note, catatan_wali_kelas: value } : note,
         ));
+    };
+
+    const pasteNotes = (event, startIndex) => {
+        const pastedText = event.clipboardData.getData('text/plain');
+        if (!pastedText) {
+            return;
+        }
+
+        event.preventDefault();
+        const rows = pastedText.replace(/\r\n?/g, '\n').split('\n');
+        if (rows[rows.length - 1] === '') {
+            rows.pop();
+        }
+
+        const notes = form.data.catatan.map((note) => ({ ...note }));
+        rows.forEach((row, rowOffset) => {
+            const noteIndex = startIndex + rowOffset;
+            if (notes[noteIndex]) {
+                notes[noteIndex].catatan_wali_kelas = row.split('\t')[0].slice(0, MAX_WALI_CLASS_NOTE_LENGTH);
+            }
+        });
+
+        form.setData('catatan', notes);
     };
 
     const saveNotes = (event) => {
@@ -107,103 +131,72 @@ export default function RaporPklIndex({
                 {kelas ? (
                     siswas.length > 0 ? (
                         <form onSubmit={saveNotes} className="flex flex-col gap-4">
-                            {siswas.map((siswa, index) => {
-                                const nilai = siswa.nilai_pkl ?? {};
-                                const note = form.data.catatan[index]?.catatan_wali_kelas ?? '';
-                                const noteError = form.errors[`catatan.${index}.catatan_wali_kelas`];
-                                const noteHintId = `catatan-wali-pkl-${siswa.id}-hint`;
-                                const noteErrorId = `catatan-wali-pkl-${siswa.id}-error`;
+                            <InputError message={form.errors.catatan} />
+                            <div className="overflow-x-auto border border-slate-300">
+                                <table className="min-w-max border-collapse text-left text-xs" aria-label="Leger Rapor PKL">
+                                    <PklLegerTableHeader />
+                                    <tbody>
+                                        {siswas.map((siswa, index) => {
+                                            const nilai = siswa.nilai_pkl ?? {};
+                                            const note = form.data.catatan[index]?.catatan_wali_kelas ?? '';
+                                            const noteError = form.errors[`catatan.${index}.catatan_wali_kelas`];
 
-                                return (
-                                    <article key={siswa.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                                        <header className="mb-4 flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-                                            <div>
-                                                <h2 className="font-bold text-slate-900">{siswa.nama_lengkap}</h2>
-                                                <p className="mt-1 tabular-nums text-sm text-slate-600">NISN {siswa.nisn || 'Belum diisi'}</p>
-                                            </div>
-                                            <Link
-                                                href={route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: siswa.id })}
-                                                target="_blank"
-                                                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue px-4 py-2 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                                            >
-                                                Cetak Rapor Siswa
-                                            </Link>
-                                        </header>
-
-                                        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                                            <ReadOnlyValue label="Tempat PKL" value={nilai.tempat_pkl} />
-                                            <ReadOnlyValue label="Tanggal PKL" value={formatDateRange(nilai.tanggal_mulai, nilai.tanggal_selesai)} />
-                                            <ReadOnlyValue label="Pembimbing" value={nilai.nama_pembimbing} />
-                                            <ReadOnlyValue label="Instruktur" value={nilai.nama_instruktur} />
-                                        </dl>
-
-                                        <div className="mt-5 overflow-x-auto">
-                                            <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
-                                                <thead>
-                                                    <tr className="border-b border-slate-200 text-slate-600">
-                                                        <th scope="col" className="px-3 py-2 font-semibold">Tujuan</th>
-                                                        { [1, 2, 3, 4].map((number) => (
-                                                            <th key={number} scope="col" className="px-3 py-2 text-center font-semibold">
-                                                                TP {number}
-                                                            </th>
-                                                        )) }
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <tr className="border-b border-slate-100">
-                                                        <th scope="row" className="px-3 py-2 font-medium text-slate-700">Skor</th>
-                                                        {[1, 2, 3, 4].map((number) => (
-                                                            <td key={number} className="px-3 py-2 text-center tabular-nums text-slate-800">
-                                                                {nilai[`tp${number}_skor`] ?? 'Belum diisi'}
-                                                            </td>
-                                                        ))}
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        <p className="mt-3 text-xs leading-5 text-slate-600">
-                                            Ketidakhadiran PKL: <span className="tabular-nums">Sakit {nilai.sakit ?? 0}, Izin {nilai.izin ?? 0}, Tanpa keterangan {nilai.tanpa_keterangan ?? 0}</span>
-                                        </p>
-
-                                        <div className="mt-5">
-                                            <label
-                                                htmlFor={`catatan-wali-pkl-${siswa.id}`}
-                                                className="mb-2 block text-sm font-semibold text-slate-800"
-                                            >
-                                                Catatan Wali Kelas
-                                            </label>
-                                            <textarea
-                                                id={`catatan-wali-pkl-${siswa.id}`}
-                                                rows="3"
-                                                maxLength={MAX_WALI_CLASS_NOTE_LENGTH}
-                                                aria-invalid={Boolean(noteError)}
-                                                aria-describedby={`${noteHintId}${noteError ? ` ${noteErrorId}` : ''}`}
-                                                value={note}
-                                                onChange={(event) => updateNote(index, event.target.value)}
-                                                className="block w-full rounded-lg border-slate-300 text-sm leading-5 focus:border-brand-blue focus:ring-brand-blue"
-                                            />
-                                            <p
-                                                id={noteHintId}
-                                                className={`mt-1 text-xs ${
-                                                    note.length > MAX_WALI_CLASS_NOTE_LENGTH
-                                                        ? 'text-rose-700'
-                                                        : 'text-slate-600'
-                                                }`}
-                                            >
-                                                Maksimal {MAX_WALI_CLASS_NOTE_LENGTH} karakter. {note.length}/{MAX_WALI_CLASS_NOTE_LENGTH}
-                                            </p>
-                                            <InputError
-                                                id={noteErrorId}
-                                                message={noteError}
-                                                className="mt-2"
-                                            />
-                                        </div>
-                                    </article>
-                                );
-                            })}
+                                            return (
+                                                <tr key={siswa.id} className="bg-white">
+                                                    <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-2 py-1 text-center">{index + 1}</td>
+                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1" style={{ left: '40px' }}>
+                                                        <div>{siswa.nama_lengkap}</div>
+                                                        <Link
+                                                            href={route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: siswa.id })}
+                                                            target="_blank"
+                                                            className="text-[10px] font-semibold text-brand-blue underline"
+                                                        >
+                                                            Cetak Rapor Siswa
+                                                        </Link>
+                                                    </td>
+                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
+                                                    {[1, 2, 3, 4].flatMap((number) => [
+                                                        <td key={`tp${number}-score`} className="border-r border-b border-slate-300 px-2 py-1 text-center tabular-nums">
+                                                            {nilai[`tp${number}_skor`] ?? ''}
+                                                        </td>,
+                                                        <td key={`tp${number}-description`} className="border-r border-b border-slate-300 px-2 py-1">
+                                                            {nilai[`tp${number}_deskripsi`] ?? ''}
+                                                        </td>,
+                                                    ])}
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.catatan_pkl ?? ''}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{formatDate(nilai.tanggal_mulai)}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{formatDate(nilai.tanggal_selesai)}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.tempat_pkl ?? ''}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.nama_pembimbing ?? ''}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.nama_instruktur ?? ''}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.sakit ?? 0}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.izin ?? 0}</td>
+                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.tanpa_keterangan ?? 0}</td>
+                                                    <td className="min-w-[240px] border-r border-b border-slate-300 p-0 align-top">
+                                                        <input
+                                                            type="text"
+                                                            maxLength={MAX_WALI_CLASS_NOTE_LENGTH}
+                                                            aria-label={`Catatan Wali Kelas ${siswa.nama_lengkap}`}
+                                                            aria-invalid={Boolean(noteError)}
+                                                            title={noteError || undefined}
+                                                            value={note}
+                                                            onChange={(event) => updateNote(index, event.target.value)}
+                                                            onPaste={(event) => pasteNotes(event, index)}
+                                                            className="block h-9 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                                                        />
+                                                        <span className="block px-1 text-[10px] text-slate-500">
+                                                            {note.length}/{MAX_WALI_CLASS_NOTE_LENGTH}
+                                                        </span>
+                                                        {noteError && <span className="block px-1 text-[10px] text-rose-700">{noteError}</span>}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
 
                             <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-slate-200 bg-slate-50/95 p-3 sm:flex-row sm:items-center sm:justify-between sm:rounded-xl">
-                                <InputError message={form.errors.catatan} />
                                 <button
                                     type="submit"
                                     disabled={form.processing}
@@ -231,26 +224,9 @@ export default function RaporPklIndex({
     );
 }
 
-function ReadOnlyValue({ label, value }) {
-    return (
-        <div>
-            <dt className="text-xs font-medium text-slate-600">{label}</dt>
-            <dd className="mt-1 break-words font-medium text-slate-900">{value || 'Belum diisi Kaprog'}</dd>
-        </div>
-    );
-}
-
-function formatDateRange(start, end) {
-    if (!start && !end) {
-        return null;
-    }
-
-    return `${formatDate(start)} sampai ${formatDate(end)}`;
-}
-
 function formatDate(value) {
     if (!value) {
-        return 'Belum diisi';
+        return '';
     }
 
     return new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
