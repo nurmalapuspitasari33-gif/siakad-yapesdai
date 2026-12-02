@@ -20,7 +20,21 @@ export default function SertifikatPklPrint({
 
         let timer;
         let cancelled = false;
-        document.fonts.ready.then(() => {
+        const backgroundImagesReady = Promise.all(
+            Array.from(document.querySelectorAll('.certificate-sheet img')).map((image) => {
+                if (image.complete) {
+                    return Promise.resolve();
+                }
+
+                return new Promise((resolve) => {
+                    const finish = () => resolve();
+                    image.addEventListener('load', finish, { once: true });
+                    image.addEventListener('error', finish, { once: true });
+                });
+            }),
+        );
+
+        Promise.all([document.fonts.ready, backgroundImagesReady]).then(() => {
             if (!cancelled) {
                 timer = window.setTimeout(() => window.print(), 800);
             }

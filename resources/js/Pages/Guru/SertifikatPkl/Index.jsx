@@ -32,6 +32,54 @@ export default function SertifikatPklIndex({
         layout_depan: settings.layout_depan ?? {},
         layout_belakang: settings.layout_belakang ?? {},
     });
+    const [frontBackgroundPreview, setFrontBackgroundPreview] = useState(settings.bg_sertifikat_depan_url ?? null);
+    const [backBackgroundPreview, setBackBackgroundPreview] = useState(settings.bg_sertifikat_belakang_url ?? null);
+    const [customFontPreviewUrl, setCustomFontPreviewUrl] = useState(settings.custom_font_url ?? null);
+
+    useEffect(() => {
+        const file = form.data.bg_sertifikat_depan;
+
+        if (!file) {
+            setFrontBackgroundPreview(settings.bg_sertifikat_depan_url ?? null);
+
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(file);
+        setFrontBackgroundPreview(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [form.data.bg_sertifikat_depan, settings.bg_sertifikat_depan_url]);
+
+    useEffect(() => {
+        const file = form.data.bg_sertifikat_belakang;
+
+        if (!file) {
+            setBackBackgroundPreview(settings.bg_sertifikat_belakang_url ?? null);
+
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(file);
+        setBackBackgroundPreview(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [form.data.bg_sertifikat_belakang, settings.bg_sertifikat_belakang_url]);
+
+    useEffect(() => {
+        const file = form.data.custom_font;
+
+        if (!file) {
+            setCustomFontPreviewUrl(settings.custom_font_url ?? null);
+
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(file);
+        setCustomFontPreviewUrl(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [form.data.custom_font, settings.custom_font_url]);
 
     useEffect(() => {
         form.setData({
@@ -103,11 +151,17 @@ export default function SertifikatPklIndex({
                         </label>
                     </div>
 
-                    {settings.custom_font_url && (
+                    {customFontPreviewUrl && (
                         <style>{`
                             @font-face {
                                 font-family: "Certificate Custom";
-                                src: url("${settings.custom_font_url}") format("${settings.custom_font_format}");
+                                src: url("${customFontPreviewUrl}") format("${
+                                    form.data.custom_font?.name.toLowerCase().endsWith('.woff2')
+                                        ? 'woff2'
+                                        : form.data.custom_font
+                                            ? 'truetype'
+                                            : settings.custom_font_format
+                                }");
                                 font-display: swap;
                             }
                         `}</style>
@@ -228,8 +282,8 @@ export default function SertifikatPklIndex({
                                 belakang: form.data.layout_belakang,
                             }}
                             background={{
-                                depan: settings.bg_sertifikat_depan_url,
-                                belakang: settings.bg_sertifikat_belakang_url,
+                                depan: frontBackgroundPreview,
+                                belakang: backBackgroundPreview,
                             }}
                             certificate={{
                                 id: 'preview',
@@ -251,7 +305,7 @@ export default function SertifikatPklIndex({
                                 rata_rata: 90,
                                 predikat: 'Sangat Baik (SB)',
                             }}
-                            hasCustomFont={Boolean(settings.custom_font_url || form.data.custom_font)}
+                            hasCustomFont={Boolean(customFontPreviewUrl)}
                             errors={form.errors}
                             onLayoutChange={(side, layout) => form.setData(`layout_${side}`, layout)}
                         />

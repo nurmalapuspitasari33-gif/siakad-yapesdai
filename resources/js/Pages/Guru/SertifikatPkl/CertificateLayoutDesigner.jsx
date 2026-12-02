@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 
 const FRONT_ELEMENTS = [
+    { id: 'certificate_title', label: 'Judul Sertifikat' },
     { id: 'certificate_number', label: 'Nomor Sertifikat' },
+    { id: 'given_label', label: 'Label Penerima' },
     { id: 'student_name', label: 'Nama Siswa' },
     { id: 'details', label: 'Blok Keterangan' },
     { id: 'principal_signature', label: 'TTD Kepala Sekolah' },
@@ -46,6 +48,7 @@ function blockStyle(block, editable) {
             : `${style.font_size ?? 12}pt`,
         fontWeight: style.bold ? 700 : 400,
         fontStyle: style.italic ? 'italic' : 'normal',
+        textDecoration: style.underline ? 'underline' : 'none',
         color: style.color ?? '#211b12',
         textAlign: style.text_align ?? 'left',
     };
@@ -53,15 +56,14 @@ function blockStyle(block, editable) {
 
 function FrontElementContent({ id, certificate }) {
     switch (id) {
+        case 'certificate_title':
+            return <h2>SERTIFIKAT PKL</h2>;
         case 'certificate_number':
             return <p>No. {certificate.nomor_sertifikat}</p>;
+        case 'given_label':
+            return <p>diberikan kepada :</p>;
         case 'student_name':
-            return (
-                <>
-                    <p>diberikan kepada :</p>
-                    <h2>{certificate.nama_siswa}</h2>
-                </>
-            );
+            return <h2>{certificate.nama_siswa}</h2>;
         case 'details':
             return (
                 <>
@@ -77,7 +79,7 @@ function FrontElementContent({ id, certificate }) {
                 <>
                     <p>Kepala Sekolah</p>
                     <span className="certificate-signature-space" />
-                    <strong>Mochammad Habibulloh, M.Pd.</strong>
+                    <p>Mochammad Habibulloh, M.Pd.</p>
                 </>
             );
         case 'instructor_signature':
@@ -86,7 +88,7 @@ function FrontElementContent({ id, certificate }) {
                     <p>{certificate.tempat_terbit}, {certificate.tanggal_sertifikat}</p>
                     <p>Pimpinan</p>
                     <span className="certificate-signature-space" />
-                    <strong>{certificate.nama_instruktur}</strong>
+                    <p>{certificate.nama_instruktur}</p>
                 </>
             );
         default:
@@ -98,11 +100,14 @@ function BackElementContent({ id, certificate }) {
     switch (id) {
         case 'heading_identity':
             return (
-                <div className="certificate-identity">
-                    <p><strong>Nama</strong><span>:</span>{certificate.nama_siswa}</p>
-                    <p><strong>Konsentrasi Keahlian</strong><span>:</span>{certificate.konsentrasi_keahlian}</p>
-                    <p><strong>Tempat PKL</strong><span>:</span>{certificate.tempat_pkl}</p>
-                </div>
+                <>
+                    <h2 className="certificate-back-heading">NILAI PRAKTIK KERJA LAPANGAN</h2>
+                    <div className="certificate-identity">
+                        <p><strong>Nama</strong><span>:</span>{certificate.nama_siswa}</p>
+                        <p><strong>Konsentrasi Keahlian</strong><span>:</span>{certificate.konsentrasi_keahlian}</p>
+                        <p><strong>Tempat PKL</strong><span>:</span>{certificate.tempat_pkl}</p>
+                    </div>
+                </>
             );
         case 'score_table':
             return (
@@ -213,13 +218,21 @@ export function CertificateLayoutSheet({
         >
             <article
                 className={`certificate-sheet certificate-${side}`}
-                style={background ? { backgroundImage: `url("${background}")` } : undefined}
                 onClick={editable ? (event) => {
                     if (event.target === event.currentTarget) {
                         onClearSelection();
                     }
                 } : undefined}
             >
+                {background && (
+                    <img
+                        src={background}
+                        alt=""
+                        aria-hidden="true"
+                        draggable="false"
+                        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-fill"
+                    />
+                )}
                 {elements.map((element) => (
                     <LayoutBlock
                         key={element.id}
@@ -444,6 +457,15 @@ export default function CertificateLayoutDesigner({
                             title="Miring"
                         >
                             I
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={Boolean(selectedStyle.underline)}
+                            onClick={() => updateStyle('underline', !selectedStyle.underline)}
+                            className="certificate-format-button underline"
+                            title="Garis bawah"
+                        >
+                            U
                         </button>
                         <label className="text-xs font-medium text-slate-600">
                             Warna

@@ -279,6 +279,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
         Route::get('sertifikat-pkl', [SertifikatPklController::class, 'index'])->name('sertifikat-pkl.index');
         Route::post('sertifikat-pkl/pengaturan', [SertifikatPklController::class, 'updateSettings'])
             ->name('sertifikat-pkl.pengaturan.update');
+        Route::get('sertifikat-pkl/asset/{kelasId}/{asset}', [SertifikatPklController::class, 'asset'])
+            ->whereNumber('kelasId')
+            ->whereIn('asset', ['depan', 'belakang', 'font'])
+            ->name('sertifikat-pkl.asset');
         Route::get('sertifikat-pkl/cetak', [SertifikatPklController::class, 'print'])
             ->name('sertifikat-pkl.cetak');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
