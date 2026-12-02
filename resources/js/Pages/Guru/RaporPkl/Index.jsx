@@ -1,6 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
+import PklLegerTableHeader, { PKL_LEGER_TABLE_WIDTH } from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -133,7 +133,11 @@ export default function RaporPklIndex({
                         <form onSubmit={saveNotes} className="flex flex-col gap-4">
                             <InputError message={form.errors.catatan} />
                             <div className="overflow-x-auto border border-slate-300">
-                                <table className="min-w-max border-collapse text-left text-xs" aria-label="Leger Rapor PKL">
+                                <table
+                                    className="table-fixed border-collapse text-left text-xs"
+                                    style={{ width: `${PKL_LEGER_TABLE_WIDTH}px` }}
+                                    aria-label="Leger Rapor PKL"
+                                >
                                     <PklLegerTableHeader />
                                     <tbody>
                                         {siswas.map((siswa, index) => {

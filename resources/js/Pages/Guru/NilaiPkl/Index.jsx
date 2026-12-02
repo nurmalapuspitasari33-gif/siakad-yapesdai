@@ -1,17 +1,15 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
+import PklLegerTableHeader, { PKL_LEGER_COMPACT_TABLE_WIDTH } from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const tpNumbers = [1, 2, 3, 4];
 const gridPasteKeys = [
     null, null, null,
-    ...tpNumbers.flatMap((number) => [`tp${number}_skor`, `tp${number}_deskripsi`]),
+    ...tpNumbers.map((number) => `tp${number}_skor`),
     'catatan_pkl',
-    'tanggal_mulai',
-    'tanggal_selesai',
     'tempat_pkl',
     'nama_pembimbing',
     'nama_instruktur',
@@ -44,6 +42,34 @@ function makeInitialRecords(siswas, deskripsiDefault) {
     });
 }
 
+function makeSharedInputs(records, deskripsiDefault) {
+    const firstValue = (field, fallback = '') => (
+        records.find((record) => record[field] !== '' && record[field] !== null && record[field] !== undefined)?.[field]
+        ?? fallback
+    );
+
+    return {
+        tanggal_mulai: firstValue('tanggal_mulai'),
+        tanggal_selesai: firstValue('tanggal_selesai'),
+        ...Object.fromEntries(tpNumbers.map((number) => [
+            `tp${number}_deskripsi`,
+            firstValue(`tp${number}_deskripsi`, deskripsiDefault[number] ?? ''),
+        ])),
+    };
+}
+
+function applySharedInputs(records, sharedInputs) {
+    return records.map((record) => ({
+        ...record,
+        tanggal_mulai: sharedInputs.tanggal_mulai,
+        tanggal_selesai: sharedInputs.tanggal_selesai,
+        ...Object.fromEntries(tpNumbers.map((number) => [
+            `tp${number}_deskripsi`,
+            sharedInputs[`tp${number}_deskripsi`],
+        ])),
+    }));
+}
+
 export default function NilaiPklIndex({
     kelasOptions = [],
     selectedKelasId = '',
@@ -53,6 +79,9 @@ export default function NilaiPklIndex({
     deskripsiDefault = {},
     konsentrasiDitugaskan = [],
 }) {
+    const [sharedInputs, setSharedInputs] = useState(() => (
+        makeSharedInputs(makeInitialRecords(siswas, deskripsiDefault), deskripsiDefault)
+    ));
     const form = useForm({
         kelas_id: selectedKelasId,
         records: makeInitialRecords(siswas, deskripsiDefault),
@@ -63,9 +92,12 @@ export default function NilaiPklIndex({
     });
 
     useEffect(() => {
+        const records = makeInitialRecords(siswas, deskripsiDefault);
+        const nextSharedInputs = makeSharedInputs(records, deskripsiDefault);
+        setSharedInputs(nextSharedInputs);
         form.setData({
             kelas_id: selectedKelasId,
-            records: makeInitialRecords(siswas, deskripsiDefault),
+            records: applySharedInputs(records, nextSharedInputs),
         });
         form.clearErrors();
         importForm.setData({ kelas_id: selectedKelasId, file: null });
@@ -84,14 +116,30 @@ export default function NilaiPklIndex({
         ));
     };
 
+    const updateSharedInput = (key, value) => {
+        const nextSharedInputs = { ...sharedInputs, [key]: value };
+        setSharedInputs(nextSharedInputs);
+        form.setData('records', applySharedInputs(form.data.records, nextSharedInputs));
+    };
+
+    const pasteSharedDate = (event, onChange) => {
+        const pastedText = event.clipboardData.getData('text/plain');
+        if (!pastedText) {
+            return;
+        }
+
+        event.preventDefault();
+        onChange(normalizePastedDate(pastedText.split(/\r?\n/)[0].split('\t')[0]));
+    };
+
     const fillDefaultDescriptions = () => {
-        form.setData('records', form.data.records.map((record) => ({
-            ...record,
-            ...Object.fromEntries(tpNumbers.map((number) => [
-                `tp${number}_deskripsi`,
-                deskripsiDefault[number] ?? '',
-            ])),
-        })));
+        const defaultDescriptions = Object.fromEntries(tpNumbers.map((number) => [
+            `tp${number}_deskripsi`,
+            deskripsiDefault[number] ?? '',
+        ]));
+        const nextSharedInputs = { ...sharedInputs, ...defaultDescriptions };
+        setSharedInputs(nextSharedInputs);
+        form.setData('records', applySharedInputs(form.data.records, nextSharedInputs));
     };
 
     const pasteGridValues = (event, startRow, startColumn) => {
@@ -235,16 +283,54 @@ export default function NilaiPklIndex({
                                 </p>
                             ) : (
                                 <>
-                                    <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <InputError message={form.errors.records} />
-                                        <div className="flex flex-wrap gap-2">
+                                    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                            <h2 className="font-semibold text-slate-900">Isian bersama untuk seluruh siswa</h2>
                                             <button
                                                 type="button"
                                                 onClick={fillDefaultDescriptions}
-                                                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                                className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                             >
                                                 Isi Deskripsi Default
                                             </button>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <SharedInput
+                                                id="tanggal-mulai-semua-pkl"
+                                                label="Tanggal Mulai PKL"
+                                                type="date"
+                                                value={sharedInputs.tanggal_mulai}
+                                                onChange={(value) => updateSharedInput('tanggal_mulai', value)}
+                                                onPasteDate={pasteSharedDate}
+                                                error={form.errors['records.0.tanggal_mulai']}
+                                            />
+                                            <SharedInput
+                                                id="tanggal-selesai-semua-pkl"
+                                                label="Tanggal Selesai PKL"
+                                                type="date"
+                                                value={sharedInputs.tanggal_selesai}
+                                                onChange={(value) => updateSharedInput('tanggal_selesai', value)}
+                                                onPasteDate={pasteSharedDate}
+                                                error={form.errors['records.0.tanggal_selesai']}
+                                            />
+                                        </div>
+                                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                            {tpNumbers.map((number) => (
+                                                <SharedInput
+                                                    key={number}
+                                                    id={`deskripsi-bersama-tp-${number}`}
+                                                    label={`Deskripsi TP ${number}`}
+                                                    value={sharedInputs[`tp${number}_deskripsi`]}
+                                                    onChange={(value) => updateSharedInput(`tp${number}_deskripsi`, value)}
+                                                    error={form.errors[`records.0.tp${number}_deskripsi`]}
+                                                />
+                                            ))}
+                                        </div>
+                                    </section>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <InputError message={form.errors.records} />
+                                        <div className="flex flex-wrap gap-2">
                                             <button
                                                 type="submit"
                                                 disabled={form.processing}
@@ -256,49 +342,37 @@ export default function NilaiPklIndex({
                                     </div>
 
                                     <div className="overflow-x-auto border border-slate-300">
-                                        <table className="min-w-max border-collapse text-left text-xs" aria-label="Leger input nilai PKL">
-                                            <PklLegerTableHeader />
+                                        <table
+                                            className="table-fixed border-collapse text-left text-xs"
+                                            style={{ width: `${PKL_LEGER_COMPACT_TABLE_WIDTH}px` }}
+                                            aria-label="Leger input nilai PKL"
+                                        >
+                                            <PklLegerTableHeader compact />
                                             <tbody>
                                                 {form.data.records.map((record, index) => {
                                                     const siswa = siswas[index];
-                                                    let columnIndex = 3;
 
                                                     return (
                                                         <tr key={siswa.id} className="bg-white">
                                                             <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-2 py-1 text-center">{index + 1}</td>
                                                             <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
                                                             <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
-                                                            {tpNumbers.flatMap((number) => {
-                                                                const scoreColumn = columnIndex;
-                                                                const descriptionColumn = columnIndex + 1;
-                                                                columnIndex += 2;
-
-                                                                return [
-                                                                    <EditableCell
-                                                                        key={`tp${number}-score`}
-                                                                        rowIndex={index}
-                                                                        columnIndex={scoreColumn}
-                                                                        field={`tp${number}_skor`}
-                                                                        value={record[`tp${number}_skor`]}
-                                                                        error={form.errors[`records.${index}.tp${number}_skor`]}
-                                                                        onChange={updateRecord}
-                                                                        onPaste={pasteGridValues}
-                                                                    />,
-                                                                    <EditableCell
-                                                                        key={`tp${number}-description`}
-                                                                        rowIndex={index}
-                                                                        columnIndex={descriptionColumn}
-                                                                        field={`tp${number}_deskripsi`}
-                                                                        value={record[`tp${number}_deskripsi`]}
-                                                                        error={form.errors[`records.${index}.tp${number}_deskripsi`]}
-                                                                        onChange={updateRecord}
-                                                                        onPaste={pasteGridValues}
-                                                                    />,
-                                                                ];
-                                                            })}
+                                                            {tpNumbers.map((number, numberIndex) => (
+                                                                <EditableCell
+                                                                    key={`tp${number}-score`}
+                                                                    rowIndex={index}
+                                                                    columnIndex={3 + numberIndex}
+                                                                    field={`tp${number}_skor`}
+                                                                    type="number"
+                                                                    value={record[`tp${number}_skor`]}
+                                                                    error={form.errors[`records.${index}.tp${number}_skor`]}
+                                                                    onChange={updateRecord}
+                                                                    onPaste={pasteGridValues}
+                                                                />
+                                                            ))}
                                                             <EditableCell
                                                                 rowIndex={index}
-                                                                columnIndex={11}
+                                                                columnIndex={7}
                                                                 field="catatan_pkl"
                                                                 value={record.catatan_pkl}
                                                                 error={form.errors[`records.${index}.catatan_pkl`]}
@@ -306,8 +380,6 @@ export default function NilaiPklIndex({
                                                                 onPaste={pasteGridValues}
                                                             />
                                                             {[
-                                                                ['tanggal_mulai', 'date'],
-                                                                ['tanggal_selesai', 'date'],
                                                                 ['tempat_pkl'],
                                                                 ['nama_pembimbing'],
                                                                 ['nama_instruktur'],
@@ -318,7 +390,7 @@ export default function NilaiPklIndex({
                                                                 <EditableCell
                                                                     key={field}
                                                                     rowIndex={index}
-                                                                    columnIndex={12 + fieldIndex}
+                                                                    columnIndex={8 + fieldIndex}
                                                                     field={field}
                                                                     type={type}
                                                                     value={record[field]}
@@ -350,6 +422,26 @@ export default function NilaiPklIndex({
                 )}
             </div>
         </DashboardLayout>
+    );
+}
+
+function SharedInput({ id, label, type = 'text', value, onChange, onPasteDate, error }) {
+    return (
+        <div>
+            <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
+            <input
+                id={id}
+                type={type}
+                maxLength={type === 'text' ? 5000 : undefined}
+                value={value ?? ''}
+                aria-invalid={Boolean(error)}
+                title={error || undefined}
+                onChange={(event) => onChange(event.target.value)}
+                onPaste={type === 'date' ? (event) => onPasteDate(event, onChange) : undefined}
+                className="block h-9 w-full rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-brand-blue focus:bg-blue-50 focus:outline-none"
+            />
+            {error && <span className="mt-1 block text-xs text-rose-700">{error}</span>}
+        </div>
     );
 }
 
