@@ -55,7 +55,6 @@ const styles = {
     identityTable: {
         width: '100%',
         borderCollapse: 'collapse',
-        marginBottom: '6px',
         tableLayout: 'fixed',
     },
     identityColumn: {
@@ -132,16 +131,16 @@ const styles = {
         justifyContent: 'space-between',
         alignItems: 'flex-start',
         marginTop: '8px',
-        gap: '4%',
+        gap: '8%',
     },
     absenceTable: {
-        width: '34%',
+        width: '38%',
         borderCollapse: 'collapse',
         border: '1px solid #000',
         tableLayout: 'fixed',
     },
     boxTable: {
-        width: '62%',
+        width: '54%',
         borderCollapse: 'collapse',
         border: '1px solid #000',
         tableLayout: 'fixed',
@@ -172,53 +171,6 @@ const styles = {
     absenceUnit: {
         width: '24%',
         whiteSpace: 'nowrap',
-    },
-    homeroomContent: {
-        height: '58px',
-        padding: '2px 5px',
-        verticalAlign: 'top',
-        overflowWrap: 'anywhere',
-    },
-    parentResponse: {
-        width: '100%',
-        borderCollapse: 'collapse',
-        border: '1px solid #000',
-        marginTop: '8px',
-        tableLayout: 'fixed',
-    },
-    parentContent: {
-        height: '40px',
-        padding: '2px 5px',
-    },
-    signatures: {
-        marginTop: '12px',
-        fontSize: '11pt',
-    },
-    signatureRow: {
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-    },
-    parentSignature: {
-        width: '210px',
-        paddingLeft: '20px',
-    },
-    teacherSignature: {
-        width: '220px',
-    },
-    principalRow: {
-        display: 'flex',
-        justifyContent: 'center',
-        marginTop: '-10px',
-    },
-    principalSignature: {
-        width: '220px',
-    },
-    signatureLine: {
-        height: '46px',
-    },
-    signatureText: {
-        margin: 0,
     },
     printControl: {
         position: 'fixed',
@@ -326,7 +278,7 @@ export default function RaporPklPrint({
                 </button>
             </div>
 
-            <main id="rapor-pkl-area" style={styles.area}>
+            <main id="rapor-pkl-area" className="print-document report-print-document" style={styles.area}>
                 {safeReports.length === 0 ? (
                     <article className="rapor-pkl-sheet" style={styles.sheet}>
                         Tidak ada siswa aktif untuk dicetak pada kelas ini.
@@ -351,7 +303,11 @@ export default function RaporPklPrint({
                                 <p style={styles.term}>Tahun Ajaran {report.tahun_ajaran ?? ''}</p>
                             </header>
 
-                            <table style={styles.identityTable} aria-label="Identitas peserta didik dan PKL">
+                            <table
+                                className="report-table report-student-header"
+                                style={styles.identityTable}
+                                aria-label="Identitas peserta didik dan PKL"
+                            >
                                 <colgroup>
                                     <col style={{ width: '54%' }} />
                                     <col style={{ width: '46%' }} />
@@ -386,7 +342,7 @@ export default function RaporPklPrint({
                                 </tbody>
                             </table>
 
-                            <table style={styles.mainTable}>
+                            <table className="report-table report-data-table" style={styles.mainTable}>
                                 <colgroup>
                                     <col style={{ width: '34%' }} />
                                     <col style={{ width: '8%' }} />
@@ -430,7 +386,10 @@ export default function RaporPklPrint({
                             </table>
 
                             <div style={styles.lowerRow}>
-                                <table style={styles.absenceTable}>
+                                <table
+                                    className="report-table report-data-table attendance-table"
+                                    style={styles.absenceTable}
+                                >
                                     <thead>
                                         <tr>
                                             <th colSpan={4} style={styles.sectionHeader}>Ketidakhadiran</th>
@@ -443,7 +402,10 @@ export default function RaporPklPrint({
                                     </tbody>
                                 </table>
 
-                                <table style={styles.boxTable}>
+                                <table
+                                    className="report-table report-data-table teacher-notes-table"
+                                    style={styles.boxTable}
+                                >
                                     <thead>
                                         <tr>
                                             <th style={styles.sectionHeader}>Catatan Wali Kelas</th>
@@ -451,13 +413,13 @@ export default function RaporPklPrint({
                                     </thead>
                                     <tbody>
                                         <tr>
-                                            <td style={styles.homeroomContent}>{report.catatan_wali_kelas ?? ''}</td>
+                                            <td>{report.catatan_wali_kelas ?? ''}</td>
                                         </tr>
                                     </tbody>
                                 </table>
                             </div>
 
-                            <table style={styles.parentResponse}>
+                            <table className="report-table report-data-table parent-response-table">
                                 <thead>
                                     <tr>
                                         <th style={styles.sectionHeader}>Tanggapan Orang Tua/Wali</th>
@@ -465,36 +427,38 @@ export default function RaporPklPrint({
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td style={styles.parentContent} />
+                                        <td />
                                     </tr>
                                 </tbody>
                             </table>
 
-                            <footer style={styles.signatures}>
-                                <div style={styles.signatureRow}>
-                                    <div style={styles.parentSignature}>
-                                        <p style={styles.signatureText}>Orang Tua/ Wali</p>
-                                        <div style={styles.signatureLine} />
-                                        <p style={styles.signatureText}>...........................</p>
-                                    </div>
-                                    <div style={styles.teacherSignature}>
-                                        <p style={styles.signatureText}>Kesugihan, {tanggalRapor}</p>
-                                        <p style={styles.signatureText}>Wali Kelas</p>
-                                        <div style={styles.signatureLine} />
-                                        <p style={styles.signatureText}>{report.wali_kelas ?? ''}</p>
-                                        <p style={styles.signatureText}>NIKY. {report.wali_niky ?? ''}</p>
-                                    </div>
-                                </div>
-                                <div style={styles.principalRow}>
-                                    <div style={styles.principalSignature}>
-                                        <p style={styles.signatureText}>Mengetahui,</p>
-                                        <p style={styles.signatureText}>Kepala Sekolah</p>
-                                        <div style={styles.signatureLine} />
-                                        <p style={styles.signatureText}>{kepalaSekolah}</p>
-                                        <p style={styles.signatureText}>NIKY. {nikyKepalaSekolah}</p>
-                                    </div>
-                                </div>
-                            </footer>
+                            <table className="report-table report-signatures">
+                                <tbody>
+                                    <tr>
+                                        <td className="report-signature-parent">
+                                            <p>Orang Tua/ Wali</p>
+                                            <div className="report-signature-space" />
+                                            <div className="report-signature-rule" />
+                                        </td>
+                                        <td className="report-signature-teacher">
+                                            <p>Kesugihan, {tanggalRapor}</p>
+                                            <p>Wali Kelas</p>
+                                            <div className="report-signature-space" />
+                                            <p className="report-signature-name">{report.wali_kelas ?? ''}</p>
+                                            <p>NIKY. {report.wali_niky ?? ''}</p>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colSpan="2" className="report-signature-principal">
+                                            <p>Mengetahui,</p>
+                                            <p>Kepala Sekolah</p>
+                                            <div className="report-signature-space" />
+                                            <p className="report-signature-name">{kepalaSekolah}</p>
+                                            <p>NIKY. {nikyKepalaSekolah}</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </article>
                     );
                 })}
@@ -505,7 +469,7 @@ export default function RaporPklPrint({
 
 function IdentityTable({ children, labelWidth }) {
     return (
-        <table style={styles.identityRows}>
+        <table className="report-table" style={styles.identityRows}>
             <colgroup>
                 <col style={{ width: labelWidth }} />
                 <col style={{ width: '10px' }} />
