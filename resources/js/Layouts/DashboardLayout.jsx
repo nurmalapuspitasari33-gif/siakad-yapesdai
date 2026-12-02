@@ -97,16 +97,6 @@ function DashboardFrame({
                 active: route().current('ekstrakurikuler.input-nilai.index'),
             }]
             : []),
-        ...(user?.is_kaprog_kepesantrenan && !navigation.some((item) => item.id === 'rekap-sholat')
-            ? [{
-                id: 'rekap-sholat',
-                label: 'Rekap Sholat Pesantren',
-                sectionTitle: 'Kepesantrenan',
-                href: route('kepesantrenan.rekap-sholat.index'),
-                isRoute: true,
-                active: route().current('kepesantrenan.rekap-sholat.index'),
-            }]
-            : []),
     ];
     const navigationItems = [...navigation, ...additionalNavigationItems];
     const insertNavigationItem = (item, anchors) => {
@@ -117,8 +107,48 @@ function DashboardFrame({
         const anchorIndex = navigationItems.findIndex((navigationItem) => anchors.includes(navigationItem.id));
         navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, item);
     };
+    const insertNavigationGroup = (items, anchors) => {
+        const newItems = items.filter((item) =>
+            !navigationItems.some((navigationItem) => navigationItem.id === item.id),
+        );
+
+        if (newItems.length === 0) {
+            return;
+        }
+
+        const anchorIndex = navigationItems.findIndex((navigationItem) => anchors.includes(navigationItem.id));
+        navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, ...newItems);
+    };
 
     if (user?.role === 'guru') {
+        const reportAnchors = ['rapor-wali', 'rapor-pkl', 'rapor-pesantren', 'pengaturan-akun'];
+        const kepesantrenanItems = [];
+
+        if (roleCapabilities.has_nilai_pesantren) {
+            kepesantrenanItems.push({
+                id: 'nilai-pesantren',
+                label: 'Input Nilai Pesantren',
+                href: route('guru.nilai-pesantren.index'),
+                isRoute: true,
+                active: route().current('guru.nilai-pesantren.index'),
+            });
+        }
+
+        if (user?.is_kaprog_kepesantrenan) {
+            kepesantrenanItems.push({
+                id: 'rekap-sholat',
+                label: 'Rekap Sholat Pesantren',
+                href: route('kepesantrenan.rekap-sholat.index'),
+                isRoute: true,
+                active: route().current('kepesantrenan.rekap-sholat.index'),
+            });
+        }
+
+        if (kepesantrenanItems.length > 0) {
+            kepesantrenanItems[0].sectionTitle = 'Kepesantrenan';
+            insertNavigationGroup(kepesantrenanItems, reportAnchors);
+        }
+
         if (roleCapabilities.is_kaprog_pkl) {
             insertNavigationItem({
                 id: 'nilai-pkl',
@@ -127,7 +157,7 @@ function DashboardFrame({
                 href: route('guru.nilai-pkl.index'),
                 isRoute: true,
                 active: route().current('guru.nilai-pkl.index'),
-            }, ['ujian', 'hasil-ujian']);
+            }, reportAnchors);
         }
 
         if (roleCapabilities.is_wali_kelas) {
@@ -139,7 +169,7 @@ function DashboardFrame({
                 isRoute: true,
                 active: route().current('guru.rapor-wali.index'),
                 badge: roleCapabilities.wali_kelas_name,
-            }, ['rapor-pkl', 'rapor-pesantren', 'pengaturan']);
+            }, ['rapor-pkl', 'rapor-pesantren', 'pengaturan-akun']);
 
             if (roleCapabilities.has_rapor_pkl) {
                 insertNavigationItem({
@@ -148,7 +178,7 @@ function DashboardFrame({
                     href: route('walikelas.rapor-pkl.index'),
                     isRoute: true,
                     active: route().current('walikelas.rapor-pkl.index'),
-                }, ['rapor-pesantren', 'pengaturan']);
+                }, ['rapor-pesantren', 'pengaturan-akun']);
             }
 
             insertNavigationItem({
@@ -157,7 +187,7 @@ function DashboardFrame({
                 href: route('walikelas.rapor-pesantren.index'),
                 isRoute: true,
                 active: route().current('walikelas.rapor-pesantren.index'),
-            }, ['pengaturan']);
+            }, ['pengaturan-akun']);
         }
     }
 

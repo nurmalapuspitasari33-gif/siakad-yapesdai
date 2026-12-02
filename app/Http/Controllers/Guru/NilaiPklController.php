@@ -9,7 +9,7 @@ use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\PklLearningObjectives;
-use App\Support\SpreadsheetFile;
+use App\Support\PklLegerSpreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,82 +23,84 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NilaiPklController extends Controller
 {
-    private const IMPORT_HEADERS = [
-        'nama_lengkap',
-        'nisn',
-        'tp1_skor',
-        'tp1_deskripsi',
-        'tp2_skor',
-        'tp2_deskripsi',
-        'tp3_skor',
-        'tp3_deskripsi',
-        'tp4_skor',
-        'tp4_deskripsi',
-        'catatan_pkl',
-        'tanggal_mulai',
-        'tanggal_selesai',
-        'tempat_pkl',
-        'nama_pembimbing',
-        'nama_instruktur',
-        'sakit',
-        'izin',
-        'tanpa_keterangan',
-        'catatan_wali_kelas',
-    ];
-
-    private const IMPORT_HEADER_ALIASES = [
-        'nama' => 'nama_lengkap',
-        'nama siswa' => 'nama_lengkap',
-        'nama peserta didik' => 'nama_lengkap',
-        'tp 1 skor' => 'tp1_skor',
-        'skor tp 1' => 'tp1_skor',
-        'tp 1 deskripsi' => 'tp1_deskripsi',
-        'deskripsi tp 1' => 'tp1_deskripsi',
-        'tp 2 skor' => 'tp2_skor',
-        'skor tp 2' => 'tp2_skor',
-        'tp 2 deskripsi' => 'tp2_deskripsi',
-        'deskripsi tp 2' => 'tp2_deskripsi',
-        'tp 3 skor' => 'tp3_skor',
-        'skor tp 3' => 'tp3_skor',
-        'tp 3 deskripsi' => 'tp3_deskripsi',
-        'deskripsi tp 3' => 'tp3_deskripsi',
-        'tp 4 skor' => 'tp4_skor',
-        'skor tp 4' => 'tp4_skor',
-        'tp 4 deskripsi' => 'tp4_deskripsi',
-        'deskripsi tp 4' => 'tp4_deskripsi',
-        'catatan' => 'catatan_pkl',
-        'pembimbing' => 'nama_pembimbing',
-        'instruktur' => 'nama_instruktur',
-        'tanpa keterangan' => 'tanpa_keterangan',
-        'catatan wali' => 'catatan_wali_kelas',
-    ];
-
     public function template(Request $request): StreamedResponse
     {
         abort_unless($this->assignedConcentrations($request->user())->isNotEmpty(), 403);
         $filters = $request->validate([
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
         ]);
-        $headers = self::IMPORT_HEADERS;
+        $objectives = PklLearningObjectives::DEFAULT_OBJECTIVES;
+        $students = [];
 
         if (isset($filters['kelas_id'])) {
+            $activeYear = $this->activeGanjilYear();
             $class = $this->authorizedClass(
                 $request->user(),
                 (int) $filters['kelas_id'],
-                $this->activeGanjilYear(),
+                $activeYear,
             );
             $objectives = PklLearningObjectives::normalize(
                 $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
             );
-            $headers = $this->templateHeaders(count($objectives));
+            $records = NilaiPkl::query()
+                ->where('kelas_id', $class->id)
+                ->where('tahun_ajaran_id', $activeYear->id)
+                ->where('semester', 'ganjil')
+                ->get()
+                ->keyBy('siswa_id');
+            $students = Siswa::query()
+                ->where('kelas_id', $class->id)
+                ->where('status_siswa', 'aktif')
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap', 'nisn'])
+                ->map(function (Siswa $student) use ($records, $objectives): array {
+                    $record = $records->get($student->id);
+                    $recordObjectives = PklLearningObjectives::normalize(
+                        $record?->tujuan_pembelajaran_pkl ?? $objectives,
+                    );
+                    $descriptions = [];
+
+                    foreach ($objectives as $objectiveIndex => $objective) {
+                        $number = $objectiveIndex + 1;
+                        $snapshotDescription = $recordObjectives[$objectiveIndex]['deskripsi'] ?? '';
+                        $legacyDescription = $record?->{"tp{$number}_deskripsi"} ?? '';
+                        $configuredDescription = $objective['deskripsi'] ?? '';
+                        $defaultDescription = PklLearningObjectives::DEFAULT_OBJECTIVES[$objectiveIndex]['deskripsi'] ?? '';
+
+                        $descriptions[] = filled($snapshotDescription)
+                            ? $snapshotDescription
+                            : (filled($legacyDescription)
+                                ? $legacyDescription
+                                : (filled($configuredDescription) ? $configuredDescription : $defaultDescription));
+                    }
+
+                    $scores = array_map(
+                        fn (int $index): mixed => $record?->skor_tujuan_pembelajaran[$index]
+                            ?? $record?->{'tp'.($index + 1).'_skor'},
+                        array_keys($objectives),
+                    );
+
+                    return [
+                        'nama_lengkap' => $student->nama_lengkap,
+                        'nisn' => $student->nisn,
+                        'scores' => $scores,
+                        'descriptions' => $descriptions,
+                        'catatan_pkl' => $record?->catatan_pkl,
+                        'tanggal_mulai' => $record?->tanggal_mulai,
+                        'tanggal_selesai' => $record?->tanggal_selesai,
+                        'tempat_pkl' => $record?->tempat_pkl,
+                        'nama_pembimbing' => $record?->nama_pembimbing,
+                        'nama_instruktur' => $record?->nama_instruktur,
+                        'sakit' => $record?->sakit,
+                        'izin' => $record?->izin,
+                        'tanpa_keterangan' => $record?->tanpa_keterangan,
+                        'catatan_wali_kelas' => $record?->catatan_wali_kelas,
+                    ];
+                })
+                ->all();
         }
 
-        return SpreadsheetFile::downloadTemplate(
-            'template-leger-pkl.xlsx',
-            $headers,
-            'LEGER',
-            7,
-        );
+        return PklLegerSpreadsheet::download($objectives, $students);
     }
 
     public function index(Request $request): Response
@@ -329,27 +331,7 @@ class NilaiPklController extends Controller
             $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
         );
         $objectiveCount = max(4, count($objectives));
-        $importHeaders = $this->importHeaders($objectiveCount);
-        $importHeaderAliases = self::IMPORT_HEADER_ALIASES;
-        $optionalHeaders = ['nama_lengkap', 'nisn'];
-
-        foreach (range(1, $objectiveCount) as $number) {
-            $optionalHeaders[] = "tp{$number}_skor";
-            $optionalHeaders[] = "tp{$number}_deskripsi";
-
-            if ($number > 4) {
-                $importHeaderAliases["tp {$number} skor"] = "tp{$number}_skor";
-                $importHeaderAliases["skor tp {$number}"] = "tp{$number}_skor";
-            }
-        }
-        $rows = SpreadsheetFile::readRows(
-            $validated['file'],
-            $importHeaders,
-            $importHeaderAliases,
-            $optionalHeaders,
-            'LEGER',
-            7,
-        );
+        $rows = PklLegerSpreadsheet::readRows($validated['file'], $objectiveCount);
         $students = Siswa::query()
             ->where('kelas_id', $class->id)
             ->where('status_siswa', 'aktif')
@@ -549,57 +531,5 @@ class NilaiPklController extends Controller
         }
 
         return $objectives;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function templateHeaders(int $objectiveCount): array
-    {
-        return [
-            'nama_lengkap',
-            'nisn',
-            ...array_map(
-                fn (int $number): string => "tp{$number}_skor",
-                range(1, $objectiveCount),
-            ),
-            'catatan_pkl',
-            'tanggal_mulai',
-            'tanggal_selesai',
-            'tempat_pkl',
-            'nama_pembimbing',
-            'nama_instruktur',
-            'sakit',
-            'izin',
-            'tanpa_keterangan',
-            'catatan_wali_kelas',
-        ];
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function importHeaders(int $objectiveCount): array
-    {
-        $headers = ['nama_lengkap', 'nisn'];
-
-        foreach (range(1, $objectiveCount) as $number) {
-            $headers[] = "tp{$number}_skor";
-            $headers[] = "tp{$number}_deskripsi";
-        }
-
-        return [
-            ...$headers,
-            'catatan_pkl',
-            'tanggal_mulai',
-            'tanggal_selesai',
-            'tempat_pkl',
-            'nama_pembimbing',
-            'nama_instruktur',
-            'sakit',
-            'izin',
-            'tanpa_keterangan',
-            'catatan_wali_kelas',
-        ];
     }
 }

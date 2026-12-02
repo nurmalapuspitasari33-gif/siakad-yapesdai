@@ -19,15 +19,12 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'laporan', label: 'Laporan', sectionTitle: 'Laporan & Pengaturan', href: route('admin.laporan.index') },
         { id: 'rapor-pesantren', label: 'Cetak Rapor Kepesantrenan', href: route('admin.rapor-pesantren.index') },
         { id: 'pengaturan', label: 'Pengaturan Sekolah', href: route('admin.pengaturan.index') },
+        { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
     ];
     const guruItems = [
         { id: 'dashboard', label: 'Ringkasan', sectionTitle: 'Utama', href: route('guru.dashboard') },
         { id: 'jadwal', label: 'Jadwal Mengajar', sectionTitle: 'Akademik & Ujian', href: route('guru.jadwal.index') },
         { id: 'nilai', label: 'Input Nilai', href: route('guru.nilai.index') },
-        { id: 'nilai-pesantren', label: 'Input Nilai Pesantren', href: route('guru.nilai-pesantren.index') },
-        ...(options.isKaprogPkl
-            ? [{ id: 'nilai-pkl', label: 'Nilai PKL', sectionTitle: 'Praktik Kerja Lapangan', href: route('guru.nilai-pkl.index') }]
-            : []),
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
@@ -35,14 +32,13 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
             ? [{ id: 'rapor-pkl', label: 'Rapor PKL', href: route('walikelas.rapor-pkl.index') }]
             : []),
         { id: 'rapor-pesantren', label: 'Rapor Kepesantrenan', href: route('walikelas.rapor-pesantren.index') },
-        ...(options.isKaprog
-            ? [{ id: 'rekap-sholat', label: 'Rekap Sholat Pesantren', sectionTitle: 'Kepesantrenan', href: route('kepesantrenan.rekap-sholat.index') }]
-            : []),
+        { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
     ];
     const siswaItems = options.isCandidate
         ? [
               { id: 'dashboard', label: 'Ringkasan', sectionTitle: 'Utama', href: route('siswa.dashboard') },
               { id: 'spmb', label: 'Formulir SPMB', sectionTitle: 'SPMB & PPDB', href: route('siswa.spmb.index') },
+              { id: 'pengaturan-akun', label: 'Pengaturan Akun', sectionTitle: 'Laporan & Pengaturan', href: route('profile.edit') },
           ]
         : [
               { id: 'dashboard', label: 'Ringkasan', sectionTitle: 'Utama', href: route('siswa.dashboard') },
@@ -51,6 +47,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
               { id: 'ujian', label: 'Ujian Online', href: route('siswa.ujian.index') },
               { id: 'rapor', label: 'Rapor', sectionTitle: 'Laporan & Pengaturan', href: route('siswa.rapor.index') },
               { id: 'tagihan', label: 'Tagihan Sekolah', href: route('siswa.tagihan.index') },
+              { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
           ];
     const roleItems = {
         admin: adminItems,
@@ -67,6 +64,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
     return (roleItems[role] ?? []).map((item) => ({
         ...item,
         isRoute: true,
-        active: item.id === activeItem,
+        active: item.id === activeItem
+            || (item.id === 'pengaturan-akun' && route().current('profile.edit')),
     }));
 }

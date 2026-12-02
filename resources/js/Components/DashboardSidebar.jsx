@@ -7,7 +7,6 @@ export default function DashboardSidebar({
     isSidebarCollapsed,
     onClose,
 }) {
-    const isAccountPage = route().current('profile.edit');
     const navigationGroups = useMemo(() => navigation.reduce((groups, item) => {
         const currentGroup = groups[groups.length - 1];
 
@@ -192,27 +191,6 @@ export default function DashboardSidebar({
                     );
                 })}
 
-                <div className="mt-2 border-t border-white/15 pt-3">
-                    <Link
-                        href={route('profile.edit')}
-                        prefetch
-                        onClick={onClose}
-                        aria-current={isAccountPage ? 'page' : undefined}
-                        className={`flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
-                            isAccountPage
-                                ? 'bg-brand-blue font-semibold text-white shadow-sm shadow-black/20'
-                                : 'text-white/75 hover:bg-white/10 hover:text-white'
-                        }`}
-                    >
-                        <span
-                            className={`h-2 w-2 rounded-full ${
-                                isAccountPage ? 'bg-brand-gold' : 'bg-white/35'
-                            }`}
-                            aria-hidden="true"
-                        />
-                        Pengaturan Akun
-                    </Link>
-                </div>
                 <Link
                     href={route('logout')}
                     method="post"

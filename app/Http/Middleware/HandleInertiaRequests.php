@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\PengaturanSekolah;
 use App\Models\PenugasanGuruBk;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\PenugasanPembinaEkstra;
 use App\Models\TahunAjaran;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class HandleInertiaRequests extends Middleware
                     return [
                         'guru_bk' => false,
                         'pembina_ekstra' => false,
+                        'has_nilai_pesantren' => false,
                         'is_kaprog_pkl' => false,
                         'is_wali_kelas' => false,
                         'has_rapor_pkl' => false,
@@ -72,6 +74,11 @@ class HandleInertiaRequests extends Middleware
                     'pembina_ekstra' => $activeYearId !== null && PenugasanPembinaEkstra::query()
                         ->where('user_id', $user->id)
                         ->where('tahun_ajaran_id', $activeYearId)
+                        ->exists(),
+                    'has_nilai_pesantren' => $activeYear !== null && PenugasanGuruPesantren::query()
+                        ->where('user_id', $user->id)
+                        ->where('tahun_ajaran_id', $activeYear->id)
+                        ->where('semester', $activeYear->semester)
                         ->exists(),
                     'is_kaprog_pkl' => $user->penugasanKaprogKonsentrasis()->exists(),
                     'is_wali_kelas' => $waliClasses->isNotEmpty(),

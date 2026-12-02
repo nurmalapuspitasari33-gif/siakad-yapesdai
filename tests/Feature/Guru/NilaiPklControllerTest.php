@@ -5,7 +5,9 @@ namespace Tests\Feature\Guru;
 use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\KonsentrasiKeahlian;
+use App\Models\MapelPesantren;
 use App\Models\NilaiPkl;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\PenugasanKaprogKonsentrasi;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
@@ -14,8 +16,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
@@ -76,9 +82,20 @@ class NilaiPklControllerTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_pkl_capabilities_are_shared_on_other_teacher_pages(): void
+    public function test_teacher_navigation_capabilities_are_shared_on_other_pages(): void
     {
-        [$kaprogUser, , , , $class] = $this->createKaprogFixture();
+        [$kaprogUser, $year, , , $class] = $this->createKaprogFixture();
+        $mapelPesantren = MapelPesantren::create([
+            'nama_mapel' => 'Fiqih',
+            'kode_mapel' => 'FIQ',
+        ]);
+        PenugasanGuruPesantren::create([
+            'user_id' => $kaprogUser->id,
+            'mapel_pesantren_id' => $mapelPesantren->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $year->id,
+            'semester' => 'ganjil',
+        ]);
         $waliUser = User::factory()->create(['role' => 'guru']);
         $wali = Guru::create([
             'user_id' => $waliUser->id,
@@ -95,7 +112,8 @@ class NilaiPklControllerTest extends TestCase
                 ->component('Guru/Ujian/Index')
                 ->where('roleCapabilities.is_kaprog_pkl', true)
                 ->where('roleCapabilities.is_wali_kelas', false)
-                ->where('roleCapabilities.has_rapor_pkl', false));
+                ->where('roleCapabilities.has_rapor_pkl', false)
+                ->where('roleCapabilities.has_nilai_pesantren', true));
 
         $this->actingAs($waliUser)
             ->get(route('guru.ujian.index'))
@@ -104,7 +122,8 @@ class NilaiPklControllerTest extends TestCase
                 ->component('Guru/Ujian/Index')
                 ->where('roleCapabilities.is_wali_kelas', true)
                 ->where('roleCapabilities.has_rapor_pkl', true)
-                ->where('roleCapabilities.wali_kelas_name', 'XII TKR 1'));
+                ->where('roleCapabilities.wali_kelas_name', 'XII TKR 1')
+                ->where('roleCapabilities.has_nilai_pesantren', false));
     }
 
     public function test_assigned_kaprog_can_save_scores_and_pkl_attendance_with_default_descriptions(): void
@@ -268,7 +287,7 @@ class NilaiPklControllerTest extends TestCase
         $this->assertDatabaseCount('nilai_pkl', 0);
     }
 
-    public function test_assigned_kaprog_can_import_the_leger_sheet_from_row_eight(): void
+    public function test_assigned_kaprog_can_import_the_leger_sheet_from_row_four(): void
     {
         [$kaprogUser, , , , $class, $student] = $this->createKaprogFixture();
         $headers = [
@@ -403,34 +422,38 @@ class NilaiPklControllerTest extends TestCase
         $this->assertSame([81, 82, 83, 84, 85], $record->skor_tujuan_pembelajaran);
     }
 
-    public function test_assigned_kaprog_can_download_the_leger_template_with_headers_on_row_seven(): void
+    public function test_assigned_kaprog_can_download_the_leger_template_with_headers_on_row_one(): void
     {
-        [$kaprogUser] = $this->createKaprogFixture();
-        $headers = [
-            'nama_lengkap',
-            'nisn',
-            'tp1_skor',
-            'tp1_deskripsi',
-            'tp2_skor',
-            'tp2_deskripsi',
-            'tp3_skor',
-            'tp3_deskripsi',
-            'tp4_skor',
-            'tp4_deskripsi',
-            'catatan_pkl',
-            'tanggal_mulai',
-            'tanggal_selesai',
-            'tempat_pkl',
-            'nama_pembimbing',
-            'nama_instruktur',
-            'sakit',
-            'izin',
-            'tanpa_keterangan',
-            'catatan_wali_kelas',
-        ];
+        [$kaprogUser, $year, $program, $concentration, $class, $student] = $this->createKaprogFixture();
+        $earlierStudent = $this->createStudent($class, $program->id, $concentration->id, 'Siswa Alfa');
+        NilaiPkl::create([
+            'siswa_id' => $student->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $year->id,
+            'semester' => 'ganjil',
+            'tujuan_pembelajaran_pkl' => [
+                ['tujuan' => 'Tujuan 1', 'deskripsi' => ''],
+                ['tujuan' => 'Tujuan 2', 'deskripsi' => ''],
+                ['tujuan' => 'Tujuan 3', 'deskripsi' => ''],
+                ['tujuan' => 'Tujuan 4', 'deskripsi' => ''],
+            ],
+            'skor_tujuan_pembelajaran' => [85, 86, 87, 88],
+            'tp1_skor' => 85,
+            'tp1_deskripsi' => 'Deskripsi tersimpan di database.',
+            'catatan_pkl' => 'Catatan dari database.',
+            'tanggal_mulai' => '2026-08-01',
+            'tanggal_selesai' => '2026-12-01',
+            'tempat_pkl' => 'Bengkel Sejahtera',
+            'nama_pembimbing' => 'Pembimbing PKL',
+            'nama_instruktur' => 'Instruktur PKL',
+            'sakit' => 2,
+            'izin' => 1,
+            'tanpa_keterangan' => 0,
+            'catatan_wali_kelas' => 'Catatan wali dari database.',
+        ]);
 
         $response = $this->actingAs($kaprogUser)
-            ->get(route('guru.nilai-pkl.template'))
+            ->get(route('guru.nilai-pkl.template', ['kelas_id' => $class->id]))
             ->assertOk()
             ->assertDownload('template-leger-pkl.xlsx')
             ->assertStreamed();
@@ -443,8 +466,32 @@ class NilaiPklControllerTest extends TestCase
         try {
             $sheet = $spreadsheet->getActiveSheet();
             $this->assertSame('LEGER', $sheet->getTitle());
-            $this->assertSame($headers, $sheet->rangeToArray('A7:T7', null, true, false)[0]);
-            $this->assertSame(null, $sheet->getCell('A1')->getValue());
+            $this->assertSame('NO', $sheet->getCell('A1')->getValue());
+            $this->assertSame('NAMA SISWA', $sheet->getCell('B1')->getValue());
+            $this->assertSame('NISN', $sheet->getCell('C1')->getValue());
+            $this->assertSame('TUJUAN PEMBELAJARAN', $sheet->getCell('D1')->getValue());
+            $this->assertSame('CATATAN WALI KELAS', $sheet->getCell('U1')->getValue());
+            $this->assertSame('Siswa Alfa', $sheet->getCell('B4')->getValue());
+            $this->assertSame($earlierStudent->nisn, $sheet->getCell('C4')->getValue());
+            $this->assertSame('Siswa PKL', $sheet->getCell('B5')->getValue());
+            $this->assertSame($student->nisn, $sheet->getCell('C5')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C5')->getDataType());
+            $this->assertSame('85', (string) $sheet->getCell('D5')->getValue());
+            $this->assertSame('Deskripsi tersimpan di database.', $sheet->getCell('E5')->getValue());
+            $this->assertSame('Menerapkan norma, prosedur operasional, dan K3LH di lingkungan kerja.', $sheet->getCell('G5')->getValue());
+            $this->assertSame('Catatan dari database.', $sheet->getCell('L5')->getValue());
+            $this->assertSame('2026-08-01', $sheet->getCell('M5')->getValue());
+            $this->assertSame('Bengkel Sejahtera', $sheet->getCell('O5')->getValue());
+            $this->assertSame(2, $sheet->getCell('R5')->getValue());
+            $this->assertSame('Catatan wali dari database.', $sheet->getCell('U5')->getValue());
+            $this->assertContains('A1:A3', $sheet->getMergeCells());
+            $this->assertContains('D1:K1', $sheet->getMergeCells());
+            $this->assertSame('D4', $sheet->getFreezePane());
+            $this->assertSame(NumberFormat::FORMAT_TEXT, $sheet->getStyle('C5')->getNumberFormat()->getFormatCode());
+            $this->assertSame('FDE9D9', $sheet->getStyle('A1')->getFill()->getStartColor()->getRGB());
+            $this->assertSame(Border::BORDER_THIN, $sheet->getStyle('A4')->getBorders()->getTop()->getBorderStyle());
+            $this->assertNotSame(Border::BORDER_THIN, $sheet->getStyle('A6')->getBorders()->getTop()->getBorderStyle());
+            $this->assertTrue($sheet->getStyle('B5')->getAlignment()->getWrapText());
         } finally {
             $spreadsheet->disconnectWorksheets();
             unlink($temporaryPath);
@@ -463,26 +510,6 @@ class NilaiPklControllerTest extends TestCase
                 ['tujuan' => 'Tujuan 5', 'deskripsi' => 'Deskripsi 5'],
             ],
         ]);
-        $headers = [
-            'nama_lengkap',
-            'nisn',
-            'tp1_skor',
-            'tp2_skor',
-            'tp3_skor',
-            'tp4_skor',
-            'tp5_skor',
-            'catatan_pkl',
-            'tanggal_mulai',
-            'tanggal_selesai',
-            'tempat_pkl',
-            'nama_pembimbing',
-            'nama_instruktur',
-            'sakit',
-            'izin',
-            'tanpa_keterangan',
-            'catatan_wali_kelas',
-        ];
-
         $response = $this->actingAs($kaprogUser)
             ->get(route('guru.nilai-pkl.template', ['kelas_id' => $class->id]))
             ->assertOk()
@@ -495,7 +522,10 @@ class NilaiPklControllerTest extends TestCase
 
         try {
             $sheet = $spreadsheet->getActiveSheet();
-            $this->assertSame($headers, $sheet->rangeToArray('A7:Q7', null, true, false)[0]);
+            $this->assertSame('CATATAN WALI KELAS', $sheet->getCell('U1')->getValue());
+            $this->assertSame('5. Tujuan 5', $sheet->getCell('V2')->getValue());
+            $this->assertSame('SKOR', $sheet->getCell('V3')->getValue());
+            $this->assertSame('DESKRIPSI', $sheet->getCell('W3')->getValue());
         } finally {
             $spreadsheet->disconnectWorksheets();
             unlink($temporaryPath);
@@ -650,8 +680,90 @@ class NilaiPklControllerTest extends TestCase
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('LEGER');
-        $sheet->fromArray($headers, null, 'A7');
-        $sheet->fromArray($row, null, 'A8');
+        foreach ([
+            'A1:A3' => 'NO',
+            'B1:B3' => 'NAMA SISWA',
+            'C1:C3' => 'NISN',
+            'D1:K1' => 'TUJUAN PEMBELAJARAN',
+            'L1:L3' => 'CATATAN',
+            'M1:Q1' => 'DATA PKL',
+            'R1:T1' => 'KETIDAKHADIRAN',
+            'U1:U3' => 'CATATAN WALI KELAS',
+            'M2:N2' => 'TANGGAL PKL',
+            'O2:O3' => 'TEMPAT PKL',
+            'P2:P3' => 'NAMA PEMBIMBING',
+            'Q2:Q3' => 'NAMA INSTRUKTUR',
+            'R2:R3' => 'SAKIT',
+            'S2:S3' => 'IZIN',
+            'T2:T3' => 'TANPA KETERANGAN',
+        ] as $range => $value) {
+            $sheet->mergeCells($range);
+            [$coordinate] = explode(':', $range);
+            $sheet->setCellValue($coordinate, $value);
+        }
+        $sheet->mergeCells('M2:N2');
+        $sheet->setCellValue('M3', 'MULAI');
+        $sheet->setCellValue('N3', 'SELESAI');
+
+        $objectiveCount = 4;
+        foreach ($headers as $header) {
+            if (preg_match('/^tp(\d+)_(?:skor|deskripsi)$/', $header, $matches)) {
+                $objectiveCount = max($objectiveCount, (int) $matches[1]);
+            }
+        }
+
+        for ($objectiveIndex = 0; $objectiveIndex < 4; $objectiveIndex++) {
+            $scoreColumn = Coordinate::stringFromColumnIndex(4 + $objectiveIndex * 2);
+            $descriptionColumn = Coordinate::stringFromColumnIndex(5 + $objectiveIndex * 2);
+            $sheet->mergeCells("{$scoreColumn}2:{$descriptionColumn}2");
+            $sheet->setCellValue("{$scoreColumn}2", ($objectiveIndex + 1).'. Tujuan pembelajaran');
+            $sheet->setCellValue("{$scoreColumn}3", 'SKOR');
+            $sheet->setCellValue("{$descriptionColumn}3", 'DESKRIPSI');
+        }
+
+        for ($objectiveIndex = 4; $objectiveIndex < $objectiveCount; $objectiveIndex++) {
+            $scoreColumn = Coordinate::stringFromColumnIndex(22 + ($objectiveIndex - 4) * 2);
+            $descriptionColumn = Coordinate::stringFromColumnIndex(23 + ($objectiveIndex - 4) * 2);
+            $sheet->mergeCells("{$scoreColumn}1:{$descriptionColumn}1");
+            $sheet->setCellValue("{$scoreColumn}1", 'TUJUAN PEMBELAJARAN TAMBAHAN');
+            $sheet->mergeCells("{$scoreColumn}2:{$descriptionColumn}2");
+            $sheet->setCellValue("{$scoreColumn}2", ($objectiveIndex + 1).'. Tujuan pembelajaran');
+            $sheet->setCellValue("{$scoreColumn}3", 'SKOR');
+            $sheet->setCellValue("{$descriptionColumn}3", 'DESKRIPSI');
+        }
+
+        $columns = [
+            'nama_lengkap' => 'B',
+            'nisn' => 'C',
+            'catatan_pkl' => 'L',
+            'tanggal_mulai' => 'M',
+            'tanggal_selesai' => 'N',
+            'tempat_pkl' => 'O',
+            'nama_pembimbing' => 'P',
+            'nama_instruktur' => 'Q',
+            'sakit' => 'R',
+            'izin' => 'S',
+            'tanpa_keterangan' => 'T',
+            'catatan_wali_kelas' => 'U',
+        ];
+
+        foreach ($headers as $index => $header) {
+            if (preg_match('/^tp(\d+)_(skor|deskripsi)$/', $header, $matches)) {
+                $objectiveIndex = (int) $matches[1] - 1;
+                $columnIndex = $objectiveIndex < 4
+                    ? 4 + $objectiveIndex * 2 + ($matches[2] === 'deskripsi' ? 1 : 0)
+                    : 22 + ($objectiveIndex - 4) * 2 + ($matches[2] === 'deskripsi' ? 1 : 0);
+                $column = Coordinate::stringFromColumnIndex($columnIndex);
+            } else {
+                $column = $columns[$header];
+            }
+
+            if ($column === 'C') {
+                $sheet->setCellValueExplicit("{$column}4", (string) $row[$index], DataType::TYPE_STRING);
+            } else {
+                $sheet->setCellValue("{$column}4", $row[$index]);
+            }
+        }
 
         ob_start();
         (new Xlsx($spreadsheet))->save('php://output');
