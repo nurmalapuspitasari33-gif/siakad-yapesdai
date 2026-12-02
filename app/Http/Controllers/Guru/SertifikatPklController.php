@@ -1,0 +1,438 @@
+<?php
+
+namespace App\Http\Controllers\Guru;
+
+use App\Http\Controllers\Controller;
+use App\Models\Kelas;
+use App\Models\NilaiPkl;
+use App\Models\SertifikatPklSetting;
+use App\Models\Siswa;
+use App\Models\TahunAjaran;
+use App\Models\User;
+use App\Support\PklLearningObjectives;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+use Throwable;
+
+class SertifikatPklController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $assignedConcentrations = $this->assignedConcentrations($user);
+        $activeYear = TahunAjaran::query()
+            ->where('is_aktif', true)
+            ->first(['id', 'nama_tahun', 'semester']);
+        $classes = $activeYear?->semester === 'ganjil'
+            ? Kelas::query()
+                ->where('tahun_ajaran_id', $activeYear->id)
+                ->where('tingkat', 12)
+                ->whereIn('konsentrasi_keahlian_id', $assignedConcentrations)
+                ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+                ->orderBy('nama_kelas')
+                ->get(['id', 'nama_kelas', 'tingkat', 'konsentrasi_keahlian_id', 'tahun_ajaran_id'])
+            : collect();
+        $filters = $request->validate([
+            'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
+        ]);
+        $selectedClassId = (int) ($filters['kelas_id'] ?? $classes->first()?->id ?? 0);
+
+        if ($selectedClassId > 0 && ! $classes->contains('id', $selectedClassId)) {
+            abort(404);
+        }
+
+        $selectedClass = $classes->firstWhere('id', $selectedClassId);
+        $records = $selectedClass
+            ? NilaiPkl::query()
+                ->where('kelas_id', $selectedClass->id)
+                ->where('tahun_ajaran_id', $activeYear->id)
+                ->where('semester', 'ganjil')
+                ->get()
+                ->keyBy('siswa_id')
+            : collect();
+        $setting = $selectedClass
+            ? SertifikatPklSetting::query()
+                ->where('konsentrasi_keahlian_id', $selectedClass->konsentrasi_keahlian_id)
+                ->first()
+            : null;
+        $students = $selectedClass
+            ? Siswa::query()
+                ->where('kelas_id', $selectedClass->id)
+                ->where('status_siswa', 'aktif')
+                ->orderBy('nama_lengkap')
+                ->orderBy('id')
+                ->get(['id', 'nama_lengkap', 'nisn'])
+            : collect();
+
+        $numberOffset = 0;
+        $studentRows = $students->map(function (Siswa $student, int $index) use (
+            $records,
+            $setting,
+            &$numberOffset,
+        ): array {
+            $record = $records->get($student->id);
+            $scores = $this->scores($record);
+            $summary = $this->scoreSummary($scores);
+            $readyToPrint = $record !== null
+                && $summary['rata_rata'] !== null
+                && filled($record->tempat_pkl)
+                && $record->tanggal_mulai !== null
+                && $record->tanggal_selesai !== null
+                && filled($record->nama_instruktur);
+            $number = $readyToPrint
+                ? $this->certificateNumber($setting, $numberOffset++, $this->issueDate($setting))
+                : null;
+
+            return [
+                'id' => $student->id,
+                'nomor' => $index + 1,
+                'nama_lengkap' => $student->nama_lengkap,
+                'nisn' => $student->nisn,
+                'tempat_pkl' => $record?->tempat_pkl,
+                'rata_rata' => $summary['rata_rata'],
+                'predikat' => $summary['predikat'],
+                'nomor_sertifikat' => $number,
+                'siap_cetak' => $readyToPrint,
+            ];
+        });
+
+        return Inertia::render('Guru/SertifikatPkl/Index', [
+            'kelasOptions' => $classes->map(fn (Kelas $class): array => [
+                'id' => $class->id,
+                'nama_kelas' => $class->nama_kelas,
+                'nama_konsentrasi' => $class->konsentrasiKeahlian?->nama_konsentrasi,
+            ]),
+            'selectedKelasId' => (string) ($selectedClass?->id ?? ''),
+            'kelas' => $selectedClass ? [
+                'id' => $selectedClass->id,
+                'nama_kelas' => $selectedClass->nama_kelas,
+                'nama_konsentrasi' => $selectedClass->konsentrasiKeahlian?->nama_konsentrasi,
+            ] : null,
+            'students' => $studentRows,
+            'summary' => [
+                'jumlah_siswa' => $studentRows->count(),
+                'siap_cetak' => $studentRows->where('siap_cetak', true)->count(),
+            ],
+            'settings' => [
+                'nomor_awal' => $setting?->nomor_awal ?? '001',
+                'tempat_terbit' => $setting?->tempat_terbit ?? 'Cilacap',
+                'tanggal_terbit' => $setting?->tanggal_terbit?->format('Y-m-d') ?? now()->toDateString(),
+                'bg_sertifikat_depan_url' => $this->publicFileUrl($setting?->bg_sertifikat_depan),
+                'bg_sertifikat_belakang_url' => $this->publicFileUrl($setting?->bg_sertifikat_belakang),
+            ],
+            'tahunAjaran' => $activeYear ? [
+                'nama_tahun' => $activeYear->nama_tahun,
+                'semester' => $activeYear->semester,
+            ] : null,
+        ]);
+    }
+
+    public function updateSettings(Request $request): RedirectResponse
+    {
+        $activeYear = $this->activeGanjilYear();
+        $validated = $request->validate([
+            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
+            'nomor_awal' => ['required', 'regex:/^\d{1,6}$/'],
+            'tempat_terbit' => ['required', 'string', 'max:120'],
+            'tanggal_terbit' => ['required', 'date_format:Y-m-d'],
+            'bg_sertifikat_depan' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
+            'bg_sertifikat_belakang' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
+        ]);
+        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $uploadedPaths = [];
+
+        try {
+            foreach (['bg_sertifikat_depan', 'bg_sertifikat_belakang'] as $field) {
+                if (! $request->hasFile($field)) {
+                    continue;
+                }
+
+                $path = $request->file($field)->store('sertifikat-pkl/backgrounds', 'public');
+                if (! is_string($path)) {
+                    throw new RuntimeException('Latar sertifikat gagal disimpan.');
+                }
+
+                $uploadedPaths[$field] = $path;
+            }
+        } catch (Throwable $exception) {
+            $this->deleteStoredPaths($uploadedPaths);
+
+            throw $exception;
+        }
+
+        $oldPaths = [];
+
+        try {
+            DB::transaction(function () use ($class, $validated, $uploadedPaths, &$oldPaths): void {
+                $setting = SertifikatPklSetting::query()->firstOrNew([
+                    'konsentrasi_keahlian_id' => $class->konsentrasi_keahlian_id,
+                ]);
+                $oldPaths = array_intersect_key(
+                    $setting->only(array_keys($uploadedPaths)),
+                    $uploadedPaths,
+                );
+                $setting->fill([
+                    'nomor_awal' => $validated['nomor_awal'],
+                    'tempat_terbit' => $validated['tempat_terbit'],
+                    'tanggal_terbit' => $validated['tanggal_terbit'],
+                    ...$uploadedPaths,
+                ]);
+                $setting->save();
+            });
+        } catch (Throwable $exception) {
+            $this->deleteStoredPaths($uploadedPaths);
+
+            throw $exception;
+        }
+
+        foreach ($oldPaths as $oldPath) {
+            if (
+                is_string($oldPath)
+                && Storage::disk('public')->exists($oldPath)
+                && ! Storage::disk('public')->delete($oldPath)
+            ) {
+                return to_route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
+                    ->with('error', 'Pengaturan tersimpan, tetapi latar lama gagal dihapus.');
+            }
+        }
+
+        return to_route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
+            ->with('success', 'Pengaturan sertifikat PKL berhasil disimpan.');
+    }
+
+    public function print(Request $request): Response
+    {
+        $activeYear = $this->activeGanjilYear();
+        $validated = $request->validate([
+            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
+            'semua' => ['sometimes', 'boolean'],
+            'siswa_id' => [
+                Rule::requiredIf(fn (): bool => ! $request->boolean('semua')),
+                'nullable',
+                'integer',
+            ],
+        ]);
+        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $students = Siswa::query()
+            ->where('kelas_id', $class->id)
+            ->where('status_siswa', 'aktif')
+            ->orderBy('nama_lengkap')
+            ->orderBy('id')
+            ->get(['id', 'nama_lengkap']);
+
+        if (! $request->boolean('semua')) {
+            abort_unless($students->contains('id', (int) $validated['siswa_id']), 404);
+        }
+
+        $records = NilaiPkl::query()
+            ->where('kelas_id', $class->id)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('semester', 'ganjil')
+            ->whereIn('siswa_id', $students->pluck('id'))
+            ->get()
+            ->keyBy('siswa_id');
+        $setting = SertifikatPklSetting::query()
+            ->where('konsentrasi_keahlian_id', $class->konsentrasi_keahlian_id)
+            ->first();
+        $issueDate = $this->issueDate($setting);
+        $numberOffset = 0;
+        $certificates = $students
+            ->map(function (Siswa $student) use ($records, $setting, $issueDate, $class, &$numberOffset): ?array {
+                $record = $records->get($student->id);
+                $scores = $this->scores($record);
+                $summary = $this->scoreSummary($scores);
+
+                if (
+                    $record === null
+                    || $summary['rata_rata'] === null
+                    || blank($record->tempat_pkl)
+                    || $record->tanggal_mulai === null
+                    || $record->tanggal_selesai === null
+                    || blank($record->nama_instruktur)
+                ) {
+                    return null;
+                }
+
+                $objectives = [];
+                foreach (array_slice(PklLearningObjectives::DEFAULT_OBJECTIVES, 0, 4) as $index => $objective) {
+                    $objectives[] = [
+                        'tujuan' => $objective['tujuan'],
+                        'skor' => $scores[$index],
+                    ];
+                }
+
+                return [
+                    'id' => $student->id,
+                    'nama_siswa' => $student->nama_lengkap,
+                    'konsentrasi_keahlian' => $class->konsentrasiKeahlian?->nama_konsentrasi ?? '',
+                    'tempat_pkl' => $record->tempat_pkl,
+                    'tanggal_mulai' => $this->formatIndonesianDate($record->tanggal_mulai),
+                    'tanggal_selesai' => $this->formatIndonesianDate($record->tanggal_selesai),
+                    'nama_instruktur' => $record->nama_instruktur,
+                    'tujuan_pembelajaran' => $objectives,
+                    'rata_rata' => $summary['rata_rata'],
+                    'predikat' => $summary['predikat'],
+                    'nomor_sertifikat' => $this->certificateNumber($setting, $numberOffset++, $issueDate),
+                    'tempat_terbit' => $setting?->tempat_terbit ?? 'Cilacap',
+                    'tanggal_sertifikat' => $this->formatIndonesianDate($issueDate),
+                    'tahun_sertifikat' => $issueDate->format('Y'),
+                ];
+            })
+            ->filter()
+            ->values();
+
+        if (! $request->boolean('semua')) {
+            $certificates = $certificates
+                ->where('id', (int) $validated['siswa_id'])
+                ->values();
+        }
+
+        if (! $request->boolean('semua') && $certificates->isEmpty()) {
+            abort(404);
+        }
+
+        return Inertia::render('Guru/SertifikatPkl/Print', [
+            'kelasId' => (string) $class->id,
+            'kelasNama' => $class->nama_kelas,
+            'latar' => [
+                'depan' => $this->publicFileUrl($setting?->bg_sertifikat_depan),
+                'belakang' => $this->publicFileUrl($setting?->bg_sertifikat_belakang),
+            ],
+            'certificates' => $certificates,
+        ]);
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function assignedConcentrations(User $user): Collection
+    {
+        abort_unless($user->role === 'guru', 403);
+
+        $concentrationIds = $user->penugasanKaprogKonsentrasis()->pluck('konsentrasi_keahlian_id');
+        abort_unless($concentrationIds->isNotEmpty(), 403);
+
+        return $concentrationIds;
+    }
+
+    private function activeGanjilYear(): TahunAjaran
+    {
+        $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
+        abort_unless($activeYear && $activeYear->semester === 'ganjil', 404);
+
+        return $activeYear;
+    }
+
+    private function authorizedClass(User $user, int $classId, TahunAjaran $activeYear): Kelas
+    {
+        $concentrationIds = $this->assignedConcentrations($user);
+
+        return Kelas::query()
+            ->whereKey($classId)
+            ->where('tahun_ajaran_id', $activeYear->id)
+            ->where('tingkat', 12)
+            ->whereIn('konsentrasi_keahlian_id', $concentrationIds)
+            ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+            ->firstOrFail();
+    }
+
+    /**
+     * @return array<int, int|null>
+     */
+    private function scores(?NilaiPkl $record): array
+    {
+        return array_map(function (int $index) use ($record): ?int {
+            $score = $record?->skor_tujuan_pembelajaran[$index]
+                ?? $record?->{'tp'.($index + 1).'_skor'};
+
+            return is_numeric($score) ? (int) $score : null;
+        }, range(0, 3));
+    }
+
+    /**
+     * @param  array<int, int|null>  $scores
+     * @return array{rata_rata: float|null, predikat: string|null}
+     */
+    private function scoreSummary(array $scores): array
+    {
+        if (count(array_filter($scores, static fn (?int $score): bool => $score !== null)) !== 4) {
+            return ['rata_rata' => null, 'predikat' => null];
+        }
+
+        $average = round(array_sum($scores) / 4, 2);
+
+        return [
+            'rata_rata' => $average,
+            'predikat' => match (true) {
+                $average < 60 => 'Kurang (K)',
+                $average < 75 => 'Cukup (C)',
+                $average < 90 => 'Baik (B)',
+                default => 'Sangat Baik (SB)',
+            },
+        ];
+    }
+
+    private function issueDate(?SertifikatPklSetting $setting): Carbon
+    {
+        return $setting?->tanggal_terbit ?? now()->startOfDay();
+    }
+
+    private function certificateNumber(?SertifikatPklSetting $setting, int $offset, Carbon $issueDate): string
+    {
+        $start = (string) ($setting?->nomor_awal ?? '001');
+        $number = str_pad((string) ((int) $start + $offset), max(3, strlen($start)), '0', STR_PAD_LEFT);
+
+        return "{$number}/PKL/SMK.ALM./KSG/XII/{$issueDate->format('Y')}";
+    }
+
+    private function formatIndonesianDate(?Carbon $date): string
+    {
+        if ($date === null) {
+            return '';
+        }
+
+        $months = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        return $date->format('j').' '.$months[(int) $date->format('n')].' '.$date->format('Y');
+    }
+
+    private function publicFileUrl(?string $path): ?string
+    {
+        return is_string($path) && Storage::disk('public')->exists($path)
+            ? Storage::disk('public')->url($path)
+            : null;
+    }
+
+    /**
+     * @param  array<string, string>  $paths
+     */
+    private function deleteStoredPaths(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (Storage::disk('public')->exists($path) && ! Storage::disk('public')->delete($path)) {
+                throw new RuntimeException('Berkas latar sertifikat gagal dibersihkan setelah penyimpanan gagal.');
+            }
+        }
+    }
+}

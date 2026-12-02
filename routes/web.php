@@ -30,6 +30,7 @@ use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenCont
 use App\Http\Controllers\Guru\NilaiPklController;
 use App\Http\Controllers\Guru\RaporPklController;
 use App\Http\Controllers\Guru\RaporWaliController;
+use App\Http\Controllers\Guru\SertifikatPklController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
 use App\Http\Controllers\GuruBk\RekapAbsensiController as GuruBkRekapAbsensiController;
 use App\Http\Controllers\Kepesantrenan\KaprogKepesantrenanController;
@@ -275,6 +276,11 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
         Route::get('nilai-pkl/template', [NilaiPklController::class, 'template'])->name('nilai-pkl.template');
         Route::post('nilai-pkl', [NilaiPklController::class, 'store'])->name('nilai-pkl.store');
         Route::post('nilai-pkl/import', [NilaiPklController::class, 'import'])->name('nilai-pkl.import');
+        Route::get('sertifikat-pkl', [SertifikatPklController::class, 'index'])->name('sertifikat-pkl.index');
+        Route::post('sertifikat-pkl/pengaturan', [SertifikatPklController::class, 'updateSettings'])
+            ->name('sertifikat-pkl.pengaturan.update');
+        Route::get('sertifikat-pkl/cetak', [SertifikatPklController::class, 'print'])
+            ->name('sertifikat-pkl.cetak');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
     });

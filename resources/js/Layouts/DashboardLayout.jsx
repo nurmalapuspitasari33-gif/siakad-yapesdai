@@ -154,14 +154,24 @@ function DashboardFrame({
         }
 
         if (roleCapabilities.is_kaprog_pkl) {
-            insertNavigationItem({
-                id: 'nilai-pkl',
-                label: 'Nilai PKL',
-                sectionTitle: 'Praktik Kerja Lapangan',
-                href: route('guru.nilai-pkl.index'),
-                isRoute: true,
-                active: route().current('guru.nilai-pkl.index'),
-            }, reportAnchors);
+            insertNavigationGroup([
+                {
+                    id: 'nilai-pkl',
+                    label: 'Nilai PKL',
+                    sectionTitle: 'Praktik Kerja Lapangan',
+                    href: route('guru.nilai-pkl.index'),
+                    isRoute: true,
+                    active: route().current('guru.nilai-pkl.index'),
+                },
+                {
+                    id: 'sertifikat-pkl',
+                    label: 'Sertifikat PKL',
+                    href: route('guru.sertifikat-pkl.index'),
+                    isRoute: true,
+                    active: route().current('guru.sertifikat-pkl.index')
+                        || route().current('guru.sertifikat-pkl.cetak'),
+                },
+            ], reportAnchors);
         }
 
         if (roleCapabilities.is_wali_kelas) {
