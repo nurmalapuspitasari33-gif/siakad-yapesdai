@@ -189,7 +189,7 @@ export default function SertifikatPklIndex({
                                         </a>
                                     )}
                                     <p className="mt-1 text-xs text-slate-500">
-                                        Opsional; JPG, PNG, atau WebP, maksimal 8 MB. Jika kosong, bingkai klasik digunakan.
+                                        Opsional; JPG, PNG, atau WebP, maksimal 8 MB. Jika belum diunggah, latar akan tampil putih.
                                     </p>
                                 </div>
                             ))}

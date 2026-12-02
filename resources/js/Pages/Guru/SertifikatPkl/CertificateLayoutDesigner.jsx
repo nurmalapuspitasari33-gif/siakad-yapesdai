@@ -51,27 +51,6 @@ function blockStyle(block, editable) {
     };
 }
 
-function SchoolHeader() {
-    return (
-        <header className="certificate-static-header">
-            <div className="certificate-logos">
-                <img src="/logo.png" alt="Logo SMK Al Mu'allim" />
-                <img src="/yapesdai.png" alt="Logo YAPESDAI" />
-            </div>
-            <div className="certificate-school-heading">
-                <p>YAYASAN PENGEMBANGAN SUMBER DAYA INSANI (YAPESDAI)</p>
-                <p>SEKOLAH MENENGAH KEJURUAN</p>
-                <h1>SMK AL MU&apos;ALLIM KESUGIHAN</h1>
-                <p className="certificate-tagline">&quot;Berbasis Pesantren dan Digital&quot;</p>
-            </div>
-            <div className="certificate-vokasi-mark">
-                <strong>SMK BISA-HEBAT</strong>
-                <span>VOKASI KUAT,<br />MENGUATKAN INDONESIA</span>
-            </div>
-        </header>
-    );
-}
-
 function FrontElementContent({ id, certificate }) {
     switch (id) {
         case 'certificate_number':
@@ -119,14 +98,11 @@ function BackElementContent({ id, certificate }) {
     switch (id) {
         case 'heading_identity':
             return (
-                <>
-                    <h2 className="certificate-back-title">NILAI PRAKTIK KERJA LAPANGAN</h2>
-                    <div className="certificate-identity">
-                        <p><strong>Nama</strong><span>:</span>{certificate.nama_siswa}</p>
-                        <p><strong>Konsentrasi Keahlian</strong><span>:</span>{certificate.konsentrasi_keahlian}</p>
-                        <p><strong>Tempat PKL</strong><span>:</span>{certificate.tempat_pkl}</p>
-                    </div>
-                </>
+                <div className="certificate-identity">
+                    <p><strong>Nama</strong><span>:</span>{certificate.nama_siswa}</p>
+                    <p><strong>Konsentrasi Keahlian</strong><span>:</span>{certificate.konsentrasi_keahlian}</p>
+                    <p><strong>Tempat PKL</strong><span>:</span>{certificate.tempat_pkl}</p>
+                </div>
             );
         case 'score_table':
             return (
@@ -230,7 +206,7 @@ export function CertificateLayoutSheet({
     return (
         <div
             ref={canvasRef}
-            className={`certificate-canvas${editable ? ' is-designer-canvas' : ' is-print-canvas'}`}
+            className={`certificate-canvas relative mx-auto aspect-[297/210] w-full max-w-4xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow${editable ? ' is-designer-canvas' : ' is-print-canvas'}`}
             onPointerMove={editable ? onPointerMove : undefined}
             onPointerUp={editable ? onPointerUp : undefined}
             onPointerCancel={editable ? onPointerUp : undefined}
@@ -244,18 +220,6 @@ export function CertificateLayoutSheet({
                     }
                 } : undefined}
             >
-                {side === 'depan' ? (
-                    <>
-                        <div className="certificate-watermark">SMK AL MU&apos;ALLIM<br />KESUGIHAN-CILACAP</div>
-                        <SchoolHeader />
-                        <div className="certificate-static-title">SERTIFIKAT PKL</div>
-                    </>
-                ) : (
-                    <div className="certificate-seal">
-                        <img src="/logo.png" alt="Stempel SMK Al Mu'allim" />
-                        <span>SMK AL MU&apos;ALLIM<br />KESUGIHAN-CILACAP</span>
-                    </div>
-                )}
                 {elements.map((element) => (
                     <LayoutBlock
                         key={element.id}

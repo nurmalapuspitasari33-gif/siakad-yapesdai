@@ -65,10 +65,7 @@
 .certificate-canvas {
     position: relative;
     container-type: inline-size;
-    width: 100%;
-    max-width: 1100px;
-    aspect-ratio: 297 / 210;
-    margin: 1.25rem auto;
+    overflow: hidden;
 }
 
 .certificate-sheet {
@@ -77,132 +74,11 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    border: 4px double #a77b32;
-    background-color: #fffdf6;
-    background-image:
-        radial-gradient(circle at 50% 50%, rgba(226, 199, 144, 0.18), transparent 62%),
-        linear-gradient(135deg, rgba(246, 238, 216, 0.95), rgba(255, 255, 255, 0.96) 45%, rgba(246, 238, 216, 0.95));
-    background-position: center;
+    background-color: #fff;
     background-size: 100% 100%;
     color: #211b12;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
-}
-
-.certificate-sheet::before {
-    position: absolute;
-    z-index: 1;
-    inset: 1.7%;
-    border: 1px solid rgba(146, 104, 35, 0.72);
-    content: "";
-    pointer-events: none;
-}
-
-.certificate-sheet::after {
-    position: absolute;
-    z-index: 0;
-    inset: 0;
-    background: rgba(255, 255, 255, 0.32);
-    content: "";
-    pointer-events: none;
-}
-
-.certificate-watermark {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    left: 50%;
-    width: 70%;
-    transform: translate(-50%, -50%) rotate(-18deg);
-    color: rgba(121, 92, 48, 0.08);
-    font-size: 3.34cqw;
-    font-weight: 700;
-    line-height: 1.2;
-    text-align: center;
-    pointer-events: none;
-}
-
-.certificate-static-header {
-    position: absolute;
-    z-index: 2;
-    top: 5%;
-    left: 6%;
-    display: grid;
-    width: 88%;
-    height: 19%;
-    grid-template-columns: 14% 1fr 19%;
-    align-items: center;
-    gap: 2%;
-    border-bottom: 0.18cqw solid #81602b;
-    padding-bottom: 1%;
-    text-align: center;
-}
-
-.certificate-logos {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 1%;
-}
-
-.certificate-logos img {
-    width: 42%;
-    height: 6cqw;
-    object-fit: contain;
-}
-
-.certificate-school-heading p,
-.certificate-school-heading h1 {
-    margin: 0;
-}
-
-.certificate-school-heading p {
-    font-size: 1.05cqw;
-    font-weight: 700;
-    letter-spacing: 0.04cqw;
-}
-
-.certificate-school-heading h1 {
-    margin: 0.15cqw 0;
-    font-size: 1.75cqw;
-    letter-spacing: 0.12cqw;
-}
-
-.certificate-school-heading .certificate-tagline {
-    font-size: 0.9cqw;
-    font-style: italic;
-    font-weight: 400;
-}
-
-.certificate-vokasi-mark {
-    color: #9c2828;
-    line-height: 1.1;
-    text-align: center;
-}
-
-.certificate-vokasi-mark strong {
-    display: block;
-    font-size: 1.25cqw;
-}
-
-.certificate-vokasi-mark span {
-    display: block;
-    margin-top: 0.2cqw;
-    font-size: 0.75cqw;
-    font-weight: 700;
-}
-
-.certificate-static-title {
-    position: absolute;
-    z-index: 2;
-    top: 24.5%;
-    left: 0;
-    width: 100%;
-    font-size: 1.9cqw;
-    font-weight: 700;
-    letter-spacing: 0.17cqw;
-    text-align: center;
-    text-decoration: underline;
 }
 
 .certificate-layout-block {
@@ -280,12 +156,6 @@
     border-bottom: 1px solid currentColor;
 }
 
-.certificate-back-title {
-    margin: 0 0 1.2cqw;
-    font-size: 1.4em;
-    letter-spacing: 0.08cqw;
-}
-
 .certificate-identity {
     display: grid;
     gap: 0.35cqw;
@@ -327,32 +197,6 @@
 
 .certificate-score-summary {
     font-weight: 700;
-}
-
-.certificate-seal {
-    position: absolute;
-    z-index: 2;
-    top: 82%;
-    left: 8%;
-    display: flex;
-    width: 25%;
-    height: 12.5%;
-    align-items: center;
-    justify-content: center;
-    gap: 1%;
-    border: 0.15cqw solid #7b2c2c;
-    border-radius: 50%;
-    color: #7b2c2c;
-    font-size: 0.8cqw;
-    font-weight: 700;
-    line-height: 1.2;
-    text-align: center;
-}
-
-.certificate-seal img {
-    width: 22%;
-    height: 75%;
-    object-fit: contain;
 }
 
 .certificate-criteria-table {
@@ -402,7 +246,6 @@
     width: 297mm;
     height: 210mm;
     max-width: none;
-    margin: 1.25rem auto;
     aspect-ratio: auto;
 }
 
@@ -440,8 +283,12 @@
 
     .certificate-canvas.is-print-canvas {
         width: 297mm !important;
+        max-width: none !important;
         height: 210mm !important;
         margin: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
         break-after: page;
         page-break-after: always;
     }
