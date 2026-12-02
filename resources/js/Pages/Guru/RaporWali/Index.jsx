@@ -344,9 +344,26 @@ export default function GuruRaporWaliIndex({
                     summary={`${tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'} · Wali kelas: ${
                         namaWaliKelas ?? '—'
                     }${waliNiky ? ` · NIKY ${waliNiky}` : ''}`}
-                    classPrintLabel="Cetak Semua Rapor"
+                    classPrintLabel="Cetak Satu Kelas"
                     onPrintClass={() => setPrint('semester', siswas)}
                     classPrintDisabled={!tahunAjaran}
+                    headerActions={[
+                        {
+                            label: 'Cetak Identitas',
+                            onClick: () => setPrint('identity'),
+                            disabled: selectedPrintStudents.length === 0,
+                        },
+                        {
+                            label: 'Cetak Rapor Umum',
+                            onClick: () => setPrint('semester'),
+                            disabled: !tahunAjaran || selectedPrintStudents.length === 0,
+                        },
+                        {
+                            label: 'Cetak Leger',
+                            onClick: printLedger,
+                            disabled: selectedPrintStudents.length === 0,
+                        },
+                    ]}
                     extraActionHref={raporPklAvailable
                         ? route('walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })
                         : null}

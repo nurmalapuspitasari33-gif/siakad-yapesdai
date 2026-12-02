@@ -12,6 +12,7 @@ export default function ReportStudentList({
     classPrintDisabled = false,
     extraActionHref = null,
     extraActionLabel = '',
+    headerActions = [],
     getStudentPrintHref,
     onPrintStudent,
     summary = '',
@@ -54,7 +55,7 @@ export default function ReportStudentList({
                     />
                 </div>
 
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:w-auto">
+                <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end lg:w-auto">
                     <label className="text-sm font-semibold text-slate-700 sm:min-w-52">
                         {classLabel}
                         <select
@@ -90,6 +91,17 @@ export default function ReportStudentList({
                             {classPrintLabel}
                         </button>
                     ) : null}
+                    {headerActions.map((action) => (
+                        <button
+                            key={action.label}
+                            type="button"
+                            onClick={action.onClick}
+                            disabled={action.disabled}
+                            className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {action.label}
+                        </button>
+                    ))}
                     {extraActionHref && extraActionLabel && (
                         <a
                             href={extraActionHref}
