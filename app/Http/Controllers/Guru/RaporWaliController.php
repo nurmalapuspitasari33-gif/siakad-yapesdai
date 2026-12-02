@@ -250,7 +250,7 @@ class RaporWaliController extends Controller
                     'nama_kelas' => $kelasOption->nama_kelas ?? '',
                 ])
                 ->values()
-                ->all(),
+                ->all() ?? [],
             'selectedKelasId' => (string) ($selectedKelasId ?? ''),
             'kelas' => $kelas?->nama_kelas ?? null,
             'raporPklAvailable' => (bool) ($tahunAjaranAktif?->semester === 'ganjil'
@@ -262,17 +262,17 @@ class RaporWaliController extends Controller
             'waliKelasName' => (string) $kelasOptions->pluck('nama_kelas')->filter()->implode(', '),
             'tahunAjaran' => $tahunAjaranAktif ? [
                 'id' => $tahunAjaranAktif->id,
-                'nama_tahun' => $tahunAjaranAktif->nama_tahun,
-                'semester' => $tahunAjaranAktif->semester,
+                'nama_tahun' => $tahunAjaranAktif->nama_tahun ?? null,
+                'semester' => $tahunAjaranAktif->semester ?? null,
             ] : null,
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? "{$tahunAjaranAktif->nama_tahun} · {$tahunAjaranAktif->semester}"
                 : null,
             'templateKokurikuler' => (string) (PengaturanSekolah::query()->value('template_kokurikuler')
                 ?? self::DEFAULT_KOKURIKULER_TEMPLATE),
-            'mataPelajarans' => $mataPelajarans->values()->all(),
-            'monitoringNilai' => $monitoringNilai->values()->all(),
-            'siswas' => $students->values()->all(),
+            'mataPelajarans' => $mataPelajarans->values()->all() ?? [],
+            'monitoringNilai' => $monitoringNilai->values()->all() ?? [],
+            'siswas' => $students->values()->all() ?? [],
         ]);
     }
 

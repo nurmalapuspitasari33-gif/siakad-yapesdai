@@ -46,11 +46,11 @@ function normalizeStudent(student) {
 
     return {
         ...student,
-        nilai: student.nilai && typeof student.nilai === 'object' ? student.nilai : {},
+        nilai: asRecord(student.nilai),
         catatan_rapor: {
             ...reportNotes,
             ekstrakurikuler_diinput: Array.isArray(reportNotes.ekstrakurikuler_diinput)
-                ? reportNotes.ekstrakurikuler_diinput
+                ? reportNotes.ekstrakurikuler_diinput.filter(isRecord)
                 : [],
         },
     };
