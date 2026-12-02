@@ -9,9 +9,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['program_keahlian_id', 'kode_konsentrasi', 'nama_konsentrasi'])]
+#[Fillable(['program_keahlian_id', 'kode_konsentrasi', 'nama_konsentrasi', 'tujuan_pembelajaran_pkl'])]
 class KonsentrasiKeahlian extends Model
 {
+    protected function casts(): array
+    {
+        return [
+            'tujuan_pembelajaran_pkl' => 'array',
+        ];
+    }
+
     public function programKeahlian(): BelongsTo
     {
         return $this->belongsTo(ProgramKeahlian::class);

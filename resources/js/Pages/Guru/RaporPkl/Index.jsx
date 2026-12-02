@@ -1,6 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import PklLegerTableHeader, { PKL_LEGER_TABLE_WIDTH } from '@/Components/PklLegerTableHeader';
+import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -20,6 +20,7 @@ export default function RaporPklIndex({
     kelas = null,
     siswas = [],
     tahunAjaran = null,
+    tujuanPembelajaran = [],
     namaWaliKelas = '',
 }) {
     const form = useForm({
@@ -131,14 +132,36 @@ export default function RaporPklIndex({
                 {kelas ? (
                     siswas.length > 0 ? (
                         <form onSubmit={saveNotes} className="flex flex-col gap-4">
+                            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h2 className="font-semibold text-slate-900">Ringkasan PKL Bersama</h2>
+                                    <p className="text-xs text-slate-600">
+                                        {formatDate(siswas.find((siswa) => siswa.nilai_pkl?.tanggal_mulai)?.nilai_pkl?.tanggal_mulai)}
+                                        {' - '}
+                                        {formatDate(siswas.find((siswa) => siswa.nilai_pkl?.tanggal_selesai)?.nilai_pkl?.tanggal_selesai)}
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {tujuanPembelajaran.map((objective, index) => (
+                                        <article key={index} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                                            <h3 className="font-semibold text-slate-800">
+                                                TP {index + 1}: <span className="font-normal break-words">{objective.tujuan}</span>
+                                            </h3>
+                                            <p className="mt-1 whitespace-pre-wrap break-words text-slate-600">
+                                                {objective.deskripsi || 'Belum ada deskripsi.'}
+                                            </p>
+                                        </article>
+                                    ))}
+                                </div>
+                            </section>
                             <InputError message={form.errors.catatan} />
                             <div className="overflow-x-auto border border-slate-300">
                                 <table
                                     className="table-fixed border-collapse text-left text-xs"
-                                    style={{ width: `${PKL_LEGER_TABLE_WIDTH}px` }}
+                                    style={{ width: `${getPklLegerTableWidth(tujuanPembelajaran.length, true)}px` }}
                                     aria-label="Leger Rapor PKL"
                                 >
-                                    <PklLegerTableHeader />
+                                    <PklLegerTableHeader compact objectives={tujuanPembelajaran} />
                                     <tbody>
                                         {siswas.map((siswa, index) => {
                                             const nilai = siswa.nilai_pkl ?? {};
@@ -147,8 +170,8 @@ export default function RaporPklIndex({
 
                                             return (
                                                 <tr key={siswa.id} className="bg-white">
-                                                    <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-2 py-1 text-center">{index + 1}</td>
-                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1" style={{ left: '40px' }}>
+                                                    <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-1 py-0 text-center">{index + 1}</td>
+                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap" style={{ left: '40px' }}>
                                                         <div>{siswa.nama_lengkap}</div>
                                                         <Link
                                                             href={route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: siswa.id })}
@@ -158,24 +181,19 @@ export default function RaporPklIndex({
                                                             Cetak Rapor Siswa
                                                         </Link>
                                                     </td>
-                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
-                                                    {[1, 2, 3, 4].flatMap((number) => [
-                                                        <td key={`tp${number}-score`} className="border-r border-b border-slate-300 px-2 py-1 text-center tabular-nums">
-                                                            {nilai[`tp${number}_skor`] ?? ''}
-                                                        </td>,
-                                                        <td key={`tp${number}-description`} className="border-r border-b border-slate-300 px-2 py-1">
-                                                            {nilai[`tp${number}_deskripsi`] ?? ''}
-                                                        </td>,
-                                                    ])}
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.catatan_pkl ?? ''}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{formatDate(nilai.tanggal_mulai)}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{formatDate(nilai.tanggal_selesai)}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.tempat_pkl ?? ''}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.nama_pembimbing ?? ''}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1">{nilai.nama_instruktur ?? ''}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.sakit ?? 0}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.izin ?? 0}</td>
-                                                    <td className="border-r border-b border-slate-300 px-2 py-1 text-center">{nilai.tanpa_keterangan ?? 0}</td>
+                                                    <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
+                                                    {tujuanPembelajaran.map((objective, objectiveIndex) => (
+                                                        <td key={`tp${objectiveIndex + 1}-score`} className="border-r border-b border-slate-300 px-1 py-0 text-center tabular-nums">
+                                                            {nilai.skor_tujuan_pembelajaran?.[objectiveIndex] ?? nilai[`tp${objectiveIndex + 1}_skor`] ?? ''}
+                                                        </td>
+                                                    ))}
+                                                    <ReadOnlyCell value={nilai.catatan_pkl} />
+                                                    <ReadOnlyCell value={nilai.tempat_pkl} />
+                                                    <ReadOnlyCell value={nilai.nama_pembimbing} />
+                                                    <ReadOnlyCell value={nilai.nama_instruktur} />
+                                                    <ReadOnlyCell value={nilai.sakit ?? 0} centered />
+                                                    <ReadOnlyCell value={nilai.izin ?? 0} centered />
+                                                    <ReadOnlyCell value={nilai.tanpa_keterangan ?? 0} centered />
                                                     <td className="min-w-[240px] border-r border-b border-slate-300 p-0 align-top">
                                                         <input
                                                             type="text"
@@ -186,11 +204,8 @@ export default function RaporPklIndex({
                                                             value={note}
                                                             onChange={(event) => updateNote(index, event.target.value)}
                                                             onPaste={(event) => pasteNotes(event, index)}
-                                                            className="block h-9 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                                                            className="block h-8 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
                                                         />
-                                                        <span className="block px-1 text-[10px] text-slate-500">
-                                                            {note.length}/{MAX_WALI_CLASS_NOTE_LENGTH}
-                                                        </span>
                                                         {noteError && <span className="block px-1 text-[10px] text-rose-700">{noteError}</span>}
                                                     </td>
                                                 </tr>
@@ -225,6 +240,19 @@ export default function RaporPklIndex({
                 )}
             </div>
         </DashboardLayout>
+    );
+}
+
+function ReadOnlyCell({ value, centered = false }) {
+    const text = value === null || value === undefined ? '' : String(value);
+
+    return (
+        <td
+            className={`border-r border-b border-slate-300 px-1 py-0 ${centered ? 'text-center' : ''}`}
+            title={text}
+        >
+            <div className="truncate">{text}</div>
+        </td>
     );
 }
 

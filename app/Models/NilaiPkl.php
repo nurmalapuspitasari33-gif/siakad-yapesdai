@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'kelas_id',
     'tahun_ajaran_id',
     'semester',
+    'tujuan_pembelajaran_pkl',
+    'skor_tujuan_pembelajaran',
     'tempat_pkl',
     'tanggal_mulai',
     'tanggal_selesai',
@@ -39,6 +41,8 @@ class NilaiPkl extends Model
         return [
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
+            'tujuan_pembelajaran_pkl' => 'array',
+            'skor_tujuan_pembelajaran' => 'array',
             'tp1_skor' => 'integer',
             'tp2_skor' => 'integer',
             'tp3_skor' => 'integer',

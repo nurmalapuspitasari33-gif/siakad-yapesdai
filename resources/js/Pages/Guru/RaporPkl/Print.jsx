@@ -1,13 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect } from 'react';
 
-const learningObjectives = [
-    'Menerapkan soft skill yang dibutuhkan dalam dunia kerja',
-    'Menerapkan norma, POS dan K3LH yang ada pada dunia kerja',
-    'Menerapkan kompetensi teknis yang sudah dipelajari di sekolah dan/atau baru dipelajari pada dunia kerja',
-    'Memahami alur bisnis dunia kerja tempat PKL',
-];
-
 const baseTextStyle = {
     color: '#000',
     fontFamily: '"Times New Roman", Times, serif',
@@ -369,16 +362,14 @@ export default function RaporPklPrint({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {learningObjectives.map((objective, objectiveIndex) => {
-                                        const objectiveNumber = objectiveIndex + 1;
-                                        const objectiveData = objectives.find((item) => item?.nomor === objectiveNumber);
-
+                                    {objectives.map((objectiveData, objectiveIndex) => {
+                                        const objectiveNumber = objectiveData?.nomor ?? objectiveIndex + 1;
                                         return (
                                             <tr key={objectiveNumber}>
                                                 <td style={styles.mainCell}>
                                                     <div style={styles.objective}>
                                                         <span style={styles.objectiveNumber}>{objectiveNumber}</span>
-                                                        <span>{objective}</span>
+                                                        <span>{objectiveData?.tujuan ?? ''}</span>
                                                     </div>
                                                 </td>
                                                 <td style={{ ...styles.mainCell, ...styles.score }}>

@@ -5,6 +5,7 @@ namespace Tests\Feature\Guru;
 use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\KonsentrasiKeahlian;
+use App\Models\NilaiPkl;
 use App\Models\PenugasanKaprogKonsentrasi;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
@@ -154,6 +155,67 @@ class NilaiPklControllerTest extends TestCase
         ]);
     }
 
+    public function test_assigned_kaprog_can_save_variable_learning_objectives_and_scores(): void
+    {
+        [$kaprogUser, , , $concentration, $class, $student] = $this->createKaprogFixture();
+        $objectives = [
+            ['tujuan' => 'Tujuan 1', 'deskripsi' => 'Deskripsi 1'],
+            ['tujuan' => 'Tujuan 2', 'deskripsi' => 'Deskripsi 2'],
+            ['tujuan' => 'Tujuan 3', 'deskripsi' => 'Deskripsi 3'],
+            ['tujuan' => 'Tujuan 4', 'deskripsi' => 'Deskripsi 4'],
+            ['tujuan' => 'Tujuan 5', 'deskripsi' => 'Deskripsi 5'],
+        ];
+        $scores = [91, 92, 93, 94, 95];
+
+        $this->actingAs($kaprogUser)
+            ->post(route('guru.nilai-pkl.store'), [
+                'kelas_id' => $class->id,
+                'tujuan_pembelajaran' => $objectives,
+                'records' => [[
+                    'siswa_id' => $student->id,
+                    'skor_tujuan_pembelajaran' => $scores,
+                ]],
+            ])
+            ->assertRedirect(route('guru.nilai-pkl.index', ['kelas_id' => $class->id], absolute: false));
+
+        $record = NilaiPkl::query()->where('siswa_id', $student->id)->firstOrFail();
+        $this->assertSame($objectives, $concentration->refresh()->tujuan_pembelajaran_pkl);
+        $this->assertSame($objectives, $record->tujuan_pembelajaran_pkl);
+        $this->assertSame($scores, $record->skor_tujuan_pembelajaran);
+        $this->assertSame(94, $record->tp4_skor);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.nilai-pkl.index', ['kelas_id' => $class->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('tujuanPembelajaran', 5)
+                ->where('tujuanPembelajaran.4.tujuan', 'Tujuan 5')
+                ->where('siswas.0.nilai_pkl.skor_tujuan_pembelajaran.4', 95));
+    }
+
+    public function test_kaprog_cannot_save_a_score_list_with_a_different_objective_count(): void
+    {
+        [$kaprogUser, , , , $class, $student] = $this->createKaprogFixture();
+
+        $this->actingAs($kaprogUser)
+            ->from(route('guru.nilai-pkl.index'))
+            ->post(route('guru.nilai-pkl.store'), [
+                'kelas_id' => $class->id,
+                'tujuan_pembelajaran' => [
+                    ['tujuan' => 'Tujuan 1', 'deskripsi' => 'Deskripsi 1'],
+                    ['tujuan' => 'Tujuan 2', 'deskripsi' => 'Deskripsi 2'],
+                ],
+                'records' => [[
+                    'siswa_id' => $student->id,
+                    'skor_tujuan_pembelajaran' => [88],
+                ]],
+            ])
+            ->assertRedirect(route('guru.nilai-pkl.index', absolute: false))
+            ->assertSessionHasErrors('records.0.skor_tujuan_pembelajaran');
+
+        $this->assertDatabaseCount('nilai_pkl', 0);
+    }
+
     public function test_assigned_kaprog_cannot_save_an_unassigned_or_non_grade_twelve_class(): void
     {
         [$kaprogUser, $year, $program, $concentration, $assignedClass, $student] = $this->createKaprogFixture();
@@ -278,6 +340,69 @@ class NilaiPklControllerTest extends TestCase
         ]);
     }
 
+    public function test_assigned_kaprog_can_import_scores_for_dynamic_learning_objectives(): void
+    {
+        [$kaprogUser, , , $concentration, $class, $student] = $this->createKaprogFixture();
+        $objectives = [
+            ['tujuan' => 'Tujuan 1', 'deskripsi' => 'Deskripsi 1'],
+            ['tujuan' => 'Tujuan 2', 'deskripsi' => 'Deskripsi 2'],
+            ['tujuan' => 'Tujuan 3', 'deskripsi' => 'Deskripsi 3'],
+            ['tujuan' => 'Tujuan 4', 'deskripsi' => 'Deskripsi 4'],
+            ['tujuan' => 'Tujuan 5', 'deskripsi' => 'Deskripsi 5'],
+        ];
+        $concentration->update(['tujuan_pembelajaran_pkl' => $objectives]);
+        $headers = [
+            'nama_lengkap',
+            'nisn',
+            'tp1_skor',
+            'tp2_skor',
+            'tp3_skor',
+            'tp4_skor',
+            'tp5_skor',
+            'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            'catatan_wali_kelas',
+        ];
+        $row = [
+            $student->nama_lengkap,
+            $student->nisn,
+            81,
+            82,
+            83,
+            84,
+            85,
+            'Catatan dari leger.',
+            '2026-08-01',
+            '2026-12-01',
+            'Bengkel Sejahtera',
+            'Pembimbing PKL',
+            'Instruktur PKL',
+            2,
+            1,
+            0,
+            null,
+        ];
+
+        $this->actingAs($kaprogUser)
+            ->post(route('guru.nilai-pkl.import'), [
+                'kelas_id' => $class->id,
+                'file' => $this->legerUpload($headers, $row),
+            ])
+            ->assertRedirect(route('guru.nilai-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHas('success', '1 data rapor PKL berhasil diimpor.');
+
+        $record = NilaiPkl::query()->where('siswa_id', $student->id)->firstOrFail();
+        $this->assertSame($objectives, $record->tujuan_pembelajaran_pkl);
+        $this->assertSame([81, 82, 83, 84, 85], $record->skor_tujuan_pembelajaran);
+    }
+
     public function test_assigned_kaprog_can_download_the_leger_template_with_headers_on_row_seven(): void
     {
         [$kaprogUser] = $this->createKaprogFixture();
@@ -320,6 +445,57 @@ class NilaiPklControllerTest extends TestCase
             $this->assertSame('LEGER', $sheet->getTitle());
             $this->assertSame($headers, $sheet->rangeToArray('A7:T7', null, true, false)[0]);
             $this->assertSame(null, $sheet->getCell('A1')->getValue());
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unlink($temporaryPath);
+        }
+    }
+
+    public function test_template_for_a_selected_class_includes_each_configured_objective_score(): void
+    {
+        [$kaprogUser, , , $concentration, $class] = $this->createKaprogFixture();
+        $concentration->update([
+            'tujuan_pembelajaran_pkl' => [
+                ['tujuan' => 'Tujuan 1', 'deskripsi' => 'Deskripsi 1'],
+                ['tujuan' => 'Tujuan 2', 'deskripsi' => 'Deskripsi 2'],
+                ['tujuan' => 'Tujuan 3', 'deskripsi' => 'Deskripsi 3'],
+                ['tujuan' => 'Tujuan 4', 'deskripsi' => 'Deskripsi 4'],
+                ['tujuan' => 'Tujuan 5', 'deskripsi' => 'Deskripsi 5'],
+            ],
+        ]);
+        $headers = [
+            'nama_lengkap',
+            'nisn',
+            'tp1_skor',
+            'tp2_skor',
+            'tp3_skor',
+            'tp4_skor',
+            'tp5_skor',
+            'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            'catatan_wali_kelas',
+        ];
+
+        $response = $this->actingAs($kaprogUser)
+            ->get(route('guru.nilai-pkl.template', ['kelas_id' => $class->id]))
+            ->assertOk()
+            ->assertDownload('template-leger-pkl.xlsx')
+            ->assertStreamed();
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'leger-pkl-dynamic-');
+        $this->assertNotFalse($temporaryPath);
+        file_put_contents($temporaryPath, $response->streamedContent());
+        $spreadsheet = IOFactory::load($temporaryPath);
+
+        try {
+            $sheet = $spreadsheet->getActiveSheet();
+            $this->assertSame($headers, $sheet->rangeToArray('A7:Q7', null, true, false)[0]);
         } finally {
             $spreadsheet->disconnectWorksheets();
             unlink($temporaryPath);

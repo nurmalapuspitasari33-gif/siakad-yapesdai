@@ -9,6 +9,7 @@ use App\Models\PengaturanSekolah;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
+use App\Support\PklLearningObjectives;
 use App\Support\StudentReportData;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -46,7 +47,7 @@ class RaporPklController extends Controller
             ? $guru->kelasWalian()
                 ->where('tahun_ajaran_id', $activeYear->id)
                 ->where('tingkat', 12)
-                ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+                ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
                 ->orderBy('nama_kelas')
                 ->get(['id', 'nama_kelas', 'tingkat', 'tahun_ajaran_id', 'konsentrasi_keahlian_id'])
             : collect();
@@ -72,32 +73,42 @@ class RaporPklController extends Controller
                 ])
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nisn'])
-                ->map(fn (Siswa $student): array => [
-                    'id' => $student->id,
-                    'nama_lengkap' => $student->nama_lengkap,
-                    'nisn' => $student->nisn,
-                    'nilai_pkl' => $student->nilaiPkls->first()?->only([
-                        'tempat_pkl',
-                        'tanggal_mulai',
-                        'tanggal_selesai',
-                        'nama_pembimbing',
-                        'nama_instruktur',
-                        'tp1_skor',
-                        'tp1_deskripsi',
-                        'tp2_skor',
-                        'tp2_deskripsi',
-                        'tp3_skor',
-                        'tp3_deskripsi',
-                        'tp4_skor',
-                        'tp4_deskripsi',
-                        'catatan_pkl',
-                        'sakit',
-                        'izin',
-                        'tanpa_keterangan',
-                        'catatan_wali_kelas',
-                    ]) ?? [],
-                ])
+                ->map(function (Siswa $student): array {
+                    $record = $student->nilaiPkls->first();
+
+                    return [
+                        'id' => $student->id,
+                        'nama_lengkap' => $student->nama_lengkap,
+                        'nisn' => $student->nisn,
+                        'nilai_pkl' => $record?->only([
+                            'tempat_pkl',
+                            'tanggal_mulai',
+                            'tanggal_selesai',
+                            'nama_pembimbing',
+                            'nama_instruktur',
+                            'tujuan_pembelajaran_pkl',
+                            'skor_tujuan_pembelajaran',
+                            'tp1_skor',
+                            'tp1_deskripsi',
+                            'tp2_skor',
+                            'tp2_deskripsi',
+                            'tp3_skor',
+                            'tp3_deskripsi',
+                            'tp4_skor',
+                            'tp4_deskripsi',
+                            'catatan_pkl',
+                            'sakit',
+                            'izin',
+                            'tanpa_keterangan',
+                            'catatan_wali_kelas',
+                        ]) ?? [],
+                    ];
+                })
             : collect();
+        $objectives = PklLearningObjectives::normalize(
+            $students->first()['nilai_pkl']['tujuan_pembelajaran_pkl']
+                ?? $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+        );
 
         return Inertia::render('Guru/RaporPkl/Index', [
             'kelasOptions' => $classes->map(fn (Kelas $class): array => [
@@ -111,6 +122,7 @@ class RaporPklController extends Controller
                 'nama_kelas' => $selectedClass->nama_kelas,
             ] : null,
             'siswas' => $students,
+            'tujuanPembelajaran' => $objectives,
             'tahunAjaran' => $activeYear ? [
                 'nama_tahun' => $activeYear->nama_tahun,
                 'semester' => $activeYear->semester,
@@ -229,6 +241,7 @@ class RaporPklController extends Controller
             ->when($singleStudent, fn ($query) => $query->whereKey($singleStudent->id))
             ->with([
                 'kelas.tahunAjaran:id,nama_tahun,semester',
+                'kelas.konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl',
                 'kelas.waliKelas:id,nama_lengkap,nip',
                 'programKeahlian:id,nama_jurusan',
                 'konsentrasiKeahlian:id,nama_konsentrasi',
@@ -250,13 +263,10 @@ class RaporPklController extends Controller
                 'tanggal_selesai' => $nilaiPkl?->tanggal_selesai?->toDateString(),
                 'nama_pembimbing' => $nilaiPkl?->nama_pembimbing,
                 'nama_instruktur' => $nilaiPkl?->nama_instruktur,
-                'tujuan_pembelajaran' => collect(range(1, 4))
-                    ->map(fn (int $number): array => [
-                        'nomor' => $number,
-                        'skor' => $nilaiPkl?->{"tp{$number}_skor"},
-                        'deskripsi' => $nilaiPkl?->{"tp{$number}_deskripsi"},
-                    ])
-                    ->all(),
+                'tujuan_pembelajaran' => PklLearningObjectives::forReport(
+                    $student->kelas?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+                    $nilaiPkl,
+                ),
                 'catatan_pkl' => $nilaiPkl?->catatan_pkl,
                 'ketidakhadiran' => [
                     'sakit' => $nilaiPkl?->sakit ?? 0,

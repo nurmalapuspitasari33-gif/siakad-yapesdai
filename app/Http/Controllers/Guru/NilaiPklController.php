@@ -8,6 +8,7 @@ use App\Models\NilaiPkl;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
+use App\Support\PklLearningObjectives;
 use App\Support\SpreadsheetFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,13 +23,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NilaiPklController extends Controller
 {
-    private const DEFAULT_TP_DESCRIPTIONS = [
-        1 => 'Menunjukkan soft skill yang dibutuhkan dalam dunia kerja.',
-        2 => 'Menerapkan norma, prosedur operasional, dan K3LH di lingkungan kerja.',
-        3 => 'Menguasai kompetensi teknis sesuai konsentrasi keahlian.',
-        4 => 'Memahami alur bisnis di tempat PKL.',
-    ];
-
     private const IMPORT_HEADERS = [
         'nama_lengkap',
         'nisn',
@@ -82,10 +76,26 @@ class NilaiPklController extends Controller
     public function template(Request $request): StreamedResponse
     {
         abort_unless($this->assignedConcentrations($request->user())->isNotEmpty(), 403);
+        $filters = $request->validate([
+            'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
+        ]);
+        $headers = self::IMPORT_HEADERS;
+
+        if (isset($filters['kelas_id'])) {
+            $class = $this->authorizedClass(
+                $request->user(),
+                (int) $filters['kelas_id'],
+                $this->activeGanjilYear(),
+            );
+            $objectives = PklLearningObjectives::normalize(
+                $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+            );
+            $headers = $this->templateHeaders(count($objectives));
+        }
 
         return SpreadsheetFile::downloadTemplate(
             'template-leger-pkl.xlsx',
-            self::IMPORT_HEADERS,
+            $headers,
             'LEGER',
             7,
         );
@@ -103,7 +113,7 @@ class NilaiPklController extends Controller
                 ->where('tahun_ajaran_id', $activeYear->id)
                 ->where('tingkat', 12)
                 ->whereIn('konsentrasi_keahlian_id', $assignedConcentrations)
-                ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+                ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
                 ->orderBy('nama_kelas')
                 ->get(['id', 'nama_kelas', 'tingkat', 'konsentrasi_keahlian_id', 'tahun_ajaran_id'])
             : collect();
@@ -125,36 +135,46 @@ class NilaiPklController extends Controller
                 ->get()
                 ->keyBy('siswa_id')
             : collect();
+        $objectives = PklLearningObjectives::normalize(
+            $records->first()?->tujuan_pembelajaran_pkl
+                ?? $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+        );
         $students = $selectedClass
             ? Siswa::query()
                 ->where('kelas_id', $selectedClass->id)
                 ->where('status_siswa', 'aktif')
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nisn'])
-                ->map(fn (Siswa $student): array => [
-                    'id' => $student->id,
-                    'nama_lengkap' => $student->nama_lengkap,
-                    'nisn' => $student->nisn,
-                    'nilai_pkl' => $records->get($student->id)?->only([
-                        'tempat_pkl',
-                        'tanggal_mulai',
-                        'tanggal_selesai',
-                        'nama_pembimbing',
-                        'nama_instruktur',
-                        'tp1_skor',
-                        'tp1_deskripsi',
-                        'tp2_skor',
-                        'tp2_deskripsi',
-                        'tp3_skor',
-                        'tp3_deskripsi',
-                        'tp4_skor',
-                        'tp4_deskripsi',
-                        'catatan_pkl',
-                        'sakit',
-                        'izin',
-                        'tanpa_keterangan',
-                    ]) ?? [],
-                ])
+                ->map(function (Siswa $student) use ($records): array {
+                    $record = $records->get($student->id);
+
+                    return [
+                        'id' => $student->id,
+                        'nama_lengkap' => $student->nama_lengkap,
+                        'nisn' => $student->nisn,
+                        'nilai_pkl' => $record?->only([
+                            'tempat_pkl',
+                            'tanggal_mulai',
+                            'tanggal_selesai',
+                            'nama_pembimbing',
+                            'nama_instruktur',
+                            'tujuan_pembelajaran_pkl',
+                            'skor_tujuan_pembelajaran',
+                            'tp1_skor',
+                            'tp1_deskripsi',
+                            'tp2_skor',
+                            'tp2_deskripsi',
+                            'tp3_skor',
+                            'tp3_deskripsi',
+                            'tp4_skor',
+                            'tp4_deskripsi',
+                            'catatan_pkl',
+                            'sakit',
+                            'izin',
+                            'tanpa_keterangan',
+                        ]) ?? [],
+                    ];
+                })
             : collect();
 
         return Inertia::render('Guru/NilaiPkl/Index', [
@@ -173,7 +193,8 @@ class NilaiPklController extends Controller
                 'nama_tahun' => $activeYear->nama_tahun,
                 'semester' => $activeYear->semester,
             ] : null,
-            'deskripsiDefault' => self::DEFAULT_TP_DESCRIPTIONS,
+            'tujuanPembelajaran' => $objectives,
+            'tujuanPembelajaranDefault' => PklLearningObjectives::DEFAULT_OBJECTIVES,
             'konsentrasiDitugaskan' => $user->penugasanKaprogKonsentrasis()
                 ->with('konsentrasiKeahlian:id,nama_konsentrasi')
                 ->get()
@@ -197,6 +218,11 @@ class NilaiPklController extends Controller
                     ->where('kelas_id', $request->input('kelas_id'))
                     ->where('status_siswa', 'aktif'),
             ],
+            'tujuan_pembelajaran' => ['nullable', 'array', 'min:1'],
+            'tujuan_pembelajaran.*.tujuan' => ['required', 'string', 'max:1000'],
+            'tujuan_pembelajaran.*.deskripsi' => ['nullable', 'string', 'max:5000'],
+            'records.*.skor_tujuan_pembelajaran' => ['nullable', 'array'],
+            'records.*.skor_tujuan_pembelajaran.*' => ['nullable', 'integer', 'between:0,100'],
             'records.*.tempat_pkl' => ['nullable', 'string', 'max:255'],
             'records.*.tanggal_mulai' => ['nullable', 'date'],
             'records.*.tanggal_selesai' => ['nullable', 'date', 'after_or_equal:records.*.tanggal_mulai'],
@@ -216,11 +242,37 @@ class NilaiPklController extends Controller
             'records.*.tanpa_keterangan' => ['nullable', 'integer', 'min:0', 'max:365'],
         ]);
         $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $concentration = $class->konsentrasiKeahlian;
+        abort_unless($concentration, 404);
+        $objectives = PklLearningObjectives::normalize(
+            $validated['tujuan_pembelajaran'] ?? $concentration->tujuan_pembelajaran_pkl,
+        );
+        $records = collect($validated['records'])
+            ->map(function (array $record, int $index) use ($objectives): array {
+                $scores = $record['skor_tujuan_pembelajaran'] ?? array_map(
+                    fn (int $number): mixed => $record["tp{$number}_skor"] ?? null,
+                    range(1, count($objectives)),
+                );
+
+                if (count($scores) !== count($objectives)) {
+                    throw ValidationException::withMessages([
+                        "records.{$index}.skor_tujuan_pembelajaran" => 'Jumlah skor harus sama dengan jumlah tujuan pembelajaran.',
+                    ]);
+                }
+
+                $record['skor_tujuan_pembelajaran'] = array_map(
+                    fn (mixed $score): ?int => filled($score) ? (int) $score : null,
+                    array_values($scores),
+                );
+
+                return $record;
+            });
         $now = now();
-        $rows = collect($validated['records'])
-            ->map(function (array $record) use ($class, $activeYear, $now): array {
+        $rows = $records
+            ->map(function (array $record) use ($class, $activeYear, $now, $objectives): array {
                 return [
-                    ...$this->recordValues($record),
+                    ...$this->recordValues($record, $objectives),
+                    'tujuan_pembelajaran_pkl' => json_encode($objectives, JSON_THROW_ON_ERROR),
                     'siswa_id' => $record['siswa_id'],
                     'kelas_id' => $class->id,
                     'tahun_ajaran_id' => $activeYear->id,
@@ -231,11 +283,14 @@ class NilaiPklController extends Controller
             })
             ->all();
 
-        DB::transaction(function () use ($rows): void {
+        DB::transaction(function () use ($rows, $concentration, $objectives): void {
+            $concentration->update(['tujuan_pembelajaran_pkl' => $objectives]);
             NilaiPkl::query()->upsert(
                 $rows,
                 ['siswa_id', 'kelas_id', 'tahun_ajaran_id', 'semester'],
                 [
+                    'tujuan_pembelajaran_pkl',
+                    'skor_tujuan_pembelajaran',
                     'tempat_pkl',
                     'tanggal_mulai',
                     'tanggal_selesai',
@@ -270,11 +325,28 @@ class NilaiPklController extends Controller
             'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
         ]);
         $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $objectives = PklLearningObjectives::normalize(
+            $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+        );
+        $objectiveCount = max(4, count($objectives));
+        $importHeaders = $this->importHeaders($objectiveCount);
+        $importHeaderAliases = self::IMPORT_HEADER_ALIASES;
+        $optionalHeaders = ['nama_lengkap', 'nisn'];
+
+        foreach (range(1, $objectiveCount) as $number) {
+            $optionalHeaders[] = "tp{$number}_skor";
+            $optionalHeaders[] = "tp{$number}_deskripsi";
+
+            if ($number > 4) {
+                $importHeaderAliases["tp {$number} skor"] = "tp{$number}_skor";
+                $importHeaderAliases["skor tp {$number}"] = "tp{$number}_skor";
+            }
+        }
         $rows = SpreadsheetFile::readRows(
             $validated['file'],
-            self::IMPORT_HEADERS,
-            self::IMPORT_HEADER_ALIASES,
-            ['nama_lengkap', 'nisn'],
+            $importHeaders,
+            $importHeaderAliases,
+            $optionalHeaders,
             'LEGER',
             7,
         );
@@ -311,26 +383,25 @@ class NilaiPklController extends Controller
             }
 
             $seenStudentIds[$student->id] = true;
-            $rowValidator = Validator::make($data, [
+            $rowRules = [
                 'tanggal_mulai' => ['nullable', 'date'],
                 'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
                 'tempat_pkl' => ['nullable', 'string', 'max:255'],
                 'nama_pembimbing' => ['nullable', 'string', 'max:255'],
                 'nama_instruktur' => ['nullable', 'string', 'max:255'],
-                'tp1_skor' => ['nullable', 'integer', 'between:0,100'],
-                'tp1_deskripsi' => ['nullable', 'string', 'max:5000'],
-                'tp2_skor' => ['nullable', 'integer', 'between:0,100'],
-                'tp2_deskripsi' => ['nullable', 'string', 'max:5000'],
-                'tp3_skor' => ['nullable', 'integer', 'between:0,100'],
-                'tp3_deskripsi' => ['nullable', 'string', 'max:5000'],
-                'tp4_skor' => ['nullable', 'integer', 'between:0,100'],
-                'tp4_deskripsi' => ['nullable', 'string', 'max:5000'],
                 'catatan_pkl' => ['nullable', 'string', 'max:5000'],
                 'sakit' => ['nullable', 'integer', 'min:0', 'max:365'],
                 'izin' => ['nullable', 'integer', 'min:0', 'max:365'],
                 'tanpa_keterangan' => ['nullable', 'integer', 'min:0', 'max:365'],
                 'catatan_wali_kelas' => ['nullable', 'string', 'max:5000'],
-            ]);
+            ];
+
+            foreach (range(1, $objectiveCount) as $number) {
+                $rowRules["tp{$number}_skor"] = ['nullable', 'integer', 'between:0,100'];
+                $rowRules["tp{$number}_deskripsi"] = ['nullable', 'string', 'max:5000'];
+            }
+
+            $rowValidator = Validator::make($data, $rowRules);
 
             if ($rowValidator->fails()) {
                 $errors[] = "Baris {$item['row']}: ".implode(' ', $rowValidator->errors()->all());
@@ -339,8 +410,10 @@ class NilaiPklController extends Controller
             }
 
             $rowData = $rowValidator->validated();
+            $rowObjectives = $this->importObjectives($objectives, $rowData);
             $imported[] = [
-                ...$this->recordValues($rowData),
+                ...$this->recordValues($rowData, $rowObjectives, true),
+                'tujuan_pembelajaran_pkl' => json_encode($rowObjectives, JSON_THROW_ON_ERROR),
                 'catatan_wali_kelas' => $rowData['catatan_wali_kelas'] ?? null,
                 'siswa_id' => $student->id,
                 'kelas_id' => $class->id,
@@ -360,6 +433,8 @@ class NilaiPklController extends Controller
                 $imported,
                 ['siswa_id', 'kelas_id', 'tahun_ajaran_id', 'semester'],
                 [
+                    'tujuan_pembelajaran_pkl',
+                    'skor_tujuan_pembelajaran',
                     'tempat_pkl',
                     'tanggal_mulai',
                     'tanggal_selesai',
@@ -424,45 +499,107 @@ class NilaiPklController extends Controller
      * @param  array<string, mixed>  $record
      * @return array<string, mixed>
      */
-    private function recordValues(array $record): array
+    private function recordValues(array $record, array $objectives, bool $preserveLegacyDescriptions = false): array
     {
-        $record = $this->withDefaultDescriptions($record);
-
-        return [
+        $scores = $record['skor_tujuan_pembelajaran'] ?? array_map(
+            fn (int $number): mixed => $record["tp{$number}_skor"] ?? null,
+            range(1, count($objectives)),
+        );
+        $normalizedScores = array_values(array_map(
+            fn (mixed $score): ?int => filled($score) ? (int) $score : null,
+            $scores,
+        ));
+        $values = [
+            'skor_tujuan_pembelajaran' => json_encode($normalizedScores, JSON_THROW_ON_ERROR),
             'tempat_pkl' => $record['tempat_pkl'] ?? null,
             'tanggal_mulai' => $record['tanggal_mulai'] ?? null,
             'tanggal_selesai' => $record['tanggal_selesai'] ?? null,
             'nama_pembimbing' => $record['nama_pembimbing'] ?? null,
             'nama_instruktur' => $record['nama_instruktur'] ?? null,
-            'tp1_skor' => $record['tp1_skor'] ?? null,
-            'tp1_deskripsi' => $record['tp1_deskripsi'],
-            'tp2_skor' => $record['tp2_skor'] ?? null,
-            'tp2_deskripsi' => $record['tp2_deskripsi'],
-            'tp3_skor' => $record['tp3_skor'] ?? null,
-            'tp3_deskripsi' => $record['tp3_deskripsi'],
-            'tp4_skor' => $record['tp4_skor'] ?? null,
-            'tp4_deskripsi' => $record['tp4_deskripsi'],
             'catatan_pkl' => $record['catatan_pkl'] ?? null,
             'sakit' => (int) ($record['sakit'] ?? 0),
             'izin' => (int) ($record['izin'] ?? 0),
             'tanpa_keterangan' => (int) ($record['tanpa_keterangan'] ?? 0),
         ];
+
+        foreach (range(1, 4) as $number) {
+            $objectiveIndex = $number - 1;
+            $description = $preserveLegacyDescriptions
+                ? ($objectives[$objectiveIndex]['deskripsi'] ?? $record["tp{$number}_deskripsi"] ?? null)
+                : ($objectives[$objectiveIndex]['deskripsi'] ?? null);
+            $values["tp{$number}_skor"] = $normalizedScores[$objectiveIndex] ?? null;
+            $values["tp{$number}_deskripsi"] = $description;
+        }
+
+        return $values;
     }
 
     /**
+     * @param  array<int, array{tujuan: string, deskripsi: string}>  $objectives
      * @param  array<string, mixed>  $record
-     * @return array<string, mixed>
+     * @return array<int, array{tujuan: string, deskripsi: string}>
      */
-    private function withDefaultDescriptions(array $record): array
+    private function importObjectives(array $objectives, array $record): array
     {
-        foreach (self::DEFAULT_TP_DESCRIPTIONS as $number => $description) {
-            $key = "tp{$number}_deskripsi";
-
-            if (blank($record[$key] ?? null)) {
-                $record[$key] = $description;
+        foreach (range(1, min(4, count($objectives))) as $number) {
+            $description = $record["tp{$number}_deskripsi"] ?? null;
+            if (filled($description)) {
+                $objectives[$number - 1]['deskripsi'] = $description;
             }
         }
 
-        return $record;
+        return $objectives;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function templateHeaders(int $objectiveCount): array
+    {
+        return [
+            'nama_lengkap',
+            'nisn',
+            ...array_map(
+                fn (int $number): string => "tp{$number}_skor",
+                range(1, $objectiveCount),
+            ),
+            'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            'catatan_wali_kelas',
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function importHeaders(int $objectiveCount): array
+    {
+        $headers = ['nama_lengkap', 'nisn'];
+
+        foreach (range(1, $objectiveCount) as $number) {
+            $headers[] = "tp{$number}_skor";
+            $headers[] = "tp{$number}_deskripsi";
+        }
+
+        return [
+            ...$headers,
+            'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            'catatan_wali_kelas',
+        ];
     }
 }

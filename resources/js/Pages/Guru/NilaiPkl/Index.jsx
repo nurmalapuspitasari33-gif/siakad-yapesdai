@@ -1,39 +1,24 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import PklLegerTableHeader, { PKL_LEGER_COMPACT_TABLE_WIDTH } from '@/Components/PklLegerTableHeader';
+import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-const tpNumbers = [1, 2, 3, 4];
-const gridPasteKeys = [
-    null, null, null,
-    ...tpNumbers.map((number) => `tp${number}_skor`),
-    'catatan_pkl',
-    'tempat_pkl',
-    'nama_pembimbing',
-    'nama_instruktur',
-    'sakit',
-    'izin',
-    'tanpa_keterangan',
-    null,
-];
-
-function makeInitialRecords(siswas, deskripsiDefault) {
+function makeInitialRecords(siswas, objectives) {
     return siswas.map((siswa) => {
         const nilai = siswa.nilai_pkl ?? {};
 
         return {
             siswa_id: siswa.id,
+            skor_tujuan_pembelajaran: objectives.map((objective, index) => (
+                nilai.skor_tujuan_pembelajaran?.[index] ?? nilai[`tp${index + 1}_skor`] ?? ''
+            )),
             tempat_pkl: nilai.tempat_pkl ?? '',
             tanggal_mulai: nilai.tanggal_mulai ?? '',
             tanggal_selesai: nilai.tanggal_selesai ?? '',
             nama_pembimbing: nilai.nama_pembimbing ?? '',
             nama_instruktur: nilai.nama_instruktur ?? '',
-            ...Object.fromEntries(tpNumbers.flatMap((number) => [
-                [`tp${number}_skor`, nilai[`tp${number}_skor`] ?? ''],
-                [`tp${number}_deskripsi`, nilai[`tp${number}_deskripsi`] || deskripsiDefault[number] || ''],
-            ])),
             catatan_pkl: nilai.catatan_pkl ?? '',
             sakit: nilai.sakit ?? 0,
             izin: nilai.izin ?? 0,
@@ -42,7 +27,7 @@ function makeInitialRecords(siswas, deskripsiDefault) {
     });
 }
 
-function makeSharedInputs(records, deskripsiDefault) {
+function makeSharedInputs(records) {
     const firstValue = (field, fallback = '') => (
         records.find((record) => record[field] !== '' && record[field] !== null && record[field] !== undefined)?.[field]
         ?? fallback
@@ -51,10 +36,6 @@ function makeSharedInputs(records, deskripsiDefault) {
     return {
         tanggal_mulai: firstValue('tanggal_mulai'),
         tanggal_selesai: firstValue('tanggal_selesai'),
-        ...Object.fromEntries(tpNumbers.map((number) => [
-            `tp${number}_deskripsi`,
-            firstValue(`tp${number}_deskripsi`, deskripsiDefault[number] ?? ''),
-        ])),
     };
 }
 
@@ -63,10 +44,6 @@ function applySharedInputs(records, sharedInputs) {
         ...record,
         tanggal_mulai: sharedInputs.tanggal_mulai,
         tanggal_selesai: sharedInputs.tanggal_selesai,
-        ...Object.fromEntries(tpNumbers.map((number) => [
-            `tp${number}_deskripsi`,
-            sharedInputs[`tp${number}_deskripsi`],
-        ])),
     }));
 }
 
@@ -76,15 +53,17 @@ export default function NilaiPklIndex({
     kelas = null,
     siswas = [],
     tahunAjaran = null,
-    deskripsiDefault = {},
+    tujuanPembelajaran = [],
+    tujuanPembelajaranDefault = [],
     konsentrasiDitugaskan = [],
 }) {
     const [sharedInputs, setSharedInputs] = useState(() => (
-        makeSharedInputs(makeInitialRecords(siswas, deskripsiDefault), deskripsiDefault)
+        makeSharedInputs(makeInitialRecords(siswas, tujuanPembelajaran))
     ));
     const form = useForm({
         kelas_id: selectedKelasId,
-        records: makeInitialRecords(siswas, deskripsiDefault),
+        tujuan_pembelajaran: tujuanPembelajaran,
+        records: makeInitialRecords(siswas, tujuanPembelajaran),
     });
     const importForm = useForm({
         kelas_id: selectedKelasId,
@@ -92,17 +71,19 @@ export default function NilaiPklIndex({
     });
 
     useEffect(() => {
-        const records = makeInitialRecords(siswas, deskripsiDefault);
-        const nextSharedInputs = makeSharedInputs(records, deskripsiDefault);
+        const objectives = tujuanPembelajaran.map((objective) => ({ ...objective }));
+        const records = makeInitialRecords(siswas, objectives);
+        const nextSharedInputs = makeSharedInputs(records);
         setSharedInputs(nextSharedInputs);
         form.setData({
             kelas_id: selectedKelasId,
+            tujuan_pembelajaran: objectives,
             records: applySharedInputs(records, nextSharedInputs),
         });
         form.clearErrors();
         importForm.setData({ kelas_id: selectedKelasId, file: null });
         importForm.clearErrors();
-    }, [siswas, selectedKelasId, deskripsiDefault]);
+    }, [siswas, selectedKelasId, tujuanPembelajaran]);
 
     const changeClass = (event) => {
         router.get(route('guru.nilai-pkl.index'), { kelas_id: event.target.value }, {
@@ -122,6 +103,34 @@ export default function NilaiPklIndex({
         form.setData('records', applySharedInputs(form.data.records, nextSharedInputs));
     };
 
+    const updateObjective = (index, key, value) => {
+        form.setData('tujuan_pembelajaran', form.data.tujuan_pembelajaran.map((objective, objectiveIndex) =>
+            objectiveIndex === index ? { ...objective, [key]: value } : objective,
+        ));
+    };
+
+    const addObjective = () => {
+        const objectives = [...form.data.tujuan_pembelajaran, { tujuan: '', deskripsi: '' }];
+        const records = form.data.records.map((record) => ({
+            ...record,
+            skor_tujuan_pembelajaran: [...record.skor_tujuan_pembelajaran, ''],
+        }));
+        form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
+    };
+
+    const removeObjective = (objectiveIndex) => {
+        if (form.data.tujuan_pembelajaran.length <= 1) {
+            return;
+        }
+
+        const objectives = form.data.tujuan_pembelajaran.filter((_, index) => index !== objectiveIndex);
+        const records = form.data.records.map((record) => ({
+            ...record,
+            skor_tujuan_pembelajaran: record.skor_tujuan_pembelajaran.filter((_, index) => index !== objectiveIndex),
+        }));
+        form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
+    };
+
     const pasteSharedDate = (event, onChange) => {
         const pastedText = event.clipboardData.getData('text/plain');
         if (!pastedText) {
@@ -133,13 +142,10 @@ export default function NilaiPklIndex({
     };
 
     const fillDefaultDescriptions = () => {
-        const defaultDescriptions = Object.fromEntries(tpNumbers.map((number) => [
-            `tp${number}_deskripsi`,
-            deskripsiDefault[number] ?? '',
-        ]));
-        const nextSharedInputs = { ...sharedInputs, ...defaultDescriptions };
-        setSharedInputs(nextSharedInputs);
-        form.setData('records', applySharedInputs(form.data.records, nextSharedInputs));
+        form.setData('tujuan_pembelajaran', form.data.tujuan_pembelajaran.map((objective, index) => ({
+            ...objective,
+            deskripsi: tujuanPembelajaranDefault[index]?.deskripsi ?? '',
+        })));
     };
 
     const pasteGridValues = (event, startRow, startColumn) => {
@@ -154,7 +160,19 @@ export default function NilaiPklIndex({
             rows.pop();
         }
 
-        const records = form.data.records.map((record) => ({ ...record }));
+        const records = form.data.records.map((record) => ({ ...record, skor_tujuan_pembelajaran: [...record.skor_tujuan_pembelajaran] }));
+        const gridPasteKeys = [
+            null, null, null,
+            ...form.data.tujuan_pembelajaran.map((_, index) => `skor:${index}`),
+            'catatan_pkl',
+            'tempat_pkl',
+            'nama_pembimbing',
+            'nama_instruktur',
+            'sakit',
+            'izin',
+            'tanpa_keterangan',
+            null,
+        ];
         rows.forEach((row, rowOffset) => {
             const recordIndex = startRow + rowOffset;
             if (!records[recordIndex]) {
@@ -167,9 +185,11 @@ export default function NilaiPklIndex({
                     return;
                 }
 
-                records[recordIndex][field] = field.startsWith('tanggal_')
-                    ? normalizePastedDate(value)
-                    : value;
+                if (field.startsWith('skor:')) {
+                    records[recordIndex].skor_tujuan_pembelajaran[Number(field.slice(5))] = value;
+                } else {
+                    records[recordIndex][field] = value;
+                }
             });
         });
 
@@ -236,7 +256,7 @@ export default function NilaiPklIndex({
                                 </p>
                             </div>
                             <a
-                                href={route('guru.nilai-pkl.template')}
+                                href={route('guru.nilai-pkl.template', { kelas_id: selectedKelasId })}
                                 className="mb-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
                             >
                                 Unduh template LEGER PKL
@@ -314,16 +334,46 @@ export default function NilaiPklIndex({
                                                 error={form.errors['records.0.tanggal_selesai']}
                                             />
                                         </div>
-                                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                            {tpNumbers.map((number) => (
-                                                <SharedInput
-                                                    key={number}
-                                                    id={`deskripsi-bersama-tp-${number}`}
-                                                    label={`Deskripsi TP ${number}`}
-                                                    value={sharedInputs[`tp${number}_deskripsi`]}
-                                                    onChange={(value) => updateSharedInput(`tp${number}_deskripsi`, value)}
-                                                    error={form.errors[`records.0.tp${number}_deskripsi`]}
-                                                />
+                                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                                            <h3 className="text-sm font-semibold text-slate-800">Tujuan Pembelajaran dan Deskripsi</h3>
+                                            <button
+                                                type="button"
+                                                onClick={addObjective}
+                                                className="inline-flex min-h-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Tambah Tujuan Pembelajaran
+                                            </button>
+                                        </div>
+                                        <div className="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-2">
+                                            {form.data.tujuan_pembelajaran.map((objective, index) => (
+                                                <article key={index} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                                        <h4 className="text-xs font-semibold text-slate-800">Tujuan Pembelajaran {index + 1}</h4>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeObjective(index)}
+                                                            disabled={form.data.tujuan_pembelajaran.length <= 1}
+                                                            className="text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
+                                                    <SharedInput
+                                                        id={`tujuan-pembelajaran-${index}`}
+                                                        label="Tujuan Pembelajaran"
+                                                        value={objective.tujuan}
+                                                        maxLength={1000}
+                                                        onChange={(value) => updateObjective(index, 'tujuan', value)}
+                                                        error={form.errors[`tujuan_pembelajaran.${index}.tujuan`]}
+                                                    />
+                                                    <SharedTextarea
+                                                        id={`deskripsi-tujuan-pembelajaran-${index}`}
+                                                        label="Deskripsi"
+                                                        value={objective.deskripsi}
+                                                        onChange={(value) => updateObjective(index, 'deskripsi', value)}
+                                                        error={form.errors[`tujuan_pembelajaran.${index}.deskripsi`]}
+                                                    />
+                                                </article>
                                             ))}
                                         </div>
                                     </section>
@@ -344,35 +394,44 @@ export default function NilaiPklIndex({
                                     <div className="overflow-x-auto border border-slate-300">
                                         <table
                                             className="table-fixed border-collapse text-left text-xs"
-                                            style={{ width: `${PKL_LEGER_COMPACT_TABLE_WIDTH}px` }}
+                                            style={{ width: `${getPklLegerTableWidth(form.data.tujuan_pembelajaran.length, true)}px` }}
                                             aria-label="Leger input nilai PKL"
                                         >
-                                            <PklLegerTableHeader compact />
+                                            <PklLegerTableHeader compact objectives={form.data.tujuan_pembelajaran} />
                                             <tbody>
                                                 {form.data.records.map((record, index) => {
                                                     const siswa = siswas[index];
 
                                                     return (
                                                         <tr key={siswa.id} className="bg-white">
-                                                            <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-2 py-1 text-center">{index + 1}</td>
-                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
-                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-2 py-1 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
-                                                            {tpNumbers.map((number, numberIndex) => (
+                                                            <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-1 py-0 text-center">{index + 1}</td>
+                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
+                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
+                                                            {form.data.tujuan_pembelajaran.map((objective, objectiveIndex) => (
                                                                 <EditableCell
-                                                                    key={`tp${number}-score`}
+                                                                    key={`tp${objectiveIndex + 1}-score`}
                                                                     rowIndex={index}
-                                                                    columnIndex={3 + numberIndex}
-                                                                    field={`tp${number}_skor`}
+                                                                    columnIndex={3 + objectiveIndex}
+                                                                    field={`skor_tujuan_pembelajaran.${objectiveIndex}`}
                                                                     type="number"
-                                                                    value={record[`tp${number}_skor`]}
-                                                                    error={form.errors[`records.${index}.tp${number}_skor`]}
+                                                                    value={record.skor_tujuan_pembelajaran[objectiveIndex]}
+                                                                    error={form.errors[`records.${index}.skor_tujuan_pembelajaran.${objectiveIndex}`]}
                                                                     onChange={updateRecord}
                                                                     onPaste={pasteGridValues}
+                                                                    onArrayChange={(recordIndex, value) => {
+                                                                        const nextRecords = form.data.records.map((item, itemIndex) => itemIndex === recordIndex
+                                                                            ? {
+                                                                                ...item,
+                                                                                skor_tujuan_pembelajaran: item.skor_tujuan_pembelajaran.map((score, scoreIndex) => scoreIndex === objectiveIndex ? value : score),
+                                                                            }
+                                                                            : item);
+                                                                        form.setData('records', nextRecords);
+                                                                    }}
                                                                 />
                                                             ))}
                                                             <EditableCell
                                                                 rowIndex={index}
-                                                                columnIndex={7}
+                                                                columnIndex={3 + form.data.tujuan_pembelajaran.length}
                                                                 field="catatan_pkl"
                                                                 value={record.catatan_pkl}
                                                                 error={form.errors[`records.${index}.catatan_pkl`]}
@@ -390,7 +449,7 @@ export default function NilaiPklIndex({
                                                                 <EditableCell
                                                                     key={field}
                                                                     rowIndex={index}
-                                                                    columnIndex={8 + fieldIndex}
+                                                                    columnIndex={4 + form.data.tujuan_pembelajaran.length + fieldIndex}
                                                                     field={field}
                                                                     type={type}
                                                                     value={record[field]}
@@ -425,20 +484,39 @@ export default function NilaiPklIndex({
     );
 }
 
-function SharedInput({ id, label, type = 'text', value, onChange, onPasteDate, error }) {
+function SharedInput({ id, label, type = 'text', value, maxLength = 5000, onChange, onPasteDate, error }) {
     return (
         <div>
             <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
             <input
                 id={id}
                 type={type}
-                maxLength={type === 'text' ? 5000 : undefined}
+                maxLength={type === 'text' ? maxLength : undefined}
                 value={value ?? ''}
                 aria-invalid={Boolean(error)}
                 title={error || undefined}
                 onChange={(event) => onChange(event.target.value)}
                 onPaste={type === 'date' ? (event) => onPasteDate(event, onChange) : undefined}
                 className="block h-9 w-full rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-brand-blue focus:bg-blue-50 focus:outline-none"
+            />
+            {error && <span className="mt-1 block text-xs text-rose-700">{error}</span>}
+        </div>
+    );
+}
+
+function SharedTextarea({ id, label, value, onChange, error }) {
+    return (
+        <div className="mt-2">
+            <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
+            <textarea
+                id={id}
+                maxLength={5000}
+                rows={2}
+                value={value ?? ''}
+                aria-invalid={Boolean(error)}
+                title={error || undefined}
+                onChange={(event) => onChange(event.target.value)}
+                className="block min-h-16 w-full resize-y rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-brand-blue focus:bg-blue-50 focus:outline-none"
             />
             {error && <span className="mt-1 block text-xs text-rose-700">{error}</span>}
         </div>
@@ -454,13 +532,14 @@ function EditableCell({
     error,
     onChange,
     onPaste,
+    onArrayChange,
 }) {
     return (
         <td className="p-0 align-top">
             <input
                 type={type}
                 min={type === 'number' ? '0' : undefined}
-                max={field.endsWith('_skor') ? '100' : undefined}
+                max={field.endsWith('_skor') || field.startsWith('skor_tujuan_pembelajaran.') ? '100' : undefined}
                 maxLength={type === 'text' && (field.endsWith('_deskripsi') || field === 'catatan_pkl') ? 5000 : undefined}
                 value={value ?? ''}
                 aria-label={field.replaceAll('_', ' ')}
@@ -468,9 +547,15 @@ function EditableCell({
                 title={error || undefined}
                 data-grid-row={rowIndex}
                 data-grid-column={columnIndex}
-                onChange={(event) => onChange(rowIndex, field, event.target.value)}
+                onChange={(event) => {
+                    if (onArrayChange) {
+                        onArrayChange(rowIndex, event.target.value);
+                    } else {
+                        onChange(rowIndex, field, event.target.value);
+                    }
+                }}
                 onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
-                className="block h-9 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                className="block h-8 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
             />
             {error && <span className="block max-w-[280px] px-1 text-[10px] text-rose-700">{error}</span>}
         </td>

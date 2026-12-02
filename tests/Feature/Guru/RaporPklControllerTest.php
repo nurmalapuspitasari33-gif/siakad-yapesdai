@@ -164,6 +164,40 @@ class RaporPklControllerTest extends TestCase
         $this->assertModelExists($secondStudent);
     }
 
+    public function test_print_uses_each_saved_dynamic_learning_objective_snapshot(): void
+    {
+        [$waliUser, , $class, $student, , $concentration] = $this->createWaliFixture();
+        $objectives = [
+            ['tujuan' => 'Snapshot TP 1', 'deskripsi' => 'Deskripsi snapshot 1'],
+            ['tujuan' => 'Snapshot TP 2', 'deskripsi' => 'Deskripsi snapshot 2'],
+            ['tujuan' => 'Snapshot TP 3', 'deskripsi' => 'Deskripsi snapshot 3'],
+            ['tujuan' => 'Snapshot TP 4', 'deskripsi' => 'Deskripsi snapshot 4'],
+            ['tujuan' => 'Snapshot TP 5', 'deskripsi' => 'Deskripsi snapshot 5'],
+        ];
+        $concentration->update([
+            'tujuan_pembelajaran_pkl' => [
+                ['tujuan' => 'Tujuan konsentrasi terbaru', 'deskripsi' => 'Deskripsi terbaru'],
+            ],
+        ]);
+        NilaiPkl::create([
+            'siswa_id' => $student->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $class->tahun_ajaran_id,
+            'semester' => 'ganjil',
+            'tujuan_pembelajaran_pkl' => $objectives,
+            'skor_tujuan_pembelajaran' => [81, 82, 83, 84, 85],
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('walikelas.rapor-pkl.siswa.cetak', [$class, $student]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('reports.0.tujuan_pembelajaran', 5)
+                ->where('reports.0.tujuan_pembelajaran.0.tujuan', 'Snapshot TP 1')
+                ->where('reports.0.tujuan_pembelajaran.4.skor', 85)
+                ->where('reports.0.tujuan_pembelajaran.4.deskripsi', 'Deskripsi snapshot 5'));
+    }
+
     public function test_wali_cannot_update_or_print_a_class_owned_by_another_wali(): void
     {
         [$waliUser, , $class, $student] = $this->createWaliFixture();
