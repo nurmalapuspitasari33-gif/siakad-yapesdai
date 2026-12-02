@@ -294,6 +294,10 @@ export default function RaporPklPrint({
                         display: block !important;
                         padding: 0 !important;
                     }
+                    #rapor-pkl-area,
+                    #rapor-pkl-area * {
+                        visibility: visible !important;
+                    }
                     .rapor-pkl-sheet:last-child {
                         page-break-after: auto !important;
                         break-after: auto !important;

@@ -3,7 +3,7 @@ import ClassLedgerPrintDocument from '@/Components/ClassLedgerPrintDocument';
 import StudentReportDocument from '@/Components/StudentReportDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 
 const subjectGroups = [
