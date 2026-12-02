@@ -180,8 +180,8 @@ export default function RaporPklIndex({
                                                     <ReadOnlyCell value={nilai.izin ?? 0} centered />
                                                     <ReadOnlyCell value={nilai.tanpa_keterangan ?? 0} centered />
                                                     <td className="min-w-[240px] border-r border-b border-slate-300 p-0 align-top">
-                                                        <input
-                                                            type="text"
+                                                        <textarea
+                                                            rows={2}
                                                             maxLength={MAX_WALI_CLASS_NOTE_LENGTH}
                                                             aria-label={`Catatan Wali Kelas ${siswa.nama_lengkap}`}
                                                             aria-invalid={Boolean(noteError)}
@@ -189,7 +189,7 @@ export default function RaporPklIndex({
                                                             value={note}
                                                             onChange={(event) => updateNote(index, event.target.value)}
                                                             onPaste={(event) => pasteNotes(event, index)}
-                                                            className="block h-8 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                                                            className="block min-h-12 w-full resize-y border-r border-b border-slate-300 px-2 py-1 text-xs leading-4 focus:bg-blue-50 focus:outline-none"
                                                         />
                                                         {noteError && <span className="block px-1 text-[10px] text-rose-700">{noteError}</span>}
                                                     </td>

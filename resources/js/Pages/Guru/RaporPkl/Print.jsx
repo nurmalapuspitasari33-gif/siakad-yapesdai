@@ -417,7 +417,7 @@ export default function RaporPklPrint({
                                     </thead>
                                     <tbody>
                                         <tr>
-                                            <td>{report.catatan_wali_kelas ?? ''}</td>
+                                            <td className="whitespace-pre-wrap">{report.catatan_wali_kelas ?? ''}</td>
                                         </tr>
                                     </tbody>
                                 </table>
