@@ -143,9 +143,10 @@ class RaporWaliController extends Controller
                                 'nama_guru' => $contribution->guru?->nama_lengkap ?? 'Guru',
                                 'nilai_akhir' => $contribution->nilai_akhir,
                             ])
-                            ->values(),
+                            ->values()
+                            ->all(),
                     ]];
-                }),
+                })->all(),
                 'has_nilai' => $scores->isNotEmpty(),
                 'jumlah_nilai' => $jumlahNilai,
                 'rata_rata' => $scores->isNotEmpty()
@@ -162,15 +163,15 @@ class RaporWaliController extends Controller
                     'ekstra_3_ket' => $catatan?->ekstra_3_ket,
                     'ekstra_4_nama' => $catatan?->ekstra_4_nama,
                     'ekstra_4_ket' => $catatan?->ekstra_4_ket,
-                    'sakit' => $catatan?->absensi_bk_diinput
+                    'sakit' => (int) ($catatan?->absensi_bk_diinput
                         ? $catatan->sakit
-                        : ($catatan?->presensi_manual_sakit ?? (int) ($attendance?->sakit ?? 0)),
-                    'izin' => $catatan?->absensi_bk_diinput
+                        : ($catatan?->presensi_manual_sakit ?? (int) ($attendance?->sakit ?? 0))),
+                    'izin' => (int) ($catatan?->absensi_bk_diinput
                         ? $catatan->izin
-                        : ($catatan?->presensi_manual_izin ?? (int) ($attendance?->izin ?? 0)),
-                    'tanpa_keterangan' => $catatan?->absensi_bk_diinput
+                        : ($catatan?->presensi_manual_izin ?? (int) ($attendance?->izin ?? 0))),
+                    'tanpa_keterangan' => (int) ($catatan?->absensi_bk_diinput
                         ? $catatan->tanpa_keterangan
-                        : ($catatan?->presensi_manual_tanpa_keterangan ?? (int) ($attendance?->tanpa_keterangan ?? 0)),
+                        : ($catatan?->presensi_manual_tanpa_keterangan ?? (int) ($attendance?->tanpa_keterangan ?? 0))),
                     'absensi_bk_diinput' => (bool) $catatan?->absensi_bk_diinput,
                     'presensi_manual_sakit' => $catatan?->presensi_manual_sakit,
                     'presensi_manual_izin' => $catatan?->presensi_manual_izin,
@@ -186,10 +187,11 @@ class RaporWaliController extends Controller
                             'nama' => $ekstra[0],
                             'predikat' => $ekstra[1],
                         ])
-                        ->values(),
-                    'catatan_wali_kelas' => $catatan?->catatan_wali_kelas,
-                    'status_kenaikan' => $catatan?->status_kenaikan,
-                    'naik_ke_kelas' => $catatan?->naik_ke_kelas,
+                        ->values()
+                        ->all(),
+                    'catatan_wali_kelas' => $catatan?->catatan_wali_kelas ?? '',
+                    'status_kenaikan' => $catatan?->status_kenaikan ?? '',
+                    'naik_ke_kelas' => $catatan?->naik_ke_kelas ?? '',
                 ],
             ];
         });
@@ -242,15 +244,22 @@ class RaporWaliController extends Controller
         });
 
         return Inertia::render('Guru/RaporWali/Index', [
-            'kelasOptions' => $kelasOptions,
+            'kelasOptions' => $kelasOptions
+                ->map(fn ($kelasOption): array => [
+                    'id' => $kelasOption->id,
+                    'nama_kelas' => $kelasOption->nama_kelas ?? '',
+                ])
+                ->values()
+                ->all(),
             'selectedKelasId' => (string) ($selectedKelasId ?? ''),
-            'kelas' => $kelas?->nama_kelas,
-            'raporPklAvailable' => $tahunAjaranAktif?->semester === 'ganjil'
-                && $kelas?->tingkat === 12,
-            'fase' => $kelas?->fase,
-            'namaWaliKelas' => $guru->nama_lengkap,
-            'waliNiky' => $guru->nip,
-            'waliKelasName' => $kelasOptions->pluck('nama_kelas')->implode(', '),
+            'kelas' => $kelas?->nama_kelas ?? null,
+            'raporPklAvailable' => (bool) ($tahunAjaranAktif?->semester === 'ganjil'
+                && $kelas?->tingkat === 12
+            ),
+            'fase' => $kelas?->fase ?? null,
+            'namaWaliKelas' => $guru->nama_lengkap ?? null,
+            'waliNiky' => $guru->nip ?? null,
+            'waliKelasName' => (string) $kelasOptions->pluck('nama_kelas')->filter()->implode(', '),
             'tahunAjaran' => $tahunAjaranAktif ? [
                 'id' => $tahunAjaranAktif->id,
                 'nama_tahun' => $tahunAjaranAktif->nama_tahun,
@@ -259,11 +268,11 @@ class RaporWaliController extends Controller
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? "{$tahunAjaranAktif->nama_tahun} · {$tahunAjaranAktif->semester}"
                 : null,
-            'templateKokurikuler' => PengaturanSekolah::query()->value('template_kokurikuler')
-                ?? self::DEFAULT_KOKURIKULER_TEMPLATE,
-            'mataPelajarans' => $mataPelajarans,
-            'monitoringNilai' => $monitoringNilai,
-            'siswas' => $students,
+            'templateKokurikuler' => (string) (PengaturanSekolah::query()->value('template_kokurikuler')
+                ?? self::DEFAULT_KOKURIKULER_TEMPLATE),
+            'mataPelajarans' => $mataPelajarans->values()->all(),
+            'monitoringNilai' => $monitoringNilai->values()->all(),
+            'siswas' => $students->values()->all(),
         ]);
     }
 

@@ -33,6 +33,29 @@ function generatedDescription(template, predicate) {
     return predicate ? template.split('{predikat}').join(predicate) : '';
 }
 
+function isRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asRecord(value) {
+    return isRecord(value) ? value : {};
+}
+
+function normalizeStudent(student) {
+    const reportNotes = asRecord(student.catatan_rapor);
+
+    return {
+        ...student,
+        nilai: student.nilai && typeof student.nilai === 'object' ? student.nilai : {},
+        catatan_rapor: {
+            ...reportNotes,
+            ekstrakurikuler_diinput: Array.isArray(reportNotes.ekstrakurikuler_diinput)
+                ? reportNotes.ekstrakurikuler_diinput
+                : [],
+        },
+    };
+}
+
 function initialNotes(siswas, template) {
     return siswas.map((siswa) => {
         const note = siswa.catatan_rapor ?? {};
@@ -104,7 +127,29 @@ export default function GuruRaporWaliIndex({
     monitoringNilai = [],
     siswas = [],
 }) {
-    const { pengaturanSekolah = {} } = usePage().props;
+    const normalizedCollections = useMemo(() => ({
+        kelasOptions: Array.isArray(kelasOptions) ? kelasOptions.filter(isRecord) : [],
+        mataPelajarans: Array.isArray(mataPelajarans) ? mataPelajarans.filter(isRecord) : [],
+        monitoringNilai: Array.isArray(monitoringNilai) ? monitoringNilai.filter(isRecord) : [],
+        siswas: Array.isArray(siswas) ? siswas.filter(isRecord).map(normalizeStudent) : [],
+    }), [kelasOptions, mataPelajarans, monitoringNilai, siswas]);
+
+    kelasOptions = normalizedCollections.kelasOptions;
+    mataPelajarans = normalizedCollections.mataPelajarans;
+    monitoringNilai = normalizedCollections.monitoringNilai;
+    siswas = normalizedCollections.siswas;
+    selectedKelasId = String(selectedKelasId ?? '');
+    kelas = typeof kelas === 'string' ? kelas : null;
+    fase = typeof fase === 'string' ? fase : null;
+    raporPklAvailable = raporPklAvailable === true;
+    namaWaliKelas = typeof namaWaliKelas === 'string' ? namaWaliKelas : null;
+    waliKelasName = typeof waliKelasName === 'string' ? waliKelasName : '';
+    tahunAjaran = isRecord(tahunAjaran) ? tahunAjaran : null;
+    tahunAjaranAktif = typeof tahunAjaranAktif === 'string' ? tahunAjaranAktif : null;
+    templateKokurikuler = typeof templateKokurikuler === 'string' ? templateKokurikuler : '';
+
+    const pageProps = usePage().props ?? {};
+    const pengaturanSekolah = asRecord(pageProps.pengaturanSekolah);
     const [activeTab, setActiveTab] = useState('monitoring');
     const [printTarget, setPrintTarget] = useState(null);
     const [isLedgerPrinting, setIsLedgerPrinting] = useState(false);

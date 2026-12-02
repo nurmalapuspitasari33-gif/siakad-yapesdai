@@ -27,7 +27,7 @@ export default function RaporPklPrint({
             <style>{`
                 @page {
                     size: A4 portrait;
-                    margin: 3mm;
+                    margin: 12mm 15mm;
                 }
                 * {
                     box-sizing: border-box;
@@ -36,9 +36,9 @@ export default function RaporPklPrint({
                     margin: 0;
                     background: #e2e8f0;
                     color: #000000;
-                    font-family: "Times New Roman", Times, serif;
-                    font-size: 10pt;
-                    line-height: 1.15;
+                    font-family: 'Times New Roman', Times, serif;
+                    font-size: 11.5pt;
+                    line-height: 1.25;
                 }
                 #rapor-pkl-area {
                     display: flex;
@@ -49,14 +49,14 @@ export default function RaporPklPrint({
                 }
                 .rapor-pkl-sheet {
                     width: min(210mm, calc(100vw - 2rem));
-                    min-height: 291mm;
-                    padding: 5mm;
+                    min-height: 273mm;
+                    padding: 2mm;
                     border: 1px solid #000000;
                     background: #ffffff;
                     color: #000000;
-                    font-family: "Times New Roman", Times, serif;
-                    font-size: 10pt;
-                    line-height: 1.15;
+                    font-family: 'Times New Roman', Times, serif;
+                    font-size: 11.5pt;
+                    line-height: 1.25;
                 }
                 .rapor-pkl-heading {
                     margin-bottom: 3mm;
@@ -64,11 +64,12 @@ export default function RaporPklPrint({
                 }
                 .rapor-pkl-school {
                     margin: 0;
-                    font-size: 10pt;
+                    font-size: 13pt;
                     font-weight: 700;
                 }
                 .rapor-pkl-tagline {
                     margin: 0;
+                    font-weight: 700;
                     font-style: italic;
                 }
                 .rapor-pkl-term {
@@ -77,7 +78,7 @@ export default function RaporPklPrint({
                 }
                 .rapor-pkl-identities {
                     display: grid;
-                    grid-template-columns: 58% 42%;
+                    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
                     gap: 1mm 2mm;
                     margin-bottom: 2mm;
                 }
@@ -86,6 +87,7 @@ export default function RaporPklPrint({
                     grid-template-columns: 42mm 3mm minmax(0, 1fr);
                     gap: 0;
                     margin: 0;
+                    line-height: 1.25;
                 }
                 .rapor-pkl-identities dt,
                 .rapor-pkl-identities dd {
@@ -103,7 +105,7 @@ export default function RaporPklPrint({
                 .rapor-pkl-table th,
                 .rapor-pkl-table td {
                     border: 1px solid #000000;
-                    padding: 1mm;
+                    padding: 1.2mm 1.5mm;
                     vertical-align: top;
                     overflow-wrap: anywhere;
                 }
@@ -111,44 +113,73 @@ export default function RaporPklPrint({
                     text-align: center;
                 }
                 .rapor-pkl-learning-row {
-                    height: 20mm;
+                    height: 18mm;
                 }
                 .rapor-pkl-objective {
-                    padding-left: 0.5mm !important;
+                    padding-left: 1mm !important;
+                }
+                .rapor-pkl-objective-layout {
+                    display: flex;
+                    gap: 1mm;
+                }
+                .rapor-pkl-objective-number {
+                    flex: 0 0 5mm;
+                }
+                .rapor-pkl-objective-text {
+                    min-width: 0;
                 }
                 .rapor-pkl-score {
                     text-align: center;
                     font-variant-numeric: tabular-nums;
                 }
                 .rapor-pkl-note-cell {
-                    height: 11mm;
+                    height: 10mm;
                     vertical-align: middle !important;
                 }
                 .rapor-pkl-bottom {
                     display: grid;
-                    grid-template-columns: 36% minmax(0, 1fr);
-                    gap: 3mm 8mm;
+                    grid-template-columns: 36% minmax(0, 60%);
+                    justify-content: space-between;
+                    gap: 3mm 4mm;
                     margin-top: 2mm;
                 }
                 .rapor-pkl-section-title {
                     margin: 0;
-                    border: 1px solid #000000;
-                    padding: 0.5mm 1mm;
+                    border-bottom: 1px solid #000000;
+                    padding: 0 1mm;
                     text-align: center;
+                    font-size: 11.5pt;
                     font-weight: 700;
+                    line-height: 1.1;
+                }
+                .rapor-pkl-absence .rapor-pkl-section-title {
+                    line-height: 1;
+                }
+                .rapor-pkl-absence {
+                    border: 1px solid #000000;
+                    line-height: 1.25;
                 }
                 .rapor-pkl-absence-table {
-                    border-top: 0;
+                    border-collapse: collapse;
+                    line-height: 1.25;
                 }
-                .rapor-pkl-absence-table th,
                 .rapor-pkl-absence-table td {
-                    padding: 0.5mm 1mm;
+                    border-top: 0;
+                    border-right: 0;
+                    border-bottom: 1px solid #000000;
+                    border-left: 0;
+                    padding: 0 1mm;
+                    vertical-align: middle;
+                }
+                .rapor-pkl-absence-table tr:last-child td {
+                    border-bottom: 0;
                 }
                 .rapor-pkl-absence-label {
                     width: 55%;
+                    white-space: nowrap;
                 }
                 .rapor-pkl-absence-colon {
-                    width: 8%;
+                    width: 3%;
                     text-align: center;
                 }
                 .rapor-pkl-absence-count {
@@ -157,36 +188,54 @@ export default function RaporPklPrint({
                 }
                 .rapor-pkl-absence-unit {
                     width: 22%;
+                    white-space: nowrap;
                 }
                 .rapor-pkl-box {
                     border: 1px solid #000000;
                     overflow-wrap: anywhere;
+                    height: 75px;
+                }
+                .rapor-pkl-homeroom-note {
+                    height: auto;
+                    min-height: 75px;
                 }
                 .rapor-pkl-box-title {
                     margin: 0;
                     border-bottom: 1px solid #000000;
-                    padding: 0.5mm 1mm;
+                    padding: 0 1mm;
                     text-align: center;
+                    font-size: 11.5pt;
+                    font-weight: 700;
+                    line-height: 1.1;
                 }
                 .rapor-pkl-box-content {
-                    min-height: 17mm;
-                    padding: 1mm;
+                    height: calc(100% - 23px);
+                    padding: 1.5mm;
+                }
+                .rapor-pkl-homeroom-note .rapor-pkl-box-content {
+                    height: auto;
+                    min-height: 52px;
+                    padding: 0 1mm;
                 }
                 .rapor-pkl-parent-response {
                     margin-top: 3mm;
+                    height: 52px;
                 }
                 .rapor-pkl-parent-response .rapor-pkl-box-content {
-                    min-height: 19mm;
+                    height: calc(100% - 23px);
                 }
                 .rapor-pkl-signatures {
                     position: relative;
-                    min-height: 65mm;
+                    min-height: 62mm;
                     margin-top: 1mm;
                 }
                 .rapor-pkl-signature {
                     position: absolute;
                     width: 30%;
                     text-align: left;
+                }
+                .rapor-pkl-signature p {
+                    margin: 0;
                 }
                 .rapor-pkl-parent-signature {
                     top: 3mm;
@@ -204,7 +253,7 @@ export default function RaporPklPrint({
                     overflow-wrap: anywhere;
                 }
                 .rapor-pkl-signature-space {
-                    height: 20mm;
+                    height: 18mm;
                 }
                 .rapor-pkl-signature-line {
                     margin-top: 1mm;
@@ -255,9 +304,9 @@ export default function RaporPklPrint({
                     }
                     .rapor-pkl-sheet {
                         width: 100% !important;
-                        min-height: 291mm !important;
+                        min-height: 273mm !important;
                         margin: 0 !important;
-                        padding: 5mm !important;
+                        padding: 2mm !important;
                         box-shadow: none !important;
                         break-inside: avoid;
                         page-break-inside: avoid;
@@ -269,13 +318,13 @@ export default function RaporPklPrint({
                         page-break-after: auto;
                     }
                     .rapor-pkl-identities {
-                        grid-template-columns: 58% 42% !important;
+                        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) !important;
                     }
                     .rapor-pkl-bottom {
-                        grid-template-columns: 36% minmax(0, 1fr) !important;
+                        grid-template-columns: 36% minmax(0, 60%) !important;
                     }
                     .rapor-pkl-signatures {
-                        min-height: 65mm !important;
+                        min-height: 62mm !important;
                     }
                     .rapor-pkl-table tr {
                         break-inside: avoid;
@@ -336,9 +385,9 @@ export default function RaporPklPrint({
 
                         <table className="rapor-pkl-table">
                             <colgroup>
-                                <col style={{ width: '30%' }} />
-                                <col style={{ width: '7%' }} />
-                                <col style={{ width: '63%' }} />
+                                <col style={{ width: '32%' }} />
+                                <col style={{ width: '55px' }} />
+                                <col />
                             </colgroup>
                             <thead>
                                 <tr>
@@ -351,7 +400,12 @@ export default function RaporPklPrint({
                                 {(report.tujuan_pembelajaran ?? []).map((tujuan) => (
                                     <tr className="rapor-pkl-learning-row" key={tujuan.nomor}>
                                         <td className="rapor-pkl-objective">
-                                            {learningObjectives[tujuan.nomor - 1]}
+                                            <div className="rapor-pkl-objective-layout">
+                                                <span className="rapor-pkl-objective-number">{tujuan.nomor}</span>
+                                                <span className="rapor-pkl-objective-text">
+                                                    {learningObjectives[tujuan.nomor - 1] ?? ''}
+                                                </span>
+                                            </div>
                                         </td>
                                         <td className="rapor-pkl-score">{tujuan.skor ?? ''}</td>
                                         <td>{tujuan.deskripsi ?? ''}</td>
@@ -359,7 +413,7 @@ export default function RaporPklPrint({
                                 ))}
                                 <tr>
                                     <td className="rapor-pkl-note-cell" colSpan="3">
-                                        <strong>Catatan:</strong> {report.catatan_pkl ?? ''}
+                                        <strong>Catatan :</strong> {report.catatan_pkl ?? ''}
                                     </td>
                                 </tr>
                             </tbody>
@@ -371,7 +425,7 @@ export default function RaporPklPrint({
                                 <table className="rapor-pkl-table rapor-pkl-absence-table">
                                     <tbody>
                                         <AbsenceRow label="Sakit" value={report.ketidakhadiran?.sakit} />
-                                        <AbsenceRow label="Izin" value={report.ketidakhadiran?.izin} />
+                                        <AbsenceRow label="Ijin" value={report.ketidakhadiran?.izin} />
                                         <AbsenceRow
                                             label="Tanpa Keterangan"
                                             value={report.ketidakhadiran?.tanpa_keterangan}
@@ -380,7 +434,7 @@ export default function RaporPklPrint({
                                 </table>
                             </section>
 
-                            <section className="rapor-pkl-box">
+                            <section className="rapor-pkl-box rapor-pkl-homeroom-note">
                                 <h2 className="rapor-pkl-box-title">Catatan Wali Kelas</h2>
                                 <div className="rapor-pkl-box-content">{report.catatan_wali_kelas ?? ''}</div>
                             </section>
@@ -393,7 +447,7 @@ export default function RaporPklPrint({
 
                         <footer className="rapor-pkl-signatures">
                             <div className="rapor-pkl-signature rapor-pkl-parent-signature">
-                                <p>Orang Tua/Wali</p>
+                                <p>Orang Tua/ Wali</p>
                                 <div className="rapor-pkl-signature-space" />
                                 <p className="rapor-pkl-signature-line">...........................</p>
                             </div>

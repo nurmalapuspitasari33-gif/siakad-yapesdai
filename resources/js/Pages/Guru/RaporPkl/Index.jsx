@@ -4,6 +4,8 @@ import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 
+const MAX_WALI_CLASS_NOTE_LENGTH = 180;
+
 function makeInitialNotes(siswas) {
     return siswas.map((siswa) => ({
         siswa_id: siswa.id,
@@ -107,6 +109,10 @@ export default function RaporPklIndex({
                         <form onSubmit={saveNotes} className="flex flex-col gap-4">
                             {siswas.map((siswa, index) => {
                                 const nilai = siswa.nilai_pkl ?? {};
+                                const note = form.data.catatan[index]?.catatan_wali_kelas ?? '';
+                                const noteError = form.errors[`catatan.${index}.catatan_wali_kelas`];
+                                const noteHintId = `catatan-wali-pkl-${siswa.id}-hint`;
+                                const noteErrorId = `catatan-wali-pkl-${siswa.id}-error`;
 
                                 return (
                                     <article key={siswa.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -169,12 +175,28 @@ export default function RaporPklIndex({
                                             <textarea
                                                 id={`catatan-wali-pkl-${siswa.id}`}
                                                 rows="3"
-                                                maxLength="5000"
-                                                value={form.data.catatan[index]?.catatan_wali_kelas ?? ''}
+                                                maxLength={MAX_WALI_CLASS_NOTE_LENGTH}
+                                                aria-invalid={Boolean(noteError)}
+                                                aria-describedby={`${noteHintId}${noteError ? ` ${noteErrorId}` : ''}`}
+                                                value={note}
                                                 onChange={(event) => updateNote(index, event.target.value)}
                                                 className="block w-full rounded-lg border-slate-300 text-sm leading-5 focus:border-brand-blue focus:ring-brand-blue"
                                             />
-                                            <InputError message={form.errors[`catatan.${index}.catatan_wali_kelas`]} className="mt-2" />
+                                            <p
+                                                id={noteHintId}
+                                                className={`mt-1 text-xs ${
+                                                    note.length > MAX_WALI_CLASS_NOTE_LENGTH
+                                                        ? 'text-rose-700'
+                                                        : 'text-slate-600'
+                                                }`}
+                                            >
+                                                Maksimal {MAX_WALI_CLASS_NOTE_LENGTH} karakter. {note.length}/{MAX_WALI_CLASS_NOTE_LENGTH}
+                                            </p>
+                                            <InputError
+                                                id={noteErrorId}
+                                                message={noteError}
+                                                className="mt-2"
+                                            />
                                         </div>
                                     </article>
                                 );

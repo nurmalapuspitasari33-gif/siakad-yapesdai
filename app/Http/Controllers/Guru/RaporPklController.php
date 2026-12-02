@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class RaporPklController extends Controller
 {
+    private const MAX_WALI_CLASS_NOTE_LENGTH = 180;
+
     private const MONTHS = [
         1 => 'Januari',
         2 => 'Februari',
@@ -133,7 +135,14 @@ class RaporPklController extends Controller
                     ->where('kelas_id', $request->input('kelas_id'))
                     ->where('status_siswa', 'aktif'),
             ],
-            'catatan.*.catatan_wali_kelas' => ['nullable', 'string', 'max:5000'],
+            'catatan.*.catatan_wali_kelas' => [
+                'nullable',
+                'string',
+                'max:'.self::MAX_WALI_CLASS_NOTE_LENGTH,
+            ],
+        ], [
+            'catatan.*.catatan_wali_kelas.max' => 'Catatan wali kelas tidak boleh lebih dari '
+                .self::MAX_WALI_CLASS_NOTE_LENGTH.' karakter.',
         ]);
         $class = $this->authorizedClass($guru->user, (int) $validated['kelas_id'], $activeYear);
         $now = now();

@@ -66,6 +66,49 @@ class RaporPklControllerTest extends TestCase
         $this->assertSame(1, $record->tanpa_keterangan);
     }
 
+    public function test_wali_can_save_a_note_at_the_180_character_limit(): void
+    {
+        [$waliUser, , $class, $student] = $this->createWaliFixture();
+        $note = str_repeat('a', 180);
+
+        $this->actingAs($waliUser)
+            ->put(route('walikelas.rapor-pkl.store'), [
+                'kelas_id' => $class->id,
+                'catatan' => [[
+                    'siswa_id' => $student->id,
+                    'catatan_wali_kelas' => $note,
+                ]],
+            ])
+            ->assertRedirect(route('walikelas.rapor-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHas('success', 'Catatan wali kelas rapor PKL berhasil disimpan.');
+
+        $this->assertDatabaseHas('nilai_pkl', [
+            'siswa_id' => $student->id,
+            'catatan_wali_kelas' => $note,
+        ]);
+    }
+
+    public function test_wali_cannot_save_a_note_longer_than_180_characters(): void
+    {
+        [$waliUser, , $class, $student] = $this->createWaliFixture();
+
+        $this->actingAs($waliUser)
+            ->put(route('walikelas.rapor-pkl.store'), [
+                'kelas_id' => $class->id,
+                'catatan' => [[
+                    'siswa_id' => $student->id,
+                    'catatan_wali_kelas' => str_repeat('a', 181),
+                ]],
+            ])
+            ->assertSessionHasErrors([
+                'catatan.0.catatan_wali_kelas' => 'Catatan wali kelas tidak boleh lebih dari 180 karakter.',
+            ]);
+
+        $this->assertDatabaseMissing('nilai_pkl', [
+            'siswa_id' => $student->id,
+        ]);
+    }
+
     public function test_wali_can_print_a_class_batch_and_a_single_student_report(): void
     {
         [$waliUser, , $class, $student, $program, $concentration] = $this->createWaliFixture();
