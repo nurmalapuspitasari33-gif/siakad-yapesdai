@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\Model;
     'tanggal_terbit',
     'bg_sertifikat_depan',
     'bg_sertifikat_belakang',
+    'custom_font_path',
+    'layout_depan',
+    'layout_belakang',
 ])]
 class SertifikatPklSetting extends Model
 {
@@ -19,6 +22,8 @@ class SertifikatPklSetting extends Model
     {
         return [
             'tanggal_terbit' => 'date',
+            'layout_depan' => 'array',
+            'layout_belakang' => 'array',
         ];
     }
 }

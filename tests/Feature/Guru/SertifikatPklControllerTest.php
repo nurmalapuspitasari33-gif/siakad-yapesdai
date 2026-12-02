@@ -163,12 +163,15 @@ class SertifikatPklControllerTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_kaprog_can_save_certificate_settings_and_background_images(): void
+    public function test_kaprog_can_save_certificate_settings_backgrounds_and_layouts(): void
     {
         Storage::fake('public');
-        [$kaprogUser, , , $concentration, $class] = $this->createKaprogFixture();
+        [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $this->createNilaiPkl($student, $class, $year, 90);
         $front = UploadedFile::fake()->image('front.png');
         $back = UploadedFile::fake()->image('back.png');
+        $layouts = $this->layoutPayload();
 
         $this->actingAs($kaprogUser)
             ->from(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id]))
@@ -179,6 +182,7 @@ class SertifikatPklControllerTest extends TestCase
                 'tanggal_terbit' => '2026-12-20',
                 'bg_sertifikat_depan' => $front,
                 'bg_sertifikat_belakang' => $back,
+                ...$layouts,
             ])
             ->assertRedirect(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
             ->assertSessionHas('success', 'Pengaturan sertifikat PKL berhasil disimpan.');
@@ -187,8 +191,38 @@ class SertifikatPklControllerTest extends TestCase
         $this->assertSame('015', $setting->nomor_awal);
         $this->assertSame('2026-12-20', $setting->tanggal_terbit?->format('Y-m-d'));
         $this->assertSame($concentration->id, $setting->konsentrasi_keahlian_id);
+        $this->assertSame(18.5, (float) $setting->layout_depan['student_name']['x']);
+        $this->assertSame('Times New Roman', $setting->layout_depan['student_name']['style']['font_family']);
+        $this->assertSame(10.5, $setting->layout_belakang['score_table']['style']['font_size']);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_depan);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_belakang);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.layout_depan.student_name.x', 18.5)
+                ->where('settings.layout_belakang.score_table.style.font_size', 10.5));
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.cetak', [
+                'kelas_id' => $class->id,
+                'semua' => true,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tataLetak.depan.student_name.x', 18.5)
+                ->where('tataLetak.belakang.score_table.style.font_size', 10.5));
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.cetak', [
+                'kelas_id' => $class->id,
+                'siswa_id' => $student->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tataLetak.depan.student_name.x', 18.5)
+                ->where('tataLetak.belakang.score_table.style.font_size', 10.5));
     }
 
     public function test_invalid_certificate_number_and_upload_are_rejected_without_saving_settings(): void
@@ -204,11 +238,71 @@ class SertifikatPklControllerTest extends TestCase
                 'tempat_terbit' => 'Cilacap',
                 'tanggal_terbit' => '2026-12-20',
                 'bg_sertifikat_depan' => UploadedFile::fake()->create('payload.txt', 10, 'text/plain'),
+                'custom_font' => UploadedFile::fake()->create('payload.txt', 10, 'text/plain'),
             ])
             ->assertRedirect(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
-            ->assertSessionHasErrors(['nomor_awal', 'bg_sertifikat_depan']);
+            ->assertSessionHasErrors(['nomor_awal', 'bg_sertifikat_depan', 'custom_font']);
 
         $this->assertDatabaseCount('sertifikat_pkl_settings', 0);
+    }
+
+    public function test_layout_block_cannot_extend_beyond_the_certificate_canvas(): void
+    {
+        [$kaprogUser, , , , $class] = $this->createKaprogFixture();
+        $layouts = $this->layoutPayload();
+        $layouts['layout_depan']['student_name']['x'] = 90;
+
+        $this->actingAs($kaprogUser)
+            ->from(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id]))
+            ->post(route('guru.sertifikat-pkl.pengaturan.update'), [
+                'kelas_id' => $class->id,
+                'nomor_awal' => '015',
+                'tempat_terbit' => 'Cilacap',
+                'tanggal_terbit' => '2026-12-20',
+                ...$layouts,
+            ])
+            ->assertRedirect(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHasErrors(['layout_depan.student_name.width']);
+
+        $this->assertDatabaseCount('sertifikat_pkl_settings', 0);
+    }
+
+    /**
+     * @return array{
+     *     layout_depan: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>,
+     *     layout_belakang: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>
+     * }
+     */
+    private function layoutPayload(): array
+    {
+        $block = static fn (float $x, float $y, float $width, float $fontSize, string $textAlign): array => [
+            'x' => $x,
+            'y' => $y,
+            'width' => $width,
+            'style' => [
+                'font_family' => 'Times New Roman',
+                'font_size' => $fontSize,
+                'bold' => false,
+                'italic' => false,
+                'color' => '#211b12',
+                'text_align' => $textAlign,
+            ],
+        ];
+
+        return [
+            'layout_depan' => [
+                'certificate_number' => $block(25, 31, 50, 11, 'center'),
+                'student_name' => $block(18.5, 39, 70, 22, 'center'),
+                'details' => $block(10, 50, 80, 12, 'center'),
+                'principal_signature' => $block(8, 78, 36, 11, 'center'),
+                'instructor_signature' => $block(56, 78, 36, 11, 'center'),
+            ],
+            'layout_belakang' => [
+                'heading_identity' => $block(10, 5, 80, 11, 'left'),
+                'score_table' => $block(8, 35, 84, 10.5, 'left'),
+                'criteria_box' => $block(67, 76, 25, 9, 'center'),
+            ],
+        ];
     }
 
     /**

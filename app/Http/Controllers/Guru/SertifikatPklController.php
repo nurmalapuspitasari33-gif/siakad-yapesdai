@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -24,6 +25,29 @@ use Throwable;
 
 class SertifikatPklController extends Controller
 {
+    private const LAYOUT_ELEMENTS = [
+        'depan' => [
+            'certificate_number',
+            'student_name',
+            'details',
+            'principal_signature',
+            'instructor_signature',
+        ],
+        'belakang' => [
+            'heading_identity',
+            'score_table',
+            'criteria_box',
+        ],
+    ];
+
+    private const LAYOUT_FONT_FAMILIES = [
+        'Times New Roman',
+        'Book Antiqua',
+        'Georgia',
+        'Arial',
+        'Custom Font',
+    ];
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -63,6 +87,7 @@ class SertifikatPklController extends Controller
                 ->where('konsentrasi_keahlian_id', $selectedClass->konsentrasi_keahlian_id)
                 ->first()
             : null;
+        $defaultLayouts = $this->defaultLayouts();
         $students = $selectedClass
             ? Siswa::query()
                 ->where('kelas_id', $selectedClass->id)
@@ -127,6 +152,10 @@ class SertifikatPklController extends Controller
                 'tanggal_terbit' => $setting?->tanggal_terbit?->format('Y-m-d') ?? now()->toDateString(),
                 'bg_sertifikat_depan_url' => $this->publicFileUrl($setting?->bg_sertifikat_depan),
                 'bg_sertifikat_belakang_url' => $this->publicFileUrl($setting?->bg_sertifikat_belakang),
+                'custom_font_url' => $this->publicFileUrl($setting?->custom_font_path),
+                'custom_font_format' => $this->fontFormat($setting?->custom_font_path),
+                'layout_depan' => $setting?->layout_depan ?? $defaultLayouts['depan'],
+                'layout_belakang' => $setting?->layout_belakang ?? $defaultLayouts['belakang'],
             ],
             'tahunAjaran' => $activeYear ? [
                 'nama_tahun' => $activeYear->nama_tahun,
@@ -145,22 +174,30 @@ class SertifikatPklController extends Controller
             'tanggal_terbit' => ['required', 'date_format:Y-m-d'],
             'bg_sertifikat_depan' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
             'bg_sertifikat_belakang' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
+            'custom_font' => ['nullable', 'file', 'mimes:ttf,woff2', 'extensions:ttf,woff2', 'max:4096'],
+            ...$this->layoutRules(),
         ]);
+        $this->validateLayoutBounds($validated);
         $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
         $uploadedPaths = [];
 
         try {
-            foreach (['bg_sertifikat_depan', 'bg_sertifikat_belakang'] as $field) {
+            $uploadDirectories = [
+                'bg_sertifikat_depan' => 'sertifikat-pkl/backgrounds',
+                'bg_sertifikat_belakang' => 'sertifikat-pkl/backgrounds',
+                'custom_font' => 'sertifikat-pkl/fonts',
+            ];
+            foreach ($uploadDirectories as $field => $directory) {
                 if (! $request->hasFile($field)) {
                     continue;
                 }
 
-                $path = $request->file($field)->store('sertifikat-pkl/backgrounds', 'public');
+                $path = $request->file($field)->store($directory, 'public');
                 if (! is_string($path)) {
-                    throw new RuntimeException('Latar sertifikat gagal disimpan.');
+                    throw new RuntimeException('Berkas sertifikat gagal disimpan.');
                 }
 
-                $uploadedPaths[$field] = $path;
+                $uploadedPaths[$field === 'custom_font' ? 'custom_font_path' : $field] = $path;
             }
         } catch (Throwable $exception) {
             $this->deleteStoredPaths($uploadedPaths);
@@ -183,6 +220,10 @@ class SertifikatPklController extends Controller
                     'nomor_awal' => $validated['nomor_awal'],
                     'tempat_terbit' => $validated['tempat_terbit'],
                     'tanggal_terbit' => $validated['tanggal_terbit'],
+                    ...array_intersect_key($validated, [
+                        'layout_depan' => true,
+                        'layout_belakang' => true,
+                    ]),
                     ...$uploadedPaths,
                 ]);
                 $setting->save();
@@ -200,7 +241,7 @@ class SertifikatPklController extends Controller
                 && ! Storage::disk('public')->delete($oldPath)
             ) {
                 return to_route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
-                    ->with('error', 'Pengaturan tersimpan, tetapi latar lama gagal dihapus.');
+                    ->with('error', 'Pengaturan tersimpan, tetapi berkas lama gagal dihapus.');
             }
         }
 
@@ -242,6 +283,7 @@ class SertifikatPklController extends Controller
         $setting = SertifikatPklSetting::query()
             ->where('konsentrasi_keahlian_id', $class->konsentrasi_keahlian_id)
             ->first();
+        $defaultLayouts = $this->defaultLayouts();
         $issueDate = $this->issueDate($setting);
         $numberOffset = 0;
         $certificates = $students
@@ -306,6 +348,14 @@ class SertifikatPklController extends Controller
                 'depan' => $this->publicFileUrl($setting?->bg_sertifikat_depan),
                 'belakang' => $this->publicFileUrl($setting?->bg_sertifikat_belakang),
             ],
+            'tataLetak' => [
+                'depan' => $setting?->layout_depan ?? $defaultLayouts['depan'],
+                'belakang' => $setting?->layout_belakang ?? $defaultLayouts['belakang'],
+            ],
+            'fontKhusus' => [
+                'url' => $this->publicFileUrl($setting?->custom_font_path),
+                'format' => $this->fontFormat($setting?->custom_font_path),
+            ],
             'certificates' => $certificates,
         ]);
     }
@@ -342,6 +392,132 @@ class SertifikatPklController extends Controller
             ->whereIn('konsentrasi_keahlian_id', $concentrationIds)
             ->with('konsentrasiKeahlian:id,nama_konsentrasi')
             ->firstOrFail();
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function layoutRules(): array
+    {
+        $rules = [];
+
+        foreach (self::LAYOUT_ELEMENTS as $side => $elementIds) {
+            $field = 'layout_'.$side;
+            $rules[$field] = ['sometimes', 'array:'.implode(',', $elementIds)];
+
+            foreach ($elementIds as $elementId) {
+                $block = "{$field}.{$elementId}";
+                $style = "{$block}.style";
+                $rules[$block] = ["required_with:{$field}", 'array:x,y,width,style'];
+                $rules["{$block}.x"] = ["required_with:{$field}", 'numeric', 'between:0,100'];
+                $rules["{$block}.y"] = ["required_with:{$field}", 'numeric', 'between:0,100'];
+                $rules["{$block}.width"] = ["required_with:{$field}", 'numeric', 'between:8,100'];
+                $rules[$style] = [
+                    "required_with:{$field}",
+                    'array:font_family,font_size,bold,italic,color,text_align',
+                ];
+                $rules["{$style}.font_family"] = [
+                    "required_with:{$field}",
+                    Rule::in(self::LAYOUT_FONT_FAMILIES),
+                ];
+                $rules["{$style}.font_size"] = [
+                    "required_with:{$field}",
+                    'numeric',
+                    'between:4,96',
+                ];
+                $rules["{$style}.bold"] = ["required_with:{$field}", 'boolean'];
+                $rules["{$style}.italic"] = ["required_with:{$field}", 'boolean'];
+                $rules["{$style}.color"] = [
+                    "required_with:{$field}",
+                    'regex:/^#[0-9A-Fa-f]{6}$/',
+                ];
+                $rules["{$style}.text_align"] = [
+                    "required_with:{$field}",
+                    Rule::in(['left', 'center', 'right']),
+                ];
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function validateLayoutBounds(array $validated): void
+    {
+        foreach (self::LAYOUT_ELEMENTS as $side => $elementIds) {
+            $field = 'layout_'.$side;
+
+            foreach ($elementIds as $elementId) {
+                $element = $validated[$field][$elementId] ?? null;
+
+                if ($element !== null && $element['x'] + $element['width'] > 100) {
+                    throw ValidationException::withMessages([
+                        "{$field}.{$elementId}.width" => 'Lebar elemen harus tetap berada di dalam kanvas.',
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array{
+     *     depan: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>,
+     *     belakang: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>
+     * }
+     */
+    private function defaultLayouts(): array
+    {
+        return [
+            'depan' => [
+                'certificate_number' => $this->layoutBlock(25, 31, 50, 11, false, 'center'),
+                'student_name' => $this->layoutBlock(15, 39, 70, 22, true, 'center'),
+                'details' => $this->layoutBlock(10, 50, 80, 12, false, 'center'),
+                'principal_signature' => $this->layoutBlock(8, 78, 36, 11, false, 'center'),
+                'instructor_signature' => $this->layoutBlock(56, 78, 36, 11, false, 'center'),
+            ],
+            'belakang' => [
+                'heading_identity' => $this->layoutBlock(10, 5, 80, 11, false, 'left'),
+                'score_table' => $this->layoutBlock(8, 35, 84, 10.5, false, 'left'),
+                'criteria_box' => $this->layoutBlock(67, 76, 25, 9, false, 'center'),
+            ],
+        ];
+    }
+
+    /**
+     * @return array{x: float, y: float, width: float, style: array<string, mixed>}
+     */
+    private function layoutBlock(
+        float $x,
+        float $y,
+        float $width,
+        float $fontSize,
+        bool $bold,
+        string $textAlign,
+    ): array {
+        return [
+            'x' => $x,
+            'y' => $y,
+            'width' => $width,
+            'style' => [
+                'font_family' => 'Times New Roman',
+                'font_size' => $fontSize,
+                'bold' => $bold,
+                'italic' => false,
+                'color' => '#211b12',
+                'text_align' => $textAlign,
+            ],
+        ];
+    }
+
+    private function fontFormat(?string $path): ?string
+    {
+        return match (strtolower(pathinfo($path ?? '', PATHINFO_EXTENSION))) {
+            'woff2' => 'woff2',
+            'ttf' => 'truetype',
+            default => null,
+        };
     }
 
     /**

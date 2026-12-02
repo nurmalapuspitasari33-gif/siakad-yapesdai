@@ -1,6 +1,7 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
+import CertificateLayoutDesigner from './CertificateLayoutDesigner';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
@@ -27,6 +28,9 @@ export default function SertifikatPklIndex({
         tanggal_terbit: settings.tanggal_terbit ?? '',
         bg_sertifikat_depan: null,
         bg_sertifikat_belakang: null,
+        custom_font: null,
+        layout_depan: settings.layout_depan ?? {},
+        layout_belakang: settings.layout_belakang ?? {},
     });
 
     useEffect(() => {
@@ -37,6 +41,9 @@ export default function SertifikatPklIndex({
             tanggal_terbit: settings.tanggal_terbit ?? '',
             bg_sertifikat_depan: null,
             bg_sertifikat_belakang: null,
+            custom_font: null,
+            layout_depan: settings.layout_depan ?? {},
+            layout_belakang: settings.layout_belakang ?? {},
         });
         form.clearErrors();
         setUploadKey((currentKey) => currentKey + 1);
@@ -95,6 +102,16 @@ export default function SertifikatPklIndex({
                             </select>
                         </label>
                     </div>
+
+                    {settings.custom_font_url && (
+                        <style>{`
+                            @font-face {
+                                font-family: "Certificate Custom";
+                                src: url("${settings.custom_font_url}") format("${settings.custom_font_format}");
+                                font-display: swap;
+                            }
+                        `}</style>
+                    )}
 
                     <form onSubmit={saveSettings} className="space-y-5">
                         <div className="grid gap-4 md:grid-cols-3">
@@ -178,6 +195,67 @@ export default function SertifikatPklIndex({
                             ))}
                         </div>
 
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700">
+                                Font khusus (.ttf atau .woff2)
+                                <input
+                                    key={`custom-font-${uploadKey}`}
+                                    type="file"
+                                    accept=".ttf,.woff2,font/ttf,font/woff2"
+                                    onChange={(event) => form.setData('custom_font', event.target.files?.[0] ?? null)}
+                                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2"
+                                />
+                            </label>
+                            <InputError message={form.errors.custom_font} className="mt-1" />
+                            {settings.custom_font_url && (
+                                <a
+                                    href={settings.custom_font_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-2 inline-flex text-xs font-medium text-blue-700 underline"
+                                >
+                                    Lihat font tersimpan
+                                </a>
+                            )}
+                            <p className="mt-1 text-xs text-slate-500">
+                                Opsional; maksimal 4 MB. Font yang dipilih berlaku untuk kedua sisi.
+                            </p>
+                        </div>
+
+                        <CertificateLayoutDesigner
+                            layouts={{
+                                depan: form.data.layout_depan,
+                                belakang: form.data.layout_belakang,
+                            }}
+                            background={{
+                                depan: settings.bg_sertifikat_depan_url,
+                                belakang: settings.bg_sertifikat_belakang_url,
+                            }}
+                            certificate={{
+                                id: 'preview',
+                                nomor_sertifikat: `${form.data.nomor_awal || '001'}/PKL/SMK.ALM./KSG/XII/${form.data.tanggal_terbit?.slice(0, 4) || '2026'}`,
+                                nama_siswa: 'Nama Siswa',
+                                konsentrasi_keahlian: kelas?.nama_konsentrasi ?? 'Konsentrasi Keahlian',
+                                tempat_pkl: 'Tempat PKL',
+                                tanggal_mulai: '1 Juli 2026',
+                                tanggal_selesai: '1 Desember 2026',
+                                nama_instruktur: 'Nama Instruktur',
+                                tempat_terbit: form.data.tempat_terbit || 'Cilacap',
+                                tanggal_sertifikat: '20 Desember 2026',
+                                tujuan_pembelajaran: [
+                                    { tujuan: 'Menerapkan soft skill yang dibutuhkan dalam dunia kerja', skor: 90 },
+                                    { tujuan: 'Menerapkan norma, POS dan K3LH yang ada pada dunia kerja', skor: 90 },
+                                    { tujuan: 'Menerapkan kompetensi teknis di dunia kerja', skor: 90 },
+                                    { tujuan: 'Memahami alur bisnis dunia kerja tempat PKL', skor: 90 },
+                                ],
+                                rata_rata: 90,
+                                predikat: 'Sangat Baik (SB)',
+                            }}
+                            hasCustomFont={Boolean(settings.custom_font_url || form.data.custom_font)}
+                            errors={form.errors}
+                            onLayoutChange={(side, layout) => form.setData(`layout_${side}`, layout)}
+                        />
+
                         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm text-slate-500">
                                 {tahunAjaran ? `Tahun ajaran ${tahunAjaran.nama_tahun} · ${tahunAjaran.semester}` : 'Tidak ada tahun ajaran aktif ganjil.'}
@@ -187,7 +265,7 @@ export default function SertifikatPklIndex({
                                 disabled={!kelas || form.processing}
                                 className="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {form.processing ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                                {form.processing ? 'Menyimpan...' : 'Simpan Tata Letak'}
                             </button>
                         </div>
                     </form>
