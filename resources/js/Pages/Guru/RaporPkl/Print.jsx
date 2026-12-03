@@ -81,35 +81,37 @@ const styles = {
     },
     mainHeader: {
         border: '1px solid #000',
-        padding: '4px',
+        padding: '5px 7px',
+        lineHeight: 1.35,
         fontWeight: 700,
         textAlign: 'center',
         verticalAlign: 'middle',
     },
     mainCell: {
         border: '1px solid #000',
-        padding: '4px 6px',
+        padding: '5px 7px',
+        lineHeight: 1.35,
         verticalAlign: 'top',
         overflowWrap: 'anywhere',
     },
-    objective: {
-        display: 'flex',
-        alignItems: 'flex-start',
-    },
-    objectiveNumber: {
-        flex: '0 0 18px',
-        width: '18px',
-        textAlign: 'left',
+    objectiveNumberCell: {
+        border: '1px solid #000',
+        padding: '5px 7px',
+        lineHeight: 1.35,
+        textAlign: 'center',
+        verticalAlign: 'top',
     },
     score: {
         textAlign: 'center',
+        verticalAlign: 'middle',
     },
     description: {
         textAlign: 'left',
     },
     noteCell: {
         border: '1px solid #000',
-        padding: '5px 6px',
+        padding: '5px 7px',
+        lineHeight: 1.35,
         textAlign: 'left',
         fontWeight: 'normal',
         verticalAlign: 'top',
@@ -348,15 +350,16 @@ export default function RaporPklPrint({
                                 </tbody>
                             </table>
 
-                            <table className="report-table report-data-table" style={styles.mainTable}>
+                            <table className="report-table" style={styles.mainTable}>
                                 <colgroup>
-                                    <col style={{ width: '34%' }} />
-                                    <col style={{ width: '8%' }} />
-                                    <col style={{ width: '58%' }} />
+                                    <col style={{ width: '5%' }} />
+                                    <col style={{ width: '39%' }} />
+                                    <col style={{ width: '10%' }} />
+                                    <col style={{ width: '46%' }} />
                                 </colgroup>
                                 <thead>
                                     <tr>
-                                        <th scope="col" style={styles.mainHeader}>Tujuan Pembelajaran</th>
+                                        <th scope="col" colSpan={2} style={styles.mainHeader}>Tujuan Pembelajaran</th>
                                         <th scope="col" style={styles.mainHeader}>Skor</th>
                                         <th scope="col" style={styles.mainHeader}>Deskripsi</th>
                                     </tr>
@@ -366,11 +369,11 @@ export default function RaporPklPrint({
                                         const objectiveNumber = objectiveData?.nomor ?? objectiveIndex + 1;
                                         return (
                                             <tr key={objectiveNumber}>
+                                                <td style={styles.objectiveNumberCell}>
+                                                    {objectiveNumber}
+                                                </td>
                                                 <td style={styles.mainCell}>
-                                                    <div style={styles.objective}>
-                                                        <span style={styles.objectiveNumber}>{objectiveNumber}</span>
-                                                        <span>{objectiveData?.tujuan ?? ''}</span>
-                                                    </div>
+                                                    {objectiveData?.tujuan ?? ''}
                                                 </td>
                                                 <td style={{ ...styles.mainCell, ...styles.score }}>
                                                     {objectiveData?.skor ?? ''}
@@ -382,7 +385,7 @@ export default function RaporPklPrint({
                                         );
                                     })}
                                     <tr>
-                                        <td colSpan={3} style={styles.noteCell}>
+                                        <td colSpan={4} style={styles.noteCell}>
                                             Catatan : {report.catatan_pkl ?? ''}
                                         </td>
                                     </tr>
