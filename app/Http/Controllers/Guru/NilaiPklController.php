@@ -138,8 +138,8 @@ class NilaiPklController extends Controller
                 ->keyBy('siswa_id')
             : collect();
         $objectives = PklLearningObjectives::normalize(
-            $records->first()?->tujuan_pembelajaran_pkl
-                ?? $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+            $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl
+                ?? $records->first()?->tujuan_pembelajaran_pkl,
         );
         $students = $selectedClass
             ? Siswa::query()
@@ -147,8 +147,11 @@ class NilaiPklController extends Controller
                 ->where('status_siswa', 'aktif')
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nisn'])
-                ->map(function (Siswa $student) use ($records): array {
+                ->map(function (Siswa $student) use ($records, $objectives): array {
                     $record = $records->get($student->id);
+                    $recordObjectives = PklLearningObjectives::normalize(
+                        $record?->tujuan_pembelajaran_pkl ?? $objectives,
+                    );
 
                     return [
                         'id' => $student->id,
@@ -171,10 +174,18 @@ class NilaiPklController extends Controller
                             'tp4_skor',
                             'tp4_deskripsi',
                             'catatan_pkl',
+                            'catatan_wali_kelas',
                             'sakit',
                             'izin',
                             'tanpa_keterangan',
                         ]) ?? [],
+                        'deskripsi_tujuan_pembelajaran' => array_map(
+                            fn (array $objective, int $index): string => (string) (
+                                $recordObjectives[$index]['deskripsi'] ?? $objective['deskripsi']
+                            ),
+                            $objectives,
+                            array_keys($objectives),
+                        ),
                     ];
                 })
             : collect();
@@ -225,6 +236,8 @@ class NilaiPklController extends Controller
             'tujuan_pembelajaran.*.deskripsi' => ['nullable', 'string', 'max:5000'],
             'records.*.skor_tujuan_pembelajaran' => ['nullable', 'array'],
             'records.*.skor_tujuan_pembelajaran.*' => ['nullable', 'integer', 'between:0,100'],
+            'records.*.deskripsi_tujuan_pembelajaran' => ['nullable', 'array'],
+            'records.*.deskripsi_tujuan_pembelajaran.*' => ['nullable', 'string', 'max:5000'],
             'records.*.tempat_pkl' => ['nullable', 'string', 'max:255'],
             'records.*.tanggal_mulai' => ['nullable', 'date'],
             'records.*.tanggal_selesai' => ['nullable', 'date', 'after_or_equal:records.*.tanggal_mulai'],
@@ -266,15 +279,31 @@ class NilaiPklController extends Controller
                     fn (mixed $score): ?int => filled($score) ? (int) $score : null,
                     array_values($scores),
                 );
+                $record['deskripsi_tujuan_pembelajaran'] = array_map(
+                    fn (array $objective, int $objectiveIndex): string => (string) (
+                        $record['deskripsi_tujuan_pembelajaran'][$objectiveIndex] ?? $objective['deskripsi']
+                    ),
+                    $objectives,
+                    array_keys($objectives),
+                );
 
                 return $record;
             });
         $now = now();
         $rows = $records
             ->map(function (array $record) use ($class, $activeYear, $now, $objectives): array {
+                $recordObjectives = array_map(
+                    fn (array $objective, int $index): array => [
+                        ...$objective,
+                        'deskripsi' => $record['deskripsi_tujuan_pembelajaran'][$index] ?? $objective['deskripsi'],
+                    ],
+                    $objectives,
+                    array_keys($objectives),
+                );
+
                 return [
-                    ...$this->recordValues($record, $objectives),
-                    'tujuan_pembelajaran_pkl' => json_encode($objectives, JSON_THROW_ON_ERROR),
+                    ...$this->recordValues($record, $recordObjectives),
+                    'tujuan_pembelajaran_pkl' => json_encode($recordObjectives, JSON_THROW_ON_ERROR),
                     'siswa_id' => $record['siswa_id'],
                     'kelas_id' => $class->id,
                     'tahun_ajaran_id' => $activeYear->id,
@@ -330,8 +359,7 @@ class NilaiPklController extends Controller
         $objectives = PklLearningObjectives::normalize(
             $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
         );
-        $objectiveCount = max(4, count($objectives));
-        $rows = PklLegerSpreadsheet::readRows($validated['file'], $objectiveCount);
+        $rows = PklLegerSpreadsheet::readRows($validated['file'], $objectives);
         $students = Siswa::query()
             ->where('kelas_id', $class->id)
             ->where('status_siswa', 'aktif')
@@ -378,7 +406,7 @@ class NilaiPklController extends Controller
                 'catatan_wali_kelas' => ['nullable', 'string', 'max:5000'],
             ];
 
-            foreach (range(1, $objectiveCount) as $number) {
+            foreach (range(1, count($objectives)) as $number) {
                 $rowRules["tp{$number}_skor"] = ['nullable', 'integer', 'between:0,100'];
                 $rowRules["tp{$number}_deskripsi"] = ['nullable', 'string', 'max:5000'];
             }
@@ -504,7 +532,7 @@ class NilaiPklController extends Controller
             'tanpa_keterangan' => (int) ($record['tanpa_keterangan'] ?? 0),
         ];
 
-        foreach (range(1, 4) as $number) {
+        foreach (range(1, min(4, count($objectives))) as $number) {
             $objectiveIndex = $number - 1;
             $description = $preserveLegacyDescriptions
                 ? ($objectives[$objectiveIndex]['deskripsi'] ?? $record["tp{$number}_deskripsi"] ?? null)
@@ -523,10 +551,10 @@ class NilaiPklController extends Controller
      */
     private function importObjectives(array $objectives, array $record): array
     {
-        foreach (range(1, min(4, count($objectives))) as $number) {
-            $description = $record["tp{$number}_deskripsi"] ?? null;
+        foreach ($objectives as $index => $objective) {
+            $description = $record['tp'.($index + 1).'_deskripsi'] ?? null;
             if (filled($description)) {
-                $objectives[$number - 1]['deskripsi'] = $description;
+                $objectives[$index]['deskripsi'] = $description;
             }
         }
 

@@ -3,7 +3,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
 function makeInitialRecords(siswas, objectives) {
     return siswas.map((siswa) => {
@@ -13,6 +13,12 @@ function makeInitialRecords(siswas, objectives) {
             siswa_id: siswa.id,
             skor_tujuan_pembelajaran: objectives.map((objective, index) => (
                 nilai.skor_tujuan_pembelajaran?.[index] ?? nilai[`tp${index + 1}_skor`] ?? ''
+            )),
+            deskripsi_tujuan_pembelajaran: objectives.map((objective, index) => (
+                siswa.deskripsi_tujuan_pembelajaran?.[index]
+                    ?? nilai.tujuan_pembelajaran_pkl?.[index]?.deskripsi
+                    ?? objective.deskripsi
+                    ?? ''
             )),
             tempat_pkl: nilai.tempat_pkl ?? '',
             tanggal_mulai: nilai.tanggal_mulai ?? '',
@@ -104,9 +110,19 @@ export default function NilaiPklIndex({
     };
 
     const updateObjective = (index, key, value) => {
-        form.setData('tujuan_pembelajaran', form.data.tujuan_pembelajaran.map((objective, objectiveIndex) =>
+        const objectives = form.data.tujuan_pembelajaran.map((objective, objectiveIndex) =>
             objectiveIndex === index ? { ...objective, [key]: value } : objective,
-        ));
+        );
+        const records = key === 'deskripsi'
+            ? form.data.records.map((record) => ({
+                ...record,
+                deskripsi_tujuan_pembelajaran: record.deskripsi_tujuan_pembelajaran.map((description, descriptionIndex) => (
+                    descriptionIndex === index ? value : description
+                )),
+            }))
+            : form.data.records;
+
+        form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
     };
 
     const addObjective = () => {
@@ -114,6 +130,7 @@ export default function NilaiPklIndex({
         const records = form.data.records.map((record) => ({
             ...record,
             skor_tujuan_pembelajaran: [...record.skor_tujuan_pembelajaran, ''],
+            deskripsi_tujuan_pembelajaran: [...record.deskripsi_tujuan_pembelajaran, ''],
         }));
         form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
     };
@@ -127,6 +144,7 @@ export default function NilaiPklIndex({
         const records = form.data.records.map((record) => ({
             ...record,
             skor_tujuan_pembelajaran: record.skor_tujuan_pembelajaran.filter((_, index) => index !== objectiveIndex),
+            deskripsi_tujuan_pembelajaran: record.deskripsi_tujuan_pembelajaran.filter((_, index) => index !== objectiveIndex),
         }));
         form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
     };
@@ -142,10 +160,16 @@ export default function NilaiPklIndex({
     };
 
     const fillDefaultDescriptions = () => {
-        form.setData('tujuan_pembelajaran', form.data.tujuan_pembelajaran.map((objective, index) => ({
+        const objectives = form.data.tujuan_pembelajaran.map((objective, index) => ({
             ...objective,
             deskripsi: tujuanPembelajaranDefault[index]?.deskripsi ?? '',
-        })));
+        }));
+        const records = form.data.records.map((record) => ({
+            ...record,
+            deskripsi_tujuan_pembelajaran: objectives.map((objective) => objective.deskripsi),
+        }));
+
+        form.setData({ ...form.data, tujuan_pembelajaran: objectives, records });
     };
 
     const pasteGridValues = (event, startRow, startColumn) => {
@@ -160,11 +184,17 @@ export default function NilaiPklIndex({
             rows.pop();
         }
 
-        const records = form.data.records.map((record) => ({ ...record, skor_tujuan_pembelajaran: [...record.skor_tujuan_pembelajaran] }));
+        const records = form.data.records.map((record) => ({
+            ...record,
+            skor_tujuan_pembelajaran: [...record.skor_tujuan_pembelajaran],
+            deskripsi_tujuan_pembelajaran: [...record.deskripsi_tujuan_pembelajaran],
+        }));
         const gridPasteKeys = [
             null, null, null,
-            ...form.data.tujuan_pembelajaran.map((_, index) => `skor:${index}`),
+            ...form.data.tujuan_pembelajaran.flatMap((_, index) => [`skor:${index}`, `deskripsi:${index}`]),
             'catatan_pkl',
+            'tanggal_mulai',
+            'tanggal_selesai',
             'tempat_pkl',
             'nama_pembimbing',
             'nama_instruktur',
@@ -187,6 +217,8 @@ export default function NilaiPklIndex({
 
                 if (field.startsWith('skor:')) {
                     records[recordIndex].skor_tujuan_pembelajaran[Number(field.slice(5))] = value;
+                } else if (field.startsWith('deskripsi:')) {
+                    records[recordIndex].deskripsi_tujuan_pembelajaran[Number(field.slice(10))] = value;
                 } else {
                     records[recordIndex][field] = value;
                 }
@@ -252,7 +284,7 @@ export default function NilaiPklIndex({
                             <div className="mb-4">
                                 <h2 className="font-bold text-slate-900">Import leger PKL</h2>
                                 <p className="mt-1 text-sm leading-6 text-slate-700">
-                                    Pilih file Excel dengan sheet LEGER, header pada baris 7, dan data mulai baris 8. Siswa dicocokkan berdasarkan NISN atau nama unik di kelas terpilih.
+                                    Pilih file Excel dengan sheet LEGER, tiga baris header, dan data mulai baris 4. Jumlah kolom TP mengikuti pengaturan konsentrasi yang dipilih.
                                 </p>
                             </div>
                             <a
@@ -394,13 +426,14 @@ export default function NilaiPklIndex({
                                     <div className="overflow-x-auto border border-slate-300">
                                         <table
                                             className="table-fixed border-collapse text-left text-xs"
-                                            style={{ width: `${getPklLegerTableWidth(form.data.tujuan_pembelajaran.length, true)}px` }}
+                                            style={{ width: `${getPklLegerTableWidth(form.data.tujuan_pembelajaran.length)}px` }}
                                             aria-label="Leger input nilai PKL"
                                         >
-                                            <PklLegerTableHeader compact objectives={form.data.tujuan_pembelajaran} />
+                                            <PklLegerTableHeader objectives={form.data.tujuan_pembelajaran} />
                                             <tbody>
                                                 {form.data.records.map((record, index) => {
                                                     const siswa = siswas[index];
+                                                    const nilai = siswa.nilai_pkl ?? {};
 
                                                     return (
                                                         <tr key={siswa.id} className="bg-white">
@@ -408,30 +441,49 @@ export default function NilaiPklIndex({
                                                             <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
                                                             <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
                                                             {form.data.tujuan_pembelajaran.map((objective, objectiveIndex) => (
-                                                                <EditableCell
-                                                                    key={`tp${objectiveIndex + 1}-score`}
-                                                                    rowIndex={index}
-                                                                    columnIndex={3 + objectiveIndex}
-                                                                    field={`skor_tujuan_pembelajaran.${objectiveIndex}`}
-                                                                    type="number"
-                                                                    value={record.skor_tujuan_pembelajaran[objectiveIndex]}
-                                                                    error={form.errors[`records.${index}.skor_tujuan_pembelajaran.${objectiveIndex}`]}
-                                                                    onChange={updateRecord}
-                                                                    onPaste={pasteGridValues}
-                                                                    onArrayChange={(recordIndex, value) => {
-                                                                        const nextRecords = form.data.records.map((item, itemIndex) => itemIndex === recordIndex
-                                                                            ? {
-                                                                                ...item,
-                                                                                skor_tujuan_pembelajaran: item.skor_tujuan_pembelajaran.map((score, scoreIndex) => scoreIndex === objectiveIndex ? value : score),
-                                                                            }
-                                                                            : item);
-                                                                        form.setData('records', nextRecords);
-                                                                    }}
-                                                                />
+                                                                <Fragment key={`tp${objectiveIndex + 1}`}>
+                                                                    <EditableCell
+                                                                        rowIndex={index}
+                                                                        columnIndex={3 + objectiveIndex * 2}
+                                                                        field={`skor_tujuan_pembelajaran.${objectiveIndex}`}
+                                                                        type="number"
+                                                                        value={record.skor_tujuan_pembelajaran[objectiveIndex]}
+                                                                        error={form.errors[`records.${index}.skor_tujuan_pembelajaran.${objectiveIndex}`]}
+                                                                        onChange={updateRecord}
+                                                                        onPaste={pasteGridValues}
+                                                                        onArrayChange={(recordIndex, value) => {
+                                                                            const nextRecords = form.data.records.map((item, itemIndex) => itemIndex === recordIndex
+                                                                                ? {
+                                                                                    ...item,
+                                                                                    skor_tujuan_pembelajaran: item.skor_tujuan_pembelajaran.map((score, scoreIndex) => scoreIndex === objectiveIndex ? value : score),
+                                                                                }
+                                                                                : item);
+                                                                            form.setData('records', nextRecords);
+                                                                        }}
+                                                                    />
+                                                                    <EditableCell
+                                                                        rowIndex={index}
+                                                                        columnIndex={4 + objectiveIndex * 2}
+                                                                        field={`deskripsi_tujuan_pembelajaran.${objectiveIndex}`}
+                                                                        value={record.deskripsi_tujuan_pembelajaran[objectiveIndex]}
+                                                                        error={form.errors[`records.${index}.deskripsi_tujuan_pembelajaran.${objectiveIndex}`]}
+                                                                        onChange={updateRecord}
+                                                                        onPaste={pasteGridValues}
+                                                                        onArrayChange={(recordIndex, value) => {
+                                                                            const nextRecords = form.data.records.map((item, itemIndex) => itemIndex === recordIndex
+                                                                                ? {
+                                                                                    ...item,
+                                                                                    deskripsi_tujuan_pembelajaran: item.deskripsi_tujuan_pembelajaran.map((description, descriptionIndex) => descriptionIndex === objectiveIndex ? value : description),
+                                                                                }
+                                                                                : item);
+                                                                            form.setData('records', nextRecords);
+                                                                        }}
+                                                                    />
+                                                                </Fragment>
                                                             ))}
                                                             <EditableCell
                                                                 rowIndex={index}
-                                                                columnIndex={3 + form.data.tujuan_pembelajaran.length}
+                                                                columnIndex={3 + form.data.tujuan_pembelajaran.length * 2}
                                                                 field="catatan_pkl"
                                                                 value={record.catatan_pkl}
                                                                 error={form.errors[`records.${index}.catatan_pkl`]}
@@ -439,6 +491,8 @@ export default function NilaiPklIndex({
                                                                 onPaste={pasteGridValues}
                                                             />
                                                             {[
+                                                                ['tanggal_mulai', 'date'],
+                                                                ['tanggal_selesai', 'date'],
                                                                 ['tempat_pkl'],
                                                                 ['nama_pembimbing'],
                                                                 ['nama_instruktur'],
@@ -449,7 +503,7 @@ export default function NilaiPklIndex({
                                                                 <EditableCell
                                                                     key={field}
                                                                     rowIndex={index}
-                                                                    columnIndex={4 + form.data.tujuan_pembelajaran.length + fieldIndex}
+                                                                    columnIndex={4 + form.data.tujuan_pembelajaran.length * 2 + fieldIndex}
                                                                     field={field}
                                                                     type={type}
                                                                     value={record[field]}
@@ -458,7 +512,9 @@ export default function NilaiPklIndex({
                                                                     onPaste={pasteGridValues}
                                                                 />
                                                             ))}
-                                                            <td className="border-r border-b border-slate-300 px-2 py-1 text-slate-500">—</td>
+                                                            <td className="border-r border-b border-slate-300 px-2 py-1 text-slate-700">
+                                                                {nilai.catatan_wali_kelas ?? ''}
+                                                            </td>
                                                         </tr>
                                                     );
                                                 })}
@@ -540,7 +596,7 @@ function EditableCell({
                 type={type}
                 min={type === 'number' ? '0' : undefined}
                 max={field.endsWith('_skor') || field.startsWith('skor_tujuan_pembelajaran.') ? '100' : undefined}
-                maxLength={type === 'text' && (field.endsWith('_deskripsi') || field === 'catatan_pkl') ? 5000 : undefined}
+                maxLength={type === 'text' && (field.endsWith('_deskripsi') || field.startsWith('deskripsi_tujuan_pembelajaran.') || field === 'catatan_pkl') ? 5000 : undefined}
                 value={value ?? ''}
                 aria-label={field.replaceAll('_', ' ')}
                 aria-invalid={Boolean(error)}

@@ -22,8 +22,6 @@ class PklLegerSpreadsheet
 {
     private const FIRST_OBJECTIVE_COLUMN = 4;
 
-    private const FIXED_OBJECTIVE_COUNT = 4;
-
     /**
      * @param  array<int, array{tujuan: string, deskripsi: string}>  $objectives
      * @param  array<int, array<string, mixed>>  $students
@@ -37,7 +35,8 @@ class PklLegerSpreadsheet
         self::writeHeaders($sheet, $objectives);
         self::writeStudents($sheet, $students, count($objectives));
 
-        $lastColumnIndex = 21 + max(0, count($objectives) - self::FIXED_OBJECTIVE_COUNT) * 2;
+        $columns = self::columns(count($objectives));
+        $lastColumnIndex = $columns['catatan_wali_kelas'];
         $lastColumn = Coordinate::stringFromColumnIndex($lastColumnIndex);
         $lastRow = 3 + count($students);
         $sheet->getStyle("A1:{$lastColumn}3")
@@ -74,18 +73,25 @@ class PklLegerSpreadsheet
         $sheet->getColumnDimension('A')->setWidth(5);
         $sheet->getColumnDimension('B')->setWidth(28);
         $sheet->getColumnDimension('C')->setWidth(16);
-        $sheet->getColumnDimension('L')->setWidth(30);
-        $sheet->getColumnDimension('M')->setWidth(18);
-        $sheet->getColumnDimension('N')->setWidth(18);
-        $sheet->getColumnDimension('O')->setWidth(24);
-        $sheet->getColumnDimension('P')->setWidth(26);
-        $sheet->getColumnDimension('Q')->setWidth(24);
-        $sheet->getColumnDimension('R')->setWidth(9);
-        $sheet->getColumnDimension('S')->setWidth(9);
-        $sheet->getColumnDimension('T')->setWidth(15);
-        $sheet->getColumnDimension('U')->setWidth(30);
+        $columnWidths = [
+            'catatan_pkl' => 30,
+            'tanggal_mulai' => 18,
+            'tanggal_selesai' => 18,
+            'tempat_pkl' => 24,
+            'nama_pembimbing' => 26,
+            'nama_instruktur' => 24,
+            'sakit' => 9,
+            'izin' => 9,
+            'tanpa_keterangan' => 15,
+            'catatan_wali_kelas' => 30,
+        ];
 
-        for ($objectiveIndex = 0; $objectiveIndex < max(self::FIXED_OBJECTIVE_COUNT, count($objectives)); $objectiveIndex++) {
+        foreach ($columnWidths as $key => $width) {
+            $column = Coordinate::stringFromColumnIndex($columns[$key]);
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+
+        for ($objectiveIndex = 0; $objectiveIndex < count($objectives); $objectiveIndex++) {
             $scoreColumn = self::scoreColumn($objectiveIndex);
             $descriptionColumn = self::descriptionColumn($objectiveIndex);
             $sheet->getColumnDimension($scoreColumn)->setWidth(8);
@@ -112,7 +118,11 @@ class PklLegerSpreadsheet
     /**
      * @return array<int, array{row: int, data: array<string, mixed>}>
      */
-    public static function readRows(UploadedFile $file, int $objectiveCount): array
+    /**
+     * @param  array<int, array{tujuan: string, deskripsi: string}>  $objectives
+     * @return array<int, array{row: int, data: array<string, mixed>}>
+     */
+    public static function readRows(UploadedFile $file, array $objectives): array
     {
         try {
             $spreadsheet = IOFactory::load($file->getRealPath());
@@ -131,12 +141,12 @@ class PklLegerSpreadsheet
                 ]);
             }
 
-            self::validateHeaders($sheet);
+            self::validateHeaders($sheet, count($objectives));
             $rows = [];
             $lastRow = $sheet->getHighestDataRow();
 
             for ($rowNumber = 4; $rowNumber <= $lastRow; $rowNumber++) {
-                $data = self::readStudentRow($sheet, $rowNumber, $objectiveCount);
+                $data = self::readStudentRow($sheet, $rowNumber, count($objectives));
 
                 if (count(array_filter($data, static fn (mixed $value): bool => $value !== null && $value !== '')) === 0) {
                     continue;
@@ -165,25 +175,42 @@ class PklLegerSpreadsheet
      */
     private static function writeHeaders(Worksheet $sheet, array $objectives): void
     {
+        $columns = self::columns(count($objectives));
+        $objectiveLastColumn = Coordinate::stringFromColumnIndex($columns['objective_last']);
+        $noteColumn = Coordinate::stringFromColumnIndex($columns['catatan_pkl']);
+        $dateStartColumn = Coordinate::stringFromColumnIndex($columns['tanggal_mulai']);
+        $dateEndColumn = Coordinate::stringFromColumnIndex($columns['tanggal_selesai']);
+        $dataEndColumn = Coordinate::stringFromColumnIndex($columns['nama_instruktur']);
+        $attendanceStartColumn = Coordinate::stringFromColumnIndex($columns['sakit']);
+        $attendanceEndColumn = Coordinate::stringFromColumnIndex($columns['tanpa_keterangan']);
+        $teacherNoteColumn = Coordinate::stringFromColumnIndex($columns['catatan_wali_kelas']);
+
         self::mergeHeader($sheet, 'A1:A3', 'NO');
         self::mergeHeader($sheet, 'B1:B3', 'NAMA SISWA');
         self::mergeHeader($sheet, 'C1:C3', 'NISN');
-        self::mergeHeader($sheet, 'D1:K1', 'TUJUAN PEMBELAJARAN');
-        self::mergeHeader($sheet, 'L1:L3', 'CATATAN');
-        self::mergeHeader($sheet, 'M1:Q1', 'DATA PKL');
-        self::mergeHeader($sheet, 'R1:T1', 'KETIDAKHADIRAN');
-        self::mergeHeader($sheet, 'U1:U3', 'CATATAN WALI KELAS');
-        self::mergeHeader($sheet, 'M2:N2', 'TANGGAL PKL');
-        self::mergeHeader($sheet, 'O2:O3', 'TEMPAT PKL');
-        self::mergeHeader($sheet, 'P2:P3', 'NAMA PEMBIMBING');
-        self::mergeHeader($sheet, 'Q2:Q3', 'NAMA INSTRUKTUR');
-        self::mergeHeader($sheet, 'R2:R3', 'SAKIT');
-        self::mergeHeader($sheet, 'S2:S3', 'IZIN');
-        self::mergeHeader($sheet, 'T2:T3', 'TANPA KETERANGAN');
-        $sheet->setCellValue('M3', 'MULAI');
-        $sheet->setCellValue('N3', 'SELESAI');
+        self::mergeHeader($sheet, "D1:{$objectiveLastColumn}1", 'TUJUAN PEMBELAJARAN');
+        self::mergeHeader($sheet, "{$noteColumn}1:{$noteColumn}3", 'CATATAN');
+        self::mergeHeader($sheet, "{$dateStartColumn}1:{$dataEndColumn}1", 'DATA PKL');
+        self::mergeHeader($sheet, "{$attendanceStartColumn}1:{$attendanceEndColumn}1", 'KETIDAKHADIRAN');
+        self::mergeHeader($sheet, "{$teacherNoteColumn}1:{$teacherNoteColumn}3", 'CATATAN WALI KELAS');
+        self::mergeHeader($sheet, "{$dateStartColumn}2:{$dateEndColumn}2", 'TANGGAL PKL');
 
-        foreach (range(0, self::FIXED_OBJECTIVE_COUNT - 1) as $objectiveIndex) {
+        foreach ([
+            'TEMPAT PKL' => $columns['tempat_pkl'],
+            'NAMA PEMBIMBING' => $columns['nama_pembimbing'],
+            'NAMA INSTRUKTUR' => $columns['nama_instruktur'],
+            'SAKIT' => $columns['sakit'],
+            'IZIN' => $columns['izin'],
+            'TANPA KETERANGAN' => $columns['tanpa_keterangan'],
+        ] as $label => $columnIndex) {
+            $column = Coordinate::stringFromColumnIndex($columnIndex);
+            self::mergeHeader($sheet, "{$column}2:{$column}3", $label);
+        }
+
+        $sheet->setCellValue($dateStartColumn.'3', 'MULAI');
+        $sheet->setCellValue($dateEndColumn.'3', 'SELESAI');
+
+        foreach ($objectives as $objectiveIndex => $objective) {
             $scoreColumn = self::scoreColumn($objectiveIndex);
             $descriptionColumn = self::descriptionColumn($objectiveIndex);
             $headerColumn = Coordinate::stringFromColumnIndex(self::FIRST_OBJECTIVE_COLUMN + $objectiveIndex * 2);
@@ -191,25 +218,12 @@ class PklLegerSpreadsheet
             $sheet->mergeCells("{$headerColumn}2:{$nextColumn}2");
             $sheet->setCellValue(
                 "{$headerColumn}2",
-                ($objectiveIndex + 1).'. '.($objectives[$objectiveIndex]['tujuan'] ?? ''),
+                ($objectiveIndex + 1).'. '.($objective['tujuan'] ?? ''),
             );
             $sheet->setCellValue("{$scoreColumn}3", 'SKOR');
             $sheet->setCellValue("{$descriptionColumn}3", 'DESKRIPSI');
         }
 
-        for ($objectiveIndex = self::FIXED_OBJECTIVE_COUNT; $objectiveIndex < count($objectives); $objectiveIndex++) {
-            $scoreColumn = self::scoreColumn($objectiveIndex);
-            $descriptionColumn = self::descriptionColumn($objectiveIndex);
-            $sheet->mergeCells("{$scoreColumn}1:{$descriptionColumn}1");
-            $sheet->setCellValue("{$scoreColumn}1", 'TUJUAN PEMBELAJARAN TAMBAHAN');
-            $sheet->mergeCells("{$scoreColumn}2:{$descriptionColumn}2");
-            $sheet->setCellValue(
-                "{$scoreColumn}2",
-                ($objectiveIndex + 1).'. '.$objectives[$objectiveIndex]['tujuan'],
-            );
-            $sheet->setCellValue("{$scoreColumn}3", 'SKOR');
-            $sheet->setCellValue("{$descriptionColumn}3", 'DESKRIPSI');
-        }
     }
 
     /**
@@ -223,7 +237,7 @@ class PklLegerSpreadsheet
             self::setTextCell($sheet, "B{$row}", $student['nama_lengkap'] ?? '');
             $sheet->setCellValueExplicit("C{$row}", (string) ($student['nisn'] ?? ''), DataType::TYPE_STRING);
 
-            for ($objectiveIndex = 0; $objectiveIndex < max(self::FIXED_OBJECTIVE_COUNT, $objectiveCount); $objectiveIndex++) {
+            for ($objectiveIndex = 0; $objectiveIndex < $objectiveCount; $objectiveIndex++) {
                 $scoreColumn = self::scoreColumn($objectiveIndex);
                 $descriptionColumn = self::descriptionColumn($objectiveIndex);
                 $score = $student['scores'][$objectiveIndex] ?? null;
@@ -232,42 +246,59 @@ class PklLegerSpreadsheet
                 self::setTextCell($sheet, "{$descriptionColumn}{$row}", $description);
             }
 
-            self::setTextCell($sheet, "L{$row}", $student['catatan_pkl'] ?? '');
-            self::setTextCell($sheet, "M{$row}", self::dateValue($student['tanggal_mulai'] ?? null));
-            self::setTextCell($sheet, "N{$row}", self::dateValue($student['tanggal_selesai'] ?? null));
-            self::setTextCell($sheet, "O{$row}", $student['tempat_pkl'] ?? '');
-            self::setTextCell($sheet, "P{$row}", $student['nama_pembimbing'] ?? '');
-            self::setTextCell($sheet, "Q{$row}", $student['nama_instruktur'] ?? '');
-            $sheet->setCellValue("R{$row}", $student['sakit'] ?? null);
-            $sheet->setCellValue("S{$row}", $student['izin'] ?? null);
-            $sheet->setCellValue("T{$row}", $student['tanpa_keterangan'] ?? null);
-            self::setTextCell($sheet, "U{$row}", $student['catatan_wali_kelas'] ?? '');
+            $columns = self::columns($objectiveCount);
+            foreach ([
+                'catatan_pkl',
+                'tanggal_mulai',
+                'tanggal_selesai',
+                'tempat_pkl',
+                'nama_pembimbing',
+                'nama_instruktur',
+                'catatan_wali_kelas',
+            ] as $field) {
+                $column = Coordinate::stringFromColumnIndex($columns[$field]);
+                $value = in_array($field, ['tanggal_mulai', 'tanggal_selesai'], true)
+                    ? self::dateValue($student[$field] ?? null)
+                    : ($student[$field] ?? '');
+                self::setTextCell($sheet, "{$column}{$row}", $value);
+            }
+            foreach (['sakit', 'izin', 'tanpa_keterangan'] as $field) {
+                $column = Coordinate::stringFromColumnIndex($columns[$field]);
+                $sheet->setCellValue("{$column}{$row}", $student[$field] ?? null);
+            }
         }
     }
 
-    private static function validateHeaders(Worksheet $sheet): void
+    private static function validateHeaders(Worksheet $sheet, int $objectiveCount): void
     {
+        $columns = self::columns($objectiveCount);
         $expected = [
             'A1' => 'NO',
             'B1' => 'NAMA SISWA',
             'C1' => 'NISN',
             'D1' => 'TUJUAN PEMBELAJARAN',
-            'L1' => 'CATATAN',
-            'M1' => 'DATA PKL',
-            'R1' => 'KETIDAKHADIRAN',
-            'U1' => 'CATATAN WALI KELAS',
-            'M2' => 'TANGGAL PKL',
-            'O2' => 'TEMPAT PKL',
-            'P2' => 'NAMA PEMBIMBING',
-            'Q2' => 'NAMA INSTRUKTUR',
-            'R2' => 'SAKIT',
-            'S2' => 'IZIN',
-            'T2' => 'TANPA KETERANGAN',
-            'M3' => 'MULAI',
-            'N3' => 'SELESAI',
         ];
 
-        foreach (range(0, self::FIXED_OBJECTIVE_COUNT - 1) as $objectiveIndex) {
+        foreach ([
+            'catatan_pkl' => 'CATATAN',
+            'tanggal_mulai' => 'DATA PKL',
+            'sakit' => 'KETIDAKHADIRAN',
+            'catatan_wali_kelas' => 'CATATAN WALI KELAS',
+            'tanggal_mulai:2' => 'TANGGAL PKL',
+            'tempat_pkl:2' => 'TEMPAT PKL',
+            'nama_pembimbing:2' => 'NAMA PEMBIMBING',
+            'nama_instruktur:2' => 'NAMA INSTRUKTUR',
+            'sakit:2' => 'SAKIT',
+            'izin:2' => 'IZIN',
+            'tanpa_keterangan:2' => 'TANPA KETERANGAN',
+            'tanggal_mulai:3' => 'MULAI',
+            'tanggal_selesai:3' => 'SELESAI',
+        ] as $field => $label) {
+            [$key, $row] = array_pad(explode(':', $field), 2, '1');
+            $expected[Coordinate::stringFromColumnIndex($columns[$key]).$row] = $label;
+        }
+
+        for ($objectiveIndex = 0; $objectiveIndex < $objectiveCount; $objectiveIndex++) {
             $expected[self::scoreColumn($objectiveIndex).'3'] = 'SKOR';
             $expected[self::descriptionColumn($objectiveIndex).'3'] = 'DESKRIPSI';
         }
@@ -293,24 +324,30 @@ class PklLegerSpreadsheet
             'nisn' => self::readCell($sheet, "C{$rowNumber}"),
         ];
 
-        for ($objectiveIndex = 0; $objectiveIndex < max(self::FIXED_OBJECTIVE_COUNT, $objectiveCount); $objectiveIndex++) {
+        for ($objectiveIndex = 0; $objectiveIndex < $objectiveCount; $objectiveIndex++) {
             $number = $objectiveIndex + 1;
             $data["tp{$number}_skor"] = self::readCell($sheet, self::scoreColumn($objectiveIndex).$rowNumber);
             $data["tp{$number}_deskripsi"] = self::readCell($sheet, self::descriptionColumn($objectiveIndex).$rowNumber);
         }
 
+        $columns = self::columns($objectiveCount);
+        $read = static fn (string $field): mixed => self::readCell(
+            $sheet,
+            Coordinate::stringFromColumnIndex($columns[$field]).$rowNumber,
+        );
+
         return [
             ...$data,
-            'catatan_pkl' => self::readCell($sheet, "L{$rowNumber}"),
-            'tanggal_mulai' => self::readCell($sheet, "M{$rowNumber}"),
-            'tanggal_selesai' => self::readCell($sheet, "N{$rowNumber}"),
-            'tempat_pkl' => self::readCell($sheet, "O{$rowNumber}"),
-            'nama_pembimbing' => self::readCell($sheet, "P{$rowNumber}"),
-            'nama_instruktur' => self::readCell($sheet, "Q{$rowNumber}"),
-            'sakit' => self::readCell($sheet, "R{$rowNumber}"),
-            'izin' => self::readCell($sheet, "S{$rowNumber}"),
-            'tanpa_keterangan' => self::readCell($sheet, "T{$rowNumber}"),
-            'catatan_wali_kelas' => self::readCell($sheet, "U{$rowNumber}"),
+            'catatan_pkl' => $read('catatan_pkl'),
+            'tanggal_mulai' => $read('tanggal_mulai'),
+            'tanggal_selesai' => $read('tanggal_selesai'),
+            'tempat_pkl' => $read('tempat_pkl'),
+            'nama_pembimbing' => $read('nama_pembimbing'),
+            'nama_instruktur' => $read('nama_instruktur'),
+            'sakit' => $read('sakit'),
+            'izin' => $read('izin'),
+            'tanpa_keterangan' => $read('tanpa_keterangan'),
+            'catatan_wali_kelas' => $read('catatan_wali_kelas'),
         ];
     }
 
@@ -358,20 +395,34 @@ class PklLegerSpreadsheet
 
     private static function scoreColumn(int $objectiveIndex): string
     {
-        $columnIndex = $objectiveIndex < self::FIXED_OBJECTIVE_COUNT
-            ? self::FIRST_OBJECTIVE_COLUMN + $objectiveIndex * 2
-            : 22 + ($objectiveIndex - self::FIXED_OBJECTIVE_COUNT) * 2;
-
-        return Coordinate::stringFromColumnIndex($columnIndex);
+        return Coordinate::stringFromColumnIndex(self::FIRST_OBJECTIVE_COLUMN + $objectiveIndex * 2);
     }
 
     private static function descriptionColumn(int $objectiveIndex): string
     {
-        $columnIndex = $objectiveIndex < self::FIXED_OBJECTIVE_COUNT
-            ? self::FIRST_OBJECTIVE_COLUMN + $objectiveIndex * 2 + 1
-            : 23 + ($objectiveIndex - self::FIXED_OBJECTIVE_COUNT) * 2;
+        return Coordinate::stringFromColumnIndex(self::FIRST_OBJECTIVE_COLUMN + $objectiveIndex * 2 + 1);
+    }
 
-        return Coordinate::stringFromColumnIndex($columnIndex);
+    /**
+     * @return array<string, int>
+     */
+    private static function columns(int $objectiveCount): array
+    {
+        $noteColumn = self::FIRST_OBJECTIVE_COLUMN + $objectiveCount * 2;
+
+        return [
+            'objective_last' => $noteColumn - 1,
+            'catatan_pkl' => $noteColumn,
+            'tanggal_mulai' => $noteColumn + 1,
+            'tanggal_selesai' => $noteColumn + 2,
+            'tempat_pkl' => $noteColumn + 3,
+            'nama_pembimbing' => $noteColumn + 4,
+            'nama_instruktur' => $noteColumn + 5,
+            'sakit' => $noteColumn + 6,
+            'izin' => $noteColumn + 7,
+            'tanpa_keterangan' => $noteColumn + 8,
+            'catatan_wali_kelas' => $noteColumn + 9,
+        ];
     }
 
     private static function setTextCell(Worksheet $sheet, string $coordinate, mixed $value): void

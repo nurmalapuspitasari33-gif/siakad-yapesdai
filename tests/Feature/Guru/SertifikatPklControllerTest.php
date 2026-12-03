@@ -107,6 +107,40 @@ class SertifikatPklControllerTest extends TestCase
                 ->where('certificates.1.nomor_sertifikat', '005/PKL/SMK.ALM./KSG/XII/2026'));
     }
 
+    public function test_certificate_print_includes_all_saved_dynamic_objectives_in_order(): void
+    {
+        [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $objectives = [
+            ['tujuan' => 'Soft skill terbaru', 'deskripsi' => 'Deskripsi 1'],
+            ['tujuan' => 'Norma kerja terbaru', 'deskripsi' => 'Deskripsi 2'],
+            ['tujuan' => 'Kompetensi teknis terbaru', 'deskripsi' => 'Deskripsi 3'],
+            ['tujuan' => 'Alur bisnis terbaru', 'deskripsi' => 'Deskripsi 4'],
+            ['tujuan' => 'Tujuan tambahan terbaru', 'deskripsi' => 'Deskripsi 5'],
+            ['tujuan' => 'Tujuan keenam terbaru', 'deskripsi' => 'Deskripsi 6'],
+        ];
+        $concentration->update(['tujuan_pembelajaran_pkl' => $objectives]);
+        $record = $this->createNilaiPkl($student, $class, $year, 80);
+        $record->update([
+            'tujuan_pembelajaran_pkl' => $objectives,
+            'skor_tujuan_pembelajaran' => [80, 82, 84, 86, 88, 100],
+        ]);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.cetak', [
+                'kelas_id' => $class->id,
+                'semua' => true,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('certificates.0.tujuan_pembelajaran', 6)
+                ->where('certificates.0.tujuan_pembelajaran.0.tujuan', 'Soft skill terbaru')
+                ->where('certificates.0.tujuan_pembelajaran.5.tujuan', 'Tujuan keenam terbaru')
+                ->where('certificates.0.tujuan_pembelajaran.5.skor', 100)
+                ->where('certificates.0.rata_rata', 86.67)
+                ->where('certificates.0.predikat', 'Baik (B)'));
+    }
+
     public function test_single_print_uses_the_students_existing_alphabetical_number(): void
     {
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();

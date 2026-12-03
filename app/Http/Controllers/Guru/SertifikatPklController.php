@@ -37,7 +37,7 @@ class SertifikatPklController extends Controller
                 ->where('tahun_ajaran_id', $activeYear->id)
                 ->where('tingkat', 12)
                 ->whereIn('konsentrasi_keahlian_id', $assignedConcentrations)
-                ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+                ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
                 ->orderBy('nama_kelas')
                 ->get(['id', 'nama_kelas', 'tingkat', 'konsentrasi_keahlian_id', 'tahun_ajaran_id'])
             : collect();
@@ -74,14 +74,21 @@ class SertifikatPklController extends Controller
             : collect();
 
         $numberOffset = 0;
+        $objectives = PklLearningObjectives::normalize(
+            $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+        );
         $studentRows = $students->map(function (Siswa $student, int $index) use (
             $records,
             $setting,
+            $objectives,
             &$numberOffset,
         ): array {
             $record = $records->get($student->id);
-            $scores = $this->scores($record);
-            $summary = $this->scoreSummary($scores);
+            $studentObjectives = PklLearningObjectives::normalize(
+                $record?->tujuan_pembelajaran_pkl ?? $objectives,
+            );
+            $scores = $this->scores($record, count($studentObjectives));
+            $summary = $this->scoreSummary($scores, count($studentObjectives));
             $readyToPrint = $record !== null
                 && $summary['rata_rata'] !== null
                 && filled($record->tempat_pkl)
@@ -296,8 +303,12 @@ class SertifikatPklController extends Controller
         $certificates = $students
             ->map(function (Siswa $student) use ($records, $setting, $issueDate, $class, &$numberOffset): ?array {
                 $record = $records->get($student->id);
-                $scores = $this->scores($record);
-                $summary = $this->scoreSummary($scores);
+                $objectives = PklLearningObjectives::normalize(
+                    $record?->tujuan_pembelajaran_pkl
+                        ?? $class->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
+                );
+                $scores = $this->scores($record, count($objectives));
+                $summary = $this->scoreSummary($scores, count($objectives));
 
                 if (
                     $record === null
@@ -310,9 +321,9 @@ class SertifikatPklController extends Controller
                     return null;
                 }
 
-                $objectives = [];
-                foreach (array_slice(PklLearningObjectives::DEFAULT_OBJECTIVES, 0, 4) as $index => $objective) {
-                    $objectives[] = [
+                $certificateObjectives = [];
+                foreach ($objectives as $index => $objective) {
+                    $certificateObjectives[] = [
                         'tujuan' => $objective['tujuan'],
                         'skor' => $scores[$index],
                     ];
@@ -326,7 +337,7 @@ class SertifikatPklController extends Controller
                     'tanggal_mulai' => $this->formatIndonesianDate($record->tanggal_mulai),
                     'tanggal_selesai' => $this->formatIndonesianDate($record->tanggal_selesai),
                     'nama_instruktur' => $record->nama_instruktur,
-                    'tujuan_pembelajaran' => $objectives,
+                    'tujuan_pembelajaran' => $certificateObjectives,
                     'rata_rata' => $summary['rata_rata'],
                     'predikat' => $summary['predikat'],
                     'nomor_sertifikat' => $this->certificateNumber($setting, $numberOffset++, $issueDate),
@@ -389,7 +400,7 @@ class SertifikatPklController extends Controller
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('tingkat', 12)
             ->whereIn('konsentrasi_keahlian_id', $concentrationIds)
-            ->with('konsentrasiKeahlian:id,nama_konsentrasi')
+            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
             ->firstOrFail();
     }
 
@@ -406,27 +417,27 @@ class SertifikatPklController extends Controller
     /**
      * @return array<int, int|null>
      */
-    private function scores(?NilaiPkl $record): array
+    private function scores(?NilaiPkl $record, int $objectiveCount): array
     {
         return array_map(function (int $index) use ($record): ?int {
             $score = $record?->skor_tujuan_pembelajaran[$index]
                 ?? $record?->{'tp'.($index + 1).'_skor'};
 
             return is_numeric($score) ? (int) $score : null;
-        }, range(0, 3));
+        }, range(0, $objectiveCount - 1));
     }
 
     /**
      * @param  array<int, int|null>  $scores
      * @return array{rata_rata: float|null, predikat: string|null}
      */
-    private function scoreSummary(array $scores): array
+    private function scoreSummary(array $scores, int $objectiveCount): array
     {
-        if (count(array_filter($scores, static fn (?int $score): bool => $score !== null)) !== 4) {
+        if ($objectiveCount === 0 || count(array_filter($scores, static fn (?int $score): bool => $score !== null)) !== $objectiveCount) {
             return ['rata_rata' => null, 'predikat' => null];
         }
 
-        $average = round(array_sum($scores) / 4, 2);
+        $average = round(array_sum($scores) / $objectiveCount, 2);
 
         return [
             'rata_rata' => $average,
