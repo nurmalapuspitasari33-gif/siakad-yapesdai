@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'konsentrasi_keahlian_id',
@@ -15,6 +16,11 @@ use Illuminate\Database\Eloquent\Model;
 ])]
 class SertifikatPklSetting extends Model
 {
+    public function konsentrasiKeahlian(): BelongsTo
+    {
+        return $this->belongsTo(KonsentrasiKeahlian::class);
+    }
+
     protected function casts(): array
     {
         return [

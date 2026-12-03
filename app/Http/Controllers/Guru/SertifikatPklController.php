@@ -60,9 +60,9 @@ class SertifikatPklController extends Controller
                 ->keyBy('siswa_id')
             : collect();
         $setting = $selectedClass
-            ? SertifikatPklSetting::query()
-                ->where('konsentrasi_keahlian_id', $selectedClass->konsentrasi_keahlian_id)
-                ->first()
+            ? SertifikatPklSetting::query()->firstOrCreate([
+                'konsentrasi_keahlian_id' => $selectedClass->konsentrasi_keahlian_id,
+            ])
             : null;
         $students = $selectedClass
             ? Siswa::query()
@@ -219,20 +219,22 @@ class SertifikatPklController extends Controller
 
         try {
             DB::transaction(function () use ($class, $validated, $uploadedPaths, &$oldPaths): void {
-                $setting = SertifikatPklSetting::query()->firstOrCreate([
+                $setting = SertifikatPklSetting::query()->where([
                     'konsentrasi_keahlian_id' => $class->konsentrasi_keahlian_id,
-                ]);
+                ])->first();
                 $oldPaths = array_intersect_key(
-                    $setting->only(array_keys($uploadedPaths)),
+                    $setting?->only(array_keys($uploadedPaths)) ?? [],
                     $uploadedPaths,
                 );
-                $setting->fill([
-                    'nomor_awal' => $validated['nomor_awal'],
-                    'tempat_terbit' => $validated['tempat_terbit'],
-                    'tanggal_terbit' => $validated['tanggal_terbit'],
-                    ...$uploadedPaths,
-                ]);
-                $setting->save();
+                SertifikatPklSetting::query()->updateOrCreate(
+                    ['konsentrasi_keahlian_id' => $class->konsentrasi_keahlian_id],
+                    [
+                        'nomor_awal' => $validated['nomor_awal'],
+                        'tempat_terbit' => $validated['tempat_terbit'],
+                        'tanggal_terbit' => $validated['tanggal_terbit'],
+                        ...$uploadedPaths,
+                    ],
+                );
             });
         } catch (Throwable $exception) {
             $this->deleteStoredPaths($uploadedPaths);

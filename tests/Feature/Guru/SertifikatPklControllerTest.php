@@ -220,12 +220,59 @@ class SertifikatPklControllerTest extends TestCase
             ->value('bg_sertifikat_depan'));
     }
 
+    public function test_index_creates_settings_only_for_the_selected_concentration(): void
+    {
+        [$kaprogUser, $year, $program, $concentration] = $this->createKaprogFixture();
+        $otherConcentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'AK',
+            'nama_konsentrasi' => 'Akuntansi dan Keuangan Lembaga',
+        ]);
+        $otherClass = Kelas::create([
+            'tahun_ajaran_id' => $year->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $otherConcentration->id,
+            'nama_kelas' => 'XII AKL 1',
+            'tingkat' => 12,
+        ]);
+        PenugasanKaprogKonsentrasi::create([
+            'user_id' => $kaprogUser->id,
+            'konsentrasi_keahlian_id' => $otherConcentration->id,
+        ]);
+        SertifikatPklSetting::create([
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nomor_awal' => '031',
+        ]);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.index', ['kelas_id' => $otherClass->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.nomor_awal', '001'));
+
+        $this->assertDatabaseHas('sertifikat_pkl_settings', [
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nomor_awal' => '031',
+        ]);
+        $this->assertDatabaseHas('sertifikat_pkl_settings', [
+            'konsentrasi_keahlian_id' => $otherConcentration->id,
+            'nomor_awal' => '001',
+        ]);
+    }
+
     public function test_kaprog_can_save_concentration_scoped_certificate_settings_and_backgrounds(): void
     {
         Storage::fake('public');
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
         $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
         $this->createNilaiPkl($student, $class, $year, 90);
+        $otherConcentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'AK',
+            'nama_konsentrasi' => 'Akuntansi dan Keuangan Lembaga',
+        ]);
+        SertifikatPklSetting::create([
+            'konsentrasi_keahlian_id' => $otherConcentration->id,
+            'nomor_awal' => '087',
+        ]);
         $front = UploadedFile::fake()->image('front.png');
         $back = UploadedFile::fake()->image('back.png');
         $this->actingAs($kaprogUser)
@@ -241,7 +288,9 @@ class SertifikatPklControllerTest extends TestCase
             ->assertRedirect(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
             ->assertSessionHas('success', 'Pengaturan sertifikat PKL berhasil disimpan.');
 
-        $setting = SertifikatPklSetting::query()->sole();
+        $setting = SertifikatPklSetting::query()
+            ->where('konsentrasi_keahlian_id', $concentration->id)
+            ->sole();
         $this->assertSame('015', $setting->nomor_awal);
         $this->assertSame('2026-12-20', $setting->tanggal_terbit?->format('Y-m-d'));
         $this->assertSame($concentration->id, $setting->konsentrasi_keahlian_id);
@@ -249,6 +298,10 @@ class SertifikatPklControllerTest extends TestCase
         $this->assertNull($setting->layout_belakang);
         $this->assertStringStartsWith('sertifikat/konsentrasi_'.$concentration->id.'/', $setting->bg_sertifikat_depan);
         $this->assertStringStartsWith('sertifikat/konsentrasi_'.$concentration->id.'/', $setting->bg_sertifikat_belakang);
+        $this->assertDatabaseHas('sertifikat_pkl_settings', [
+            'konsentrasi_keahlian_id' => $otherConcentration->id,
+            'nomor_awal' => '087',
+        ]);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_depan);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_belakang);
 
