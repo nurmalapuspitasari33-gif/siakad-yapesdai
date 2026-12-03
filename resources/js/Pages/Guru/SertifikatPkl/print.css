@@ -240,7 +240,7 @@
 .certificate-score-table td {
     border: 1px solid #000000;
     background: transparent;
-    padding: 3px 8px !important;
+    padding: 3px 8px;
     font-size: 12pt;
     line-height: 1.25;
 }

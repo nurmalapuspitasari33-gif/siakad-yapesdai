@@ -176,16 +176,41 @@ function FrontCertificate({ certificate }) {
 
 function BackCertificate({ certificate }) {
     return (
-        <div className="certificate-back-content">
-            <h1>NILAI PRAKTIK KERJA LAPANGAN</h1>
+        <div
+            className="certificate-back-content"
+            style={{
+                padding: '14mm 16mm 18mm 16mm',
+                fontFamily: "'Poppins', sans-serif",
+                fontSize: '12pt',
+                color: '#000000',
+            }}
+        >
+            <h1
+                style={{
+                    marginBottom: '10mm',
+                    color: '#000000',
+                    fontSize: '12pt',
+                    fontWeight: 700,
+                    textAlign: 'center',
+                }}
+            >
+                NILAI PRAKTIK KERJA LAPANGAN
+            </h1>
 
-            <div className="certificate-identity">
+            <div
+                className="certificate-identity"
+                style={{
+                    margin: '6mm 0 12mm 12mm',
+                    fontSize: '12pt',
+                    lineHeight: 1.65,
+                }}
+            >
                 <p><strong>Nama</strong><span>:</span><span>{certificate.nama_siswa}</span></p>
                 <p><strong>Konsentrasi Keahlian</strong><span>:</span><span>{certificate.konsentrasi_keahlian}</span></p>
                 <p><strong>Tempat PKL</strong><span>:</span><span>{certificate.tempat_pkl}</span></p>
             </div>
 
-            <div style={{ width: '225mm', margin: '6mm auto 0 auto' }}>
+            <div style={{ width: '230mm', margin: '0 auto' }}>
                 <table
                     className="certificate-score-table"
                     style={{
@@ -194,29 +219,37 @@ function BackCertificate({ certificate }) {
                         borderCollapse: 'collapse',
                         backgroundColor: 'transparent',
                         fontSize: '12pt',
+                        lineHeight: 1.35,
                         color: '#000000',
                     }}
                 >
                     <thead>
                         <tr>
-                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>No.</th>
-                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>
+                            <th style={{ border: '1px solid #000000', padding: '6px 10px', lineHeight: 1.35, textAlign: 'center' }}>
+                                No.
+                            </th>
+                            <th style={{ border: '1px solid #000000', padding: '6px 10px', lineHeight: 1.35, textAlign: 'center' }}>
                                 Tujuan Pembelajaran
                             </th>
-                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>Skor</th>
+                            <th style={{ border: '1px solid #000000', padding: '6px 10px', lineHeight: 1.35, textAlign: 'center' }}>
+                                Skor
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         {(certificate.tujuan_pembelajaran ?? []).map((objective, index) => (
                             <tr key={`${certificate.id}-${index}`}>
-                                <td style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>
+                                <td style={{ border: '1px solid #000000', padding: '6px 10px', lineHeight: 1.35, textAlign: 'center' }}>
                                     {index + 1}.
                                 </td>
-                                <td style={{ border: '1px solid #000000', padding: '3px 8px' }}>{objective.tujuan}</td>
+                                <td style={{ border: '1px solid #000000', padding: '6px 10px', lineHeight: 1.35 }}>
+                                    {objective.tujuan}
+                                </td>
                                 <td
                                     style={{
                                         border: '1px solid #000000',
-                                        padding: '3px 8px',
+                                        padding: '6px 10px',
+                                        lineHeight: 1.35,
                                         fontWeight: 700,
                                         textAlign: 'center',
                                     }}
@@ -230,7 +263,8 @@ function BackCertificate({ certificate }) {
                                 colSpan="2"
                                 style={{
                                     border: '1px solid #000000',
-                                    padding: '3px 8px',
+                                    padding: '6px 10px',
+                                    lineHeight: 1.35,
                                     color: '#000000',
                                     fontWeight: 700,
                                     textAlign: 'right',
@@ -241,7 +275,8 @@ function BackCertificate({ certificate }) {
                             <td
                                 style={{
                                     border: '1px solid #000000',
-                                    padding: '3px 8px',
+                                    padding: '6px 10px',
+                                    lineHeight: 1.35,
                                     fontWeight: 700,
                                     textAlign: 'center',
                                 }}
@@ -254,7 +289,8 @@ function BackCertificate({ certificate }) {
                                 colSpan="2"
                                 style={{
                                     border: '1px solid #000000',
-                                    padding: '3px 8px',
+                                    padding: '6px 10px',
+                                    lineHeight: 1.35,
                                     color: '#000000',
                                     fontWeight: 700,
                                     textAlign: 'right',
@@ -265,7 +301,8 @@ function BackCertificate({ certificate }) {
                             <td
                                 style={{
                                     border: '1px solid #000000',
-                                    padding: '3px 8px',
+                                    padding: '6px 10px',
+                                    lineHeight: 1.35,
                                     fontWeight: 700,
                                     textAlign: 'center',
                                 }}
@@ -276,60 +313,60 @@ function BackCertificate({ certificate }) {
                     </tbody>
                 </table>
 
-                <table
-                    className="certificate-criteria-table"
-                    style={{
-                        width: '82mm',
-                        marginLeft: 'auto',
-                        marginRight: 0,
-                        marginTop: '8mm',
-                        borderCollapse: 'collapse',
-                        backgroundColor: 'transparent',
-                        fontSize: '11pt',
-                        color: '#000000',
-                    }}
-                >
-                    <thead>
-                        <tr>
-                            <th
-                                colSpan="2"
-                                style={{
-                                    border: '1px solid #000000',
-                                    padding: '2px 8px',
-                                    textAlign: 'center',
-                                    fontWeight: 700,
-                                }}
-                            >
-                                Kriteria Penilaian
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {CRITERIA.map(([range, description]) => (
-                            <tr key={range}>
-                                <td
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14mm' }}>
+                    <table
+                        className="certificate-criteria-table"
+                        style={{
+                            width: '88mm',
+                            margin: 0,
+                            borderCollapse: 'collapse',
+                            backgroundColor: 'transparent',
+                            fontSize: '11pt',
+                            color: '#000000',
+                        }}
+                    >
+                        <thead>
+                            <tr>
+                                <th
+                                    colSpan="2"
                                     style={{
-                                        width: '32mm',
                                         border: '1px solid #000000',
-                                        padding: '2px 8px',
+                                        padding: '4px 8px',
                                         textAlign: 'center',
+                                        fontWeight: 700,
                                     }}
                                 >
-                                    {range}
-                                </td>
-                                <td
-                                    style={{
-                                        border: '1px solid #000000',
-                                        padding: '2px 8px',
-                                        textAlign: 'left',
-                                    }}
-                                >
-                                    {description}
-                                </td>
+                                    Kriteria Penilaian
+                                </th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {CRITERIA.map(([range, description]) => (
+                                <tr key={range}>
+                                    <td
+                                        style={{
+                                            width: '32mm',
+                                            border: '1px solid #000000',
+                                            padding: '4px 8px',
+                                            textAlign: 'center',
+                                        }}
+                                    >
+                                        {range}
+                                    </td>
+                                    <td
+                                        style={{
+                                            border: '1px solid #000000',
+                                            padding: '4px 8px',
+                                            textAlign: 'left',
+                                        }}
+                                    >
+                                        {description}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );
