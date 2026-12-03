@@ -423,7 +423,7 @@ export default function NilaiPklIndex({
                                         </div>
                                     </div>
 
-                                    <div className="overflow-x-auto border border-slate-300">
+                                    <div className="w-full overflow-x-auto rounded-lg border border-slate-300">
                                         <table
                                             className="table-fixed border-collapse text-left text-xs"
                                             style={{ width: `${getPklLegerTableWidth(form.data.tujuan_pembelajaran.length)}px` }}
@@ -437,9 +437,9 @@ export default function NilaiPklIndex({
 
                                                     return (
                                                         <tr key={siswa.id} className="bg-white">
-                                                            <td className="sticky left-0 z-10 border-r border-b border-slate-300 bg-white px-1 py-0 text-center">{index + 1}</td>
-                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap" style={{ left: '40px' }}>{siswa.nama_lengkap}</td>
-                                                            <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 tabular-nums" style={{ left: '260px' }}>{siswa.nisn ?? ''}</td>
+                                                            <td className="sticky left-0 z-10 min-w-[48px] w-[48px] border-r border-b border-slate-300 bg-white px-1 py-0 text-center">{index + 1}</td>
+                                                            <td className="sticky left-[48px] z-10 min-w-[210px] border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap">{siswa.nama_lengkap}</td>
+                                                            <td className="sticky left-[258px] z-10 min-w-[115px] border-r border-b border-slate-300 bg-white px-1 py-0 tabular-nums">{siswa.nisn ?? ''}</td>
                                                             {form.data.tujuan_pembelajaran.map((objective, objectiveIndex) => (
                                                                 <Fragment key={`tp${objectiveIndex + 1}`}>
                                                                     <EditableCell
@@ -447,6 +447,7 @@ export default function NilaiPklIndex({
                                                                         columnIndex={3 + objectiveIndex * 2}
                                                                         field={`skor_tujuan_pembelajaran.${objectiveIndex}`}
                                                                         type="number"
+                                                                        cellClassName="min-w-[75px] w-[75px]"
                                                                         value={record.skor_tujuan_pembelajaran[objectiveIndex]}
                                                                         error={form.errors[`records.${index}.skor_tujuan_pembelajaran.${objectiveIndex}`]}
                                                                         onChange={updateRecord}
@@ -465,6 +466,8 @@ export default function NilaiPklIndex({
                                                                         rowIndex={index}
                                                                         columnIndex={4 + objectiveIndex * 2}
                                                                         field={`deskripsi_tujuan_pembelajaran.${objectiveIndex}`}
+                                                                        type="textarea"
+                                                                        cellClassName="min-w-[250px]"
                                                                         value={record.deskripsi_tujuan_pembelajaran[objectiveIndex]}
                                                                         error={form.errors[`records.${index}.deskripsi_tujuan_pembelajaran.${objectiveIndex}`]}
                                                                         onChange={updateRecord}
@@ -485,6 +488,7 @@ export default function NilaiPklIndex({
                                                                 rowIndex={index}
                                                                 columnIndex={3 + form.data.tujuan_pembelajaran.length * 2}
                                                                 field="catatan_pkl"
+                                                                cellClassName="min-w-[200px]"
                                                                 value={record.catatan_pkl}
                                                                 error={form.errors[`records.${index}.catatan_pkl`]}
                                                                 onChange={updateRecord}
@@ -506,13 +510,14 @@ export default function NilaiPklIndex({
                                                                     columnIndex={4 + form.data.tujuan_pembelajaran.length * 2 + fieldIndex}
                                                                     field={field}
                                                                     type={type}
+                                                                    cellClassName="min-w-[200px]"
                                                                     value={record[field]}
                                                                     error={form.errors[`records.${index}.${field}`]}
                                                                     onChange={updateRecord}
                                                                     onPaste={pasteGridValues}
                                                                 />
                                                             ))}
-                                                            <td className="border-r border-b border-slate-300 px-2 py-1 text-slate-700">
+                                                            <td className="min-w-[200px] border-r border-b border-slate-300 px-2 py-1 text-slate-700">
                                                                 {nilai.catatan_wali_kelas ?? ''}
                                                             </td>
                                                         </tr>
@@ -586,33 +591,56 @@ function EditableCell({
     type = 'text',
     value,
     error,
+    cellClassName = '',
     onChange,
     onPaste,
     onArrayChange,
 }) {
     return (
-        <td className="p-0 align-top">
-            <input
-                type={type}
-                min={type === 'number' ? '0' : undefined}
-                max={field.endsWith('_skor') || field.startsWith('skor_tujuan_pembelajaran.') ? '100' : undefined}
-                maxLength={type === 'text' && (field.endsWith('_deskripsi') || field.startsWith('deskripsi_tujuan_pembelajaran.') || field === 'catatan_pkl') ? 5000 : undefined}
-                value={value ?? ''}
-                aria-label={field.replaceAll('_', ' ')}
-                aria-invalid={Boolean(error)}
-                title={error || undefined}
-                data-grid-row={rowIndex}
-                data-grid-column={columnIndex}
-                onChange={(event) => {
-                    if (onArrayChange) {
-                        onArrayChange(rowIndex, event.target.value);
-                    } else {
-                        onChange(rowIndex, field, event.target.value);
-                    }
-                }}
-                onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
-                className="block h-8 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
-            />
+        <td className={`p-0 align-top ${cellClassName}`}>
+            {type === 'textarea' ? (
+                <textarea
+                    rows={2}
+                    maxLength={5000}
+                    value={value ?? ''}
+                    aria-label={field.replaceAll('_', ' ')}
+                    aria-invalid={Boolean(error)}
+                    title={error || undefined}
+                    data-grid-row={rowIndex}
+                    data-grid-column={columnIndex}
+                    onChange={(event) => {
+                        if (onArrayChange) {
+                            onArrayChange(rowIndex, event.target.value);
+                        } else {
+                            onChange(rowIndex, field, event.target.value);
+                        }
+                    }}
+                    onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
+                    className="block min-h-[56px] w-full resize-y border-r border-b border-slate-300 px-2 py-1 text-xs leading-snug focus:bg-blue-50 focus:outline-none"
+                />
+            ) : (
+                <input
+                    type={type}
+                    min={type === 'number' ? '0' : undefined}
+                    max={field.endsWith('_skor') || field.startsWith('skor_tujuan_pembelajaran.') ? '100' : undefined}
+                    maxLength={type === 'text' && (field.endsWith('_deskripsi') || field.startsWith('deskripsi_tujuan_pembelajaran.') || field === 'catatan_pkl') ? 5000 : undefined}
+                    value={value ?? ''}
+                    aria-label={field.replaceAll('_', ' ')}
+                    aria-invalid={Boolean(error)}
+                    title={error || undefined}
+                    data-grid-row={rowIndex}
+                    data-grid-column={columnIndex}
+                    onChange={(event) => {
+                        if (onArrayChange) {
+                            onArrayChange(rowIndex, event.target.value);
+                        } else {
+                            onChange(rowIndex, field, event.target.value);
+                        }
+                    }}
+                    onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
+                    className="block h-10 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                />
+            )}
             {error && <span className="block max-w-[280px] px-1 text-[10px] text-rose-700">{error}</span>}
         </td>
     );
