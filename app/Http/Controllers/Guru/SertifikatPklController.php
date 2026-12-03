@@ -458,10 +458,11 @@ class SertifikatPklController extends Controller
             foreach ($elementIds as $elementId) {
                 $block = "{$field}.{$elementId}";
                 $style = "{$block}.style";
-                $rules[$block] = ["required_with:{$field}", 'array:x,y,width,style'];
+                $rules[$block] = ["required_with:{$field}", 'array:x,y,width,height,style'];
                 $rules["{$block}.x"] = ["required_with:{$field}", 'numeric', 'between:0,100'];
                 $rules["{$block}.y"] = ["required_with:{$field}", 'numeric', 'between:0,100'];
                 $rules["{$block}.width"] = ["required_with:{$field}", 'numeric', 'between:8,100'];
+                $rules["{$block}.height"] = ["required_with:{$field}", 'numeric', 'between:4,100'];
                 $rules[$style] = [
                     "required_with:{$field}",
                     'array:font_family,font_size,bold,italic,underline,color,text_align',
@@ -508,32 +509,38 @@ class SertifikatPklController extends Controller
                         "{$field}.{$elementId}.width" => 'Lebar elemen harus tetap berada di dalam kanvas.',
                     ]);
                 }
+
+                if ($element !== null && $element['y'] + $element['height'] > 100) {
+                    throw ValidationException::withMessages([
+                        "{$field}.{$elementId}.height" => 'Tinggi elemen harus tetap berada di dalam kanvas.',
+                    ]);
+                }
             }
         }
     }
 
     /**
      * @return array{
-     *     depan: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>,
-     *     belakang: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>
+     *     depan: array<string, array{x: float, y: float, width: float, height: float, style: array<string, mixed>}>,
+     *     belakang: array<string, array{x: float, y: float, width: float, height: float, style: array<string, mixed>}>
      * }
      */
     private function defaultLayouts(): array
     {
         return [
             'depan' => [
-                'certificate_title' => $this->layoutBlock(25, 24, 50, 22, true, 'center', true),
-                'certificate_number' => $this->layoutBlock(20, 30, 60, 12, false, 'center'),
-                'given_label' => $this->layoutBlock(30, 36, 40, 12, false, 'center'),
-                'student_name' => $this->layoutBlock(15, 41, 70, 24, true, 'center'),
-                'details' => $this->layoutBlock(15, 50, 70, 12, false, 'center'),
-                'principal_signature' => $this->layoutBlock(10, 72, 32, 11, false, 'center'),
-                'instructor_signature' => $this->layoutBlock(58, 72, 32, 11, false, 'center'),
+                'certificate_title' => $this->layoutBlock(25, 24, 50, 5, 22, true, 'center', true),
+                'certificate_number' => $this->layoutBlock(20, 30, 60, 4, 12, false, 'center'),
+                'given_label' => $this->layoutBlock(30, 36, 40, 4, 12, false, 'center'),
+                'student_name' => $this->layoutBlock(15, 41, 70, 6, 24, true, 'center'),
+                'details' => $this->layoutBlock(15, 50, 70, 14, 12, false, 'center'),
+                'principal_signature' => $this->layoutBlock(10, 72, 32, 22, 11, false, 'center'),
+                'instructor_signature' => $this->layoutBlock(58, 72, 32, 22, 11, false, 'center'),
             ],
             'belakang' => [
-                'heading_identity' => $this->layoutBlock(10, 5, 80, 11, false, 'left'),
-                'score_table' => $this->layoutBlock(8, 35, 84, 10.5, false, 'left'),
-                'criteria_box' => $this->layoutBlock(67, 76, 25, 9, false, 'center'),
+                'heading_identity' => $this->layoutBlock(10, 5, 80, 18, 11, false, 'left'),
+                'score_table' => $this->layoutBlock(8, 25, 84, 50, 10.5, false, 'left'),
+                'criteria_box' => $this->layoutBlock(67, 76, 25, 22, 9, false, 'center'),
             ],
         ];
     }
@@ -545,6 +552,7 @@ class SertifikatPklController extends Controller
         float $x,
         float $y,
         float $width,
+        float $height,
         float $fontSize,
         bool $bold,
         string $textAlign,
@@ -554,6 +562,7 @@ class SertifikatPklController extends Controller
             'x' => $x,
             'y' => $y,
             'width' => $width,
+            'height' => $height,
             'style' => [
                 'font_family' => 'Times New Roman',
                 'font_size' => $fontSize,
@@ -572,9 +581,15 @@ class SertifikatPklController extends Controller
      */
     private function resolvedLayouts(?SertifikatPklSetting $setting, array $defaultLayouts): array
     {
+        $savedBackLayout = $setting?->layout_belakang ?? [];
+
+        if (! isset($savedBackLayout['score_table']['height'])) {
+            $savedBackLayout['score_table']['y'] = $defaultLayouts['belakang']['score_table']['y'];
+        }
+
         return [
             'depan' => array_replace_recursive($defaultLayouts['depan'], $setting?->layout_depan ?? []),
-            'belakang' => array_replace_recursive($defaultLayouts['belakang'], $setting?->layout_belakang ?? []),
+            'belakang' => array_replace_recursive($defaultLayouts['belakang'], $savedBackLayout),
         ];
     }
 

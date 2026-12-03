@@ -55,6 +55,21 @@ class SertifikatPklControllerTest extends TestCase
                     'style' => ['font_size' => 14],
                 ],
             ],
+            'layout_belakang' => [
+                'score_table' => [
+                    'x' => 8,
+                    'y' => 35,
+                    'width' => 84,
+                    'style' => [
+                        'font_family' => 'Times New Roman',
+                        'font_size' => 10.5,
+                        'bold' => false,
+                        'italic' => false,
+                        'color' => '#211b12',
+                        'text_align' => 'left',
+                    ],
+                ],
+            ],
         ]);
 
         $this->actingAs($kaprogUser)
@@ -104,6 +119,8 @@ class SertifikatPklControllerTest extends TestCase
                 ->where('settings.layout_depan.instructor_signature.width', 32)
                 ->where('settings.layout_belakang.heading_identity.y', 5)
                 ->where('settings.layout_belakang.score_table.x', 8)
+                ->where('settings.layout_belakang.score_table.y', 25)
+                ->where('settings.layout_belakang.score_table.height', 50)
                 ->where('settings.layout_belakang.criteria_box.y', 76)
                 ->where('summary.jumlah_siswa', 5)
                 ->where('summary.siap_cetak', 4));
@@ -396,18 +413,47 @@ class SertifikatPklControllerTest extends TestCase
         $this->assertDatabaseCount('sertifikat_pkl_settings', 0);
     }
 
+    public function test_layout_block_height_cannot_extend_beyond_the_certificate_canvas(): void
+    {
+        [$kaprogUser, , , , $class] = $this->createKaprogFixture();
+        $layouts = $this->layoutPayload();
+        $layouts['layout_belakang']['score_table']['height'] = 80;
+
+        $this->actingAs($kaprogUser)
+            ->from(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id]))
+            ->post(route('guru.sertifikat-pkl.pengaturan.update'), [
+                'kelas_id' => $class->id,
+                'nomor_awal' => '015',
+                'tempat_terbit' => 'Cilacap',
+                'tanggal_terbit' => '2026-12-20',
+                ...$layouts,
+            ])
+            ->assertRedirect(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHasErrors(['layout_belakang.score_table.height']);
+
+        $this->assertDatabaseCount('sertifikat_pkl_settings', 0);
+    }
+
     /**
      * @return array{
-     *     layout_depan: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>,
-     *     layout_belakang: array<string, array{x: float, y: float, width: float, style: array<string, mixed>}>
+     *     layout_depan: array<string, array{x: float, y: float, width: float, height: float, style: array<string, mixed>}>,
+     *     layout_belakang: array<string, array{x: float, y: float, width: float, height: float, style: array<string, mixed>}>
      * }
      */
     private function layoutPayload(): array
     {
-        $block = static fn (float $x, float $y, float $width, float $fontSize, string $textAlign): array => [
+        $block = static fn (
+            float $x,
+            float $y,
+            float $width,
+            float $fontSize,
+            string $textAlign,
+            float $height = 20,
+        ): array => [
             'x' => $x,
             'y' => $y,
             'width' => $width,
+            'height' => $height,
             'style' => [
                 'font_family' => 'Times New Roman',
                 'font_size' => $fontSize,

@@ -42,6 +42,9 @@ function blockStyle(block, editable) {
         left: `${block?.x ?? 0}%`,
         top: `${block?.y ?? 0}%`,
         width: `${block?.width ?? 100}%`,
+        height: block?.height !== null && block?.height !== undefined
+            ? `${block.height}%`
+            : undefined,
         fontFamily: cssFontFamily(style.font_family),
         fontSize: editable
             ? `${((Number(style.font_size) || 12) * 0.119).toFixed(4)}cqw`
@@ -313,6 +316,7 @@ export default function CertificateLayoutDesigner({
             x: block.x,
             y: block.y,
             width: block.width,
+            height: block.height,
         };
         canvasRef.current.setPointerCapture(event.pointerId);
     };
@@ -339,7 +343,7 @@ export default function CertificateLayoutDesigner({
             : {
                 ...block,
                 x: Math.min(100 - currentGesture.width, Math.max(0, currentGesture.x + deltaX)),
-                y: Math.min(100, Math.max(0, currentGesture.y + deltaY)),
+                y: Math.min(100 - currentGesture.height, Math.max(0, currentGesture.y + deltaY)),
             };
 
         onLayoutChange(gestureSide, {
@@ -371,7 +375,7 @@ export default function CertificateLayoutDesigner({
                 <div>
                     <h3 className="text-base font-semibold text-slate-900">Tata letak visual</h3>
                     <p className="mt-1 text-sm text-slate-500">
-                        Seret blok untuk mengatur posisi dan tarik sudut kanan bawah untuk mengubah lebarnya.
+                        Seret blok untuk mengatur posisi dan tarik sudut kanan bawah untuk mengubah lebarnya. Tinggi blok dapat diatur dari toolbar.
                     </p>
                     {layoutErrors.length > 0 && (
                         <ul className="mt-2 list-inside list-disc text-sm text-rose-700" role="alert">
@@ -438,6 +442,27 @@ export default function CertificateLayoutDesigner({
                                     updateStyle('font_size', Math.max(4, Math.min(96, nextSize || 4)));
                                 }}
                                 className="block w-20 rounded-md border-slate-300 py-1 text-xs"
+                            />
+                        </label>
+                        <label className="text-xs font-medium text-slate-600">
+                            Tinggi blok (%)
+                            <input
+                                type="number"
+                                min="4"
+                                max={Math.max(4, 100 - Number(selectedBlock.y || 0))}
+                                step="1"
+                                value={selectedBlock.height ?? 20}
+                                onChange={(event) => {
+                                    const nextHeight = Number(event.target.value);
+                                    updateBlock(selectedElement, (block) => ({
+                                        ...block,
+                                        height: Math.max(
+                                            4,
+                                            Math.min(100 - Number(block.y || 0), nextHeight || 4),
+                                        ),
+                                    }));
+                                }}
+                                className="block w-24 rounded-md border-slate-300 py-1 text-xs"
                             />
                         </label>
                         <button

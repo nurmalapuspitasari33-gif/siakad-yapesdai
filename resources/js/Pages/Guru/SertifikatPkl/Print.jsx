@@ -1,7 +1,8 @@
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CertificateLayoutSheet } from './CertificateLayoutDesigner';
 import './print.css';
 
@@ -13,8 +14,14 @@ export default function SertifikatPklPrint({
     tataLetak = {},
     fontKhusus = {},
 }) {
+    const [portalTarget, setPortalTarget] = useState(null);
+
     useEffect(() => {
-        if (certificates.length === 0) {
+        setPortalTarget(document.body);
+    }, []);
+
+    useEffect(() => {
+        if (certificates.length === 0 || !portalTarget) {
             return undefined;
         }
 
@@ -44,61 +51,65 @@ export default function SertifikatPklPrint({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [certificates.length]);
+    }, [certificates.length, portalTarget]);
 
     return (
-        <DashboardLayout
-            title="Cetak Sertifikat PKL"
-            subtitle={kelasNama}
-            roleLabel="Kepala Konsentrasi Keahlian"
-            navigation={roleNavigationItems('guru', 'sertifikat-pkl', { isKaprogPkl: true })}
-        >
-            <Head title="Cetak Sertifikat PKL" />
-            {fontKhusus.url && (
-                <style>{`
-                    @font-face {
-                        font-family: "Certificate Custom";
-                        src: url("${fontKhusus.url}") format("${fontKhusus.format}");
-                        font-display: swap;
-                    }
-                `}</style>
-            )}
-            <div className="certificate-print-control">
-                <Link
-                    href={route('guru.sertifikat-pkl.index', { kelas_id: kelasId })}
-                    className="certificate-back-link"
-                >
-                    Kembali ke daftar
-                </Link>
-                {certificates.length > 0 && (
-                    <button type="button" onClick={() => window.print()} className="certificate-print-button">
-                        Cetak / Simpan PDF
-                    </button>
+        <>
+            <DashboardLayout
+                title="Cetak Sertifikat PKL"
+                subtitle={kelasNama}
+                roleLabel="Kepala Konsentrasi Keahlian"
+                navigation={roleNavigationItems('guru', 'sertifikat-pkl', { isKaprogPkl: true })}
+            >
+                <Head title="Cetak Sertifikat PKL" />
+                {fontKhusus.url && (
+                    <style>{`
+                        @font-face {
+                            font-family: "Certificate Custom";
+                            src: url("${fontKhusus.url}") format("${fontKhusus.format}");
+                            font-display: swap;
+                        }
+                    `}</style>
                 )}
-            </div>
-
-            <main className="certificate-print-area">
-                {certificates.length === 0 ? (
-                    <div className="certificate-empty-state">
-                        Tidak ada data PKL lengkap yang siap dicetak pada kelas ini.
-                    </div>
-                ) : certificates.map((certificate) => (
-                    <div key={certificate.id} className="certificate-pair">
-                        <CertificateLayoutSheet
-                            side="depan"
-                            certificate={certificate}
-                            background={latar.depan}
-                            layout={tataLetak.depan}
-                        />
-                        <CertificateLayoutSheet
-                            side="belakang"
-                            certificate={certificate}
-                            background={latar.belakang}
-                            layout={tataLetak.belakang}
-                        />
-                    </div>
-                ))}
-            </main>
-        </DashboardLayout>
+                <div className="certificate-print-control">
+                    <Link
+                        href={route('guru.sertifikat-pkl.index', { kelas_id: kelasId })}
+                        className="certificate-back-link"
+                    >
+                        Kembali ke daftar
+                    </Link>
+                    {certificates.length > 0 && (
+                        <button type="button" onClick={() => window.print()} className="certificate-print-button">
+                            Cetak / Simpan PDF
+                        </button>
+                    )}
+                </div>
+            </DashboardLayout>
+            {portalTarget && createPortal(
+                <main id="area-cetak-sertifikat" className="certificate-print-area">
+                    {certificates.length === 0 ? (
+                        <div className="certificate-empty-state">
+                            Tidak ada data PKL lengkap yang siap dicetak pada kelas ini.
+                        </div>
+                    ) : certificates.map((certificate) => (
+                        <div key={certificate.id} className="certificate-pair">
+                            <CertificateLayoutSheet
+                                side="depan"
+                                certificate={certificate}
+                                background={latar.depan}
+                                layout={tataLetak.depan}
+                            />
+                            <CertificateLayoutSheet
+                                side="belakang"
+                                certificate={certificate}
+                                background={latar.belakang}
+                                layout={tataLetak.belakang}
+                            />
+                        </div>
+                    ))}
+                </main>,
+                portalTarget,
+            )}
+        </>
     );
 }
