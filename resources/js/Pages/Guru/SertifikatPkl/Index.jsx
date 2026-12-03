@@ -1,7 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
-import CertificateLayoutDesigner from './CertificateLayoutDesigner';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
@@ -28,13 +27,9 @@ export default function SertifikatPklIndex({
         tanggal_terbit: settings.tanggal_terbit ?? '',
         bg_sertifikat_depan: null,
         bg_sertifikat_belakang: null,
-        custom_font: null,
-        layout_depan: settings.layout_depan ?? {},
-        layout_belakang: settings.layout_belakang ?? {},
     });
     const [frontBackgroundPreview, setFrontBackgroundPreview] = useState(settings.bg_sertifikat_depan_url ?? null);
     const [backBackgroundPreview, setBackBackgroundPreview] = useState(settings.bg_sertifikat_belakang_url ?? null);
-    const [customFontPreviewUrl, setCustomFontPreviewUrl] = useState(settings.custom_font_url ?? null);
 
     useEffect(() => {
         const file = form.data.bg_sertifikat_depan;
@@ -67,21 +62,6 @@ export default function SertifikatPklIndex({
     }, [form.data.bg_sertifikat_belakang, settings.bg_sertifikat_belakang_url]);
 
     useEffect(() => {
-        const file = form.data.custom_font;
-
-        if (!file) {
-            setCustomFontPreviewUrl(settings.custom_font_url ?? null);
-
-            return undefined;
-        }
-
-        const previewUrl = URL.createObjectURL(file);
-        setCustomFontPreviewUrl(previewUrl);
-
-        return () => URL.revokeObjectURL(previewUrl);
-    }, [form.data.custom_font, settings.custom_font_url]);
-
-    useEffect(() => {
         form.setData({
             kelas_id: selectedKelasId,
             nomor_awal: settings.nomor_awal ?? '001',
@@ -89,9 +69,6 @@ export default function SertifikatPklIndex({
             tanggal_terbit: settings.tanggal_terbit ?? '',
             bg_sertifikat_depan: null,
             bg_sertifikat_belakang: null,
-            custom_font: null,
-            layout_depan: settings.layout_depan ?? {},
-            layout_belakang: settings.layout_belakang ?? {},
         });
         form.clearErrors();
         setUploadKey((currentKey) => currentKey + 1);
@@ -151,22 +128,6 @@ export default function SertifikatPklIndex({
                         </label>
                     </div>
 
-                    {customFontPreviewUrl && (
-                        <style>{`
-                            @font-face {
-                                font-family: "Certificate Custom";
-                                src: url("${customFontPreviewUrl}") format("${
-                                    form.data.custom_font?.name.toLowerCase().endsWith('.woff2')
-                                        ? 'woff2'
-                                        : form.data.custom_font
-                                            ? 'truetype'
-                                            : settings.custom_font_format
-                                }");
-                                font-display: swap;
-                            }
-                        `}</style>
-                    )}
-
                     <form onSubmit={saveSettings} className="space-y-5">
                         <div className="grid gap-4 md:grid-cols-3">
                             <label className="text-sm font-medium text-slate-700">
@@ -211,16 +172,18 @@ export default function SertifikatPklIndex({
                             {[
                                 {
                                     field: 'bg_sertifikat_depan',
-                                    label: 'Latar depan (A4 landscape)',
+                                    label: 'Template background depan',
                                     current: settings.bg_sertifikat_depan_url,
+                                    preview: frontBackgroundPreview,
                                 },
                                 {
                                     field: 'bg_sertifikat_belakang',
-                                    label: 'Latar belakang (A4 landscape)',
+                                    label: 'Template background belakang',
                                     current: settings.bg_sertifikat_belakang_url,
+                                    preview: backBackgroundPreview,
                                 },
-                            ].map(({ field, label, current }) => (
-                                <div key={field}>
+                            ].map(({ field, label, current, preview }) => (
+                                <div key={field} className="min-w-0">
                                     <label className="block text-sm font-medium text-slate-700">
                                         {label}
                                         <input
@@ -232,7 +195,14 @@ export default function SertifikatPklIndex({
                                         />
                                     </label>
                                     <InputError message={form.errors[field]} className="mt-1" />
-                                    {current && (
+                                    {preview && (
+                                        <img
+                                            src={preview}
+                                            alt={`Pratinjau ${label.toLowerCase()}`}
+                                            className="mt-2 h-20 w-32 rounded-md border border-slate-200 object-cover"
+                                        />
+                                    )}
+                                    {current && !form.data[field] && (
                                         <a
                                             href={current}
                                             target="_blank"
@@ -243,72 +213,11 @@ export default function SertifikatPklIndex({
                                         </a>
                                     )}
                                     <p className="mt-1 text-xs text-slate-500">
-                                        Opsional; JPG, PNG, atau WebP, maksimal 8 MB. Jika belum diunggah, latar akan tampil putih.
+                                        Opsional; JPG, PNG, atau WebP, maksimal 8 MB. File disimpan khusus untuk konsentrasi keahlian ini.
                                     </p>
                                 </div>
                             ))}
                         </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-slate-700">
-                                Font khusus (.ttf atau .woff2)
-                                <input
-                                    key={`custom-font-${uploadKey}`}
-                                    type="file"
-                                    accept=".ttf,.woff2,font/ttf,font/woff2"
-                                    onChange={(event) => form.setData('custom_font', event.target.files?.[0] ?? null)}
-                                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2"
-                                />
-                            </label>
-                            <InputError message={form.errors.custom_font} className="mt-1" />
-                            {settings.custom_font_url && (
-                                <a
-                                    href={settings.custom_font_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="mt-2 inline-flex text-xs font-medium text-blue-700 underline"
-                                >
-                                    Lihat font tersimpan
-                                </a>
-                            )}
-                            <p className="mt-1 text-xs text-slate-500">
-                                Opsional; maksimal 4 MB. Font yang dipilih berlaku untuk kedua sisi.
-                            </p>
-                        </div>
-
-                        <CertificateLayoutDesigner
-                            layouts={{
-                                depan: form.data.layout_depan,
-                                belakang: form.data.layout_belakang,
-                            }}
-                            background={{
-                                depan: frontBackgroundPreview,
-                                belakang: backBackgroundPreview,
-                            }}
-                            certificate={{
-                                id: 'preview',
-                                nomor_sertifikat: `${form.data.nomor_awal || '001'}/PKL/SMK.ALM./KSG/XII/${form.data.tanggal_terbit?.slice(0, 4) || '2026'}`,
-                                nama_siswa: 'Nama Siswa',
-                                konsentrasi_keahlian: kelas?.nama_konsentrasi ?? 'Konsentrasi Keahlian',
-                                tempat_pkl: 'Tempat PKL',
-                                tanggal_mulai: '1 Juli 2026',
-                                tanggal_selesai: '1 Desember 2026',
-                                nama_instruktur: 'Nama Instruktur',
-                                tempat_terbit: form.data.tempat_terbit || 'Cilacap',
-                                tanggal_sertifikat: '20 Desember 2026',
-                                tujuan_pembelajaran: [
-                                    { tujuan: 'Menerapkan soft skill yang dibutuhkan dalam dunia kerja', skor: 90 },
-                                    { tujuan: 'Menerapkan norma, POS dan K3LH yang ada pada dunia kerja', skor: 90 },
-                                    { tujuan: 'Menerapkan kompetensi teknis di dunia kerja', skor: 90 },
-                                    { tujuan: 'Memahami alur bisnis dunia kerja tempat PKL', skor: 90 },
-                                ],
-                                rata_rata: 90,
-                                predikat: 'Sangat Baik (SB)',
-                            }}
-                            hasCustomFont={Boolean(customFontPreviewUrl)}
-                            errors={form.errors}
-                            onLayoutChange={(side, layout) => form.setData(`layout_${side}`, layout)}
-                        />
 
                         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm text-slate-500">
@@ -319,7 +228,7 @@ export default function SertifikatPklIndex({
                                 disabled={!kelas || form.processing}
                                 className="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {form.processing ? 'Menyimpan...' : 'Simpan Tata Letak'}
+                                {form.processing ? 'Menyimpan...' : 'Simpan Pengaturan Sertifikat'}
                             </button>
                         </div>
                     </form>

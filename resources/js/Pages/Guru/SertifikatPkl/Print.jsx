@@ -3,7 +3,7 @@ import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CertificateLayoutSheet } from './CertificateLayoutDesigner';
+import CertificateSheet from './CertificateSheet';
 import './print.css';
 
 export default function SertifikatPklPrint({
@@ -11,8 +11,6 @@ export default function SertifikatPklPrint({
     kelasId = '',
     kelasNama = '',
     latar = {},
-    tataLetak = {},
-    fontKhusus = {},
 }) {
     const [portalTarget, setPortalTarget] = useState(null);
 
@@ -62,15 +60,6 @@ export default function SertifikatPklPrint({
                 navigation={roleNavigationItems('guru', 'sertifikat-pkl', { isKaprogPkl: true })}
             >
                 <Head title="Cetak Sertifikat PKL" />
-                {fontKhusus.url && (
-                    <style>{`
-                        @font-face {
-                            font-family: "Certificate Custom";
-                            src: url("${fontKhusus.url}") format("${fontKhusus.format}");
-                            font-display: swap;
-                        }
-                    `}</style>
-                )}
                 <div className="certificate-print-control">
                     <Link
                         href={route('guru.sertifikat-pkl.index', { kelas_id: kelasId })}
@@ -93,17 +82,15 @@ export default function SertifikatPklPrint({
                         </div>
                     ) : certificates.map((certificate) => (
                         <div key={certificate.id} className="certificate-pair">
-                            <CertificateLayoutSheet
+                            <CertificateSheet
                                 side="depan"
                                 certificate={certificate}
                                 background={latar.depan}
-                                layout={tataLetak.depan}
                             />
-                            <CertificateLayoutSheet
+                            <CertificateSheet
                                 side="belakang"
                                 certificate={certificate}
                                 background={latar.belakang}
-                                layout={tataLetak.belakang}
                             />
                         </div>
                     ))}
