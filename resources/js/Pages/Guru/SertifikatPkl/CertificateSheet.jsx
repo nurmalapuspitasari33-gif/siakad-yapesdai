@@ -35,7 +35,18 @@ function Background({ src }) {
 
 function FrontCertificate({ certificate }) {
     return (
-        <div className="certificate-front-content">
+        <div
+            className="certificate-front-content"
+            style={{
+                position: 'relative',
+                width: '297mm',
+                height: '210mm',
+                paddingTop: '42mm',
+                boxSizing: 'border-box',
+                fontFamily: "'Poppins', sans-serif",
+                color: '#000000',
+            }}
+        >
             <header className="certificate-front-heading">
                 <h1>SERTIFIKAT PKL</h1>
                 <p>No. {formatCertificateNumber(certificate.nomor_sertifikat)}</p>
@@ -56,17 +67,48 @@ function FrontCertificate({ certificate }) {
                 </div>
             </section>
 
-            <footer className="certificate-signatures">
-                <div className="certificate-principal-signature">
-                    <p>Kepala Sekolah</p>
-                    <span className="certificate-signature-space" />
-                    <p className="certificate-signature-name">Mochammad Habibulloh, M.Pd.</p>
+            <footer
+                style={{
+                    position: 'absolute',
+                    bottom: '18mm',
+                    left: '46mm',
+                    right: '42mm',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    fontSize: '12pt',
+                    color: '#000000',
+                }}
+            >
+                <div style={{ textAlign: 'left' }}>
+                    <div>Kepala Sekolah</div>
+                    <div style={{ height: '14mm' }} />
+                    <div
+                        style={{
+                            fontWeight: 700,
+                            borderBottom: '1.5px solid #000000',
+                            paddingBottom: '1px',
+                            display: 'inline-block',
+                        }}
+                    >
+                        Mochammad Habibulloh, M.Pd.
+                    </div>
                 </div>
-                <div className="certificate-instructor-signature">
-                    <p>{certificate.tempat_terbit}, {certificate.tanggal_sertifikat}</p>
-                    <p>Pimpinan</p>
-                    <span className="certificate-signature-space" />
-                    <p className="certificate-signature-name">{certificate.nama_instruktur}</p>
+                <div style={{ textAlign: 'left' }}>
+                    <div>Cilacap, {certificate.tanggal_sertifikat}</div>
+                    <div>Pimpinan</div>
+                    <div style={{ height: '11mm' }} />
+                    <div
+                        style={{
+                            fontWeight: 700,
+                            borderBottom: '1.5px solid #000000',
+                            paddingBottom: '1px',
+                            minWidth: '48mm',
+                            display: 'inline-block',
+                        }}
+                    >
+                        {certificate.nama_instruktur}
+                    </div>
                 </div>
             </footer>
         </div>
@@ -84,43 +126,152 @@ function BackCertificate({ certificate }) {
                 <p><strong>Tempat PKL</strong><span>:</span><span>{certificate.tempat_pkl}</span></p>
             </div>
 
-            <table className="certificate-score-table">
-                <thead>
-                    <tr>
-                        <th>No.</th>
-                        <th>Tujuan Pembelajaran</th>
-                        <th>Skor</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {(certificate.tujuan_pembelajaran ?? []).map((objective, index) => (
-                        <tr key={`${certificate.id}-${index}`}>
-                            <td className="certificate-score-number">{index + 1}.</td>
-                            <td>{objective.tujuan}</td>
-                            <td className="certificate-score-value">{objective.skor ?? '-'}</td>
+            <div style={{ width: '225mm', margin: '6mm auto 0 auto' }}>
+                <table
+                    className="certificate-score-table"
+                    style={{
+                        width: '100%',
+                        margin: 0,
+                        borderCollapse: 'collapse',
+                        backgroundColor: 'transparent',
+                        fontSize: '12pt',
+                        color: '#000000',
+                    }}
+                >
+                    <thead>
+                        <tr>
+                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>No.</th>
+                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>
+                                Tujuan Pembelajaran
+                            </th>
+                            <th style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>Skor</th>
                         </tr>
-                    ))}
-                    <tr className="certificate-score-summary">
-                        <td colSpan="2" className="certificate-summary-label">Rata - Rata</td>
-                        <td className="certificate-score-value">{formatAverage(certificate.rata_rata)}</td>
-                    </tr>
-                    <tr className="certificate-score-summary">
-                        <td colSpan="2" className="certificate-summary-label">Kriteria</td>
-                        <td className="certificate-score-value">{certificate.predikat}</td>
-                    </tr>
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {(certificate.tujuan_pembelajaran ?? []).map((objective, index) => (
+                            <tr key={`${certificate.id}-${index}`}>
+                                <td style={{ border: '1px solid #000000', padding: '3px 8px', textAlign: 'center' }}>
+                                    {index + 1}.
+                                </td>
+                                <td style={{ border: '1px solid #000000', padding: '3px 8px' }}>{objective.tujuan}</td>
+                                <td
+                                    style={{
+                                        border: '1px solid #000000',
+                                        padding: '3px 8px',
+                                        fontWeight: 700,
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    {objective.skor ?? '-'}
+                                </td>
+                            </tr>
+                        ))}
+                        <tr>
+                            <td
+                                colSpan="2"
+                                style={{
+                                    border: '1px solid #000000',
+                                    padding: '3px 8px',
+                                    color: '#000000',
+                                    fontWeight: 700,
+                                    textAlign: 'right',
+                                }}
+                            >
+                                Rata - Rata
+                            </td>
+                            <td
+                                style={{
+                                    border: '1px solid #000000',
+                                    padding: '3px 8px',
+                                    fontWeight: 700,
+                                    textAlign: 'center',
+                                }}
+                            >
+                                {formatAverage(certificate.rata_rata)}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td
+                                colSpan="2"
+                                style={{
+                                    border: '1px solid #000000',
+                                    padding: '3px 8px',
+                                    color: '#000000',
+                                    fontWeight: 700,
+                                    textAlign: 'right',
+                                }}
+                            >
+                                Kriteria
+                            </td>
+                            <td
+                                style={{
+                                    border: '1px solid #000000',
+                                    padding: '3px 8px',
+                                    fontWeight: 700,
+                                    textAlign: 'center',
+                                }}
+                            >
+                                {certificate.predikat}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
 
-            <table className="certificate-criteria-table">
-                <thead>
-                    <tr><th colSpan="2">Kriteria Penilaian</th></tr>
-                </thead>
-                <tbody>
-                    {CRITERIA.map(([range, description]) => (
-                        <tr key={range}><td>{range}</td><td>{description}</td></tr>
-                    ))}
-                </tbody>
-            </table>
+                <table
+                    className="certificate-criteria-table"
+                    style={{
+                        width: '82mm',
+                        marginLeft: 'auto',
+                        marginRight: 0,
+                        marginTop: '8mm',
+                        borderCollapse: 'collapse',
+                        backgroundColor: 'transparent',
+                        fontSize: '11pt',
+                        color: '#000000',
+                    }}
+                >
+                    <thead>
+                        <tr>
+                            <th
+                                colSpan="2"
+                                style={{
+                                    border: '1px solid #000000',
+                                    padding: '2px 8px',
+                                    textAlign: 'center',
+                                    fontWeight: 700,
+                                }}
+                            >
+                                Kriteria Penilaian
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {CRITERIA.map(([range, description]) => (
+                            <tr key={range}>
+                                <td
+                                    style={{
+                                        width: '32mm',
+                                        border: '1px solid #000000',
+                                        padding: '2px 8px',
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    {range}
+                                </td>
+                                <td
+                                    style={{
+                                        border: '1px solid #000000',
+                                        padding: '2px 8px',
+                                        textAlign: 'left',
+                                    }}
+                                >
+                                    {description}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

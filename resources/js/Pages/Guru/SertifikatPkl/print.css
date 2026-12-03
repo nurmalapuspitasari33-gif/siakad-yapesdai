@@ -183,55 +183,6 @@
     font-style: italic;
 }
 
-.certificate-signatures {
-    position: absolute;
-    inset: auto 0 20mm;
-    color: #000000;
-    font-size: 12pt;
-    font-weight: 500;
-    line-height: 1.4;
-    text-align: left;
-}
-
-.certificate-principal-signature,
-.certificate-instructor-signature {
-    position: absolute;
-    top: 0;
-}
-
-.certificate-principal-signature {
-    left: 48mm;
-}
-
-.certificate-instructor-signature {
-    left: 182mm;
-}
-
-.certificate-signatures p {
-    margin: 0;
-    white-space: nowrap;
-}
-
-.certificate-principal-signature .certificate-signature-space {
-    display: block;
-    height: 14mm;
-}
-
-.certificate-instructor-signature .certificate-signature-space {
-    display: block;
-    height: 12mm;
-}
-
-.certificate-signature-name {
-    display: table;
-    border-bottom: 1px solid #000000;
-    font-weight: 700;
-}
-
-.certificate-instructor-signature .certificate-signature-name {
-    min-width: 45mm;
-}
-
 .certificate-back-content {
     padding-top: 7mm;
     color: #000000;
@@ -336,7 +287,7 @@
 .certificate-criteria-table td {
     border: 1px solid #000000;
     background: transparent;
-    padding: 2px 6px !important;
+    padding: 2px 8px;
     font-size: 11pt;
     line-height: 1.2;
 }
