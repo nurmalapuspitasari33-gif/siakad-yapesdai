@@ -1,14 +1,20 @@
 const CRITERIA = [
-    ['0-59', 'Kurang (K)'],
-    ['60-74', 'Cukup (C)'],
-    ['75-89', 'Baik (B)'],
-    ['90-100', 'Sangat Baik (SB)'],
+    ['0 - 59', 'Kurang (K)'],
+    ['60 - 74', 'Cukup (C)'],
+    ['75 - 89', 'Baik (B)'],
+    ['90 - 100', 'Sangat Baik (SB)'],
 ];
 
 function formatAverage(value) {
     return value === null || value === undefined
         ? '-'
         : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+}
+
+function formatCertificateNumber(value) {
+    const [number, category, school, city, grade, year] = (value ?? '').split('/');
+
+    return `${number} / ${category} / ${school} / ${city} /${grade} /${year}`;
 }
 
 function Background({ src }) {
@@ -32,32 +38,35 @@ function FrontCertificate({ certificate }) {
         <div className="certificate-front-content">
             <header className="certificate-front-heading">
                 <h1>SERTIFIKAT PKL</h1>
-                <p>No. {certificate.nomor_sertifikat}</p>
+                <p>No. {formatCertificateNumber(certificate.nomor_sertifikat)}</p>
             </header>
 
             <section className="certificate-recipient">
-                <p>diberikan kepada :</p>
+                <p className="certificate-given-label">diberikan kepada :</p>
                 <h2>{certificate.nama_siswa}</h2>
                 <div className="certificate-front-details">
                     <p>Sekolah : SMK Al Mu&apos;allim Kesugihan</p>
                     <p>Konsentrasi Keahlian : {certificate.konsentrasi_keahlian}</p>
-                    <p>Telah melaksanakan Praktik Kerja Lapangan (PKL) di {certificate.tempat_pkl}</p>
+                    <p>
+                        Telah melaksanakan Praktik Kerja Lapangan (PKL) di{' '}
+                        <strong>{certificate.tempat_pkl}</strong>
+                    </p>
                     <p>terhitung mulai tanggal {certificate.tanggal_mulai} sampai {certificate.tanggal_selesai}</p>
-                    <p>dengan hasil &quot;{certificate.predikat}&quot;</p>
+                    <p>dengan hasil <strong><em>&quot;{certificate.predikat}&quot;</em></strong></p>
                 </div>
             </section>
 
             <footer className="certificate-signatures">
-                <div>
+                <div className="certificate-principal-signature">
                     <p>Kepala Sekolah</p>
                     <span className="certificate-signature-space" />
-                    <p>Mochammad Habibulloh, M.Pd.</p>
+                    <p className="certificate-signature-name">Mochammad Habibulloh, M.Pd.</p>
                 </div>
-                <div>
+                <div className="certificate-instructor-signature">
                     <p>{certificate.tempat_terbit}, {certificate.tanggal_sertifikat}</p>
                     <p>Pimpinan</p>
                     <span className="certificate-signature-space" />
-                    <p>{certificate.nama_instruktur}</p>
+                    <p className="certificate-signature-name">{certificate.nama_instruktur}</p>
                 </div>
             </footer>
         </div>
@@ -70,9 +79,9 @@ function BackCertificate({ certificate }) {
             <h1>NILAI PRAKTIK KERJA LAPANGAN</h1>
 
             <div className="certificate-identity">
-                <p><strong>Nama</strong><span>:</span>{certificate.nama_siswa}</p>
-                <p><strong>Konsentrasi Keahlian</strong><span>:</span>{certificate.konsentrasi_keahlian}</p>
-                <p><strong>Tempat PKL</strong><span>:</span>{certificate.tempat_pkl}</p>
+                <p><strong>Nama</strong><span>:</span><span>{certificate.nama_siswa}</span></p>
+                <p><strong>Konsentrasi Keahlian</strong><span>:</span><span>{certificate.konsentrasi_keahlian}</span></p>
+                <p><strong>Tempat PKL</strong><span>:</span><span>{certificate.tempat_pkl}</span></p>
             </div>
 
             <table className="certificate-score-table">
@@ -86,18 +95,18 @@ function BackCertificate({ certificate }) {
                 <tbody>
                     {(certificate.tujuan_pembelajaran ?? []).map((objective, index) => (
                         <tr key={`${certificate.id}-${index}`}>
-                            <td>{index + 1}</td>
+                            <td className="certificate-score-number">{index + 1}.</td>
                             <td>{objective.tujuan}</td>
-                            <td>{objective.skor ?? '-'}</td>
+                            <td className="certificate-score-value">{objective.skor ?? '-'}</td>
                         </tr>
                     ))}
                     <tr className="certificate-score-summary">
-                        <td colSpan="2">Rata - Rata</td>
-                        <td>{formatAverage(certificate.rata_rata)}</td>
+                        <td colSpan="2" className="certificate-summary-label">Rata - Rata</td>
+                        <td className="certificate-score-value">{formatAverage(certificate.rata_rata)}</td>
                     </tr>
                     <tr className="certificate-score-summary">
-                        <td colSpan="2">Kriteria</td>
-                        <td>{certificate.predikat}</td>
+                        <td colSpan="2" className="certificate-summary-label">Kriteria</td>
+                        <td className="certificate-score-value">{certificate.predikat}</td>
                     </tr>
                 </tbody>
             </table>
