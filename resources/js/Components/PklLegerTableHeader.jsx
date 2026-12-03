@@ -13,7 +13,7 @@ function columnWidths(objectiveCount, compact) {
         ]
         : [
             48, 210, 115,
-            ...Array.from({ length: objectiveCount }, () => [75, 250]).flat(),
+            ...Array.from({ length: objectiveCount }, () => [74, 260]).flat(),
             200, 200, 200, 200, 200, 200, 200, 200, 200, 200,
         ];
 }
@@ -87,7 +87,18 @@ export default function PklLegerTableHeader({ objectives = [], compact = false }
                     <>
                         <tr>
                             {objectives.map((objective, index) => (
-                                <th key={`${index}-${objective.tujuan}`} colSpan={2} className={objectiveHeaderCell}>
+                                <th
+                                    key={`${index}-${objective.tujuan}`}
+                                    colSpan={2}
+                                    className={`${objectiveHeaderCell} px-3 py-2.5 text-center`}
+                                    style={{
+                                        whiteSpace: 'normal',
+                                        wordBreak: 'break-word',
+                                        overflowWrap: 'break-word',
+                                        lineHeight: '1.35',
+                                        verticalAlign: 'middle',
+                                    }}
+                                >
                                     {index + 1}. {objective.tujuan}
                                 </th>
                             ))}
@@ -101,8 +112,20 @@ export default function PklLegerTableHeader({ objectives = [], compact = false }
                         </tr>
                         <tr>
                             {objectives.flatMap((objective, index) => [
-                                <th key={`${index}-score`} className={`${headerCell} min-w-[75px] w-[75px]`}>SKOR</th>,
-                                <th key={`${index}-description`} className={`${headerCell} min-w-[250px]`}>DESKRIPSI</th>,
+                                <th
+                                    key={`${index}-score`}
+                                    className={`${headerCell} min-w-[74px] w-[74px]`}
+                                    style={{ width: '74px', minWidth: '74px' }}
+                                >
+                                    SKOR
+                                </th>,
+                                <th
+                                    key={`${index}-description`}
+                                    className={`${headerCell} min-w-[260px]`}
+                                    style={{ width: '260px', minWidth: '260px' }}
+                                >
+                                    DESKRIPSI
+                                </th>,
                             ])}
                             <th className={compact ? headerCell : metadataHeaderCell}>MULAI</th>
                             <th className={compact ? headerCell : metadataHeaderCell}>SELESAI</th>

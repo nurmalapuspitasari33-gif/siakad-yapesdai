@@ -1,6 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
+import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
@@ -425,8 +425,8 @@ export default function NilaiPklIndex({
 
                                     <div className="w-full overflow-x-auto rounded-lg border border-slate-300">
                                         <table
-                                            className="table-fixed border-collapse text-left text-xs"
-                                            style={{ width: `${getPklLegerTableWidth(form.data.tujuan_pembelajaran.length)}px` }}
+                                            className="border-collapse text-left text-xs"
+                                            style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'collapse' }}
                                             aria-label="Leger input nilai PKL"
                                         >
                                             <PklLegerTableHeader objectives={form.data.tujuan_pembelajaran} />
@@ -447,7 +447,9 @@ export default function NilaiPklIndex({
                                                                         columnIndex={3 + objectiveIndex * 2}
                                                                         field={`skor_tujuan_pembelajaran.${objectiveIndex}`}
                                                                         type="number"
-                                                                        cellClassName="min-w-[75px] w-[75px]"
+                                                                        cellClassName="min-w-[74px] w-[74px]"
+                                                                        cellStyle={{ width: '74px', minWidth: '74px' }}
+                                                                        inputStyle={{ width: '56px', paddingLeft: '4px', paddingRight: '4px', textAlign: 'center' }}
                                                                         value={record.skor_tujuan_pembelajaran[objectiveIndex]}
                                                                         error={form.errors[`records.${index}.skor_tujuan_pembelajaran.${objectiveIndex}`]}
                                                                         onChange={updateRecord}
@@ -467,7 +469,8 @@ export default function NilaiPklIndex({
                                                                         columnIndex={4 + objectiveIndex * 2}
                                                                         field={`deskripsi_tujuan_pembelajaran.${objectiveIndex}`}
                                                                         type="textarea"
-                                                                        cellClassName="min-w-[250px]"
+                                                                        cellClassName="min-w-[260px]"
+                                                                        cellStyle={{ width: '260px', minWidth: '260px' }}
                                                                         value={record.deskripsi_tujuan_pembelajaran[objectiveIndex]}
                                                                         error={form.errors[`records.${index}.deskripsi_tujuan_pembelajaran.${objectiveIndex}`]}
                                                                         onChange={updateRecord}
@@ -592,16 +595,19 @@ function EditableCell({
     value,
     error,
     cellClassName = '',
+    cellStyle,
+    inputStyle,
     onChange,
     onPaste,
     onArrayChange,
 }) {
     return (
-        <td className={`p-0 align-top ${cellClassName}`}>
+        <td className={`p-0 align-top ${cellClassName}`} style={cellStyle}>
             {type === 'textarea' ? (
                 <textarea
-                    rows={2}
+                    rows={3}
                     maxLength={5000}
+                    style={inputStyle}
                     value={value ?? ''}
                     aria-label={field.replaceAll('_', ' ')}
                     aria-invalid={Boolean(error)}
@@ -616,11 +622,12 @@ function EditableCell({
                         }
                     }}
                     onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
-                    className="block min-h-[56px] w-full resize-y border-r border-b border-slate-300 px-2 py-1 text-xs leading-snug focus:bg-blue-50 focus:outline-none"
+                    className="block w-full resize-none border-r border-b border-slate-300 p-2 text-xs leading-relaxed focus:bg-blue-50 focus:outline-none"
                 />
             ) : (
                 <input
                     type={type}
+                    style={inputStyle}
                     min={type === 'number' ? '0' : undefined}
                     max={field.endsWith('_skor') || field.startsWith('skor_tujuan_pembelajaran.') ? '100' : undefined}
                     maxLength={type === 'text' && (field.endsWith('_deskripsi') || field.startsWith('deskripsi_tujuan_pembelajaran.') || field === 'catatan_pkl') ? 5000 : undefined}
@@ -638,7 +645,7 @@ function EditableCell({
                         }
                     }}
                     onPaste={(event) => onPaste(event, rowIndex, columnIndex)}
-                    className="block h-10 w-full border-r border-b border-slate-300 px-2 py-1 text-xs focus:bg-blue-50 focus:outline-none"
+                    className="block h-10 w-full border-r border-b border-slate-300 px-1 py-1 text-xs focus:bg-blue-50 focus:outline-none"
                 />
             )}
             {error && <span className="block max-w-[280px] px-1 text-[10px] text-rose-700">{error}</span>}
