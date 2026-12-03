@@ -41,23 +41,80 @@ function FrontCertificate({ certificate }) {
                 position: 'relative',
                 width: '297mm',
                 height: '210mm',
-                paddingTop: '42mm',
+                paddingTop: '43mm',
                 boxSizing: 'border-box',
                 fontFamily: "'Poppins', sans-serif",
                 color: '#000000',
             }}
         >
-            <header className="certificate-front-heading">
-                <h1>SERTIFIKAT PKL</h1>
-                <p>No. {formatCertificateNumber(certificate.nomor_sertifikat)}</p>
+            <header className="certificate-front-heading" style={{ textAlign: 'center' }}>
+                <h1
+                    style={{
+                        marginBottom: '2mm',
+                        color: '#000000',
+                        fontSize: '43pt',
+                        fontWeight: 800,
+                        lineHeight: 1.05,
+                    }}
+                >
+                    SERTIFIKAT PKL
+                </h1>
+                <p
+                    style={{
+                        marginBottom: '9mm',
+                        color: '#000000',
+                        fontSize: '12pt',
+                        fontWeight: 700,
+                    }}
+                >
+                    No. {formatCertificateNumber(certificate.nomor_sertifikat)}
+                </p>
             </header>
 
-            <section className="certificate-recipient">
-                <p className="certificate-given-label">diberikan kepada :</p>
-                <h2>{certificate.nama_siswa}</h2>
-                <div className="certificate-front-details">
+            <section className="certificate-recipient" style={{ marginTop: 0 }}>
+                <p
+                    style={{
+                        marginBottom: '3mm',
+                        color: '#000000',
+                        fontSize: '12pt',
+                        fontStyle: 'italic',
+                        fontWeight: 500,
+                    }}
+                >
+                    diberikan kepada :
+                </p>
+                <h2
+                    style={{
+                        width: '135mm',
+                        margin: '0 auto',
+                        borderBottom: '2px solid #000000',
+                        paddingBottom: '2mm',
+                        color: '#000000',
+                        fontSize: '24pt',
+                        fontWeight: 800,
+                    }}
+                >
+                    {certificate.nama_siswa}
+                </h2>
+                <div
+                    style={{
+                        marginTop: '6mm',
+                        marginBottom: '7mm',
+                        color: '#000000',
+                        fontSize: '12pt',
+                        lineHeight: 1.6,
+                    }}
+                >
                     <p>Sekolah : SMK Al Mu&apos;allim Kesugihan</p>
                     <p>Konsentrasi Keahlian : {certificate.konsentrasi_keahlian}</p>
+                </div>
+                <div
+                    style={{
+                        color: '#000000',
+                        fontSize: '12pt',
+                        lineHeight: 1.65,
+                    }}
+                >
                     <p>
                         Telah melaksanakan Praktik Kerja Lapangan (PKL) di{' '}
                         <strong>{certificate.tempat_pkl}</strong>
@@ -70,41 +127,43 @@ function FrontCertificate({ certificate }) {
             <footer
                 style={{
                     position: 'absolute',
-                    bottom: '18mm',
-                    left: '46mm',
-                    right: '42mm',
+                    bottom: '20mm',
+                    left: '44mm',
+                    right: '40mm',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'flex-start',
                     fontSize: '12pt',
+                    lineHeight: 1.45,
                     color: '#000000',
                 }}
             >
-                <div style={{ textAlign: 'left' }}>
+                <div style={{ width: '72mm', textAlign: 'left' }}>
                     <div>Kepala Sekolah</div>
-                    <div style={{ height: '14mm' }} />
+                    <div style={{ height: '21mm' }} />
                     <div
                         style={{
                             fontWeight: 700,
                             borderBottom: '1.5px solid #000000',
-                            paddingBottom: '1px',
+                            paddingBottom: '2px',
                             display: 'inline-block',
+                            minWidth: '64mm',
                         }}
                     >
                         Mochammad Habibulloh, M.Pd.
                     </div>
                 </div>
-                <div style={{ textAlign: 'left' }}>
+                <div style={{ width: '72mm', textAlign: 'left' }}>
                     <div>Cilacap, {certificate.tanggal_sertifikat}</div>
                     <div>Pimpinan</div>
-                    <div style={{ height: '11mm' }} />
+                    <div style={{ height: '16mm' }} />
                     <div
                         style={{
                             fontWeight: 700,
                             borderBottom: '1.5px solid #000000',
-                            paddingBottom: '1px',
-                            minWidth: '48mm',
+                            paddingBottom: '2px',
                             display: 'inline-block',
+                            minWidth: '64mm',
                         }}
                     >
                         {certificate.nama_instruktur}
