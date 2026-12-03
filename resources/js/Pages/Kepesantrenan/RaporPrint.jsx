@@ -1,6 +1,24 @@
 import { Head } from '@inertiajs/react';
 import { useEffect } from 'react';
 
+const baseTextStyle = {
+    fontSize: '12pt',
+    lineHeight: 1.4,
+    color: '#000000',
+};
+
+const tableStyle = {
+    width: '100%',
+    borderCollapse: 'collapse',
+    tableLayout: 'fixed',
+    ...baseTextStyle,
+};
+
+const cellStyle = {
+    padding: '4px 8px',
+    ...baseTextStyle,
+};
+
 function formatSemester(semester) {
     const normalizedSemester = String(semester ?? '').toLowerCase();
 
@@ -41,8 +59,8 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     background: #e2e8f0;
                     color: #000000;
                     font-family: "Times New Roman", Times, serif;
-                    font-size: 11pt;
-                    line-height: 1.35;
+                    font-size: 12pt;
+                    line-height: 1.4;
                 }
                 #print-area {
                     display: flex;
@@ -62,20 +80,20 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     background: #ffffff;
                     color: #000000;
                     font-family: "Times New Roman", Times, serif;
-                    font-size: 11pt;
-                    line-height: 1.35;
+                    font-size: 12pt;
+                    line-height: 1.4;
                 }
                 .report-header {
-                    margin-bottom: 16px;
+                    margin-bottom: 4mm;
                     text-align: center;
-                    line-height: 1.25;
+                    line-height: 1.4;
                 }
                 .report-title {
-                    font-size: 12.5pt;
+                    font-size: 13pt;
                     font-weight: 700;
                 }
                 .report-subtitle {
-                    font-size: 11pt;
+                    font-size: 12pt;
                     font-style: italic;
                     font-weight: 700;
                 }
@@ -87,7 +105,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     table-layout: fixed;
                 }
                 .identity-table {
-                    margin-bottom: 12px;
+                    margin-bottom: 4mm;
                 }
                 .identity-table > tbody > tr > td {
                     padding: 0;
@@ -97,17 +115,10 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                 .identitas-table tr,
                 .identitas-table td {
                     border: none !important;
-                    padding: 1px 0 !important;
                     margin: 0 !important;
-                    line-height: 1.2 !important;
                     height: auto !important;
                 }
-                .identitas-table {
-                    margin-bottom: 12px !important;
-                }
                 .identity-fields td {
-                    padding: 1.5px 0;
-                    line-height: 1.25;
                     vertical-align: top;
                 }
                 .identity-label-left {
@@ -128,7 +139,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                 .report-table th,
                 .report-table td {
                     border: 1px solid #000000;
-                    padding: 5px 6px;
+                    padding: 4px 8px;
                     vertical-align: middle;
                 }
                 .report-table th {
@@ -137,7 +148,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                 }
                 .score-table,
                 .development-table {
-                    margin-bottom: 12px;
+                    margin-bottom: 4mm;
                 }
                 .center {
                     text-align: center;
@@ -162,7 +173,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     text-align: center;
                 }
                 .description-table {
-                    margin-bottom: 20px;
+                    margin-bottom: 4mm;
                 }
                 .description-label {
                     width: 22%;
@@ -171,12 +182,11 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                 }
                 .description-text {
                     width: 78%;
-                    padding: 6px 8px !important;
-                    line-height: 1.35;
+                    padding: 4px 8px !important;
                     text-align: left;
                 }
                 .signature-area {
-                    margin-top: 24px;
+                    margin-top: 4mm;
                 }
                 .signature-top {
                     display: grid;
@@ -189,14 +199,14 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     padding-left: 60px;
                 }
                 .signature-space {
-                    height: 58px;
+                    height: 16mm;
                 }
                 .signature-name {
                     font-weight: 700;
                     text-decoration: underline;
                 }
                 .signature-principal {
-                    margin-top: 16px;
+                    margin-top: 4mm;
                     text-align: center;
                 }
                 .print-tools {
@@ -251,32 +261,20 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                     #print-area * {
                         color: #000000 !important;
                         font-family: "Times New Roman", Times, serif !important;
-                        font-size: 11pt !important;
-                        line-height: 1.35 !important;
                     }
                     #print-area .report-title {
-                        font-size: 12.5pt !important;
                         font-weight: 700 !important;
                     }
                     #print-area .report-subtitle {
-                        font-size: 11pt !important;
                         font-style: italic !important;
                         font-weight: 700 !important;
-                    }
-                    #print-area .identity-fields td {
-                        line-height: 1.25 !important;
                     }
                     #print-area .identitas-table,
                     #print-area .identitas-table tr,
                     #print-area .identitas-table td {
                         border: none !important;
-                        padding: 1px 0 !important;
                         margin: 0 !important;
-                        line-height: 1.2 !important;
                         height: auto !important;
-                    }
-                    #print-area .identitas-table {
-                        margin-bottom: 12px !important;
                     }
                     #print-area .report-table th,
                     #print-area .report-table td {
@@ -309,28 +307,28 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
             <button type="button" className="print-tools no-print" onClick={() => window.print()}>
                 Cetak / Simpan PDF
             </button>
-            <main id="print-area" className="print-document report-print-document">
+            <main id="print-area" className="report-print-document" style={baseTextStyle}>
                 {reports.length === 0 ? (
-                    <article className="report-sheet">
-                        <p>Tidak ada siswa aktif pada kelas ini.</p>
+                    <article className="report-sheet" style={baseTextStyle}>
+                        <p style={baseTextStyle}>Tidak ada siswa aktif pada kelas ini.</p>
                     </article>
                 ) : reports.map((report) => (
-                    <article className="report-sheet report-print-page" key={report.siswa_id}>
-                        <header className="report-header">
-                            <div className="report-title">LAPORAN NILAI KEPESANTRENAN PESERTA DIDIK</div>
-                            <div className="report-title">SMK AL MU&apos;ALLIM KESUGIHAN</div>
-                            <div className="report-subtitle">&quot;Berbasis Pesantren dan Digital&quot;</div>
+                    <article className="report-sheet report-print-page" key={report.siswa_id} style={baseTextStyle}>
+                        <header className="report-header" style={{ ...baseTextStyle, marginBottom: '4mm', textAlign: 'center' }}>
+                            <div className="report-title" style={{ ...baseTextStyle, fontSize: '13pt', fontWeight: 700 }}>LAPORAN NILAI KEPESANTRENAN PESERTA DIDIK</div>
+                            <div className="report-title" style={{ ...baseTextStyle, fontSize: '13pt', fontWeight: 700 }}>SMK AL MU&apos;ALLIM KESUGIHAN</div>
+                            <div className="report-subtitle" style={{ ...baseTextStyle, fontSize: '12pt', fontStyle: 'italic', fontWeight: 700 }}>&quot;Berbasis Pesantren dan Digital&quot;</div>
                         </header>
 
-                        <table className="identity-table identitas-table w-full border-collapse mb-3">
+                        <table className="identity-table identitas-table" style={{ ...tableStyle, marginBottom: '4mm' }}>
                             <colgroup>
                                 <col style={{ width: '58%' }} />
                                 <col style={{ width: '42%' }} />
                             </colgroup>
                             <tbody>
                                 <tr>
-                                    <td>
-                                        <table className="identity-fields">
+                                    <td style={cellStyle}>
+                                        <table className="identity-fields" style={tableStyle}>
                                             <colgroup>
                                                 <col style={{ width: '135px' }} />
                                                 <col style={{ width: '12px' }} />
@@ -338,25 +336,25 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                                             </colgroup>
                                             <tbody>
                                                 <tr>
-                                                    <td className="identity-label-left">Nama Peserta Didik</td>
-                                                    <td className="identity-colon">:</td>
-                                                    <td className="identity-name">{report.nama_lengkap}</td>
+                                                    <td className="identity-label-left" style={cellStyle}>Nama Peserta Didik</td>
+                                                    <td className="identity-colon" style={cellStyle}>:</td>
+                                                    <td className="identity-name" style={cellStyle}>{report.nama_lengkap}</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="identity-label-left">NISN</td>
-                                                    <td className="identity-colon">:</td>
-                                                    <td>{report.nisn || '-'}</td>
+                                                    <td className="identity-label-left" style={cellStyle}>NISN</td>
+                                                    <td className="identity-colon" style={cellStyle}>:</td>
+                                                    <td style={cellStyle}>{report.nisn || '-'}</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="identity-label-left">Kelas</td>
-                                                    <td className="identity-colon">:</td>
-                                                    <td>{report.nama_kelas}</td>
+                                                    <td className="identity-label-left" style={cellStyle}>Kelas</td>
+                                                    <td className="identity-colon" style={cellStyle}>:</td>
+                                                    <td style={cellStyle}>{report.nama_kelas}</td>
                                                 </tr>
                                             </tbody>
                                         </table>
                                     </td>
-                                    <td>
-                                        <table className="identity-fields">
+                                    <td style={cellStyle}>
+                                        <table className="identity-fields" style={tableStyle}>
                                             <colgroup>
                                                 <col style={{ width: '95px' }} />
                                                 <col style={{ width: '12px' }} />
@@ -364,14 +362,14 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                                             </colgroup>
                                             <tbody>
                                                 <tr>
-                                                    <td className="identity-label-right">Semester</td>
-                                                    <td className="identity-colon">:</td>
-                                                    <td>{formatSemester(report.semester)}</td>
+                                                    <td className="identity-label-right" style={cellStyle}>Semester</td>
+                                                    <td className="identity-colon" style={cellStyle}>:</td>
+                                                    <td style={cellStyle}>{formatSemester(report.semester)}</td>
                                                 </tr>
                                                 <tr>
-                                                    <td className="identity-label-right">Tahun Ajaran</td>
-                                                    <td className="identity-colon">:</td>
-                                                    <td>{report.tahun_ajaran}</td>
+                                                    <td className="identity-label-right" style={cellStyle}>Tahun Ajaran</td>
+                                                    <td className="identity-colon" style={cellStyle}>:</td>
+                                                    <td style={cellStyle}>{report.tahun_ajaran}</td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -380,7 +378,7 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                             </tbody>
                         </table>
 
-                        <table className="report-table score-table">
+                        <table className="report-table score-table" style={{ ...tableStyle, marginBottom: '4mm' }}>
                             <colgroup>
                                 <col style={{ width: '6%' }} />
                                 <col style={{ width: '34%' }} />
@@ -390,35 +388,35 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                             </colgroup>
                             <thead>
                                 <tr>
-                                    <th rowSpan="2">No.</th>
-                                    <th rowSpan="2">Mata Pelajaran</th>
-                                    <th rowSpan="2">KKM</th>
-                                    <th colSpan="2">Nilai Kepesantrenan</th>
+                                    <th rowSpan="2" style={cellStyle}>No.</th>
+                                    <th rowSpan="2" style={cellStyle}>Mata Pelajaran</th>
+                                    <th rowSpan="2" style={cellStyle}>KKM</th>
+                                    <th colSpan="2" style={cellStyle}>Nilai Kepesantrenan</th>
                                 </tr>
                                 <tr>
-                                    <th>Angka</th>
-                                    <th>Huruf</th>
+                                    <th style={cellStyle}>Angka</th>
+                                    <th style={cellStyle}>Huruf</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {report.mata_pelajaran.map((subject, subjectIndex) => (
                                     <tr key={`${subject.nama_mapel}-${subjectIndex}`}>
-                                        <td className="center">{subjectIndex + 1}</td>
-                                        <td className="subject-name">{subject.nama_mapel}</td>
-                                        <td className="center">{subject.kkm}</td>
-                                        <td className="center">{subject.nilai ?? '-'}</td>
-                                        <td className="score-word">{subject.huruf || '-'}</td>
+                                        <td className="center" style={cellStyle}>{subjectIndex + 1}</td>
+                                        <td className="subject-name" style={cellStyle}>{subject.nama_mapel}</td>
+                                        <td className="center" style={cellStyle}>{subject.kkm}</td>
+                                        <td className="center" style={cellStyle}>{subject.nilai ?? '-'}</td>
+                                        <td className="score-word" style={cellStyle}>{subject.huruf || '-'}</td>
                                     </tr>
                                 ))}
                                 {report.mata_pelajaran.length === 0 && (
                                     <tr>
-                                        <td colSpan="5" className="center">Belum ada mata pelajaran untuk tingkat ini.</td>
+                                        <td colSpan="5" className="center" style={cellStyle}>Belum ada mata pelajaran untuk tingkat ini.</td>
                                     </tr>
                                 )}
                             </tbody>
                         </table>
 
-                        <table className="report-table development-table">
+                        <table className="report-table development-table" style={{ ...tableStyle, marginBottom: '4mm' }}>
                             <colgroup>
                                 <col style={{ width: '6%' }} />
                                 <col style={{ width: '44%' }} />
@@ -427,63 +425,63 @@ export default function RaporPrint({ reports = [], tanggalCetak, kepalaSekolah, 
                             </colgroup>
                             <thead>
                                 <tr>
-                                    <th>No.</th>
-                                    <th>Kegiatan Pengembangan Diri</th>
-                                    <th>Predikat</th>
-                                    <th>Keterangan</th>
+                                    <th style={cellStyle}>No.</th>
+                                    <th style={cellStyle}>Kegiatan Pengembangan Diri</th>
+                                    <th style={cellStyle}>Predikat</th>
+                                    <th style={cellStyle}>Keterangan</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {report.sholat.map((activity, activityIndex) => (
                                     <tr key={activity.nama}>
-                                        <td className="center">{activityIndex + 1}</td>
-                                        <td className="development-name">{activity.nama}</td>
-                                        <td className="grade">{activity.predikat}</td>
-                                        <td className="center">{activity.keterangan}</td>
+                                        <td className="center" style={cellStyle}>{activityIndex + 1}</td>
+                                        <td className="development-name" style={cellStyle}>{activity.nama}</td>
+                                        <td className="grade" style={cellStyle}>{activity.predikat}</td>
+                                        <td className="center" style={cellStyle}>{activity.keterangan}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
 
-                        <table className="report-table description-table">
+                        <table className="report-table description-table" style={{ ...tableStyle, marginBottom: '4mm' }}>
                             <colgroup>
                                 <col style={{ width: '22%' }} />
                                 <col style={{ width: '78%' }} />
                             </colgroup>
                             <thead>
-                                <tr><th colSpan="2">Akhlak dan Kepribadian</th></tr>
+                                <tr><th colSpan="2" style={cellStyle}>Akhlak dan Kepribadian</th></tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td className="description-label">Akhlak</td>
-                                    <td className="description-text">{report.akhlak}</td>
+                                    <td className="description-label" style={cellStyle}>Akhlak</td>
+                                    <td className="description-text" style={cellStyle}>{report.akhlak}</td>
                                 </tr>
                                 <tr>
-                                    <td className="description-label">Kepribadian</td>
-                                    <td className="description-text">{report.kepribadian}</td>
+                                    <td className="description-label" style={cellStyle}>Kepribadian</td>
+                                    <td className="description-text" style={cellStyle}>{report.kepribadian}</td>
                                 </tr>
                             </tbody>
                         </table>
 
-                        <section className="signature-area">
+                        <section className="signature-area" style={{ ...baseTextStyle, marginTop: '4mm' }}>
                             <div className="signature-top">
                                 <div className="signature-parent">
                                     <div>Orang Tua / Wali,</div>
-                                    <div className="signature-space" />
+                                    <div className="signature-space" style={{ height: '16mm' }} />
                                     <div>........................................</div>
                                 </div>
                                 <div className="signature-teacher">
                                     <div>{`Kesugihan, ${tanggalCetak}`}</div>
                                     <div>Wali Kelas,</div>
-                                    <div className="signature-space" />
+                                    <div className="signature-space" style={{ height: '16mm' }} />
                                     <div className="signature-name">{report.wali_kelas || '-'}</div>
                                     <div>NIKY. {report.wali_niky || '-'}</div>
                                 </div>
                             </div>
-                            <div className="signature-principal">
+                            <div className="signature-principal" style={{ ...baseTextStyle, marginTop: '4mm', textAlign: 'center' }}>
                                 <div>Mengetahui,</div>
                                 <div>Kepala Sekolah</div>
-                                <div className="signature-space" />
+                                <div className="signature-space" style={{ height: '16mm' }} />
                                 <div className="signature-name">{kepalaSekolah}</div>
                                 <div>NIKY : {nikyKepalaSekolah}</div>
                             </div>
