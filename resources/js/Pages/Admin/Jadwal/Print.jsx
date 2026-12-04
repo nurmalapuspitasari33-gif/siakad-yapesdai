@@ -544,9 +544,9 @@ export default function JadwalPrint({
                     box-sizing: border-box;
                     display: flex;
                     flex-direction: column;
-                    height: 283mm;
+                    min-height: 283mm;
                     margin: 0 auto 18px;
-                    overflow: hidden;
+                    overflow: visible;
                     padding: 0;
                     width: 194mm;
                 }
@@ -565,7 +565,7 @@ export default function JadwalPrint({
                 .print-table {
                     border-collapse: collapse;
                     color: #000;
-                    flex: 0 1 auto;
+                    flex: 0 0 auto;
                     font-size: 6.5pt;
                     table-layout: fixed;
                     width: 100%;
@@ -637,7 +637,7 @@ export default function JadwalPrint({
                 .subject-column { width: 13%; }
                 .class-jp-column { width: ${Math.max(3, 50 / Math.max(kelas.length, 1))}%; }
                 .sum-column, .teacher-total-column { width: 6%; }
-                .assignments-table .class-heading { font-size: 5.3pt; height: 17mm; }
+                .assignments-table .class-heading { font-size: 5.3pt; height: auto; }
                 .numeric-cell { white-space: nowrap; }
                 .total-row th { background: #e2e8f0 !important; font-weight: 700; }
                 .assignment-footer { justify-content: flex-end; }
@@ -646,12 +646,28 @@ export default function JadwalPrint({
                     .schedule-print-root { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
                     .print-page {
                         display: flex !important;
-                        height: 285mm !important;
+                        height: auto !important;
+                        min-height: 285mm !important;
                         margin: 0 !important;
                         overflow: visible !important;
                         width: 100% !important;
                     }
-                    .timetable { table-layout: fixed; width: 100%; }
+                    .schedule-print-root .print-table {
+                        min-width: 0 !important;
+                        width: 100% !important;
+                        table-layout: fixed !important;
+                    }
+                    .schedule-print-root .print-table th,
+                    .schedule-print-root .print-table td {
+                        box-sizing: border-box;
+                        border: 1px solid #000 !important;
+                        font-size: 6.5pt !important;
+                        line-height: 1 !important;
+                        padding: 0.15mm 0.2mm !important;
+                        text-align: center !important;
+                        vertical-align: middle !important;
+                    }
+                    .timetable { table-layout: fixed !important; width: 100% !important; }
                     .day-column { width: 20px; }
                     .time-column { width: 54px; }
                     .period-column { width: 24px; }
@@ -662,16 +678,48 @@ export default function JadwalPrint({
                     .timetable .subject-cell {
                         font-size: 6.5pt;
                         line-height: 1.15;
-                        padding: 1.5px 1px;
+                        padding: 0.15mm 0.2mm;
                         text-align: center;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 12px; }
-                    .timetable .activity-row { height: 10px; }
-                    .activity-row td { font-size: 6pt; }
+                    .timetable .class-heading {
+                        letter-spacing: 0 !important;
+                        white-space: normal !important;
+                        overflow-wrap: anywhere;
+                    }
+                    .timetable tbody tr:not(.activity-row) { height: 13px !important; }
+                    .timetable .activity-row { height: 8px !important; }
+                    .schedule-entry,
+                    .schedule-entry strong,
+                    .schedule-entry span {
+                        font-size: 6.5pt !important;
+                        line-height: 0.8 !important;
+                    }
+                    .activity-row td {
+                        font-size: 6pt !important;
+                        line-height: 1 !important;
+                        padding: 0 !important;
+                    }
                     .print-title { margin-bottom: 1mm; }
                     .print-footer { padding-top: 1mm; }
                     .print-area * { opacity: 1 !important; visibility: visible !important; position: static !important; }
                     .print-area > .print-page { width: 100% !important; }
+                    .assignments-table th,
+                    .assignments-table td {
+                        font-size: 5.5pt !important;
+                        line-height: 1.05 !important;
+                        padding: 0.2mm 0.15mm !important;
+                    }
+                    .assignments-table .class-heading {
+                        font-size: 4.8pt !important;
+                        height: auto !important;
+                        line-height: 1 !important;
+                        padding: 0.5mm 0.2mm !important;
+                        white-space: normal !important;
+                    }
+                    .assignments-table tbody tr {
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                    }
                     .print-page {
                         break-after: page;
                         page-break-after: always;
