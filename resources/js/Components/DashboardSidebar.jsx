@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const iconNames = {
     dashboard: 'dashboard',
@@ -36,6 +36,18 @@ const iconNames = {
     'pengaturan-akun': 'settings',
     'formulir-spmb': 'document',
     'tagihan-sekolah': 'credit-card',
+};
+
+const groupIconNames = {
+    'Data Master': 'grid',
+    'Data Guru': 'users',
+    'Data Siswa': 'users',
+    'Akademik & Ujian': 'calendar',
+    'SPMB & PPDB': 'document',
+    'Laporan & Pengaturan': 'document',
+    'Bimbingan Konseling': 'book',
+    Ekstrakurikuler: 'star',
+    'Praktik Kerja Lapangan': 'award',
 };
 
 function NavigationIcon({ name, className = 'h-5 w-5' }) {
@@ -116,6 +128,22 @@ export default function DashboardSidebar({
         activeGroupTitle ? [activeGroupTitle] : [],
     ));
     const [tooltip, setTooltip] = useState(null);
+    const tooltipDismissTimeout = useRef(null);
+
+    const cancelTooltipDismiss = () => {
+        if (tooltipDismissTimeout.current) {
+            window.clearTimeout(tooltipDismissTimeout.current);
+            tooltipDismissTimeout.current = null;
+        }
+    };
+
+    const scheduleTooltipDismiss = () => {
+        cancelTooltipDismiss();
+        tooltipDismissTimeout.current = window.setTimeout(() => {
+            setTooltip(null);
+            tooltipDismissTimeout.current = null;
+        }, 250);
+    };
 
     useEffect(() => {
         if (activeGroupTitle) {
@@ -123,23 +151,48 @@ export default function DashboardSidebar({
         }
     }, [activeGroupTitle]);
 
-    const showTooltip = (event, item, groupTitle) => {
+    useEffect(() => () => {
+        if (tooltipDismissTimeout.current) {
+            window.clearTimeout(tooltipDismissTimeout.current);
+        }
+    }, []);
+
+    const showTooltip = (event, item) => {
         if (!isSidebarCollapsed || !window.matchMedia('(min-width: 1024px)').matches) {
             return;
         }
 
+        cancelTooltipDismiss();
         const bounds = event.currentTarget.getBoundingClientRect();
         setTooltip({
             id: item.id,
             label: item.label,
-            groupTitle,
             badge: item.badge,
             children: item.children ?? [],
-            top: bounds.top + bounds.height / 2,
+            top: Math.min(Math.max(bounds.top + bounds.height / 2, 24), window.innerHeight - 24),
+            left: bounds.right + 8,
         });
     };
 
-    const renderNavigationItem = (item, groupTitle) => {
+    const showGroupFlyout = (event, group) => {
+        if (!isSidebarCollapsed || !window.matchMedia('(min-width: 1024px)').matches) {
+            return;
+        }
+
+        cancelTooltipDismiss();
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const flyoutHeight = Math.min(48 + group.items.length * 44, window.innerHeight - 32);
+        setTooltip({
+            id: `group-${group.title}`,
+            label: group.title,
+            children: group.items,
+            flyout: true,
+            top: Math.min(Math.max(bounds.top, 16), Math.max(16, window.innerHeight - flyoutHeight - 16)),
+            left: bounds.right + 8,
+        });
+    };
+
+    const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
         const isAccountItem = item.id === 'pengaturan-akun';
         const iconName = iconNames[item.id] ?? 'grid';
@@ -175,10 +228,10 @@ export default function DashboardSidebar({
         const linkProps = {
             href: item.href,
             onClick: onClose,
-            onMouseEnter: (event) => showTooltip(event, item, groupTitle),
-            onMouseLeave: () => setTooltip(null),
-            onFocus: (event) => showTooltip(event, item, groupTitle),
-            onBlur: () => setTooltip(null),
+            onMouseEnter: (event) => showTooltip(event, item),
+            onMouseLeave: scheduleTooltipDismiss,
+            onFocus: (event) => showTooltip(event, item),
+            onBlur: scheduleTooltipDismiss,
             'aria-current': isActive ? (item.isRoute ? 'page' : 'location') : undefined,
             'aria-label': isSidebarCollapsed ? item.label : undefined,
             className,
@@ -210,9 +263,34 @@ export default function DashboardSidebar({
 
     const renderCollapsedNavigation = () => (
         <nav className="flex flex-col gap-1" aria-label="Navigasi dasbor">
-            {navigationGroups.flatMap((group) => group.items.map((item) => (
-                <div key={item.id}>{renderNavigationItem(item, group.title)}</div>
-            )))}
+            {navigationGroups.flatMap((group) => [
+                ...(group.title === 'Utama' ? [] : [
+                    <button
+                        key={`group-${group.title}`}
+                        type="button"
+                        aria-label={group.title}
+                        aria-expanded={tooltip?.id === `group-${group.title}`}
+                        onClick={(event) => {
+                            if (tooltip?.id === `group-${group.title}`) {
+                                cancelTooltipDismiss();
+                                setTooltip(null);
+                            } else {
+                                showGroupFlyout(event, group);
+                            }
+                        }}
+                        onMouseEnter={(event) => showGroupFlyout(event, group)}
+                        onMouseLeave={scheduleTooltipDismiss}
+                        onFocus={(event) => showGroupFlyout(event, group)}
+                        onBlur={scheduleTooltipDismiss}
+                        className="group/item relative flex min-h-11 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-brand-gold active:scale-95"
+                    >
+                        <NavigationIcon name={groupIconNames[group.title] ?? 'layers'} />
+                    </button>,
+                ]),
+                ...group.items.map((item) => (
+                    <div key={item.id}>{renderNavigationItem(item)}</div>
+                )),
+            ])}
         </nav>
     );
 
@@ -228,7 +306,7 @@ export default function DashboardSidebar({
                             <p className="mb-1 overflow-hidden whitespace-nowrap px-3 text-xs font-semibold uppercase tracking-wider text-white/50">
                                 {group.title}
                             </p>
-                            {group.items.map((item) => renderNavigationItem(item, group.title))}
+                            {group.items.map((item) => renderNavigationItem(item))}
                         </div>
                     );
                 }
@@ -266,7 +344,7 @@ export default function DashboardSidebar({
                         <div className={`grid transition-[grid-template-rows] duration-[250ms] ease-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                             <div className="min-h-0 overflow-hidden">
                                 <div className="flex flex-col gap-1 pt-1">
-                                    {group.items.map((item) => renderNavigationItem(item, group.title))}
+                                    {group.items.map((item) => renderNavigationItem(item))}
                                 </div>
                             </div>
                         </div>
@@ -336,16 +414,16 @@ export default function DashboardSidebar({
             </div>
 
             <div className={`mt-4 flex flex-col gap-1 border-t border-white/10 pt-3 ${isSidebarCollapsed ? 'lg:items-center lg:gap-1' : ''}`}>
-                {accountItem && renderNavigationItem(accountItem, 'Pengaturan & Akun')}
+                {accountItem && renderNavigationItem(accountItem)}
                 <Link
                     href={route('logout')}
                     method="post"
                     as="button"
                     onClick={onClose}
-                    onMouseEnter={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' }, 'Pengaturan & Akun')}
-                    onMouseLeave={() => setTooltip(null)}
-                    onFocus={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' }, 'Pengaturan & Akun')}
-                    onBlur={() => setTooltip(null)}
+                    onMouseEnter={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' })}
+                    onMouseLeave={scheduleTooltipDismiss}
+                    onFocus={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' })}
+                    onBlur={scheduleTooltipDismiss}
                     aria-label="Keluar"
                     className={`group/item relative flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold text-rose-200 transition duration-150 hover:bg-rose-500/15 hover:text-rose-100 active:scale-95 ${
                         isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
@@ -363,8 +441,8 @@ export default function DashboardSidebar({
 
                 <div
                     className={`mt-1 flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}
-                    onMouseEnter={(event) => showTooltip(event, profileTooltip, 'Akun Pengguna')}
-                    onMouseLeave={() => setTooltip(null)}
+                    onMouseEnter={(event) => showTooltip(event, profileTooltip)}
+                    onMouseLeave={scheduleTooltipDismiss}
                 >
                     {user.avatar ? (
                         <img src={user.avatar} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/20 object-cover" />
@@ -380,32 +458,56 @@ export default function DashboardSidebar({
                         <span className="block truncate text-[10px] text-white/60">{user.email ?? ''}</span>
                     </span>
                 </div>
-
-                <div className={`mt-3 rounded-xl border border-white/15 bg-white/10 p-3 text-white/85 shadow-sm backdrop-blur-md ${
-                    isSidebarCollapsed ? 'block lg:hidden' : 'block'
-                }`}>
-                    <p className="text-xs font-semibold text-brand-gold">Butuh bantuan?</p>
-                    <p className="mt-1 text-[11px] leading-4 text-white/70">
-                        Hubungi administrator sekolah untuk bantuan akses.
-                    </p>
-                </div>
             </div>
 
             {isSidebarCollapsed && tooltip && typeof document !== 'undefined' && createPortal(
                 <div
-                    role="tooltip"
-                    className="animate-dashboard-tooltip-enter fixed z-[70] flex max-w-[min(20rem,calc(100vw-6rem))] -translate-y-1/2 flex-col gap-1 rounded-full border border-slate-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 shadow-lg"
-                    style={{ left: 76, top: tooltip.top }}
+                    role={tooltip.flyout ? 'menu' : 'tooltip'}
+                    onMouseEnter={cancelTooltipDismiss}
+                    onMouseLeave={scheduleTooltipDismiss}
+                    onFocus={cancelTooltipDismiss}
+                    onBlur={scheduleTooltipDismiss}
+                    className={`fixed z-[70] ${
+                        tooltip.flyout
+                            ? 'animate-dashboard-flyout-enter max-h-[calc(100vh_-_2rem)] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/95 p-2 text-white shadow-xl backdrop-blur-md'
+                            : 'animate-dashboard-tooltip-enter -translate-y-1/2 whitespace-nowrap rounded-full bg-slate-900/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg'
+                    }`}
+                    style={{ left: tooltip.left, top: tooltip.top }}
                 >
-                    {tooltip.groupTitle && (
-                        <span className="text-[9px] uppercase tracking-wide text-slate-500">{tooltip.groupTitle}</span>
-                    )}
-                    <span>{tooltip.label}</span>
-                    {tooltip.badge && <span className="text-[10px] font-medium text-slate-500">{tooltip.badge}</span>}
-                    {tooltip.children.length > 0 && (
-                        <span className="flex flex-col gap-1 border-t border-slate-100 pt-1 font-medium">
-                            {tooltip.children.map((child) => <span key={child.id}>{child.label}</span>)}
-                        </span>
+                    {tooltip.flyout ? (
+                        <>
+                            <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white/50">{tooltip.label}</p>
+                            <div className="flex flex-col gap-1">
+                                {tooltip.children.map((child) => (
+                                    <Link
+                                        key={child.id}
+                                        href={child.href}
+                                        prefetch
+                                        role="menuitem"
+                                        aria-current={child.active ? 'page' : undefined}
+                                        onClick={() => {
+                                            cancelTooltipDismiss();
+                                            setTooltip(null);
+                                            onClose?.();
+                                        }}
+                                        onFocus={cancelTooltipDismiss}
+                                        onBlur={scheduleTooltipDismiss}
+                                        className={`flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                                            child.active ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
+                                        }`}
+                                    >
+                                        <NavigationIcon name={iconNames[child.id] ?? 'grid'} className="h-4 w-4 shrink-0" />
+                                        <span className="min-w-0 flex-1 truncate">{child.label}</span>
+                                        {child.badge && <span className="max-w-16 truncate text-[10px] text-brand-gold">{child.badge}</span>}
+                                    </Link>
+                                ))}
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <span>{tooltip.label}</span>
+                            {tooltip.badge && <span className="text-[10px] font-medium text-white/70">{tooltip.badge}</span>}
+                        </>
                     )}
                 </div>,
                 document.body,
