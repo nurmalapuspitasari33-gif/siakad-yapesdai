@@ -40,8 +40,8 @@ const BREAK_SAFE_PERIOD_RANGES = {
 };
 
 const ABBREVIATIONS = [
-    { code: 'PAIBP', abbreviation: 'PAIBP', names: ['pendidikan agama islam', 'pendidikan agama dan budi pekerti'] },
-    { code: 'BTQ', abbreviation: 'BTQ', names: ['baca tulis al quran', 'baca tulis qur an'] },
+    { code: 'PAIBP', abbreviation: 'PAIBP', names: ['pendidikan agama islam', 'pendidikan agama dan budi pekerti', 'paibp'] },
+    { code: 'BTQ', abbreviation: 'BTQ', names: ['baca tulis', 'btq'] },
     { code: 'NAHWU', abbreviation: 'NAHWU', names: ['nahwu'] },
     { code: 'FIQIH', abbreviation: 'FIQIH', names: ['fiqih', 'fikih'] },
     { code: 'NU', abbreviation: 'NU', names: ['ke nu an', 'aswaja'] },
@@ -51,14 +51,14 @@ const ABBREVIATIONS = [
     { code: 'BJW', abbreviation: 'B.JW', names: ['bahasa jawa'] },
     { code: 'MTK', abbreviation: 'MTK', names: ['matematika'] },
     { code: 'SJRH', abbreviation: 'SJRH', names: ['sejarah'] },
-    { code: 'PJOK', abbreviation: 'PJOK', names: ['pendidikan jasmani', 'olahraga dan kesehatan'] },
+    { code: 'PJOK', abbreviation: 'PJOK', names: ['jasmani', 'pjok', 'olahraga dan kesehatan'] },
     { code: 'SRUPA', abbreviation: 'S.RUPA', names: ['seni rupa'] },
-    { code: 'BK', abbreviation: 'BK', names: ['bimbingan konseling', 'bimbingan dan konseling'] },
+    { code: 'BK', abbreviation: 'BK', names: ['bimbingan', 'bk'] },
     { code: 'INFOR', abbreviation: 'INFOR', names: ['informatika'] },
-    { code: 'KKA', abbreviation: 'KKA', names: ['koding dan kecerdasan artifisial'] },
-    { code: 'PIPAS', abbreviation: 'PIPAS', names: ['pipas', 'projek ilmu pengetahuan alam dan sosial'] },
-    { code: 'DDAKL', abbreviation: 'DDAKL', names: ['dasar dasar akuntansi dan keuangan lembaga'] },
-    { code: 'DDTF', abbreviation: 'DDTF', names: ['dasar dasar teknik fabrikasi'] },
+    { code: 'KKA', abbreviation: 'KKA', names: ['koding', 'kka'] },
+    { code: 'PIPAS', abbreviation: 'PIPAS', names: ['pipas', 'projek ilmu'] },
+    { code: 'DDAKL', abbreviation: 'DDAKL', names: ['dasar dasar akl', 'akuntansi dan keuangan lembaga'] },
+    { code: 'DDTF', abbreviation: 'DDTF', names: ['dasar dasar teknologi farmasi', 'dasar dasar teknik fabrikasi'] },
     { code: 'DDTO', abbreviation: 'DDTO', names: ['dasar dasar teknik otomotif'] },
     { code: 'AK', abbreviation: 'AK', names: ['akuntansi'] },
     { code: 'BISDIG', abbreviation: 'BISDIG', names: ['bisnis digital'] },
@@ -67,7 +67,7 @@ const ABBREVIATIONS = [
     { code: 'TKR', abbreviation: 'TKR', names: ['teknik kendaraan ringan'] },
     { code: 'TSM', abbreviation: 'TSM', names: ['teknik sepeda motor'] },
     { code: 'TLAS', abbreviation: 'T.LAS', names: ['teknik pengelasan'] },
-    { code: 'KIK', abbreviation: 'KIK', names: ['kimia industri'] },
+    { code: 'KIK', abbreviation: 'KIK', names: ['kreativitas inovasi', 'kik', 'kimia industri'] },
 ];
 
 function normalizeText(value) {
@@ -268,7 +268,7 @@ function ClassHeaders({ classes, placeholder = 'KELAS' }) {
 
 function PrintToolbar() {
     return (
-        <div className="print-toolbar">
+        <div className="print-toolbar no-print">
             <button type="button" onClick={() => window.print()}>
                 Cetak / Simpan PDF
             </button>
@@ -292,7 +292,12 @@ function TimetablePage({ classes, scheduleGrid }) {
                     <col className="day-column" />
                     <col className="time-column" />
                     <col className="period-column" />
-                    {classes.map((kelas) => <col key={kelas.id} />)}
+                    {classes.map((kelas) => (
+                        <col
+                            key={kelas.id}
+                            style={{ width: `calc((100% - 98px) / ${Math.max(classes.length, 1)})` }}
+                        />
+                    ))}
                     {classes.length === 0 && <col />}
                 </colgroup>
                 <thead>
@@ -507,10 +512,10 @@ export default function JadwalPrint({
     }, [tahunAjaran]);
 
     return (
-        <div className="schedule-print-root">
+        <div className="schedule-print-root print-area">
             <Head title="Cetak Jadwal Pelajaran" />
             <style>{`
-                @page { size: A4 portrait; margin: 7mm 8mm; }
+                @page { size: A4 portrait; margin: 6mm; }
                 .schedule-print-root {
                     background: #e2e8f0;
                     color: #000;
@@ -583,9 +588,9 @@ export default function JadwalPrint({
                     padding-top: 0.1mm;
                 }
                 .day-column { width: 5mm; }
-                .time-column { width: 15mm; }
-                .period-column { width: 7mm; }
-                .timetable .class-heading { font-size: 5.7pt; }
+                .time-column { width: 54px; }
+                .period-column { width: 24px; }
+                .timetable .class-heading { font-size: 6.5pt; }
                 .day-name {
                     font-size: 6pt;
                     font-weight: 700;
@@ -637,22 +642,44 @@ export default function JadwalPrint({
                 .total-row th { background: #e2e8f0 !important; font-weight: 700; }
                 .assignment-footer { justify-content: flex-end; }
                 @media print {
-                    html, body, #app { background: #fff !important; margin: 0 !important; min-height: 0 !important; }
-                    .schedule-print-root { background: #fff !important; min-height: 0; padding: 0; }
-                    .print-toolbar { display: none !important; }
+                    html, body, #app { height: auto !important; overflow: visible !important; background: #fff !important; margin: 0 !important; min-height: 0 !important; }
+                    .schedule-print-root { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+                    .print-page {
+                        display: flex !important;
+                        height: 285mm !important;
+                        margin: 0 !important;
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .timetable { table-layout: fixed; width: 100%; }
+                    .day-column { width: 20px; }
+                    .time-column { width: 54px; }
+                    .period-column { width: 24px; }
+                    .day-name { font-size: 6.5pt; white-space: nowrap; }
+                    .time-cell { font-size: 6pt; white-space: nowrap; text-align: center; }
+                    .period-cell { font-size: 6.5pt; text-align: center; }
+                    .timetable .class-heading,
+                    .timetable .subject-cell {
+                        font-size: 6.5pt;
+                        line-height: 1.15;
+                        padding: 1.5px 1px;
+                        text-align: center;
+                    }
+                    .timetable tbody tr:not(.activity-row) { height: 12px; }
+                    .timetable .activity-row { height: 10px; }
+                    .activity-row td { font-size: 6pt; }
+                    .print-title { margin-bottom: 1mm; }
+                    .print-footer { padding-top: 1mm; }
+                    .print-area * { opacity: 1 !important; visibility: visible !important; position: static !important; }
+                    .print-area > .print-page { width: 100% !important; }
                     .print-page {
                         break-after: page;
-                        height: 283mm;
-                        margin: 0;
-                        overflow: hidden;
                         page-break-after: always;
-                        width: 194mm;
                     }
                     .assignments-page {
-                        break-before: page;
+                        break-before: auto;
                         break-after: auto;
                         page-break-after: auto;
-                        page-break-before: always;
                     }
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                 }

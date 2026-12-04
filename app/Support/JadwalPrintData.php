@@ -50,7 +50,6 @@ class JadwalPrintData
             ];
         }
 
-        $kelas = self::sortClasses($tahunAjaran->kelas()->get(['id', 'nama_kelas', 'tingkat']));
         $tugasMengajars = TugasMengajar::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
             ->with([
@@ -58,6 +57,26 @@ class JadwalPrintData
                 'mataPelajaran:id,kode_mapel,nama_mapel',
             ])
             ->get();
+        $jadwalModels = Jadwal::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap,kode_guru',
+                'mataPelajaran:id,kode_mapel,nama_mapel',
+            ])
+            ->orderByRaw("CASE hari WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
+            ->orderBy('jam_mulai')
+            ->get();
+        $kelasIds = $tugasMengajars
+            ->pluck('kelas_id')
+            ->merge($jadwalModels->pluck('kelas_id'))
+            ->unique()
+            ->values();
+        $kelas = self::sortClasses(
+            $tahunAjaran->kelas()
+                ->whereIn('id', $kelasIds)
+                ->get(['id', 'nama_kelas', 'tingkat']),
+        );
         $totalJpPerKelas = array_fill_keys($kelas->pluck('id')->all(), 0);
         $guruGroups = $tugasMengajars
             ->groupBy('guru_id')
@@ -113,16 +132,7 @@ class JadwalPrintData
             })
             ->values();
 
-        $jadwals = Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaran->id)
-            ->with([
-                'kelas:id,nama_kelas',
-                'guru:id,nama_lengkap,kode_guru',
-                'mataPelajaran:id,kode_mapel,nama_mapel',
-            ])
-            ->orderByRaw("CASE hari WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
-            ->orderBy('jam_mulai')
-            ->get()
+        $jadwals = $jadwalModels
             ->map(function (Jadwal $jadwal): array {
                 $periodIndex = array_search(
                     substr((string) $jadwal->jam_mulai, 0, 5),

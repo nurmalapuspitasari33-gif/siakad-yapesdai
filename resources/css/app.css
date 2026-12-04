@@ -303,7 +303,9 @@
     html,
     body,
     #app {
+        height: auto !important;
         min-height: 0 !important;
+        overflow: visible !important;
         background: #fff !important;
     }
 
@@ -316,8 +318,11 @@
     }
 
     .print-document,
-    .print-document * {
+    .print-document *,
+    .print-area,
+    .print-area * {
         visibility: visible !important;
+        opacity: 1 !important;
     }
 
     .print-document {
@@ -326,6 +331,23 @@
         top: 0;
         left: 0;
         width: 100%;
+    }
+
+    .print-area {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .print-area * {
+        position: static !important;
+    }
+
+    .no-print {
+        display: none !important;
     }
 
     .report-print-document {

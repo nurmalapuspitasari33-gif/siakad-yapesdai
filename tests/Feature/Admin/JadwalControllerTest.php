@@ -400,6 +400,10 @@ class JadwalControllerTest extends TestCase
 
         foreach ($classes as $index => $kelas) {
             $assignment = $this->createTugasMengajar($tahunAjaran, $kelas, $guruAA, $mapel, 1);
+            if ($kelas->nama_kelas === 'XII TKR 1') {
+                continue;
+            }
+
             $periodIndex = $index % count($periodStarts);
 
             Jadwal::create([
@@ -415,6 +419,11 @@ class JadwalControllerTest extends TestCase
             ]);
         }
 
+        Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'XII AK',
+            'tingkat' => 12,
+        ]);
         $this->createTugasMengajar($tahunAjaran, $classes->first(), $guruA, $mapel, 2);
 
         $tahunAjaranLama = TahunAjaran::create([
@@ -448,7 +457,7 @@ class JadwalControllerTest extends TestCase
                 ->where('tahunAjaran.nama_tahun', '2026/2027')
                 ->where('tahunAjaran.semester', 'ganjil')
                 ->has('kelas', 12)
-                ->has('jadwals', 12)
+                ->has('jadwals', 11)
                 ->has('guruGroups', 2)
                 ->where('kelas.0.nama_kelas', 'X AKL')
                 ->where('kelas.1.nama_kelas', 'X TF')
