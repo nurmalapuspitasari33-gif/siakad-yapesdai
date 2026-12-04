@@ -2,7 +2,7 @@ import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function initialScores(siswas) {
     const capaianKompetensi = siswas.find((siswa) => siswa.nilai?.capaian_kompetensi)?.nilai?.capaian_kompetensi ?? '';
@@ -31,13 +31,6 @@ export default function GuruNilaiIndex({
     const [selectedStudentIds, setSelectedStudentIds] = useState([]);
     const [isImporting, setIsImporting] = useState(false);
     const [importError, setImportError] = useState('');
-    const [fillRange, setFillRange] = useState(null);
-    const fillRangeRef = useRef(null);
-    const finishFillRef = useRef(() => {});
-    const extendFillRef = useRef(() => {});
-    const startAutoScrollRef = useRef(() => {});
-    const autoScrollFrameRef = useRef(null);
-    const pointerPositionRef = useRef({ x: 0, y: 0 });
     const form = useForm({
         kelas_id: filters?.kelas_id ?? '',
         mapel_id: filters?.mapel_id ?? '',
@@ -93,151 +86,6 @@ export default function GuruNilaiIndex({
             capaian_kompetensi: value,
         })));
     };
-
-    const copyScoreDown = (sourceIndex, targetIndex, key, value) => {
-        if (targetIndex <= sourceIndex) {
-            return;
-        }
-
-        form.setData('nilai', form.data.nilai.map((row, rowIndex) =>
-            rowIndex > sourceIndex && rowIndex <= targetIndex
-                ? { ...row, [key]: value }
-                : row,
-        ));
-    };
-
-    const startFill = (event, index, key) => {
-        event.preventDefault();
-        pointerPositionRef.current = { x: event.clientX, y: event.clientY };
-
-        const fill = {
-            sourceIndex: index,
-            targetIndex: index,
-            key,
-            value: form.data.nilai[index]?.[key] ?? '',
-        };
-
-        fillRangeRef.current = fill;
-        setFillRange(fill);
-        startAutoScrollRef.current();
-    };
-
-    const extendFill = (index, key) => {
-        const currentFill = fillRangeRef.current;
-
-        if (!currentFill || currentFill.key !== key) {
-            return;
-        }
-
-        const targetIndex = Math.max(currentFill.sourceIndex, index);
-
-        if (currentFill.targetIndex === targetIndex) {
-            return;
-        }
-
-        const fill = {
-            ...currentFill,
-            targetIndex,
-        };
-
-        fillRangeRef.current = fill;
-        setFillRange(fill);
-    };
-
-    extendFillRef.current = extendFill;
-
-    finishFillRef.current = () => {
-        const currentFill = fillRangeRef.current;
-
-        if (!currentFill) {
-            return;
-        }
-
-        copyScoreDown(
-            currentFill.sourceIndex,
-            currentFill.targetIndex,
-            currentFill.key,
-            currentFill.value,
-        );
-        fillRangeRef.current = null;
-        setFillRange(null);
-    };
-
-    useEffect(() => {
-        const finishFill = () => finishFillRef.current();
-        const trackFillAtPointer = () => {
-            const { x, y } = pointerPositionRef.current;
-            const target = document.elementFromPoint(x, y)
-                ?.closest('[data-fill-index][data-fill-key]');
-
-            if (target) {
-                extendFillRef.current(Number(target.dataset.fillIndex), target.dataset.fillKey);
-            }
-        };
-        const trackFillTarget = (event) => {
-            if (!fillRangeRef.current) {
-                return;
-            }
-
-            pointerPositionRef.current = { x: event.clientX, y: event.clientY };
-            trackFillAtPointer();
-        };
-        const autoScroll = () => {
-            if (!fillRangeRef.current) {
-                autoScrollFrameRef.current = null;
-                return;
-            }
-
-            const { y } = pointerPositionRef.current;
-            const edgeSize = 64;
-            let scrollAmount = 0;
-
-            if (y > window.innerHeight - edgeSize) {
-                scrollAmount = Math.ceil(((y - (window.innerHeight - edgeSize)) / edgeSize) * 16);
-            } else if (y < edgeSize) {
-                scrollAmount = -Math.ceil(((edgeSize - y) / edgeSize) * 16);
-            }
-
-            if (scrollAmount !== 0) {
-                window.scrollBy(0, scrollAmount);
-            }
-
-            trackFillAtPointer();
-            autoScrollFrameRef.current = window.requestAnimationFrame(autoScroll);
-        };
-        const stopAutoScroll = () => {
-            finishFill();
-
-            if (autoScrollFrameRef.current !== null) {
-                window.cancelAnimationFrame(autoScrollFrameRef.current);
-                autoScrollFrameRef.current = null;
-            }
-        };
-
-        startAutoScrollRef.current = () => {
-            if (autoScrollFrameRef.current !== null) {
-                window.cancelAnimationFrame(autoScrollFrameRef.current);
-            }
-
-            autoScrollFrameRef.current = window.requestAnimationFrame(autoScroll);
-        };
-
-        window.addEventListener('pointermove', trackFillTarget);
-        window.addEventListener('pointerup', stopAutoScroll);
-        window.addEventListener('pointercancel', stopAutoScroll);
-        window.addEventListener('blur', stopAutoScroll);
-
-        return () => {
-            window.removeEventListener('pointermove', trackFillTarget);
-            window.removeEventListener('pointerup', stopAutoScroll);
-            window.removeEventListener('pointercancel', stopAutoScroll);
-            window.removeEventListener('blur', stopAutoScroll);
-
-            if (autoScrollFrameRef.current !== null) {
-                window.cancelAnimationFrame(autoScrollFrameRef.current);
-            }
-        };
-    }, []);
 
     const saveGrades = (event) => {
         event.preventDefault();
@@ -426,7 +274,7 @@ export default function GuruNilaiIndex({
                             </button>
                         </section>
 
-                        <form onSubmit={saveGrades} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <form onSubmit={saveGrades} className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                             <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                                 <div>
                                     <h2 className="font-bold text-slate-900">Daftar nilai siswa</h2>
@@ -461,23 +309,28 @@ export default function GuruNilaiIndex({
                                 <InputError message={form.errors['nilai.0.capaian_kompetensi']} className="mt-1" />
                             </div>
                             <div className="w-full overflow-x-auto">
-                                <table className="min-w-full divide-y divide-slate-100 text-left">
+                                <table className="w-full table-fixed divide-y divide-slate-100 text-left">
+                                    <colgroup>
+                                        <col className="w-12" />
+                                        <col />
+                                        <col className="w-48 sm:w-64" />
+                                    </colgroup>
                                     <thead className="bg-slate-50">
                                         <tr>
-                                            <th className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-7">
+                                            <th className="w-12 px-2.5 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-3">
                                                 <button
                                                     type="button"
                                                     onClick={() => setSelectedStudentIds(
                                                         selectedStudentIds.length === siswas.length ? [] : siswas.map((siswa) => siswa.id),
                                                     )}
-                                                    className="underline underline-offset-2"
+                                                    className="font-semibold"
                                                     aria-label="Pilih semua siswa untuk impor nilai CBT"
                                                 >
                                                     Pilih
                                                 </button>
                                             </th>
                                             {['Siswa', 'Nilai Akhir'].map((heading) => (
-                                                <th key={heading} className="whitespace-nowrap px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 first:sm:px-7">
+                                                <th key={heading} className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-4">
                                                     {heading}
                                                 </th>
                                             ))}
@@ -489,7 +342,7 @@ export default function GuruNilaiIndex({
 
                                             return (
                                                 <tr key={siswa.id}>
-                                                    <td className="px-4 py-2 sm:px-7">
+                                                    <td className="px-2.5 py-2.5 text-center sm:px-3">
                                                         <input
                                                             type="checkbox"
                                                             checked={selectedStudentIds.includes(siswa.id)}
@@ -500,16 +353,14 @@ export default function GuruNilaiIndex({
                                                             className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                                         />
                                                     </td>
-                                                    <td className="whitespace-nowrap px-4 py-2">
-                                                        <p className="text-sm font-semibold text-slate-900">{siswa.nama_lengkap}</p>
-                                                        <p className="mt-0.5 text-xs text-slate-500">{siswa.nisn}</p>
+                                                    <td className="min-w-0 px-2.5 py-2.5 sm:px-4">
+                                                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                                            <span className="min-w-0 break-words text-sm font-semibold text-slate-900">{siswa.nama_lengkap}</span>
+                                                            <span className="whitespace-nowrap text-xs text-slate-500">{siswa.nisn || '—'}</span>
+                                                        </div>
                                                     </td>
-                                                    <td className="px-4 py-2">
-                                                        <div
-                                                            className="group relative w-28"
-                                                            data-fill-index={index}
-                                                            data-fill-key="nilai_akhir"
-                                                        >
+                                                    <td className="px-2.5 py-2.5 sm:px-4">
+                                                        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
                                                             <input
                                                                 type="number"
                                                                 min="0"
@@ -518,36 +369,13 @@ export default function GuruNilaiIndex({
                                                                 aria-label={`Nilai akhir ${siswa.nama_lengkap}`}
                                                                 value={row?.nilai_akhir ?? ''}
                                                                 onChange={(event) => updateScore(index, 'nilai_akhir', event.target.value)}
-                                                                className={`w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 ${
-                                                                    fillRange?.key === 'nilai_akhir'
-                                                                        && index > fillRange.sourceIndex
-                                                                        && index <= fillRange.targetIndex
-                                                                        ? 'border-indigo-500 bg-indigo-50'
-                                                                        : ''
-                                                                }`}
+                                                                className="h-9 w-20 shrink-0 rounded-lg border-slate-300 text-center text-sm font-semibold shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                             />
-                                                            <button
-                                                                type="button"
-                                                                aria-label={`Tarik untuk menyalin nilai akhir dari ${siswa.nama_lengkap} ke bawah`}
-                                                                title="Tarik ke bawah untuk menyalin nilai ini"
-                                                                onPointerDown={(event) => startFill(event, index, 'nilai_akhir')}
-                                                                onClick={(event) => {
-                                                                    if (event.detail === 0) {
-                                                                        copyScoreDown(
-                                                                            index,
-                                                                            index + 1,
-                                                                            'nilai_akhir',
-                                                                            row?.nilai_akhir ?? '',
-                                                                        );
-                                                                    }
-                                                                }}
-                                                                className="absolute -bottom-1 -right-1 z-10 h-3 w-3 touch-none cursor-ns-resize rounded-sm border border-white bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                                            />
+                                                            <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 sm:text-xs">
+                                                                Rapor: {siswa.nilai_rapor ?? '—'}
+                                                            </span>
                                                         </div>
                                                         <InputError message={form.errors[`nilai.${index}.nilai_akhir`]} className="mt-1" />
-                                                        <p className="mt-2 text-[11px] font-semibold text-slate-600">
-                                                            Nilai akhir rapor: {siswa.nilai_rapor ?? '—'}
-                                                        </p>
                                                         {siswa.kontribusi_guru?.length > 0 && (
                                                             <ul className="mt-1 flex flex-col gap-0.5 text-[10px] leading-4 text-slate-500">
                                                                 {siswa.kontribusi_guru.map((contribution) => (
