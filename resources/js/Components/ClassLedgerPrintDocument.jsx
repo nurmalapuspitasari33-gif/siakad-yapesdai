@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { usePage } from '@inertiajs/react';
 
 function printValue(value) {
@@ -44,6 +45,14 @@ function abbreviateSubjectName(value) {
         matematika: 'MTK',
     };
 
+    if (normalizedName.startsWith('bahasa indonesia')) {
+        return 'B.IND';
+    }
+
+    if (normalizedName.startsWith('bahasa inggris')) {
+        return 'B.ING';
+    }
+
     if (abbreviations[normalizedName]) {
         return abbreviations[normalizedName];
     }
@@ -75,41 +84,51 @@ function LedgerTable({ groups, students, columnCount, startingIndex = 0, showEmp
         (total, group) => total + Math.max(group.subjects.length, 1),
         0,
     );
-    const subjectColumnWidth = `${56 / subjectColumnCount}%`;
+    const muatanLokalColumnCount = Math.max(
+        groups.find((group) => group.key === 'muatan_lokal')?.subjects.length ?? 0,
+        1,
+    );
+    const otherSubjectColumnCount = subjectColumnCount - muatanLokalColumnCount;
+    const otherSubjectColumnWidth = `${46 / otherSubjectColumnCount}%`;
+    const muatanLokalColumnWidth = `${5 / muatanLokalColumnCount}%`;
 
     return (
         <table className="ledger-print-table">
             <colgroup>
                 <col style={{ width: '4%' }} />
                 <col style={{ width: '17%' }} />
-                <col style={{ width: '5%' }} />
-                {groups.flatMap((group) => Array.from(
-                    { length: Math.max(group.subjects.length, 1) },
-                    (_, index) => (
+                <col style={{ width: '9%' }} />
+                {groups.flatMap((group) => {
+                    const columns = Math.max(group.subjects.length, 1);
+                    const width = group.key === 'muatan_lokal'
+                        ? muatanLokalColumnWidth
+                        : otherSubjectColumnWidth;
+
+                    return Array.from({ length: columns }, (_, index) => (
                         <col
                             key={`${group.key}-${index}`}
-                            style={{ width: subjectColumnWidth }}
+                            style={{ width }}
                         />
-                    ),
-                ))}
+                    ));
+                })}
                 <col style={{ width: '7%' }} />
-                <col style={{ width: '6%' }} />
+                <col style={{ width: '7%' }} />
                 <col style={{ width: '5%' }} />
             </colgroup>
             <thead>
                 <tr>
                     <th rowSpan="2">No</th>
                     <th rowSpan="2">Nama Murid</th>
-                    <th rowSpan="2">NISN</th>
+                    <th rowSpan="2" className="ledger-nisn">NISN</th>
                     {groups.map((group) => (
                         <th
                             key={group.key}
                             colSpan={Math.max(group.subjects.length, 1)}
                             className={`ledger-group-heading ledger-group-${group.key} ${
                                 group.subjects.length <= 1 ? 'ledger-group-heading-compact' : ''
-                            } whitespace-normal break-words leading-tight px-2 py-1.5 uppercase`}
+                            } whitespace-nowrap leading-tight px-2 py-1.5 uppercase`}
                         >
-                            {group.subjects.length <= 1 ? (
+                            {group.key === 'muatan_lokal' ? group.title : group.subjects.length <= 1 ? (
                                 <>
                                     {group.compactTitle[0]}
                                     <br />
@@ -118,13 +137,9 @@ function LedgerTable({ groups, students, columnCount, startingIndex = 0, showEmp
                             ) : group.title}
                         </th>
                     ))}
-                    <th rowSpan="2">JML</th>
-                    <th rowSpan="2">
-                        Rata-
-                        <br />
-                        rata
-                    </th>
-                    <th rowSpan="2">Rank</th>
+                    <th rowSpan="2" className="ledger-summary-jml">JML</th>
+                    <th rowSpan="2" className="ledger-summary-average">RATA-RATA</th>
+                    <th rowSpan="2" className="ledger-summary-rank">RANK</th>
                 </tr>
                 <tr>
                     {groups.flatMap((group) => group.subjects.length > 0
@@ -147,7 +162,7 @@ function LedgerTable({ groups, students, columnCount, startingIndex = 0, showEmp
                     <tr key={siswa.id}>
                         <td className="ledger-center">{startingIndex + index + 1}</td>
                         <td>{printValue(siswa.nama_lengkap)}</td>
-                        <td className="ledger-center">{printValue(siswa.nisn)}</td>
+                        <td className="ledger-center ledger-nisn">{printValue(siswa.nisn)}</td>
                         {groups.flatMap((group) => group.subjects.length > 0
                             ? group.subjects.map((mapel) => (
                                 <td
@@ -202,11 +217,16 @@ export default function ClassLedgerPrintDocument({
         (total, group) => total + Math.max(group.subjects.length, 1),
         0,
     );
-    const splitAt = orientation === 'landscape' && siswas.length > 20
-        ? Math.ceil(siswas.length / 2)
-        : siswas.length;
-    const firstPageStudents = siswas.slice(0, splitAt);
-    const continuationStudents = siswas.slice(splitAt);
+    const studentsPerPage = 30;
+    const studentPages = orientation === 'landscape'
+        ? Array.from(
+            { length: Math.max(1, Math.ceil(siswas.length / studentsPerPage)) },
+            (_, index) => siswas.slice(
+                index * studentsPerPage,
+                (index + 1) * studentsPerPage,
+            ),
+        )
+        : [siswas];
 
     return (
         <section
@@ -235,6 +255,7 @@ export default function ClassLedgerPrintDocument({
                                 <p>NPSN: {printValue(settings.npsn)}</p>
                                 <p>{printValue(settings.alamat)}</p>
                             </td>
+                            <td className="ledger-school-heading-spacer" aria-hidden="true" />
                         </tr>
                     </tbody>
                 </table>
@@ -244,26 +265,21 @@ export default function ClassLedgerPrintDocument({
             <p className="ledger-class-identity">
                 Kelas: {printValue(kelas)}{fase ? ` · Fase ${fase}` : ''}
                 {' · '}Tahun Ajaran: {printValue(tahunAjaran?.nama_tahun)}
-                {' · '}Semester: {printValue(tahunAjaran?.semester)}
+                {' · '}Semester: {formatSemester(tahunAjaran?.semester)}
             </p>
 
-            <LedgerTable
-                groups={groups}
-                students={firstPageStudents}
-                columnCount={columnCount}
-                showEmpty={siswas.length === 0}
-            />
-            {continuationStudents.length > 0 && (
-                <>
-                    <div className="ledger-page-break" />
+            {studentPages.map((pageStudents, pageIndex) => (
+                <Fragment key={`ledger-page-${pageIndex}`}>
+                    {pageIndex > 0 && <div className="ledger-page-break" />}
                     <LedgerTable
                         groups={groups}
-                        students={continuationStudents}
+                        students={pageStudents}
                         columnCount={columnCount}
-                        startingIndex={firstPageStudents.length}
+                        startingIndex={pageIndex * studentsPerPage}
+                        showEmpty={siswas.length === 0 && pageIndex === 0}
                     />
-                </>
-            )}
+                </Fragment>
+            ))}
 
             <footer>
                 <table className="report-table ledger-signatures">
@@ -289,4 +305,12 @@ export default function ClassLedgerPrintDocument({
             </footer>
         </section>
     );
+}
+
+function formatSemester(value) {
+    const semester = String(value ?? '').trim().toLocaleLowerCase('id-ID');
+
+    return semester
+        ? `${semester.charAt(0).toLocaleUpperCase('id-ID')}${semester.slice(1)}`
+        : '—';
 }

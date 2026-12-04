@@ -281,7 +281,7 @@
 
 @page ledger-print-landscape {
     size: A4 landscape;
-    margin: 8mm 10mm;
+    margin: 10mm 12mm;
 }
 
 @page ledger-print-portrait {
@@ -1017,6 +1017,10 @@
         text-align: left;
     }
 
+    .ledger-school-heading-spacer {
+        width: 24mm;
+    }
+
     .ledger-school-info {
         text-align: center;
     }
@@ -1070,11 +1074,26 @@
     .ledger-print-table th,
     .ledger-print-table td {
         border: 0.25mm solid #000 !important;
-        padding: 4px 5px !important;
-        font-size: 9.5pt !important;
-        line-height: 1.2 !important;
+        padding: 1.2px 3px !important;
+        font-size: 9pt !important;
+        line-height: 1.05 !important;
         word-wrap: break-word;
         vertical-align: top;
+    }
+
+    .ledger-print-table .ledger-nisn {
+        width: 9%;
+        min-width: 82px;
+        white-space: nowrap;
+        word-break: normal;
+    }
+
+    .ledger-summary-jml,
+    .ledger-summary-average,
+    .ledger-summary-rank,
+    .ledger-group-muatan_lokal {
+        white-space: nowrap;
+        word-break: normal;
     }
 
     .ledger-print-table th {
@@ -1258,6 +1277,18 @@
         margin-top: 2mm;
         font-size: 10pt !important;
     }
+}
+
+.ledger-screen-table th,
+.ledger-screen-table td {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+}
+
+.ledger-screen-nisn {
+    width: 82px;
+    min-width: 82px;
+    white-space: nowrap;
 }
 
 @media print {

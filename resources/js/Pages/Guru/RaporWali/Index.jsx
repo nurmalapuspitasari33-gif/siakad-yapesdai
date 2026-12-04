@@ -22,7 +22,7 @@ const subjectGroups = [
     },
     {
         key: 'muatan_lokal',
-        title: 'C. Muatan Lokal',
+        title: 'C. MLK',
         headerClass: 'bg-violet-100 text-violet-900',
         subjectClass: 'bg-violet-50',
     },
@@ -105,7 +105,7 @@ function LegendGroup({ group }) {
     return (
         <th
             colSpan={Math.max(group.subjects.length * 2, 1)}
-            className={`border border-slate-400 px-2 py-2 text-center ${group.headerClass}`}
+            className={`whitespace-nowrap border border-slate-400 px-2 py-2 text-center ${group.headerClass}`}
         >
             {group.title}
         </th>
@@ -195,7 +195,8 @@ export default function GuruRaporWaliIndex({
 
         if (ledgerPageStyle) {
             const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
-            ledgerPageStyle.textContent = `@page { size: A4 ${orientation}; }`;
+            const margin = orientation === 'landscape' ? '10mm 12mm' : '8mm';
+            ledgerPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
             document.head.appendChild(ledgerPageStyle);
         }
 
@@ -748,12 +749,12 @@ export default function GuruRaporWaliIndex({
                             ) : (
                                 <div id="tabel-leger-kelas" className={isLedgerTableExpanded ? '' : 'hidden'}>
                                     <div className="w-full overflow-x-auto">
-                                        <table className="report-table min-w-max border-collapse text-[10px]">
+                                        <table className="ledger-screen-table report-table min-w-max border-collapse text-[10px] leading-tight">
                                         <thead>
                                             <tr>
                                                 <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">No</th>
                                                 <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">Nama Murid</th>
-                                                <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">NISN</th>
+                                                <th rowSpan="3" className="ledger-screen-nisn whitespace-nowrap border border-slate-400 bg-slate-100 px-2 py-2">NISN</th>
                                                 {groupedSubjects.map((group) => (
                                                     <LegendGroup key={group.key} group={group} />
                                                 ))}
@@ -764,8 +765,8 @@ export default function GuruRaporWaliIndex({
                                                 <th colSpan="2" className="border border-slate-400 bg-amber-100 px-2 py-2">Ekstrakurikuler 4</th>
                                                 <th colSpan="3" className="border border-slate-400 bg-sky-100 px-2 py-2">Ketidakhadiran</th>
                                                 <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">Catatan Wali Kelas</th>
-                                                <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">Jumlah Nilai</th>
-                                                <th rowSpan="3" className="border border-slate-400 bg-slate-100 px-2 py-2">Ranking</th>
+                                                <th rowSpan="3" className="whitespace-nowrap border border-slate-400 bg-slate-100 px-2 py-2">Jumlah Nilai</th>
+                                                <th rowSpan="3" className="whitespace-nowrap border border-slate-400 bg-slate-100 px-2 py-2">Ranking</th>
                                             </tr>
                                             <tr>
                                                 {groupedSubjects.map((group) => group.subjects.length === 0 ? (
@@ -801,7 +802,7 @@ export default function GuruRaporWaliIndex({
                                                 <tr key={siswa.id}>
                                                     <td className="border border-slate-400 px-2 py-2 text-center">{index + 1}</td>
                                                     <td className="min-w-40 border border-slate-400 px-2 py-2">{siswa.nama_lengkap}</td>
-                                                    <td className="border border-slate-400 px-2 py-2">{siswa.nisn}</td>
+                                                    <td className="ledger-screen-nisn whitespace-nowrap border border-slate-400 px-2 py-2">{siswa.nisn || '—'}</td>
                                                     {groupedSubjects.map((group) => group.subjects.length === 0 ? (
                                                         <td key={group.key} className="border border-slate-400 px-2 py-2 text-center">—</td>
                                                     ) : group.subjects.flatMap((mapel) => (
