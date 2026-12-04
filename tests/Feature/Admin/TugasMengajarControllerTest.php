@@ -6,11 +6,16 @@ use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
+use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class TugasMengajarControllerTest extends TestCase
@@ -111,6 +116,195 @@ class TugasMengajarControllerTest extends TestCase
             ]);
 
         $this->assertDatabaseCount('tugas_mengajars', 0);
+    }
+
+    public function test_admin_can_download_the_teaching_assignment_template(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.template'))
+            ->assertOk()
+            ->assertDownload('template-penugasan-mengajar.xlsx')
+            ->assertStreamed();
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'template-tugas-mengajar-');
+        file_put_contents($temporaryFile, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($temporaryFile);
+
+            $this->assertSame([
+                'Kelas',
+                'Kode Guru',
+                'Nama Guru (Akun Website)',
+                'Username Website',
+                'Mata Pelajaran',
+                'Target JP / Minggu',
+            ], $spreadsheet->getActiveSheet()->toArray()[0]);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unlink($temporaryFile);
+        }
+    }
+
+    public function test_import_matches_teachers_and_classes_and_updates_assignments_idempotently(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'P001',
+            'nama_jurusan' => 'Teknik Kendaraan Ringan',
+        ]);
+        $kelas = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'program_keahlian_id' => $program->id,
+            'nama_kelas' => 'X TKR 1',
+            'tingkat' => 10,
+        ]);
+        $guruUser = User::factory()->create([
+            'role' => 'guru',
+            'username' => 'siti.guru',
+        ]);
+        $guru = Guru::create([
+            'user_id' => $guruUser->id,
+            'nip' => '19870011',
+            'nama_lengkap' => 'Siti Guru',
+            'kode_guru' => 'OLD11',
+        ]);
+        $headers = [
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ];
+        $file = $this->xlsxUpload($headers, [
+            ['X TKR 1', 'OLD11', 'Nama Tidak Cocok', 'tidak.dikenal', 'Perawatan Mesin', '5'],
+            [' x tkr 1 ', '', 'Siti Guru', '', ' perawatan mesin ', '6'],
+            ['X TKR 1', 'GR-11', 'Nama Tidak Cocok', 'SITI.GURU', 'PERAWATAN MESIN', '7'],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index')
+            ->assertSessionHas('importSummary', ['imported' => 3, 'skipped' => []]);
+
+        $mapel = MataPelajaran::query()->where('nama_mapel', 'Perawatan Mesin')->firstOrFail();
+        $this->assertDatabaseHas('gurus', ['id' => $guru->id, 'kode_guru' => 'GR-11']);
+        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $this->assertDatabaseHas('program_keahlian_mata_pelajaran_kelas_x', [
+            'program_keahlian_id' => $program->id,
+            'mata_pelajaran_id' => $mapel->id,
+        ]);
+        $this->assertDatabaseCount('tugas_mengajars', 1);
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'kelas_id' => $kelas->id,
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 7,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.importSummary.imported', 3)
+                ->where('flash.importSummary.skipped', []));
+    }
+
+    public function test_import_reports_skipped_rows_without_creating_partial_records(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [, $kelas, $guru] = $this->createAssignmentData();
+        $file = $this->xlsxUpload([
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ], [
+            ['X TKR 1', '', $guru->nama_lengkap, $guru->user->username, 'Mapel Baru', '4'],
+            [$kelas->nama_kelas, '', $guru->nama_lengkap, $guru->user->username, 'Mapel Baru', '0'],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index')
+            ->assertSessionHas('importSummary', [
+                'imported' => 0,
+                'skipped' => [
+                    ['row' => 2, 'reason' => 'Kelas tidak ditemukan pada tahun ajaran aktif.'],
+                    ['row' => 3, 'reason' => 'Target JP/Minggu harus antara 1 dan 255.'],
+                ],
+            ]);
+
+        $this->assertDatabaseCount('tugas_mengajars', 0);
+        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $this->assertDatabaseMissing('mata_pelajarans', ['nama_mapel' => 'Mapel Baru']);
+    }
+
+    public function test_import_does_not_reduce_target_below_scheduled_hours(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createAssignmentData();
+        $assignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $assignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 3,
+            'hari' => 'senin',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '10:00',
+        ]);
+        $file = $this->xlsxUpload([
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ], [[
+            $kelas->nama_kelas,
+            'GR-12',
+            $guru->nama_lengkap,
+            $guru->user->username,
+            $mapel->nama_mapel,
+            '2',
+        ]]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
+            ->assertSessionHas('importSummary', [
+                'imported' => 0,
+                'skipped' => [[
+                    'row' => 2,
+                    'reason' => 'Target JP lebih kecil daripada JP yang sudah dijadwalkan.',
+                ]],
+            ]);
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'id' => $assignment->id,
+            'jp_per_minggu' => 4,
+        ]);
+        $this->assertDatabaseHas('gurus', [
+            'id' => $guru->id,
+            'kode_guru' => null,
+        ]);
     }
 
     public function test_weekly_target_must_be_at_least_one(): void
@@ -218,6 +412,10 @@ class TugasMengajarControllerTest extends TestCase
         $this->actingAs($guru)
             ->get(route('admin.tugas-mengajar.index'))
             ->assertForbidden();
+
+        $this->actingAs($guru)
+            ->post(route('admin.tugas-mengajar.import'))
+            ->assertForbidden();
     }
 
     /**
@@ -247,5 +445,29 @@ class TugasMengajarControllerTest extends TestCase
         ]);
 
         return [$tahunAjaran, $kelas, $guru, $mapel];
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, string>>  $rows
+     */
+    private function xlsxUpload(array $headers, array $rows): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray($headers, null, 'A1');
+
+        foreach ($rows as $index => $row) {
+            $sheet->fromArray($row, null, 'A'.($index + 2));
+        }
+
+        ob_start();
+        (new Xlsx($spreadsheet))->save('php://output');
+        $content = ob_get_clean();
+        $spreadsheet->disconnectWorksheets();
+
+        return UploadedFile::fake()
+            ->createWithContent('penugasan.xlsx', $content)
+            ->mimeType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 }

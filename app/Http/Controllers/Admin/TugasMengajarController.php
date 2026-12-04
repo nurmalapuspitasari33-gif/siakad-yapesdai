@@ -7,6 +7,7 @@ use App\Models\Guru;
 use App\Models\MataPelajaran;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
+use App\Support\TugasMengajarSpreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TugasMengajarController extends Controller
 {
@@ -61,6 +63,35 @@ class TugasMengajarController extends Controller
                 ]
                 : null,
         ]);
+    }
+
+    public function template(): StreamedResponse
+    {
+        return TugasMengajarSpreadsheet::template();
+    }
+
+    public function import(Request $request): RedirectResponse
+    {
+        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+
+        if (! $tahunAjaranAktif) {
+            return back()->with('error', 'Aktifkan tahun ajaran sebelum mengimpor tugas mengajar.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
+        ]);
+        $summary = TugasMengajarSpreadsheet::import($validated['file'], $tahunAjaranAktif);
+        $skippedCount = count($summary['skipped']);
+        $message = $summary['imported'].' baris berhasil diimpor atau diperbarui.';
+
+        if ($skippedCount > 0) {
+            $message .= " {$skippedCount} baris dilewati.";
+        }
+
+        return to_route('admin.tugas-mengajar.index')
+            ->with('success', $message)
+            ->with('importSummary', $summary);
     }
 
     public function store(Request $request): RedirectResponse

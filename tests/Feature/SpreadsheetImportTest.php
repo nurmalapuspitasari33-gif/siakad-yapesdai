@@ -70,8 +70,8 @@ class SpreadsheetImportTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.guru.import'), [
                 'file' => $this->xlsxUpload(
-                    ['niky', 'nama_lengkap', 'email', 'no_wa', 'is_wali_kelas', 'nama_kelas_wali'],
-                    [['19870001', 'Dewi Puspita', '', '081234567890', 'ya', $kelas->nama_kelas]],
+                    ['niky', 'nama_lengkap', 'email', 'no_wa', 'is_wali_kelas', 'nama_kelas_wali', 'kode_guru'],
+                    [['19870001', 'Dewi Puspita', '', '081234567890', 'ya', $kelas->nama_kelas, 'GR-01']],
                 ),
             ])
             ->assertRedirect(route('admin.guru.index', absolute: false));
@@ -79,6 +79,7 @@ class SpreadsheetImportTest extends TestCase
         $guru = Guru::query()->where('nip', '19870001')->firstOrFail();
 
         $this->assertSame($guru->id, $kelas->fresh()->wali_kelas_id);
+        $this->assertSame('GR-01', $guru->kode_guru);
         $this->assertTrue($guru->is_wali_kelas);
         $this->assertTrue(Hash::check('password', $guru->user->password));
         $this->assertSame('dewi.p', $guru->user->username);

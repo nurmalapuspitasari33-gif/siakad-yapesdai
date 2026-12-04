@@ -230,6 +230,7 @@ class GuruControllerTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.guru.store'), [
                 'nip' => '19870001',
+                'kode_guru' => 'GR-01',
                 'nama_lengkap' => 'Dewi Puspita, S.T., M.Pd.',
                 'username' => 'dewi.puspita',
                 'no_wa' => '081234567890',
@@ -243,6 +244,7 @@ class GuruControllerTest extends TestCase
 
         $this->assertSame('guru', $user->role);
         $this->assertSame('dewi.puspita', $user->username);
+        $this->assertSame('GR-01', $guru->kode_guru);
         $this->assertSame('Dewi Puspita, S.T., M.Pd.', $user->name);
         $this->assertNull($user->email);
         $this->assertTrue($guru->is_wali_kelas);
@@ -255,6 +257,7 @@ class GuruControllerTest extends TestCase
         $this->actingAs($admin)
             ->put(route('admin.guru.update', $guru), [
                 'nip' => '19870002',
+                'kode_guru' => 'GR-02',
                 'nama_lengkap' => 'Dewi Puspita Baru, S.Pd.',
                 'username' => 'dewi.guru',
                 'email' => 'dewi.baru@sekolah.sch.id',
@@ -267,6 +270,7 @@ class GuruControllerTest extends TestCase
         $guru->refresh();
         $user->refresh();
         $this->assertSame('19870002', $guru->nip);
+        $this->assertSame('GR-02', $guru->kode_guru);
         $this->assertFalse($guru->is_wali_kelas);
         $this->assertSame('dewi.guru', $user->username);
         $this->assertSame('Dewi Puspita Baru, S.Pd.', $user->name);

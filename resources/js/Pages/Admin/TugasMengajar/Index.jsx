@@ -6,8 +6,8 @@ import {
 } from '@/Components/AdminResourceModal';
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useRef, useState } from 'react';
 
 export default function TugasMengajarIndex({
     tugasMengajars,
@@ -16,9 +16,13 @@ export default function TugasMengajarIndex({
     mapelOptions,
     tahunAjaranAktif,
 }) {
+    const { flash = {} } = usePage().props;
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingTugasMengajar, setEditingTugasMengajar] = useState(null);
     const [deletingTugasMengajar, setDeletingTugasMengajar] = useState(null);
+    const [isImporting, setIsImporting] = useState(false);
+    const [importError, setImportError] = useState('');
+    const importInput = useRef(null);
     const form = useForm({
         guru_id: '',
         kelas_id: '',
@@ -76,6 +80,24 @@ export default function TugasMengajarIndex({
         form.post(route('admin.tugas-mengajar.store'), options);
     };
 
+    const submitImportFile = (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+
+        if (!file) {
+            return;
+        }
+
+        setImportError('');
+        setIsImporting(true);
+        router.post(route('admin.tugas-mengajar.import'), { file }, {
+            forceFormData: true,
+            preserveScroll: true,
+            onError: (errors) => setImportError(errors.file ?? ''),
+            onFinish: () => setIsImporting(false),
+        });
+    };
+
     const deleteTugasMengajar = () => {
         if (!deletingTugasMengajar) {
             return;
@@ -106,16 +128,68 @@ export default function TugasMengajarIndex({
                                 : 'Belum ada tahun ajaran aktif'}
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={openCreateForm}
-                        disabled={!canCreate}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        <span className="text-lg leading-none" aria-hidden="true">+</span>
-                        Tambah Penugasan
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input
+                            ref={importInput}
+                            type="file"
+                            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            onChange={submitImportFile}
+                            className="sr-only"
+                            aria-label="Pilih file Excel penugasan mengajar"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => importInput.current?.click()}
+                            disabled={!tahunAjaranAktif || isImporting}
+                            className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {isImporting ? 'Mengimpor...' : 'Impor Excel'}
+                        </button>
+                        <a
+                            href={route('admin.tugas-mengajar.template')}
+                            className="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                        >
+                            Download Template Excel
+                        </a>
+                        <button
+                            type="button"
+                            onClick={openCreateForm}
+                            disabled={!canCreate}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <span className="text-lg leading-none" aria-hidden="true">+</span>
+                            Tambah Penugasan
+                        </button>
+                    </div>
                 </div>
+
+                {importError && (
+                    <p className="border-b border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 sm:px-7" role="alert">
+                        {importError}
+                    </p>
+                )}
+
+                {flash.importSummary && (
+                    <div className="border-b border-slate-100 bg-emerald-50 px-5 py-4 text-sm text-emerald-900 sm:px-7" role="status">
+                        <p className="font-semibold">
+                            {flash.importSummary.imported} baris berhasil diimpor/diperbarui.
+                        </p>
+                        {(flash.importSummary.skipped ?? []).length > 0 && (
+                            <div className="mt-3">
+                                <p className="font-semibold">
+                                    {flash.importSummary.skipped.length} baris dilewati:
+                                </p>
+                                <ul className="mt-2 flex list-inside list-disc flex-col gap-1">
+                                    {flash.importSummary.skipped.map((item) => (
+                                        <li key={`${item.row}-${item.reason}`}>
+                                            Baris {item.row}: {item.reason}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 <div className="border-b border-slate-100 bg-indigo-50/70 px-5 py-4 text-sm leading-6 text-indigo-900 sm:px-7">
                     Masukkan target JP untuk setiap guru, kelas, dan mata pelajaran. Satu JP berdurasi 40 menit; jadwal tidak dapat melebihi target mingguan.

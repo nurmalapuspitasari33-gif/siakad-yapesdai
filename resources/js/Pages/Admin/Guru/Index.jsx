@@ -18,6 +18,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
     const [credentialsPdfError, setCredentialsPdfError] = useState('');
     const form = useForm({
         nip: '',
+        kode_guru: '',
         nama_lengkap: '',
         username: '',
         email: '',
@@ -46,6 +47,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
         setEditingGuru(null);
         form.setData({
             nip: '',
+            kode_guru: '',
             nama_lengkap: '',
             username: '',
             email: '',
@@ -62,6 +64,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
         setEditingGuru(guru);
         form.setData({
             nip: guru.nip,
+            kode_guru: guru.kode_guru ?? '',
             nama_lengkap: guru.nama_lengkap,
             username: guru.user.username ?? '',
             email: guru.user.email ?? '',
@@ -266,7 +269,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                     <ExcelImportPanel
                         templateUrl={route('admin.guru.template')}
                         importUrl={route('admin.guru.import')}
-                        description="Kolom NIKY dan nama wajib. Email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dibuat dari nama; kata sandi awal password wajib diganti saat login pertama."
+                        description="Kolom NIKY dan nama wajib. Kode Guru (maksimal 10 karakter), email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dibuat dari nama; kata sandi awal password wajib diganti saat login pertama."
                     />
                 </div>
 
@@ -274,7 +277,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                     <table className="min-w-full divide-y divide-slate-100 text-left">
                         <thead className="bg-slate-50">
                             <tr>
-                                {['NIKY', 'Nama Lengkap', 'Username', 'Email', 'No. WhatsApp', 'Status', 'Aksi'].map((label) => (
+                                {['NIKY', 'Kode Guru', 'Nama Lengkap', 'Username', 'Email', 'No. WhatsApp', 'Status', 'Aksi'].map((label) => (
                                     <th
                                         key={label}
                                         className="whitespace-nowrap px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 first:sm:px-7 last:sm:px-7"
@@ -287,7 +290,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                         <tbody className="divide-y divide-slate-100">
                             {gurus.data.length === 0 ? (
                                 <tr>
-                                    <td colSpan="7" className="px-5 py-12 text-center text-sm text-slate-500">
+                                    <td colSpan="8" className="px-5 py-12 text-center text-sm text-slate-500">
                                         Belum ada data guru.
                                     </td>
                                 </tr>
@@ -295,6 +298,11 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                                 <tr key={guru.id} className="hover:bg-slate-50/70">
                                     <td className="whitespace-nowrap px-5 py-4 font-mono text-sm font-semibold text-slate-700 sm:px-7">
                                         {guru.nip}
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-4">
+                                        <span className="rounded-full bg-indigo-50 px-3 py-1 font-mono text-xs font-semibold text-indigo-700">
+                                            {guru.kode_guru || '—'}
+                                        </span>
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900">
                                         {guru.nama_lengkap}
@@ -385,6 +393,19 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                             className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         />
                         <InputError message={form.errors.nama_lengkap} className="mt-2" />
+                    </div>
+                    <div>
+                        <label htmlFor="kode-guru" className="mb-2 block text-sm font-semibold text-slate-700">
+                            Kode Guru <span className="font-normal text-slate-400">(opsional)</span>
+                        </label>
+                        <input
+                            id="kode-guru"
+                            maxLength={10}
+                            value={form.data.kode_guru}
+                            onChange={(event) => form.setData('kode_guru', event.target.value)}
+                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        />
+                        <InputError message={form.errors.kode_guru} className="mt-2" />
                     </div>
                     <div>
                         <label htmlFor="username-guru" className="mb-2 block text-sm font-semibold text-slate-700">Username</label>

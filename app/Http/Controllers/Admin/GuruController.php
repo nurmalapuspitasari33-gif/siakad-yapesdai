@@ -43,6 +43,7 @@ class GuruController extends Controller
         'no_wa',
         'is_wali_kelas',
         'nama_kelas_wali',
+        'kode_guru',
     ];
 
     private const IMPORT_HEADER_ALIASES = [
@@ -211,6 +212,7 @@ class GuruController extends Controller
             $validated['file'],
             self::IMPORT_HEADERS,
             self::IMPORT_HEADER_ALIASES,
+            ['kode_guru'],
         );
         $nikyCandidates = collect($rows)
             ->map(fn (array $item): string => mb_strtolower(trim((string) ($item['data']['niky'] ?? ''))))
@@ -256,6 +258,7 @@ class GuruController extends Controller
             $validator = Validator::make($data, [
                 'niky' => ['required', 'string', 'max:255', Rule::unique('gurus', 'nip')],
                 'nama_lengkap' => ['required', 'string', 'max:255'],
+                'kode_guru' => ['nullable', 'string', 'max:10'],
                 'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')],
                 'no_wa' => ['nullable', 'string', 'max:30'],
                 'is_wali_kelas' => ['required', Rule::in(['ya', 'tidak'])],
@@ -339,6 +342,7 @@ class GuruController extends Controller
                 $guru = Guru::create([
                     'user_id' => $user->id,
                     'nip' => $data['niky'],
+                    'kode_guru' => $data['kode_guru'] ?? null,
                     'nama_lengkap' => $data['nama_lengkap'],
                     'is_wali_kelas' => $data['is_wali_kelas'] === 'ya',
                 ]);
@@ -368,6 +372,7 @@ class GuruController extends Controller
 
         $validated = $request->validate([
             'nip' => ['required', 'string', 'max:255', Rule::unique('gurus', 'nip')],
+            'kode_guru' => ['nullable', 'string', 'max:10'],
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'username' => [
                 'required',
@@ -419,6 +424,7 @@ class GuruController extends Controller
             Guru::create([
                 'user_id' => $user->id,
                 'nip' => $validated['nip'],
+                'kode_guru' => $validated['kode_guru'] ?? null,
                 'nama_lengkap' => $validated['nama_lengkap'],
                 'is_wali_kelas' => $validated['is_wali_kelas'],
             ]);
@@ -439,6 +445,7 @@ class GuruController extends Controller
 
         $validated = $request->validate([
             'nip' => ['required', 'string', 'max:255', Rule::unique('gurus', 'nip')->ignore($guru)],
+            'kode_guru' => ['nullable', 'string', 'max:10'],
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'username' => [
                 'required',
@@ -493,6 +500,7 @@ class GuruController extends Controller
             $guru->user->forceFill($userData)->save();
             $guru->update([
                 'nip' => $validated['nip'],
+                'kode_guru' => $validated['kode_guru'] ?? null,
                 'nama_lengkap' => $validated['nama_lengkap'],
                 'is_wali_kelas' => $validated['is_wali_kelas'],
             ]);

@@ -150,6 +150,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::get('rapor-pesantren/{kelas}/{siswa}/cetak', [RaporPesantrenController::class, 'adminPrintStudent'])
             ->name('rapor-pesantren.siswa.cetak');
 
+        Route::get('tugas-mengajar/template', [AdminTugasMengajarController::class, 'template'])
+            ->name('tugas-mengajar.template');
+        Route::post('tugas-mengajar/import', [AdminTugasMengajarController::class, 'import'])
+            ->name('tugas-mengajar.import');
         Route::resource('tugas-mengajar', AdminTugasMengajarController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['tugas-mengajar' => 'tugasMengajar']);
