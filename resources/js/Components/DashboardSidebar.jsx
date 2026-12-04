@@ -320,9 +320,17 @@ export default function DashboardSidebar({
     };
 
     const renderCollapsedNavigation = () => (
-        <nav className="flex flex-col gap-1.5 py-2" aria-label="Navigasi dasbor">
-            {navigationGroups.flatMap((group) => [
-                ...(group.title === 'Utama' ? [] : [
+        <nav className="flex flex-col items-center gap-1.5 py-2" aria-label="Navigasi dasbor">
+            {navigationGroups.map((group) => {
+                if (group.title === 'Utama' || group.items.length === 1) {
+                    return (
+                        <div key={group.items[0].id} className="flex min-h-11 w-11 shrink-0 items-center justify-center">
+                            {group.items.map((item) => renderNavigationItem(item))}
+                        </div>
+                    );
+                }
+
+                return (
                     <button
                         key={`group-${group.title}`}
                         type="button"
@@ -340,15 +348,12 @@ export default function DashboardSidebar({
                         onMouseLeave={scheduleTooltipDismiss}
                         onFocus={(event) => showGroupFlyout(event, group)}
                         onBlur={scheduleTooltipDismiss}
-                        className="group/item relative flex min-h-11 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-brand-gold active:scale-95"
+                        className="group/item relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-brand-gold active:scale-95"
                     >
                         <NavigationIcon name={groupIconNames[group.title] ?? 'layers'} />
-                    </button>,
-                ]),
-                ...group.items.map((item) => (
-                    <div key={item.id}>{renderNavigationItem(item)}</div>
-                )),
-            ])}
+                    </button>
+                );
+            })}
         </nav>
     );
 
@@ -430,7 +435,7 @@ export default function DashboardSidebar({
                     : 'lg:w-[260px] lg:p-4'
             }`}
         >
-            <div className={`mb-5 flex min-h-11 shrink-0 items-center justify-between gap-3 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
+            <div className={`mb-2 flex min-h-11 shrink-0 items-center justify-between gap-3 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
                 <Link
                     href="/"
                     prefetch
@@ -441,7 +446,9 @@ export default function DashboardSidebar({
                     <img
                         src="/yapesdai.png"
                         alt=""
-                        className="h-10 w-10 shrink-0 rounded-full border border-white/25 bg-white object-contain p-1"
+                        className={`shrink-0 rounded-full border border-white/25 bg-white object-contain p-1 ${
+                            isSidebarCollapsed ? 'h-11 w-11' : 'h-12 w-12'
+                        }`}
                     />
                     <span className={`min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75 ${
                         isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
@@ -462,7 +469,7 @@ export default function DashboardSidebar({
                 </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
                 <div className={`hidden ${isSidebarCollapsed ? 'lg:block' : 'lg:hidden'}`}>
                     {renderCollapsedNavigation()}
                 </div>
