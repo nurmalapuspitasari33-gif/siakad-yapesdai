@@ -8,6 +8,8 @@ use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
+use App\Support\JadwalSpreadsheet;
+use App\Support\JadwalTimeCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -16,6 +18,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class JadwalController extends Controller
 {
@@ -23,24 +26,7 @@ class JadwalController extends Controller
 
     private const HARI_GENERATE = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
 
-    private const JAM_KE_MULAI = [
-        '07:00',
-        '07:40',
-        '08:20',
-        '09:00',
-        '10:00',
-        '10:40',
-        '11:20',
-        '12:30',
-        '13:10',
-    ];
-
     private const MAKSIMAL_JP_PER_SESI = 3;
-
-    private const WAKTU_ISTIRAHAT = [
-        ['mulai' => '09:40', 'selesai' => '10:00'],
-        ['mulai' => '12:00', 'selesai' => '12:30'],
-    ];
 
     public function index(Request $request): Response
     {
@@ -97,8 +83,8 @@ class JadwalController extends Controller
                     'jam_ke' => $index + 1,
                     'jam_mulai' => $jamMulai,
                 ],
-                array_keys(self::JAM_KE_MULAI),
-                self::JAM_KE_MULAI,
+                array_keys(JadwalTimeCalculator::JAM_KE_MULAI),
+                JadwalTimeCalculator::JAM_KE_MULAI,
             ),
             'canGenerateSchedule' => $tahunAjaranAktif
                 && TugasMengajar::query()->where('tahun_ajaran_id', $tahunAjaranAktif->id)->exists()
@@ -117,6 +103,34 @@ class JadwalController extends Controller
                 'hari' => $filters['hari'] ?? '',
             ],
         ]);
+    }
+
+    public function template(): StreamedResponse
+    {
+        return JadwalSpreadsheet::template();
+    }
+
+    public function import(Request $request): RedirectResponse
+    {
+        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+
+        if (! $tahunAjaranAktif) {
+            return back()->with('error', 'Aktifkan tahun ajaran sebelum mengimpor jadwal.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'extensions:xlsx,xls,csv', 'max:5120'],
+        ]);
+        $summary = JadwalSpreadsheet::import($validated['file'], $tahunAjaranAktif);
+        $message = $summary['imported'].' sesi jadwal berhasil disimpan atau diperbarui.';
+
+        if ($summary['skipped'] !== []) {
+            $message .= ' '.count($summary['skipped']).' baris dilewati.';
+        }
+
+        return to_route('admin.jadwal.index')
+            ->with('success', $message)
+            ->with('importSummary', $summary);
     }
 
     public function generate(): RedirectResponse
@@ -350,7 +364,7 @@ class JadwalController extends Controller
                 $dailyLoads['kelas'][$tugasMengajar->kelas_id][$hari] =
                     ($dailyLoads['kelas'][$tugasMengajar->kelas_id][$hari] ?? 0) + $jumlahJp;
 
-                $jamMulai = $this->jamMulaiPeriode($jamKeMulai);
+                $jamMulai = JadwalTimeCalculator::jamMulaiPeriode($jamKeMulai);
                 $jadwals[] = [
                     'tugas_mengajar_id' => $tugasMengajar->id,
                     'kelas_id' => $tugasMengajar->kelas_id,
@@ -360,7 +374,7 @@ class JadwalController extends Controller
                     'ruang' => null,
                     'hari' => $hari,
                     'jam_mulai' => $jamMulai,
-                    'jam_selesai' => $this->calculateEndTime($jamMulai, $jumlahJp),
+                    'jam_selesai' => JadwalTimeCalculator::calculateEndTime($jamMulai, $jumlahJp),
                 ];
 
                 $sisaJp -= $jumlahJp;
@@ -388,7 +402,7 @@ class JadwalController extends Controller
         $bestScore = PHP_INT_MAX;
 
         foreach (self::HARI_GENERATE as $hari) {
-            $maksimalJamKe = $hari === 'jumat' ? 5 : 9;
+            $maksimalJamKe = JadwalTimeCalculator::maksimalJamKe($hari);
             $lastStartPeriod = $maksimalJamKe - $jumlahJp + 1;
 
             for ($jamKeMulai = 1; $jamKeMulai <= $lastStartPeriod; $jamKeMulai++) {
@@ -426,11 +440,6 @@ class JadwalController extends Controller
         return $best;
     }
 
-    private function jamMulaiPeriode(int $jamKe): string
-    {
-        return self::JAM_KE_MULAI[$jamKe - 1];
-    }
-
     /**
      * @return array<string, mixed>
      */
@@ -439,7 +448,7 @@ class JadwalController extends Controller
         TahunAjaran $tahunAjaran,
         ?Jadwal $jadwal = null,
     ): array {
-        $maksimalJamKe = $request->input('hari') === 'jumat' ? 5 : 9;
+        $maksimalJamKe = JadwalTimeCalculator::maksimalJamKe((string) $request->input('hari'));
         $hariValid = self::HARI_GENERATE;
 
         if ($jadwal?->hari === 'minggu') {
@@ -482,7 +491,7 @@ class JadwalController extends Controller
             ]);
         }
 
-        $validated['jam_mulai'] = $this->jamMulaiPeriode($validated['jam_ke_mulai']);
+        $validated['jam_mulai'] = JadwalTimeCalculator::jamMulaiPeriode($validated['jam_ke_mulai']);
         unset($validated['jam_ke_mulai']);
 
         return $validated;
@@ -509,48 +518,12 @@ class JadwalController extends Controller
         $validated['kelas_id'] = $tugasMengajar->kelas_id;
         $validated['mapel_id'] = $tugasMengajar->mapel_id;
         $validated['guru_id'] = $tugasMengajar->guru_id;
-        $validated['jam_selesai'] = $this->calculateEndTime(
+        $validated['jam_selesai'] = JadwalTimeCalculator::calculateEndTime(
             $validated['jam_mulai'],
             (int) $validated['jumlah_jp'],
         );
 
         return $validated;
-    }
-
-    private function calculateEndTime(string $jamMulai, int $jumlahJp): string
-    {
-        $startMinutes = $this->timeToMinutes($jamMulai);
-        $endMinutes = $startMinutes + ($jumlahJp * 40);
-
-        foreach (self::WAKTU_ISTIRAHAT as $waktuIstirahat) {
-            $breakStart = $this->timeToMinutes($waktuIstirahat['mulai']);
-            $breakEnd = $this->timeToMinutes($waktuIstirahat['selesai']);
-
-            if ($startMinutes >= $breakStart && $startMinutes < $breakEnd) {
-                throw ValidationException::withMessages([
-                    'jam_mulai' => 'Jam mulai tidak boleh berada pada waktu istirahat (09.40–10.00 atau 12.00–12.30).',
-                ]);
-            }
-
-            if ($startMinutes < $breakEnd && $endMinutes > $breakStart) {
-                $endMinutes += $breakEnd - $breakStart;
-            }
-        }
-
-        if ($endMinutes >= 24 * 60) {
-            throw ValidationException::withMessages([
-                'jumlah_jp' => 'Durasi jadwal tidak boleh melewati pukul 24.00.',
-            ]);
-        }
-
-        return sprintf('%02d:%02d', intdiv($endMinutes, 60), $endMinutes % 60);
-    }
-
-    private function timeToMinutes(string $time): int
-    {
-        [$hours, $minutes] = array_map('intval', explode(':', $time));
-
-        return ($hours * 60) + $minutes;
     }
 
     /**

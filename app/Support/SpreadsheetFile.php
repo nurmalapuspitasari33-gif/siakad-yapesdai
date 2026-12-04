@@ -65,19 +65,22 @@ class SpreadsheetFile
         array $optionalHeaders = [],
         ?string $sheetName = null,
         int $headerRow = 1,
+        ?int $sheetIndex = null,
     ): array {
         try {
             $spreadsheet = IOFactory::load($file->getRealPath());
         } catch (SpreadsheetException) {
             throw ValidationException::withMessages([
-                'file' => 'File Excel tidak dapat dibaca. Pastikan formatnya .xlsx dan file tidak rusak.',
+                'file' => 'File Excel atau CSV tidak dapat dibaca. Pastikan format didukung dan file tidak rusak.',
             ]);
         }
 
         try {
-            $sheet = $sheetName === null
-                ? $spreadsheet->getActiveSheet()
-                : $spreadsheet->getSheetByName($sheetName);
+            $sheet = match (true) {
+                $sheetIndex !== null => $spreadsheet->getSheet($sheetIndex),
+                $sheetName !== null => $spreadsheet->getSheetByName($sheetName),
+                default => $spreadsheet->getActiveSheet(),
+            };
 
             if ($sheet === null) {
                 throw ValidationException::withMessages([

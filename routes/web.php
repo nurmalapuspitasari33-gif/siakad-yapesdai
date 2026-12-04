@@ -211,6 +211,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::resource('beasiswa', BeasiswaController::class)
             ->except(['create', 'edit', 'show']);
 
+        Route::get('jadwal/template', [AdminJadwalController::class, 'template'])
+            ->name('jadwal.template');
+        Route::post('jadwal/import', [AdminJadwalController::class, 'import'])
+            ->name('jadwal.import');
         Route::post('jadwal/generate', [AdminJadwalController::class, 'generate'])
             ->name('jadwal.generate');
 

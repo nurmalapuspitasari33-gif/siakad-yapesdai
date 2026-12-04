@@ -1,0 +1,379 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Guru;
+use App\Models\Jadwal;
+use App\Models\Kelas;
+use App\Models\TahunAjaran;
+use App\Models\TugasMengajar;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class JadwalSpreadsheet
+{
+    private const HEADERS = [
+        'Hari',
+        'Kelas',
+        'Kode Guru',
+        'Username Website',
+        'Mata Pelajaran',
+        'Mulai Jam Ke',
+        'Jumlah JP',
+        'Ruang',
+    ];
+
+    private const OPTIONAL_HEADERS = ['Nama Guru'];
+
+    private const HARI = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+
+    public static function template(): StreamedResponse
+    {
+        return SpreadsheetFile::downloadTemplate(
+            'template-jadwal-mengajar.xlsx',
+            self::HEADERS,
+            'Jadwal Mengajar',
+        );
+    }
+
+    /**
+     * @return array{imported: int, skipped: array<int, array{row: int, reason: string}>}
+     */
+    public static function import(UploadedFile $file, TahunAjaran $tahunAjaran): array
+    {
+        $headers = [...self::HEADERS, ...self::OPTIONAL_HEADERS];
+        $rows = SpreadsheetFile::readRows(
+            $file,
+            $headers,
+            optionalHeaders: self::OPTIONAL_HEADERS,
+            sheetIndex: 0,
+        );
+        $kelasByName = Kelas::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->get(['id', 'nama_kelas'])
+            ->groupBy(fn (Kelas $kelas): string => self::normalize((string) $kelas->nama_kelas));
+        $tugasMengajars = TugasMengajar::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,user_id,nama_lengkap,kode_guru',
+                'guru.user:id,username,name',
+                'mataPelajaran:id,nama_mapel',
+            ])
+            ->get();
+        $imported = 0;
+        $skipped = [];
+
+        foreach ($rows as $item) {
+            $data = $item['data'];
+            $rowNumber = $item['row'];
+            $hari = self::normalize((string) ($data['Hari'] ?? ''));
+            $namaKelas = trim((string) ($data['Kelas'] ?? ''));
+            $kodeGuru = trim((string) ($data['Kode Guru'] ?? ''));
+            $username = trim((string) ($data['Username Website'] ?? ''));
+            $namaGuru = trim((string) ($data['Nama Guru'] ?? ''));
+            $namaMapel = trim((string) ($data['Mata Pelajaran'] ?? ''));
+            $mulaiJamKe = trim((string) ($data['Mulai Jam Ke'] ?? ''));
+            $jumlahJp = trim((string) ($data['Jumlah JP'] ?? ''));
+            $ruang = trim((string) ($data['Ruang'] ?? ''));
+
+            if (! in_array($hari, self::HARI, true)) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Hari wajib diisi dengan Senin sampai Sabtu.'];
+
+                continue;
+            }
+
+            if ($namaKelas === '') {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Nama kelas wajib diisi.'];
+
+                continue;
+            }
+
+            if ($namaMapel === '') {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Nama mata pelajaran wajib diisi.'];
+
+                continue;
+            }
+
+            if ($mulaiJamKe === '' || ! preg_match('/\A\d{1,2}\z/', $mulaiJamKe)) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Mulai Jam Ke harus berupa bilangan bulat.'];
+
+                continue;
+            }
+
+            if ($jumlahJp === '' || ! preg_match('/\A\d{1,3}\z/', $jumlahJp)) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Jumlah JP harus berupa bilangan bulat.'];
+
+                continue;
+            }
+
+            $mulaiJamKe = (int) $mulaiJamKe;
+            $jumlahJp = (int) $jumlahJp;
+            $maksimalJamKe = JadwalTimeCalculator::maksimalJamKe($hari);
+
+            if ($mulaiJamKe < 1 || $mulaiJamKe > $maksimalJamKe) {
+                $skipped[] = [
+                    'row' => $rowNumber,
+                    'reason' => $hari === 'jumat'
+                        ? 'Hari Jumat hanya menyediakan jam ke-1 sampai jam ke-5.'
+                        : 'Hari tersebut hanya menyediakan jam ke-1 sampai jam ke-9.',
+                ];
+
+                continue;
+            }
+
+            if ($jumlahJp < 1 || $jumlahJp > 255) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Jumlah JP harus antara 1 dan 255.'];
+
+                continue;
+            }
+
+            if ($mulaiJamKe + $jumlahJp - 1 > $maksimalJamKe) {
+                $skipped[] = [
+                    'row' => $rowNumber,
+                    'reason' => $hari === 'jumat'
+                        ? 'Jadwal hari Jumat hanya dapat berlangsung sampai jam ke-5.'
+                        : 'Jadwal tidak dapat berlangsung melewati jam ke-9.',
+                ];
+
+                continue;
+            }
+
+            if (mb_strlen($ruang) > 100) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Nama ruang maksimal 100 karakter.'];
+
+                continue;
+            }
+
+            $matchingClasses = $kelasByName->get(self::normalize($namaKelas), collect());
+
+            if ($matchingClasses->count() !== 1) {
+                $skipped[] = [
+                    'row' => $rowNumber,
+                    'reason' => $matchingClasses->isEmpty()
+                        ? 'Kelas tidak ditemukan pada tahun ajaran aktif.'
+                        : 'Nama kelas ditemukan lebih dari satu kali pada tahun ajaran aktif.',
+                ];
+
+                continue;
+            }
+
+            /** @var Kelas $kelas */
+            $kelas = $matchingClasses->first();
+            $matchingAssignments = $tugasMengajars
+                ->where('kelas_id', $kelas->id)
+                ->filter(fn (TugasMengajar $tugasMengajar): bool => self::normalize(
+                    (string) $tugasMengajar->mataPelajaran?->nama_mapel,
+                ) === self::normalize($namaMapel))
+                ->values();
+
+            if ($matchingAssignments->isEmpty()) {
+                $skipped[] = [
+                    'row' => $rowNumber,
+                    'reason' => 'Penugasan untuk mata pelajaran tersebut tidak ditemukan pada kelas ini di tahun ajaran aktif.',
+                ];
+
+                continue;
+            }
+
+            [$tugasMengajar, $teacherError] = self::resolveTeacher(
+                $matchingAssignments,
+                $username,
+                $kodeGuru,
+                $namaGuru,
+            );
+
+            if ($teacherError !== null) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => $teacherError];
+
+                continue;
+            }
+
+            if (! $tugasMengajar instanceof TugasMengajar) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => 'Penugasan guru tidak dapat ditentukan.'];
+
+                continue;
+            }
+
+            $jamMulai = JadwalTimeCalculator::jamMulaiPeriode($mulaiJamKe);
+            $jamSelesai = JadwalTimeCalculator::calculateEndTime($jamMulai, $jumlahJp);
+            $skipReason = DB::transaction(function () use (
+                $tahunAjaran,
+                $tugasMengajar,
+                $hari,
+                $jamMulai,
+                $jamSelesai,
+                $jumlahJp,
+                $ruang,
+            ): ?string {
+                $lockedTugasMengajar = TugasMengajar::query()
+                    ->whereKey($tugasMengajar->id)
+                    ->where('tahun_ajaran_id', $tahunAjaran->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedTugasMengajar === null) {
+                    return 'Penugasan mengajar tidak lagi tersedia pada tahun ajaran aktif.';
+                }
+
+                $kelas = Kelas::query()
+                    ->whereKey($lockedTugasMengajar->kelas_id)
+                    ->lockForUpdate()
+                    ->first();
+                $guru = Guru::query()
+                    ->whereKey($lockedTugasMengajar->guru_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($kelas === null || $guru === null) {
+                    return 'Data kelas atau guru pada penugasan tidak lagi tersedia.';
+                }
+
+                $identity = [
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'tugas_mengajar_id' => $lockedTugasMengajar->id,
+                    'hari' => $hari,
+                    'jam_mulai' => $jamMulai,
+                ];
+                $existingSchedules = Jadwal::query()
+                    ->where($identity)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($existingSchedules->count() > 1) {
+                    return 'Terdapat lebih dari satu jadwal lama dengan penugasan, hari, dan jam mulai yang sama.';
+                }
+
+                $existingSchedule = $existingSchedules->first();
+                $scheduledJp = Jadwal::query()
+                    ->where('tugas_mengajar_id', $lockedTugasMengajar->id)
+                    ->when(
+                        $existingSchedule,
+                        fn ($query) => $query->where('id', '!=', $existingSchedule->id),
+                    )
+                    ->sum('jumlah_jp');
+
+                if ($scheduledJp + $jumlahJp > $lockedTugasMengajar->jp_per_minggu) {
+                    return 'Jumlah JP melebihi target mingguan penugasan setelah memperhitungkan jadwal yang sudah tersimpan.';
+                }
+
+                $hasConflict = Jadwal::query()
+                    ->where('tahun_ajaran_id', $tahunAjaran->id)
+                    ->where('hari', $hari)
+                    ->where('jam_mulai', '<', $jamSelesai)
+                    ->where('jam_selesai', '>', $jamMulai)
+                    ->where(fn ($query) => $query
+                        ->where('kelas_id', $lockedTugasMengajar->kelas_id)
+                        ->orWhere('guru_id', $lockedTugasMengajar->guru_id))
+                    ->when(
+                        $existingSchedule,
+                        fn ($query) => $query->where('id', '!=', $existingSchedule->id),
+                    )
+                    ->exists();
+
+                if ($hasConflict) {
+                    return 'Jadwal bertabrakan dengan jadwal kelas atau guru pada hari dan waktu yang sama.';
+                }
+
+                Jadwal::query()->updateOrCreate(
+                    $identity,
+                    [
+                        'kelas_id' => $lockedTugasMengajar->kelas_id,
+                        'mapel_id' => $lockedTugasMengajar->mapel_id,
+                        'guru_id' => $lockedTugasMengajar->guru_id,
+                        'jumlah_jp' => $jumlahJp,
+                        'ruang' => $ruang === '' ? null : $ruang,
+                        'jam_selesai' => $jamSelesai,
+                    ],
+                );
+
+                return null;
+            });
+
+            if ($skipReason !== null) {
+                $skipped[] = ['row' => $rowNumber, 'reason' => $skipReason];
+
+                continue;
+            }
+
+            $imported++;
+        }
+
+        return [
+            'imported' => $imported,
+            'skipped' => $skipped,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, TugasMengajar>  $assignments
+     * @return array{TugasMengajar|null, string|null}
+     */
+    private static function resolveTeacher(
+        Collection $assignments,
+        string $username,
+        string $kodeGuru,
+        string $namaGuru,
+    ): array {
+        if ($username !== '') {
+            $matchingUsername = $assignments->filter(
+                fn (TugasMengajar $assignment): bool => self::normalize(
+                    (string) $assignment->guru?->user?->username,
+                ) === self::normalize($username),
+            );
+
+            if ($matchingUsername->count() === 1) {
+                return [$matchingUsername->first(), null];
+            }
+
+            if ($matchingUsername->count() > 1) {
+                return [null, 'Username Website cocok dengan lebih dari satu penugasan guru untuk kelas dan mata pelajaran ini.'];
+            }
+        }
+
+        if ($kodeGuru !== '') {
+            $matchingCode = $assignments->filter(
+                fn (TugasMengajar $assignment): bool => self::normalize(
+                    (string) $assignment->guru?->kode_guru,
+                ) === self::normalize($kodeGuru),
+            );
+
+            if ($matchingCode->count() === 1) {
+                return [$matchingCode->first(), null];
+            }
+
+            if ($matchingCode->count() > 1) {
+                return [null, 'Kode Guru cocok dengan lebih dari satu penugasan untuk kelas dan mata pelajaran ini.'];
+            }
+        }
+
+        if ($namaGuru !== '') {
+            $matchingName = $assignments->filter(
+                fn (TugasMengajar $assignment): bool => self::normalize(
+                    (string) $assignment->guru?->nama_lengkap,
+                ) === self::normalize($namaGuru)
+                    || self::normalize((string) $assignment->guru?->user?->name) === self::normalize($namaGuru),
+            );
+
+            if ($matchingName->count() === 1) {
+                return [$matchingName->first(), null];
+            }
+
+            if ($matchingName->count() > 1) {
+                return [null, 'Nama Guru cocok dengan lebih dari satu penugasan untuk kelas dan mata pelajaran ini.'];
+            }
+        }
+
+        return [
+            null,
+            'Guru tidak ditemukan berdasarkan Username Website, Kode Guru, atau Nama Guru pada penugasan ini.',
+        ];
+    }
+
+    private static function normalize(string $value): string
+    {
+        return mb_strtolower(trim($value));
+    }
+}

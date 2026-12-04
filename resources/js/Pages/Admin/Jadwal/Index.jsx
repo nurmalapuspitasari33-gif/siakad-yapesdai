@@ -6,8 +6,8 @@ import {
 } from '@/Components/AdminResourceModal';
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useRef, useState } from 'react';
 
 const days = [
     { value: 'senin', label: 'Senin' },
@@ -123,10 +123,14 @@ export default function JadwalIndex({
     canGenerateSchedule,
     hasExistingSchedules,
 }) {
+    const { flash = {} } = usePage().props;
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isGenerateOpen, setIsGenerateOpen] = useState(false);
     const [editingJadwal, setEditingJadwal] = useState(null);
     const [deletingJadwal, setDeletingJadwal] = useState(null);
+    const [isImporting, setIsImporting] = useState(false);
+    const [importError, setImportError] = useState('');
+    const importInput = useRef(null);
     const form = useForm({
         tugas_mengajar_id: '',
         jumlah_jp: '1',
@@ -239,6 +243,24 @@ export default function JadwalIndex({
         });
     };
 
+    const submitImportFile = (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+
+        if (!file) {
+            return;
+        }
+
+        setImportError('');
+        setIsImporting(true);
+        router.post(route('admin.jadwal.import'), { file }, {
+            forceFormData: true,
+            preserveScroll: true,
+            onError: (errors) => setImportError(errors.file ?? ''),
+            onFinish: () => setIsImporting(false),
+        });
+    };
+
     const submitFilter = (event) => {
         event.preventDefault();
         filterForm.get(route('admin.jadwal.index'), {
@@ -289,6 +311,27 @@ export default function JadwalIndex({
                             </p>
                         </div>
                         <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                                ref={importInput}
+                                type="file"
+                                accept=".xlsx,.xls,.csv"
+                                onChange={submitImportFile}
+                                className="hidden"
+                            />
+                            <a
+                                href={route('admin.jadwal.template')}
+                                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                                Download Template Excel
+                            </a>
+                            <button
+                                type="button"
+                                onClick={() => importInput.current?.click()}
+                                disabled={!tahunAjaranAktif || isImporting}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isImporting ? 'Mengimpor...' : 'Impor Excel'}
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setIsGenerateOpen(true)}
@@ -308,6 +351,31 @@ export default function JadwalIndex({
                             </button>
                         </div>
                     </div>
+                    {importError && (
+                        <p role="alert" className="text-sm text-rose-700">{importError}</p>
+                    )}
+                    <p className="text-xs text-slate-500">
+                        Impor menerima file .xlsx, .xls, atau .csv. Untuk fallback pencocokan nama, tambahkan kolom opsional Nama Guru setelah Ruang.
+                    </p>
+                    {flash.importSummary && (
+                        <div role="status" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                            <p>
+                                {flash.importSummary.imported} sesi jadwal berhasil disimpan atau diperbarui.
+                                {flash.importSummary.skipped.length > 0
+                                    ? ` ${flash.importSummary.skipped.length} baris dilewati.`
+                                    : ''}
+                            </p>
+                            {flash.importSummary.skipped.length > 0 && (
+                                <ul className="list-inside list-disc space-y-1">
+                                    {flash.importSummary.skipped.map((item) => (
+                                        <li key={`${item.row}-${item.reason}`}>
+                                            Baris {item.row}: {item.reason}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
                     {hasExistingSchedules && (
                         <p className="text-xs text-slate-500">
                             Generator hanya tersedia sebelum ada jadwal tersimpan agar jadwal semester berjalan tetap aman.

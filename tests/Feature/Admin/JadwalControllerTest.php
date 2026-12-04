@@ -10,7 +10,10 @@ use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -345,6 +348,203 @@ class JadwalControllerTest extends TestCase
         $this->assertDatabaseCount('jadwals', 3);
     }
 
+    public function test_admin_can_download_a_schedule_template_with_eight_columns(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $response = $this->actingAs($admin)
+            ->get(route('admin.jadwal.template'))
+            ->assertOk()
+            ->assertDownload('template-jadwal-mengajar.xlsx')
+            ->assertStreamed();
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'template-jadwal-');
+        file_put_contents($temporaryFile, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($temporaryFile);
+
+            $this->assertSame([
+                'Hari',
+                'Kelas',
+                'Kode Guru',
+                'Username Website',
+                'Mata Pelajaran',
+                'Mulai Jam Ke',
+                'Jumlah JP',
+                'Ruang',
+            ], $spreadsheet->getActiveSheet()->rangeToArray('A1:H1', null, true, false)[0]);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unlink($temporaryFile);
+        }
+    }
+
+    public function test_schedule_import_matches_teacher_in_priority_order_uses_first_sheet_and_is_idempotent(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $guru->user->update(['username' => 'guru.target']);
+        $guru->update(['kode_guru' => 'GR-01']);
+        $otherUser = User::factory()->create([
+            'role' => 'guru',
+            'username' => 'guru.other',
+        ]);
+        $otherGuru = Guru::create([
+            'user_id' => $otherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Lain',
+            'kode_guru' => 'GR-02',
+        ]);
+        $tugasMengajar = $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 6);
+        $this->createTugasMengajar($tahunAjaran, $kelas, $otherGuru, $mapel, 4);
+        $headers = [
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+            'Nama Guru',
+        ];
+        $rows = [
+            ['Senin', ' x ipa 1 ', 'GR-02', 'GURU.TARGET', ' matematika ', '4', '2', 'R-1', ''],
+            ['Selasa', 'X IPA 1', 'GR-01', '', 'Matematika', '1', '2', 'R-2', ''],
+            ['Rabu', 'X IPA 1', '', '', 'Matematika', '1', '1', 'R-3', 'Guru Matematika'],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), [
+                'file' => $this->scheduleUpload($headers, $rows, 'xlsx', true),
+            ])
+            ->assertRedirectToRoute('admin.jadwal.index')
+            ->assertSessionHas('importSummary', ['imported' => 3, 'skipped' => []]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), [
+                'file' => $this->scheduleUpload($headers, $rows),
+            ])
+            ->assertSessionHas('importSummary', ['imported' => 3, 'skipped' => []]);
+
+        $this->assertDatabaseCount('jadwals', 3);
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $tugasMengajar->id,
+            'hari' => 'senin',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:40',
+            'jumlah_jp' => 2,
+            'ruang' => 'R-1',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.importSummary.imported', 3)
+                ->where('flash.importSummary.skipped', []));
+    }
+
+    #[DataProvider('scheduleImportFileFormats')]
+    public function test_schedule_import_accepts_supported_spreadsheet_formats(string $extension): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $guru->update(['kode_guru' => 'GR-01']);
+        $tugasMengajar = $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 2);
+        $file = $this->scheduleUpload([
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+        ], [
+            ['Senin', $kelas->nama_kelas, 'GR-01', '', $mapel->nama_mapel, '1', '1', 'R-10'],
+        ], $extension);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.jadwal.index')
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $tugasMengajar->id,
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '07:40',
+            'ruang' => 'R-10',
+        ]);
+    }
+
+    public static function scheduleImportFileFormats(): array
+    {
+        return [
+            'xlsx' => ['xlsx'],
+            'legacy xls' => ['xls'],
+            'csv' => ['csv'],
+        ];
+    }
+
+    public function test_schedule_import_reports_conflicts_period_limits_and_weekly_target_overages(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $guru->user->update(['username' => 'guru.utama']);
+        $kelasLain = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X IPA 2',
+            'tingkat' => 10,
+        ]);
+        $guruLainUser = User::factory()->create([
+            'role' => 'guru',
+            'username' => 'guru.lain',
+        ]);
+        $guruLain = Guru::create([
+            'user_id' => $guruLainUser->id,
+            'nip' => '19870003',
+            'nama_lengkap' => 'Guru Lain',
+            'kode_guru' => 'GR-03',
+        ]);
+        $this->createJadwal($tahunAjaran, $kelas, $guru, $mapel, '09:00', '10:40');
+        $this->createTugasMengajar($tahunAjaran, $kelasLain, $guru, $mapel, 4);
+        $this->createTugasMengajar($tahunAjaran, $kelas, $guruLain, $mapel, 4);
+        $this->createTugasMengajar($tahunAjaran, $kelasLain, $guruLain, $mapel, 1);
+        $file = $this->scheduleUpload([
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+        ], [
+            ['Senin', $kelasLain->nama_kelas, '', 'guru.utama', $mapel->nama_mapel, '4', '1', ''],
+            ['Senin', $kelas->nama_kelas, '', 'guru.lain', $mapel->nama_mapel, '4', '1', ''],
+            ['Jumat', $kelasLain->nama_kelas, 'GR-03', '', $mapel->nama_mapel, '5', '2', ''],
+            ['Senin', $kelasLain->nama_kelas, 'GR-03', '', $mapel->nama_mapel, '9', '2', ''],
+            ['Sabtu', $kelasLain->nama_kelas, 'GR-03', '', $mapel->nama_mapel, '1', '2', ''],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.jadwal.index')
+            ->assertSessionHas('importSummary', [
+                'imported' => 0,
+                'skipped' => [
+                    ['row' => 2, 'reason' => 'Jadwal bertabrakan dengan jadwal kelas atau guru pada hari dan waktu yang sama.'],
+                    ['row' => 3, 'reason' => 'Jadwal bertabrakan dengan jadwal kelas atau guru pada hari dan waktu yang sama.'],
+                    ['row' => 4, 'reason' => 'Jadwal hari Jumat hanya dapat berlangsung sampai jam ke-5.'],
+                    ['row' => 5, 'reason' => 'Jadwal tidak dapat berlangsung melewati jam ke-9.'],
+                    ['row' => 6, 'reason' => 'Jumlah JP melebihi target mingguan penugasan setelah memperhitungkan jadwal yang sudah tersimpan.'],
+                ],
+            ]);
+
+        $this->assertDatabaseCount('jadwals', 1);
+    }
+
     private function createScheduleData(): array
     {
         $tahunAjaran = TahunAjaran::create([
@@ -404,5 +604,54 @@ class JadwalControllerTest extends TestCase
             'mapel_id' => $mapel->id,
             'jp_per_minggu' => $jpPerMinggu,
         ]);
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, mixed>>  $rows
+     */
+    private function scheduleUpload(
+        array $headers,
+        array $rows,
+        string $extension = 'xlsx',
+        bool $makeSecondSheetActive = false,
+    ): UploadedFile {
+        if ($extension === 'csv') {
+            $stream = fopen('php://temp', 'r+');
+            fputcsv($stream, $headers);
+
+            foreach ($rows as $row) {
+                fputcsv($stream, $row);
+            }
+
+            rewind($stream);
+            $contents = stream_get_contents($stream);
+            fclose($stream);
+
+            return UploadedFile::fake()->createWithContent('jadwal.csv', $contents);
+        }
+
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([$headers, ...$rows], null, 'A1');
+
+        if ($makeSecondSheetActive) {
+            $secondSheet = $spreadsheet->createSheet();
+            $secondSheet->setTitle('Sheet Salah');
+            $secondSheet->fromArray([['Kolom tidak sesuai']], null, 'A1');
+            $spreadsheet->setActiveSheetIndex(1);
+        }
+
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'jadwal-import-');
+
+        try {
+            IOFactory::createWriter($spreadsheet, $extension === 'xls' ? 'Xls' : 'Xlsx')
+                ->save($temporaryFile);
+            $contents = file_get_contents($temporaryFile);
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unlink($temporaryFile);
+        }
+
+        return UploadedFile::fake()->createWithContent("jadwal.{$extension}", $contents);
     }
 }
