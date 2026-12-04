@@ -78,8 +78,10 @@ class TugasMengajarSpreadsheet
         );
         $subjectsByName = MataPelajaran::query()
             ->with(['programKeahliansKelasX:id', 'konsentrasiKeahlians:id'])
-            ->get(['id', 'nama_mapel'])
-            ->groupBy(fn (MataPelajaran $mapel): string => self::normalize((string) $mapel->nama_mapel));
+            ->get(['id', 'kode_mapel', 'nama_mapel'])
+            ->groupBy(fn (MataPelajaran $mapel): string => MataPelajaranMatcher::normalize(
+                (string) $mapel->nama_mapel,
+            ));
         $imported = 0;
         $skipped = [];
 
@@ -167,16 +169,23 @@ class TugasMengajarSpreadsheet
                     'kelas_id' => $kelas->id,
                     'guru_id' => $guru->id,
                 ];
-                $mapel = null;
-                $matchingAssignment = TugasMengajar::query()
+                $matchingAssignments = TugasMengajar::query()
                     ->where($assignmentIdentity)
-                    ->whereHas('mataPelajaran', fn ($query) => $query
-                        ->whereRaw('LOWER(TRIM(nama_mapel)) = ?', [self::normalize($subjectName)]))
+                    ->with([
+                        'mataPelajaran:id,nama_mapel',
+                        'jadwals:id,tugas_mengajar_id,jumlah_jp',
+                    ])
                     ->lockForUpdate()
-                    ->first();
+                    ->get()
+                    ->filter(fn (TugasMengajar $assignment): bool => MataPelajaranMatcher::matches(
+                        (string) $assignment->mataPelajaran?->nama_mapel,
+                        $subjectName,
+                    ));
 
-                if ($matchingAssignment !== null) {
-                    $scheduledJp = (int) $matchingAssignment->jadwals()->sum('jumlah_jp');
+                if ($matchingAssignments->isNotEmpty()) {
+                    $scheduledJp = (int) $matchingAssignments->sum(
+                        fn (TugasMengajar $assignment): int => (int) $assignment->jadwals->sum('jumlah_jp'),
+                    );
 
                     if ($scheduledJp > $targetJp) {
                         return 'Target JP lebih kecil daripada JP yang sudah dijadwalkan.';
@@ -278,7 +287,7 @@ class TugasMengajarSpreadsheet
         string $subjectName,
         Kelas $kelas,
     ): array {
-        $nameKey = self::normalize($subjectName);
+        $nameKey = MataPelajaranMatcher::normalize($subjectName);
         $candidates = $subjectsByName->get($nameKey, collect());
 
         if ($candidates->isEmpty()) {
@@ -290,6 +299,16 @@ class TugasMengajarSpreadsheet
             $subjectsByName->put($nameKey, collect([$mapel]));
 
             return [$mapel, null];
+        }
+
+        $curriculumCandidates = $candidates->reject(
+            fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isImportedCode(
+                (string) $mapel->kode_mapel,
+            ),
+        );
+
+        if ($curriculumCandidates->isNotEmpty()) {
+            $candidates = $curriculumCandidates;
         }
 
         $connectedCandidates = $candidates->filter(

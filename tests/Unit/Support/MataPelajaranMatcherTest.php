@@ -1,0 +1,59 @@
+<?php
+
+namespace Tests\Unit\Support;
+
+use App\Support\MataPelajaranMatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+class MataPelajaranMatcherTest extends TestCase
+{
+    #[DataProvider('curriculumSubjectNames')]
+    public function test_equivalent_curriculum_names_share_a_match_key(
+        string $importedName,
+        string $curriculumName,
+    ): void {
+        $this->assertSame(
+            MataPelajaranMatcher::normalize($curriculumName),
+            MataPelajaranMatcher::normalize($importedName),
+        );
+    }
+
+    public static function curriculumSubjectNames(): array
+    {
+        return [
+            'AKL abbreviation' => [
+                'Dasar-dasar AKL',
+                'Dasar-Dasar Akuntansi dan Keuangan Lembaga',
+            ],
+            'DDTO parenthetical abbreviation' => [
+                'Dasar-dasar Teknik Otomotif (DDTO)',
+                'Dasar-Dasar Teknik Otomotif',
+            ],
+            'Artificial spelling and KKA abbreviation' => [
+                'Koding dan Kecerdasan Artifisial (KKA)',
+                'Koding dan Kecerdasan Artificial',
+            ],
+            'KIK parenthetical abbreviation' => [
+                'Kreativitas, Inovasi dan Kewirausahaan (KIK)',
+                'Kreativitas Inovasi dan Kewirausahaan',
+            ],
+            'PIPAS abbreviation' => [
+                'PIPAS',
+                'Projek Ilmu Pengetahuan Alam dan Sosial',
+            ],
+            'IPAS after project' => [
+                'Projek IPAS',
+                'Projek Ilmu Pengetahuan Alam dan Sosial',
+            ],
+            'PAIBP parenthetical abbreviation' => [
+                'Pendidikan Agama Islam dan Budi Pekerti (PAIBP)',
+                'Pendidikan Agama Islam dan Budi Pekerti',
+            ],
+            'PJOK punctuation and abbreviation' => [
+                'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
+                'Pendidikan Jasmani Olahraga dan Kesehatan',
+            ],
+        ];
+    }
+}

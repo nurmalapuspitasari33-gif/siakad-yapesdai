@@ -593,6 +593,50 @@ class JadwalControllerTest extends TestCase
                 ->where('flash.importSummary.skipped', []));
     }
 
+    public function test_schedule_import_matches_a_curriculum_subject_with_a_spelling_variant(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $mapel->update([
+            'kode_mapel' => 'KJ06.a',
+            'nama_mapel' => 'Koding dan Kecerdasan Artificial',
+        ]);
+        $guru->update(['kode_guru' => 'GR-01']);
+        $tugasMengajar = $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 1);
+        $file = $this->scheduleUpload([
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+        ], [[
+            'Senin',
+            $kelas->nama_kelas,
+            'GR-01',
+            '',
+            'Koding dan Kecerdasan Artifisial (KKA)',
+            '1',
+            '1',
+            'R-1',
+        ]]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.jadwal.index')
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $tugasMengajar->id,
+            'mapel_id' => $mapel->id,
+            'jam_mulai' => '07:00',
+        ]);
+    }
+
     #[DataProvider('scheduleImportFileFormats')]
     public function test_schedule_import_accepts_supported_spreadsheet_formats(string $extension): void
     {

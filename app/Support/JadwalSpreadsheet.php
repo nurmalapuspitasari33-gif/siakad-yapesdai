@@ -164,9 +164,10 @@ class JadwalSpreadsheet
             $kelas = $matchingClasses->first();
             $matchingAssignments = $tugasMengajars
                 ->where('kelas_id', $kelas->id)
-                ->filter(fn (TugasMengajar $tugasMengajar): bool => self::normalize(
+                ->filter(fn (TugasMengajar $tugasMengajar): bool => MataPelajaranMatcher::matches(
                     (string) $tugasMengajar->mataPelajaran?->nama_mapel,
-                ) === self::normalize($namaMapel))
+                    $namaMapel,
+                ))
                 ->values();
 
             if ($matchingAssignments->isEmpty()) {

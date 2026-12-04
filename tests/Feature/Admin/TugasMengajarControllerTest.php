@@ -217,6 +217,45 @@ class TugasMengajarControllerTest extends TestCase
                 ->where('flash.importSummary.skipped', []));
     }
 
+    public function test_import_reuses_curriculum_subject_for_an_acronym_name(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createAssignmentData();
+        $mapel->update([
+            'kode_mapel' => 'KJ05.b',
+            'nama_mapel' => 'Dasar-Dasar Akuntansi dan Keuangan Lembaga',
+        ]);
+        $file = $this->xlsxUpload([
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ], [[
+            $kelas->nama_kelas,
+            '',
+            $guru->nama_lengkap,
+            $guru->user->username,
+            'Dasar-dasar AKL',
+            '4',
+        ]]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index')
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'kelas_id' => $kelas->id,
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+    }
+
     public function test_import_reports_skipped_rows_without_creating_partial_records(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
