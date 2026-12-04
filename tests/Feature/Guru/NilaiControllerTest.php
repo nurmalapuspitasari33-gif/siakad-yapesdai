@@ -140,6 +140,54 @@ class NilaiControllerTest extends TestCase
         $this->assertDatabaseCount('nilais', 0);
     }
 
+    public function test_pesantren_and_bk_schedules_are_not_general_score_assignments(): void
+    {
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        [$guru, $tahunAjaran, $kelas, , $student] = $this->createAssignment($teacherUser);
+        $pesantrenSubject = MataPelajaran::create([
+            'kode_mapel' => 'IMP-BTQ',
+            'nama_mapel' => 'Baca Tulis Quran',
+        ]);
+        $bkSubject = MataPelajaran::create([
+            'kode_mapel' => 'BK',
+            'nama_mapel' => 'Bimbingan dan Konseling',
+        ]);
+
+        foreach ([$pesantrenSubject, $bkSubject] as $index => $subject) {
+            Jadwal::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $subject->id,
+                'guru_id' => $guru->id,
+                'hari' => $index === 0 ? 'selasa' : 'rabu',
+                'jam_mulai' => '07:00',
+                'jam_selesai' => '07:40',
+            ]);
+        }
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.nilai.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('assignments', 1)
+                ->where('assignments.0.nama_mapel', 'Matematika'));
+
+        $this->actingAs($teacherUser)
+            ->post(route('guru.nilai.store'), [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $pesantrenSubject->id,
+                'nilai' => [[
+                    'siswa_id' => $student->id,
+                    'nilai_akhir' => 80,
+                ]],
+            ])
+            ->assertSessionHasErrors([
+                'kelas_id' => 'Anda hanya dapat menginput nilai untuk kelas dan mata pelajaran yang Anda ampu.',
+            ]);
+
+        $this->assertDatabaseCount('nilais', 0);
+    }
+
     public function test_teacher_updates_existing_scores_without_creating_a_duplicate(): void
     {
         $teacherUser = User::factory()->create(['role' => 'guru']);

@@ -27,6 +27,11 @@ class MapelPesantren extends Model
         return $this->hasMany(PenugasanGuruPesantren::class);
     }
 
+    public function jadwals(): HasMany
+    {
+        return $this->hasMany(Jadwal::class);
+    }
+
     public function nilai(): HasMany
     {
         return $this->hasMany(NilaiPesantren::class);

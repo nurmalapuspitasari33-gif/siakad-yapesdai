@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
+use App\Models\MapelPesantren;
 use App\Models\MataPelajaran;
 use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
@@ -116,6 +117,49 @@ class TugasMengajarControllerTest extends TestCase
             ]);
 
         $this->assertDatabaseCount('tugas_mengajars', 0);
+    }
+
+    public function test_general_teaching_assignments_hide_pesantren_and_bk_subjects(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $generalSubject] = $this->createAssignmentData();
+        $pesantrenSubject = MataPelajaran::create([
+            'kode_mapel' => 'IMP-BTQ',
+            'nama_mapel' => 'BTQ',
+        ]);
+        $bkSubject = MataPelajaran::create([
+            'kode_mapel' => 'BK',
+            'nama_mapel' => 'Bimbingan dan Konseling',
+        ]);
+
+        foreach ([$generalSubject, $pesantrenSubject, $bkSubject] as $subject) {
+            TugasMengajar::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $subject->id,
+                'jp_per_minggu' => 2,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('tugasMengajars.data', 1)
+                ->where('tugasMengajars.data.0.mata_pelajaran.nama_mapel', 'Matematika')
+                ->has('mapelOptions', 1));
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.store'), [
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $pesantrenSubject->id,
+                'jp_per_minggu' => 2,
+            ])
+            ->assertSessionHasErrors([
+                'mapel_id' => 'Mapel kepesantrenan dan BK tidak dikelola sebagai penugasan Rapor Umum.',
+            ]);
     }
 
     public function test_admin_can_download_the_teaching_assignment_template(): void
@@ -254,6 +298,45 @@ class TugasMengajarControllerTest extends TestCase
             'mapel_id' => $mapel->id,
             'jp_per_minggu' => 4,
         ]);
+    }
+
+    public function test_import_saves_pesantren_assignments_without_creating_general_subjects(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru] = $this->createAssignmentData();
+        $file = $this->xlsxUpload([
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ], [[
+            $kelas->nama_kelas,
+            'G-10',
+            $guru->nama_lengkap,
+            $guru->user->username,
+            "Baca Tulis Al-Qur'an",
+            '2',
+        ]]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index')
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $subject = MapelPesantren::query()->where('nama_mapel', 'BTQ')->firstOrFail();
+        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $this->assertDatabaseCount('tugas_mengajars', 0);
+        $this->assertDatabaseHas('penugasan_guru_pesantrens', [
+            'mapel_pesantren_id' => $subject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'user_id' => $guru->user_id,
+            'jp_per_minggu' => 2,
+        ]);
+        $this->assertDatabaseHas('gurus', ['id' => $guru->id, 'kode_guru' => 'G-10']);
     }
 
     public function test_import_reports_skipped_rows_without_creating_partial_records(): void

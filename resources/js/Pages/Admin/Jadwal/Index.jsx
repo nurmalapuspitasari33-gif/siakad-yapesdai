@@ -117,6 +117,7 @@ export default function JadwalIndex({
     jadwals,
     kelasOptions,
     tugasMengajarOptions,
+    pesantrenAssignmentOptions,
     tahunAjaranAktif,
     filters,
     jamKeOptions,
@@ -133,6 +134,7 @@ export default function JadwalIndex({
     const importInput = useRef(null);
     const form = useForm({
         tugas_mengajar_id: '',
+        penugasan_guru_pesantren_id: '',
         jumlah_jp: '1',
         ruang: '',
         hari: 'senin',
@@ -144,10 +146,20 @@ export default function JadwalIndex({
         hari: filters.hari ?? '',
     });
     const deleteForm = useForm({});
-    const canCreate = Boolean(tahunAjaranAktif && tugasMengajarOptions.length);
-    const selectedTugasMengajar = tugasMengajarOptions.find(
-        (tugasMengajar) => String(tugasMengajar.id) === form.data.tugas_mengajar_id,
-    );
+    const assignmentOptions = [
+        ...tugasMengajarOptions.map((assignment) => ({ ...assignment, type: 'umum' })),
+        ...pesantrenAssignmentOptions.map((assignment) => ({ ...assignment, type: 'pesantren' })),
+    ];
+    const selectedAssignment = assignmentOptions.find((assignment) => (
+        assignment.type === 'pesantren'
+            ? String(assignment.id) === form.data.penugasan_guru_pesantren_id
+            : String(assignment.id) === form.data.tugas_mengajar_id
+    ));
+    const selectedAssignmentIsUnchanged = selectedAssignment && editingJadwal
+        && (selectedAssignment.type === 'pesantren'
+            ? Number(editingJadwal.penugasan_guru_pesantren_id) === Number(selectedAssignment.id)
+            : Number(editingJadwal.tugas_mengajar_id) === Number(selectedAssignment.id));
+    const canCreate = Boolean(tahunAjaranAktif && assignmentOptions.length);
     const jamKeMulai = Number(form.data.jam_ke_mulai);
     const jamMulai = jamKeOptions.find((option) => option.jam_ke === jamKeMulai)?.jam_mulai ?? '';
     const jamSelesai = calculateEndTime(jamMulai, form.data.jumlah_jp);
@@ -164,13 +176,17 @@ export default function JadwalIndex({
     const sesiMelewatiBatasHari = jamKeMulai >= 1
         && form.data.jumlah_jp
         && jamKeMulai + Number(form.data.jumlah_jp) - 1 > maximumPeriodForDay(form.data.hari);
-    const tersediaJp = selectedTugasMengajar
-        ? selectedTugasMengajar.jp_per_minggu
-            - selectedTugasMengajar.jp_terjadwal
-            + (editingJadwal?.tugas_mengajar_id === selectedTugasMengajar.id
-                ? Number(editingJadwal.jumlah_jp ?? 0)
-                : 0)
-        : 0;
+    const tersediaJp = selectedAssignment?.jp_per_minggu !== null
+        && selectedAssignment?.jp_per_minggu !== undefined
+        ? selectedAssignment.jp_per_minggu
+            - selectedAssignment.jp_terjadwal
+            + (selectedAssignmentIsUnchanged ? Number(editingJadwal.jumlah_jp ?? 0) : 0)
+        : null;
+    const isCurrentAssignment = (assignment) => editingJadwal && (
+        assignment.type === 'pesantren'
+            ? Number(editingJadwal.penugasan_guru_pesantren_id) === Number(assignment.id)
+            : Number(editingJadwal.tugas_mengajar_id) === Number(assignment.id)
+    );
 
     const closeForm = () => {
         setIsFormOpen(false);
@@ -183,6 +199,7 @@ export default function JadwalIndex({
         setEditingJadwal(null);
         form.setData({
             tugas_mengajar_id: '',
+            penugasan_guru_pesantren_id: '',
             jumlah_jp: '1',
             ruang: '',
             hari: 'senin',
@@ -196,6 +213,9 @@ export default function JadwalIndex({
         setEditingJadwal(jadwal);
         form.setData({
             tugas_mengajar_id: jadwal.tugas_mengajar_id ? String(jadwal.tugas_mengajar_id) : '',
+            penugasan_guru_pesantren_id: jadwal.penugasan_guru_pesantren_id
+                ? String(jadwal.penugasan_guru_pesantren_id)
+                : '',
             jumlah_jp: jadwal.jumlah_jp === null || jadwal.jumlah_jp === undefined
                 ? ''
                 : String(jadwal.jumlah_jp),
@@ -205,6 +225,15 @@ export default function JadwalIndex({
         });
         form.clearErrors();
         setIsFormOpen(true);
+    };
+
+    const selectAssignment = (value) => {
+        const [type, id] = value.split(':');
+        form.setData({
+            ...form.data,
+            tugas_mengajar_id: type === 'umum' ? id : '',
+            penugasan_guru_pesantren_id: type === 'pesantren' ? id : '',
+        });
     };
 
     const submitForm = (event) => {
@@ -473,7 +502,7 @@ export default function JadwalIndex({
                             {jadwals.data.length === 0 ? (
                                 <tr>
                                     <td colSpan="6" className="px-5 py-12 text-center text-sm text-slate-500">
-                                        {tugasMengajarOptions.length
+                                        {assignmentOptions.length
                                             ? 'Belum ada jadwal yang cocok dengan filter.'
                                             : 'Tambahkan pembagian tugas mengajar terlebih dahulu agar dapat menyusun jadwal.'}
                                     </td>
@@ -488,6 +517,7 @@ export default function JadwalIndex({
                                         </p>
                                         <p className="mt-1 text-xs text-indigo-700">
                                             {jadwal.tugas_mengajar_id
+                                                || jadwal.penugasan_guru_pesantren_id
                                                 ? formatTeachingIntervals(jadwal.jam_mulai, jadwal.jam_selesai)
                                                 : `${jadwal.jam_mulai.slice(0, 5)} – ${jadwal.jam_selesai.slice(0, 5)}`}
                                         </p>
@@ -496,7 +526,9 @@ export default function JadwalIndex({
                                         </p>
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{jadwal.kelas?.nama_kelas}</td>
-                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{jadwal.mata_pelajaran?.nama_mapel}</td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">
+                                        {jadwal.mata_pelajaran?.nama_mapel ?? jadwal.mapel_pesantren?.nama_mapel}
+                                    </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{jadwal.guru?.nama_lengkap}</td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{jadwal.ruang ?? 'Belum ditentukan'}</td>
                                     <td className="whitespace-nowrap px-5 py-4 sm:px-7">
@@ -567,28 +599,37 @@ export default function JadwalIndex({
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div className="sm:col-span-2">
                         <label htmlFor="jadwal-tugas-mengajar" className="mb-2 block text-sm font-semibold text-slate-700">
-                            Penugasan Mengajar
+                            Penugasan Mengajar / Kepesantrenan
                         </label>
                         <select
                             id="jadwal-tugas-mengajar"
-                            value={form.data.tugas_mengajar_id}
-                            onChange={(event) => form.setData('tugas_mengajar_id', event.target.value)}
+                            value={selectedAssignment
+                                ? `${selectedAssignment.type}:${selectedAssignment.id}`
+                                : ''}
+                            onChange={(event) => selectAssignment(event.target.value)}
                             className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         >
                             <option value="">Pilih guru, kelas, dan mata pelajaran</option>
-                            {tugasMengajarOptions.map((tugasMengajar) => (
+                            {assignmentOptions.map((assignment) => (
                                 <option
-                                    key={tugasMengajar.id}
-                                    value={tugasMengajar.id}
-                                    disabled={tugasMengajar.jp_terjadwal >= tugasMengajar.jp_per_minggu
-                                        && editingJadwal?.tugas_mengajar_id !== tugasMengajar.id}
+                                    key={`${assignment.type}-${assignment.id}`}
+                                    value={`${assignment.type}:${assignment.id}`}
+                                    disabled={assignment.jp_per_minggu !== null
+                                        && assignment.jp_terjadwal >= assignment.jp_per_minggu
+                                        && !isCurrentAssignment(assignment)}
                                 >
-                                    {tugasMengajar.guru.nama_lengkap} · {tugasMengajar.kelas.nama_kelas} · {tugasMengajar.mata_pelajaran.nama_mapel} ({tugasMengajar.jp_terjadwal}/{tugasMengajar.jp_per_minggu} JP)
+                                    {assignment.type === 'pesantren' ? 'Pesantren · ' : ''}
+                                    {assignment.guru.nama_lengkap} · {assignment.kelas.nama_kelas} · {assignment.mata_pelajaran.nama_mapel}
+                                    {assignment.jp_per_minggu !== null
+                                        ? ` (${assignment.jp_terjadwal}/${assignment.jp_per_minggu} JP)`
+                                        : ''}
                                 </option>
                             ))}
                         </select>
                         <InputError message={form.errors.tugas_mengajar_id} className="mt-2" />
-                        {editingJadwal && !editingJadwal.tugas_mengajar_id && (
+                        <InputError message={form.errors.penugasan_guru_pesantren_id} className="mt-2" />
+                        {editingJadwal && !editingJadwal.tugas_mengajar_id
+                            && !editingJadwal.penugasan_guru_pesantren_id && (
                             <p className="mt-2 text-xs text-amber-700">
                                 Jadwal lama saat ini {editingJadwal.jam_mulai.slice(0, 5)}–{editingJadwal.jam_selesai.slice(0, 5)} dan belum terhubung ke penugasan. Pilih penugasan serta JP yang sesuai; waktu selesai akan dihitung ulang.
                             </p>
@@ -602,14 +643,14 @@ export default function JadwalIndex({
                             id="jadwal-jumlah-jp"
                             type="number"
                             min="1"
-                            max={selectedTugasMengajar ? Math.max(tersediaJp, 1) : 255}
+                            max={selectedAssignment && tersediaJp !== null ? Math.max(tersediaJp, 1) : 255}
                             step="1"
                             value={form.data.jumlah_jp}
                             onChange={(event) => form.setData('jumlah_jp', event.target.value)}
                             className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         />
                         <p className="mt-1 text-xs text-slate-500">
-                            {selectedTugasMengajar
+                            {selectedAssignment && tersediaJp !== null
                                 ? `Sisa target penugasan: ${Math.max(tersediaJp, 0)} JP.`
                                 : 'Pilih penugasan untuk melihat sisa target JP.'}{' '}
                             Satu JP = 40 menit.

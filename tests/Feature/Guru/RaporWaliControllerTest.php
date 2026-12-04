@@ -132,6 +132,52 @@ class RaporWaliControllerTest extends TestCase
                 'capaian_kompetensi' => $description,
             ]);
         }
+
+        public function test_wali_general_report_excludes_pesantren_and_bk_subjects_and_scores(): void
+        {
+            [$waliUser, $wali, $tahunAjaran, $kelas, $student, $math] = $this->createWaliClass();
+            $pesantren = MataPelajaran::create([
+                'kode_mapel' => 'IMP-BTQ',
+                'nama_mapel' => 'BTQ',
+            ]);
+            $bk = MataPelajaran::create([
+                'kode_mapel' => 'BK',
+                'nama_mapel' => 'Bimbingan dan Konseling',
+            ]);
+
+            foreach ([$pesantren, $bk] as $index => $subject) {
+                Jadwal::create([
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'kelas_id' => $kelas->id,
+                    'mapel_id' => $subject->id,
+                    'guru_id' => $wali->id,
+                    'hari' => $index === 0 ? 'selasa' : 'rabu',
+                    'jam_mulai' => '08:00',
+                    'jam_selesai' => '08:40',
+                ]);
+            }
+
+            foreach ([[$math, 80], [$pesantren, 100], [$bk, 100]] as [$subject, $score]) {
+                Nilai::create([
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'siswa_id' => $student->id,
+                    'mapel_id' => $subject->id,
+                    'nilai_tugas' => $score,
+                    'nilai_uts' => $score,
+                    'nilai_uas' => $score,
+                    'nilai_akhir' => $score,
+                ]);
+            }
+
+            $this->actingAs($waliUser)
+                ->get(route('guru.rapor-wali.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->has('mataPelajarans', 1)
+                    ->where('mataPelajarans.0.nama_mapel', 'Matematika')
+                    ->where('siswas.0.jumlah_nilai', 80)
+                    ->where('siswas.0.rata_rata', 80));
+        }
         CatatanRapor::create([
             'tahun_ajaran_id' => $tahunAjaran->id,
             'siswa_id' => $student->id,

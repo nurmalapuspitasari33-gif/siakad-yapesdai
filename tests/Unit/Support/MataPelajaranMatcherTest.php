@@ -66,4 +66,32 @@ class MataPelajaranMatcherTest extends TestCase
         $this->assertSame('KJ06.d', MataPelajaranMatcher::curriculumCode('Layanan Farmasi'));
         $this->assertSame('KJ06.d', MataPelajaranMatcher::curriculumCode('Pelayanan Farmasi'));
     }
+
+    #[DataProvider('pesantrenSubjectNames')]
+    public function test_pesantren_names_are_classified_without_creating_general_subjects(
+        string $name,
+        ?string $code,
+        string $canonicalName,
+    ): void {
+        $this->assertSame($canonicalName, MataPelajaranMatcher::pesantrenSubject($name, $code));
+        $this->assertTrue(MataPelajaranMatcher::isExcludedFromGeneralReport($name, $code));
+    }
+
+    public static function pesantrenSubjectNames(): array
+    {
+        return [
+            'imported BTQ code' => ['Unknown label', 'IMP-BTQ', 'BTQ'],
+            'BTQ name' => ["Baca Tulis Al-Qur'an", null, 'BTQ'],
+            'Nahwu' => ['Nahwu', null, 'Nahwu'],
+            'NU studies' => ['Ke-NU-an', null, 'Ke-NU-an'],
+            'Fiqih' => ['Fiqih', null, 'Fiqih'],
+        ];
+    }
+
+    public function test_bimbingan_counseling_is_excluded_from_the_general_report(): void
+    {
+        $this->assertTrue(MataPelajaranMatcher::isExcludedFromGeneralReport('Bimbingan dan Konseling'));
+        $this->assertTrue(MataPelajaranMatcher::isExcludedFromGeneralReport('BK', 'BK'));
+        $this->assertFalse(MataPelajaranMatcher::isExcludedFromGeneralReport('Bahasa Indonesia'));
+    }
 }

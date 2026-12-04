@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
+use App\Models\MapelPesantren;
 use App\Models\MataPelajaran;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
@@ -47,6 +49,52 @@ class JadwalControllerTest extends TestCase
             'jumlah_jp' => $jumlahJp,
             'jam_mulai' => $jamMulai,
             'jam_selesai' => $jamSelesai,
+        ]);
+    }
+
+    public function test_admin_can_create_a_schedule_from_a_pesantren_assignment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru] = $this->createScheduleData();
+        $subject = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+        ]);
+        $assignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $subject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pesantrenAssignmentOptions', 1)
+                ->where('pesantrenAssignmentOptions.0.mata_pelajaran.nama_mapel', 'BTQ'));
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.store'), [
+                'penugasan_guru_pesantren_id' => $assignment->id,
+                'jumlah_jp' => 2,
+                'hari' => 'senin',
+                'jam_ke_mulai' => 4,
+            ])
+            ->assertRedirect(route('admin.jadwal.index', absolute: false));
+
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => null,
+            'penugasan_guru_pesantren_id' => $assignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => null,
+            'mapel_pesantren_id' => $subject->id,
+            'guru_id' => $guru->id,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:40',
         ]);
     }
 
@@ -224,6 +272,44 @@ class JadwalControllerTest extends TestCase
                 $this->assertFalse($overlaps && $sharesTeacherOrClass);
             }
         }
+    }
+
+    public function test_schedule_generator_includes_pesantren_assignments(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru] = $this->createScheduleData();
+        $subject = MapelPesantren::create([
+            'nama_mapel' => 'Nahwu',
+            'kode_mapel' => 'NAHWU',
+        ]);
+        $assignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $subject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 4,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.generate'))
+            ->assertRedirect(route('admin.jadwal.index', absolute: false))
+            ->assertSessionHas('success', 'Jadwal otomatis berhasil dibuat: 4 JP dalam 2 sesi.');
+
+        $this->assertDatabaseCount('jadwals', 2);
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => null,
+            'penugasan_guru_pesantren_id' => $assignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => null,
+            'mapel_pesantren_id' => $subject->id,
+            'guru_id' => $guru->id,
+        ]);
+        $this->assertSame(
+            4,
+            (int) Jadwal::query()->where('penugasan_guru_pesantren_id', $assignment->id)->sum('jumlah_jp'),
+        );
     }
 
     public function test_generator_does_not_replace_an_existing_schedule(): void
@@ -485,6 +571,66 @@ class JadwalControllerTest extends TestCase
                 ->where('totalJpKeseluruhan', 0));
     }
 
+    public function test_print_view_keeps_pesantren_and_bk_schedules_and_recap_targets(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $bkSubject] = $this->createScheduleData();
+        $guru->update(['kode_guru' => 'A']);
+        $pesantrenSubject = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+        ]);
+        $pesantrenAssignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 2,
+        ]);
+        $bkSubject->update([
+            'kode_mapel' => 'BK',
+            'nama_mapel' => 'Bimbingan dan Konseling',
+        ]);
+        $bkAssignment = $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $bkSubject, 3);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'penugasan_guru_pesantren_id' => $pesantrenAssignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 2,
+            'hari' => 'senin',
+            'jam_mulai' => '07:40',
+            'jam_selesai' => '09:00',
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $bkAssignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $bkSubject->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 3,
+            'hari' => 'selasa',
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '09:00',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('kelas', 1)
+                ->has('jadwals', 2)
+                ->has('guruGroups', 1)
+                ->has('guruGroups.0.subjects', 2)
+                ->where('jadwals.0.mataPelajaran.nama_mapel', 'BTQ')
+                ->where('jadwals.1.mataPelajaran.nama_mapel', 'Bimbingan dan Konseling')
+                ->where('guruGroups.0.totalJp', 5)
+                ->where('totalJpPerKelas.'.$kelas->id, 5)
+                ->where('totalJpKeseluruhan', 5));
+    }
+
     public function test_print_view_redirects_guests_to_login_and_forbids_teacher_accounts(): void
     {
         $this->get(route('admin.jadwal.cetak'))
@@ -634,6 +780,66 @@ class JadwalControllerTest extends TestCase
             'tugas_mengajar_id' => $tugasMengajar->id,
             'mapel_id' => $mapel->id,
             'jam_mulai' => '07:00',
+        ]);
+    }
+
+    public function test_schedule_import_matches_pesantren_assignments_and_is_idempotent(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru] = $this->createScheduleData();
+        $guru->user->update(['username' => 'guru.pesantren']);
+        $guru->update(['kode_guru' => 'BTQ-1']);
+        $subject = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+        ]);
+        $assignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $subject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 2,
+        ]);
+        $file = $this->scheduleUpload([
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+        ], [[
+            'Senin',
+            $kelas->nama_kelas,
+            'WRONG-CODE',
+            'GURU.PESANTREN',
+            "Baca Tulis Al-Qur'an",
+            '4',
+            '2',
+            'R-20',
+        ]]);
+
+        foreach (range(1, 2) as $iteration) {
+            $this->actingAs($admin)
+                ->post(route('admin.jadwal.import'), ['file' => $file])
+                ->assertRedirectToRoute('admin.jadwal.index')
+                ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+        }
+
+        $this->assertDatabaseCount('jadwals', 1);
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => null,
+            'penugasan_guru_pesantren_id' => $assignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => null,
+            'mapel_pesantren_id' => $subject->id,
+            'guru_id' => $guru->id,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:40',
+            'ruang' => 'R-20',
         ]);
     }
 

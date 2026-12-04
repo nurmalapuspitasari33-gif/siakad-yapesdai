@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Jadwal;
 use App\Models\Kelas;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -56,6 +57,21 @@ class JadwalPrintData
                 'guru:id,nama_lengkap,kode_guru',
                 'mataPelajaran:id,kode_mapel,nama_mapel',
             ])
+            ->get()
+            ->filter(fn (TugasMengajar $assignment): bool => MataPelajaranMatcher::pesantrenSubject(
+                (string) $assignment->mataPelajaran?->nama_mapel,
+                (string) $assignment->mataPelajaran?->kode_mapel,
+            ) === null);
+        $pesantrenAssignments = PenugasanGuruPesantren::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
+            ->with([
+                'user:id,name',
+                'user.guru:id,user_id,nama_lengkap,kode_guru',
+                'mapelPesantren:id,kode_mapel,nama_mapel',
+                'kelas:id,nama_kelas',
+            ])
+            ->withSum('jadwals', 'jumlah_jp')
             ->get();
         $jadwalModels = Jadwal::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
@@ -63,12 +79,14 @@ class JadwalPrintData
                 'kelas:id,nama_kelas',
                 'guru:id,nama_lengkap,kode_guru',
                 'mataPelajaran:id,kode_mapel,nama_mapel',
+                'mapelPesantren:id,kode_mapel,nama_mapel',
             ])
             ->orderByRaw("CASE hari WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
             ->orderBy('jam_mulai')
             ->get();
         $kelasIds = $tugasMengajars
             ->pluck('kelas_id')
+            ->merge($pesantrenAssignments->pluck('kelas_id'))
             ->merge($jadwalModels->pluck('kelas_id'))
             ->unique()
             ->values();
@@ -78,59 +96,11 @@ class JadwalPrintData
                 ->get(['id', 'nama_kelas', 'tingkat']),
         );
         $totalJpPerKelas = array_fill_keys($kelas->pluck('id')->all(), 0);
-        $guruGroups = $tugasMengajars
-            ->groupBy('guru_id')
-            ->map(function (Collection $teacherAssignments) use (&$totalJpPerKelas): array {
-                /** @var TugasMengajar $firstAssignment */
-                $firstAssignment = $teacherAssignments->first();
-                $guru = $firstAssignment->guru;
-                $mataPelajaran = $teacherAssignments
-                    ->groupBy('mapel_id')
-                    ->map(function (Collection $subjectAssignments) use (&$totalJpPerKelas): array {
-                        /** @var TugasMengajar $firstSubjectAssignment */
-                        $firstSubjectAssignment = $subjectAssignments->first();
-                        $kelasJp = [];
-
-                        foreach ($subjectAssignments as $assignment) {
-                            $jpTarget = (int) $assignment->jp_per_minggu;
-                            $kelasJp[$assignment->kelas_id] = ($kelasJp[$assignment->kelas_id] ?? 0) + $jpTarget;
-                            $totalJpPerKelas[$assignment->kelas_id] =
-                                ($totalJpPerKelas[$assignment->kelas_id] ?? 0) + $jpTarget;
-                        }
-
-                        return [
-                            'id' => $firstSubjectAssignment->mapel_id,
-                            'kode_mapel' => $firstSubjectAssignment->mataPelajaran?->kode_mapel,
-                            'nama_mapel' => $firstSubjectAssignment->mataPelajaran?->nama_mapel ?? 'Mata Pelajaran',
-                            'kelasJp' => $kelasJp,
-                            'totalJp' => array_sum($kelasJp),
-                        ];
-                    })
-                    ->sort(fn (array $first, array $second): int => strnatcasecmp(
-                        $first['nama_mapel'],
-                        $second['nama_mapel'],
-                    ))
-                    ->values();
-
-                return [
-                    'id' => $guru->id,
-                    'nama_lengkap' => $guru->nama_lengkap,
-                    'kode_guru' => $guru->kode_guru,
-                    'subjects' => $mataPelajaran->all(),
-                    'totalJp' => $teacherAssignments->sum('jp_per_minggu'),
-                ];
-            })
-            ->sort(function (array $first, array $second): int {
-                $codeOrder = self::compareTeacherCodes(
-                    $first['kode_guru'],
-                    $second['kode_guru'],
-                );
-
-                return $codeOrder !== 0
-                    ? $codeOrder
-                    : strnatcasecmp($first['nama_lengkap'], $second['nama_lengkap']);
-            })
-            ->values();
+        $guruGroups = self::makeTeacherGroups(
+            $tugasMengajars,
+            $pesantrenAssignments,
+            $totalJpPerKelas,
+        );
 
         $jadwals = $jadwalModels
             ->map(function (Jadwal $jadwal): array {
@@ -139,6 +109,8 @@ class JadwalPrintData
                     JadwalTimeCalculator::JAM_KE_MULAI,
                     true,
                 );
+
+                $mapel = $jadwal->mapelPesantren ?? $jadwal->mataPelajaran;
 
                 return [
                     'id' => $jadwal->id,
@@ -149,8 +121,8 @@ class JadwalPrintData
                         'kode_guru' => $jadwal->guru?->kode_guru,
                     ],
                     'mataPelajaran' => [
-                        'kode_mapel' => $jadwal->mataPelajaran?->kode_mapel,
-                        'nama_mapel' => $jadwal->mataPelajaran?->nama_mapel,
+                        'kode_mapel' => $mapel?->kode_mapel,
+                        'nama_mapel' => $mapel?->nama_mapel,
                     ],
                     'hari' => $jadwal->hari,
                     'jam_mulai' => substr((string) $jadwal->jam_mulai, 0, 5),
@@ -181,6 +153,109 @@ class JadwalPrintData
             'totalJpPerKelas' => $totalJpPerKelas,
             'totalJpKeseluruhan' => array_sum($totalJpPerKelas),
         ];
+    }
+
+    /**
+     * @param  Collection<int, TugasMengajar>  $tugasMengajars
+     * @param  Collection<int, PenugasanGuruPesantren>  $pesantrenAssignments
+     * @param  array<int, int>  $totalJpPerKelas
+     * @return Collection<int, array<string, mixed>>
+     */
+    private static function makeTeacherGroups(
+        Collection $tugasMengajars,
+        Collection $pesantrenAssignments,
+        array &$totalJpPerKelas,
+    ): Collection {
+        $rows = collect();
+
+        foreach ($tugasMengajars as $assignment) {
+            $teacher = $assignment->guru;
+            $subject = $assignment->mataPelajaran;
+            $targetJp = (int) $assignment->jp_per_minggu;
+            $totalJpPerKelas[$assignment->kelas_id] =
+                ($totalJpPerKelas[$assignment->kelas_id] ?? 0) + $targetJp;
+
+            $rows->push([
+                'teacher_id' => (int) $assignment->guru_id,
+                'nama_lengkap' => $teacher?->nama_lengkap ?? 'Guru',
+                'kode_guru' => $teacher?->kode_guru,
+                'subject_key' => 'umum:'.$assignment->mapel_id,
+                'subject_id' => $assignment->mapel_id,
+                'kode_mapel' => $subject?->kode_mapel,
+                'nama_mapel' => $subject?->nama_mapel ?? 'Mata Pelajaran',
+                'kelas_id' => (int) $assignment->kelas_id,
+                'target_jp' => $targetJp,
+            ]);
+        }
+
+        foreach ($pesantrenAssignments as $assignment) {
+            $teacher = $assignment->user?->guru;
+            $targetJp = max(
+                (int) ($assignment->jp_per_minggu ?? 0),
+                (int) ($assignment->jadwals_sum_jumlah_jp ?? 0),
+            );
+            $totalJpPerKelas[$assignment->kelas_id] =
+                ($totalJpPerKelas[$assignment->kelas_id] ?? 0) + $targetJp;
+
+            $rows->push([
+                'teacher_id' => $teacher?->id ?? -((int) $assignment->user_id),
+                'nama_lengkap' => $teacher?->nama_lengkap ?? $assignment->user?->name ?? 'Guru',
+                'kode_guru' => $teacher?->kode_guru,
+                'subject_key' => 'pesantren:'.$assignment->mapel_pesantren_id,
+                'subject_id' => 'pesantren-'.$assignment->mapel_pesantren_id,
+                'kode_mapel' => $assignment->mapelPesantren?->kode_mapel,
+                'nama_mapel' => $assignment->mapelPesantren?->nama_mapel ?? 'Mapel Kepesantrenan',
+                'kelas_id' => (int) $assignment->kelas_id,
+                'target_jp' => $targetJp,
+            ]);
+        }
+
+        return $rows
+            ->groupBy('teacher_id')
+            ->map(function (Collection $teacherAssignments): array {
+                $firstAssignment = $teacherAssignments->first();
+                $subjects = $teacherAssignments
+                    ->groupBy('subject_key')
+                    ->map(function (Collection $subjectAssignments): array {
+                        $firstSubjectAssignment = $subjectAssignments->first();
+                        $kelasJp = $subjectAssignments
+                            ->groupBy('kelas_id')
+                            ->map(fn (Collection $classAssignments): int => (int) $classAssignments->sum('target_jp'))
+                            ->all();
+
+                        return [
+                            'id' => $firstSubjectAssignment['subject_id'],
+                            'kode_mapel' => $firstSubjectAssignment['kode_mapel'],
+                            'nama_mapel' => $firstSubjectAssignment['nama_mapel'],
+                            'kelasJp' => $kelasJp,
+                            'totalJp' => array_sum($kelasJp),
+                        ];
+                    })
+                    ->sort(fn (array $first, array $second): int => strnatcasecmp(
+                        $first['nama_mapel'],
+                        $second['nama_mapel'],
+                    ))
+                    ->values();
+
+                return [
+                    'id' => $firstAssignment['teacher_id'],
+                    'nama_lengkap' => $firstAssignment['nama_lengkap'],
+                    'kode_guru' => $firstAssignment['kode_guru'],
+                    'subjects' => $subjects->all(),
+                    'totalJp' => $teacherAssignments->sum('target_jp'),
+                ];
+            })
+            ->sort(function (array $first, array $second): int {
+                $codeOrder = self::compareTeacherCodes(
+                    $first['kode_guru'],
+                    $second['kode_guru'],
+                );
+
+                return $codeOrder !== 0
+                    ? $codeOrder
+                    : strnatcasecmp($first['nama_lengkap'], $second['nama_lengkap']);
+            })
+            ->values();
     }
 
     /**

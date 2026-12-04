@@ -7,6 +7,7 @@ use App\Models\Guru;
 use App\Models\MataPelajaran;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
+use App\Support\MataPelajaranMatcher;
 use App\Support\TugasMengajarSpreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,10 +23,24 @@ class TugasMengajarController extends Controller
     public function index(): Response
     {
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $allMapelOptions = MataPelajaran::query()
+            ->orderBy('nama_mapel')
+            ->get(['id', 'kode_mapel', 'nama_mapel']);
+        $excludedMapelIds = $allMapelOptions
+            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
+                (string) $mapel->nama_mapel,
+                (string) $mapel->kode_mapel,
+            ))
+            ->pluck('id')
+            ->all();
+        $generalMapelOptions = $allMapelOptions
+            ->reject(fn (MataPelajaran $mapel): bool => in_array($mapel->id, $excludedMapelIds, true))
+            ->values();
 
         $tugasMengajars = TugasMengajar::query()
             ->when($tahunAjaranAktif, fn ($query) => $query->where('tahun_ajaran_id', $tahunAjaranAktif->id))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
+            ->whereNotIn('mapel_id', $excludedMapelIds)
             ->with([
                 'guru:id,nama_lengkap',
                 'kelas:id,nama_kelas',
@@ -52,9 +67,7 @@ class TugasMengajarController extends Controller
             'kelasOptions' => $tahunAjaranAktif
                 ? $tahunAjaranAktif->kelas()->orderBy('nama_kelas')->get(['id', 'nama_kelas'])
                 : [],
-            'mapelOptions' => MataPelajaran::query()
-                ->orderBy('nama_mapel')
-                ->get(['id', 'kode_mapel', 'nama_mapel']),
+            'mapelOptions' => $generalMapelOptions,
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? [
                     'id' => $tahunAjaranAktif->id,
@@ -222,11 +235,27 @@ class TugasMengajarController extends Controller
             'jp_per_minggu.max' => 'Target JP maksimal 255.',
         ]);
 
+        if ($this->isExcludedMapel((int) $validated['mapel_id'])) {
+            throw ValidationException::withMessages([
+                'mapel_id' => 'Mapel kepesantrenan dan BK tidak dikelola sebagai penugasan Rapor Umum.',
+            ]);
+        }
+
         return [
             'guru_id' => (int) $validated['guru_id'],
             'kelas_id' => (int) $validated['kelas_id'],
             'mapel_id' => (int) $validated['mapel_id'],
             'jp_per_minggu' => (int) $validated['jp_per_minggu'],
         ];
+    }
+
+    private function isExcludedMapel(int $mapelId): bool
+    {
+        $mapel = MataPelajaran::query()->findOrFail($mapelId);
+
+        return MataPelajaranMatcher::isExcludedFromGeneralReport(
+            (string) $mapel->nama_mapel,
+            (string) $mapel->kode_mapel,
+        );
     }
 }

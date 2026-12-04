@@ -87,6 +87,18 @@ class RaporControllerTest extends TestCase
             'nama_mapel' => 'Matematika',
         ]);
         $concentration->mataPelajarans()->attach($mapel->id, ['urutan' => 1]);
+        $pesantrenSubject = MataPelajaran::create([
+            'kode_mapel' => 'IMP-BTQ',
+            'nama_mapel' => 'BTQ',
+        ]);
+        $bkSubject = MataPelajaran::create([
+            'kode_mapel' => 'BK',
+            'nama_mapel' => 'Bimbingan dan Konseling',
+        ]);
+        $concentration->mataPelajarans()->attach([
+            $pesantrenSubject->id => ['urutan' => 2],
+            $bkSubject->id => ['urutan' => 3],
+        ]);
         $teacher = Guru::create([
             'user_id' => User::factory()->create(['role' => 'guru'])->id,
             'nip' => '19870001',
@@ -111,6 +123,17 @@ class RaporControllerTest extends TestCase
             'nilai_akhir' => 80,
             'capaian_kompetensi' => 'Menerapkan konsep secara mandiri.',
         ]);
+        foreach ([$pesantrenSubject, $bkSubject] as $subject) {
+            Nilai::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'siswa_id' => $student->id,
+                'mapel_id' => $subject->id,
+                'nilai_tugas' => 100,
+                'nilai_uts' => 100,
+                'nilai_uas' => 100,
+                'nilai_akhir' => 100,
+            ]);
+        }
         Nilai::create([
             'tahun_ajaran_id' => $tahunAjaran->id,
             'siswa_id' => $otherStudent->id,

@@ -9,6 +9,7 @@ use App\Models\Nilai;
 use App\Models\NilaiGuru;
 use App\Models\PengaturanSekolah;
 use App\Models\TahunAjaran;
+use App\Support\MataPelajaranMatcher;
 use App\Support\StudentReportData;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -140,7 +141,12 @@ class RaporController extends Controller
                 $mapelRapor = $kelasRapor?->mataPelajaranRaporTerkonfigurasi() ?? collect();
 
                 if ($mapelRapor->isNotEmpty()) {
-                    $mataPelajaran = $mapelRapor->map(
+                    $mataPelajaran = $mapelRapor
+                        ->reject(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
+                            (string) $mapel->nama_mapel,
+                            (string) $mapel->kode_mapel,
+                        ))
+                        ->map(
                         function (MataPelajaran $mapel) use (
                             $nilaiBySubject,
                             $tahunAjaranId,
@@ -163,6 +169,10 @@ class RaporController extends Controller
                     );
                 } else {
                     $mataPelajaran = $nilaiBySubject
+                        ->reject(fn (Nilai $nilai): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
+                            (string) $nilai->mataPelajaran?->nama_mapel,
+                            (string) $nilai->mataPelajaran?->kode_mapel,
+                        ))
                         ->map(function (Nilai $nilai) use ($tahunAjaranId, $nilaiGurusByYearAndSubject): array {
                             $contributions = $nilaiGurusByYearAndSubject
                                 ->get("{$tahunAjaranId}:{$nilai->mapel_id}", collect());

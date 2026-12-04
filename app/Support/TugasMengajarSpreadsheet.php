@@ -4,7 +4,10 @@ namespace App\Support;
 
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\MataPelajaran;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use Illuminate\Http\UploadedFile;
@@ -156,6 +159,30 @@ class TugasMengajarSpreadsheet
             /** @var Kelas $kelas */
             $kelas = $matchingClasses->first();
             /** @var Guru $guru */
+            $pesantrenSubject = MataPelajaranMatcher::pesantrenSubject($subjectName);
+
+            if ($pesantrenSubject !== null) {
+                $skipReason = DB::transaction(fn (): ?string => self::savePesantrenAssignment(
+                    $tahunAjaran,
+                    $kelas,
+                    $guru,
+                    $teacherCode,
+                    $subjectName,
+                    $pesantrenSubject,
+                    $targetJp,
+                ));
+
+                if ($skipReason !== null) {
+                    $skipped[] = ['row' => $rowNumber, 'reason' => $skipReason];
+
+                    continue;
+                }
+
+                $imported++;
+
+                continue;
+            }
+
             $skipReason = DB::transaction(function () use (
                 $kelas,
                 $guru,
@@ -228,6 +255,89 @@ class TugasMengajarSpreadsheet
             'imported' => $imported,
             'skipped' => $skipped,
         ];
+    }
+
+    private static function savePesantrenAssignment(
+        TahunAjaran $tahunAjaran,
+        Kelas $kelas,
+        Guru $guru,
+        string $teacherCode,
+        string $subjectName,
+        string $canonicalSubjectName,
+        int $targetJp,
+    ): ?string {
+        $level = match ((int) $kelas->tingkat) {
+            10 => 'X',
+            11 => 'XI',
+            12 => 'XII',
+            default => null,
+        };
+
+        if ($level === null) {
+            return 'Tingkat kelas tidak valid untuk penugasan kepesantrenan.';
+        }
+
+        $matchingSubjects = MapelPesantren::query()
+            ->get()
+            ->filter(fn (MapelPesantren $mapel): bool => MataPelajaranMatcher::pesantrenSubject(
+                (string) $mapel->nama_mapel,
+                (string) $mapel->kode_mapel,
+            ) === $canonicalSubjectName);
+
+        if ($matchingSubjects->count() > 1) {
+            return "Nama mata pelajaran {$subjectName} cocok dengan beberapa mapel kepesantrenan.";
+        }
+
+        $mapelPesantren = $matchingSubjects->first()
+            ?? MapelPesantren::query()->create(['nama_mapel' => $canonicalSubjectName]);
+
+        if (! $mapelPesantren->is_active) {
+            return "Mata pelajaran kepesantrenan {$mapelPesantren->nama_mapel} tidak aktif.";
+        }
+
+        $identity = [
+            'mapel_pesantren_id' => $mapelPesantren->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+        ];
+        $existingAssignment = PenugasanGuruPesantren::query()
+            ->where($identity)
+            ->lockForUpdate()
+            ->first();
+        $scheduledJp = $existingAssignment
+            ? $existingAssignment->jadwals()->sum('jumlah_jp')
+            : 0;
+
+        if (
+            $existingAssignment
+            && (int) $existingAssignment->user_id !== (int) $guru->user_id
+            && $scheduledJp > 0
+        ) {
+            return 'Guru tidak dapat diubah setelah penugasan kepesantrenan memiliki jadwal.';
+        }
+
+        if ($scheduledJp > $targetJp) {
+            return 'Target JP lebih kecil daripada JP yang sudah dijadwalkan.';
+        }
+
+        MapelPesantrenTingkat::query()->updateOrCreate([
+            'mapel_pesantren_id' => $mapelPesantren->id,
+            'tingkat' => $level,
+        ]);
+        PenugasanGuruPesantren::query()->updateOrCreate(
+            $identity,
+            [
+                'user_id' => $guru->user_id,
+                'jp_per_minggu' => $targetJp,
+            ],
+        );
+
+        if ($teacherCode !== '') {
+            $guru->update(['kode_guru' => $teacherCode]);
+        }
+
+        return null;
     }
 
     /**

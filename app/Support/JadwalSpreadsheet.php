@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use Illuminate\Http\UploadedFile;
@@ -60,7 +61,17 @@ class JadwalSpreadsheet
                 'kelas:id,nama_kelas',
                 'guru:id,user_id,nama_lengkap,kode_guru',
                 'guru.user:id,username,name',
-                'mataPelajaran:id,nama_mapel',
+                'mataPelajaran:id,kode_mapel,nama_mapel',
+            ])
+            ->get();
+        $pesantrenAssignments = PenugasanGuruPesantren::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
+            ->with([
+                'kelas:id,nama_kelas',
+                'mapelPesantren:id,kode_mapel,nama_mapel',
+                'user:id,username,name',
+                'user.guru:id,user_id,nama_lengkap,kode_guru',
             ])
             ->get();
         $imported = 0;
@@ -162,12 +173,77 @@ class JadwalSpreadsheet
 
             /** @var Kelas $kelas */
             $kelas = $matchingClasses->first();
+            $canonicalPesantrenSubject = MataPelajaranMatcher::pesantrenSubject($namaMapel);
+
+            if ($canonicalPesantrenSubject !== null) {
+                $matchingPesantrenAssignments = $pesantrenAssignments
+                    ->where('kelas_id', $kelas->id)
+                    ->filter(fn (PenugasanGuruPesantren $assignment): bool => MataPelajaranMatcher::pesantrenSubject(
+                        (string) $assignment->mapelPesantren?->nama_mapel,
+                        (string) $assignment->mapelPesantren?->kode_mapel,
+                    ) === $canonicalPesantrenSubject)
+                    ->values();
+
+                if ($matchingPesantrenAssignments->isEmpty()) {
+                    $skipped[] = [
+                        'row' => $rowNumber,
+                        'reason' => 'Penugasan kepesantrenan untuk mata pelajaran tersebut tidak ditemukan pada kelas ini di tahun ajaran aktif.',
+                    ];
+
+                    continue;
+                }
+
+                [$penugasanPesantren, $teacherError] = self::resolvePesantrenTeacher(
+                    $matchingPesantrenAssignments,
+                    $username,
+                    $kodeGuru,
+                    $namaGuru,
+                );
+
+                if ($teacherError !== null) {
+                    $skipped[] = ['row' => $rowNumber, 'reason' => $teacherError];
+
+                    continue;
+                }
+
+                if (! $penugasanPesantren instanceof PenugasanGuruPesantren) {
+                    $skipped[] = ['row' => $rowNumber, 'reason' => 'Penugasan guru kepesantrenan tidak dapat ditentukan.'];
+
+                    continue;
+                }
+
+                $jamMulai = JadwalTimeCalculator::jamMulaiPeriode($mulaiJamKe);
+                $jamSelesai = JadwalTimeCalculator::calculateEndTime($jamMulai, $jumlahJp);
+                $skipReason = self::savePesantrenSchedule(
+                    $tahunAjaran,
+                    $penugasanPesantren,
+                    $hari,
+                    $jamMulai,
+                    $jamSelesai,
+                    $jumlahJp,
+                    $ruang,
+                );
+
+                if ($skipReason !== null) {
+                    $skipped[] = ['row' => $rowNumber, 'reason' => $skipReason];
+
+                    continue;
+                }
+
+                $imported++;
+
+                continue;
+            }
+
             $matchingAssignments = $tugasMengajars
                 ->where('kelas_id', $kelas->id)
                 ->filter(fn (TugasMengajar $tugasMengajar): bool => MataPelajaranMatcher::matches(
                     (string) $tugasMengajar->mataPelajaran?->nama_mapel,
                     $namaMapel,
-                ))
+                ) && MataPelajaranMatcher::pesantrenSubject(
+                    (string) $tugasMengajar->mataPelajaran?->nama_mapel,
+                    (string) $tugasMengajar->mataPelajaran?->kode_mapel,
+                ) === null)
                 ->values();
 
             if ($matchingAssignments->isEmpty()) {
@@ -371,6 +447,180 @@ class JadwalSpreadsheet
             null,
             'Guru tidak ditemukan berdasarkan Username Website, Kode Guru, atau Nama Guru pada penugasan ini.',
         ];
+    }
+
+    /**
+     * @param  Collection<int, PenugasanGuruPesantren>  $assignments
+     * @return array{PenugasanGuruPesantren|null, string|null}
+     */
+    private static function resolvePesantrenTeacher(
+        Collection $assignments,
+        string $username,
+        string $kodeGuru,
+        string $namaGuru,
+    ): array {
+        if ($username !== '') {
+            $matchingUsername = $assignments->filter(
+                fn (PenugasanGuruPesantren $assignment): bool => self::normalize(
+                    (string) $assignment->user?->username,
+                ) === self::normalize($username),
+            );
+
+            if ($matchingUsername->count() === 1) {
+                return [$matchingUsername->first(), null];
+            }
+
+            if ($matchingUsername->count() > 1) {
+                return [null, 'Username Website cocok dengan lebih dari satu penugasan kepesantrenan.'];
+            }
+        }
+
+        if ($kodeGuru !== '') {
+            $matchingCode = $assignments->filter(
+                fn (PenugasanGuruPesantren $assignment): bool => self::normalize(
+                    (string) $assignment->user?->guru?->kode_guru,
+                ) === self::normalize($kodeGuru),
+            );
+
+            if ($matchingCode->count() === 1) {
+                return [$matchingCode->first(), null];
+            }
+
+            if ($matchingCode->count() > 1) {
+                return [null, 'Kode Guru cocok dengan lebih dari satu penugasan kepesantrenan.'];
+            }
+        }
+
+        if ($namaGuru !== '') {
+            $matchingName = $assignments->filter(
+                fn (PenugasanGuruPesantren $assignment): bool => self::normalize(
+                    (string) $assignment->user?->guru?->nama_lengkap,
+                ) === self::normalize($namaGuru)
+                    || self::normalize((string) $assignment->user?->name) === self::normalize($namaGuru),
+            );
+
+            if ($matchingName->count() === 1) {
+                return [$matchingName->first(), null];
+            }
+
+            if ($matchingName->count() > 1) {
+                return [null, 'Nama Guru cocok dengan lebih dari satu penugasan kepesantrenan.'];
+            }
+        }
+
+        return [
+            null,
+            'Guru tidak ditemukan berdasarkan Username Website, Kode Guru, atau Nama Guru pada penugasan kepesantrenan ini.',
+        ];
+    }
+
+    private static function savePesantrenSchedule(
+        TahunAjaran $tahunAjaran,
+        PenugasanGuruPesantren $assignment,
+        string $hari,
+        string $jamMulai,
+        string $jamSelesai,
+        int $jumlahJp,
+        string $ruang,
+    ): ?string {
+        return DB::transaction(function () use (
+            $tahunAjaran,
+            $assignment,
+            $hari,
+            $jamMulai,
+            $jamSelesai,
+            $jumlahJp,
+            $ruang,
+        ): ?string {
+            $lockedAssignment = PenugasanGuruPesantren::query()
+                ->whereKey($assignment->id)
+                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedAssignment === null) {
+                return 'Penugasan kepesantrenan tidak lagi tersedia pada tahun ajaran aktif.';
+            }
+
+            $guru = Guru::query()
+                ->where('user_id', $lockedAssignment->user_id)
+                ->lockForUpdate()
+                ->first();
+            $kelas = Kelas::query()
+                ->whereKey($lockedAssignment->kelas_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($kelas === null || $guru === null) {
+                return 'Data kelas atau guru pada penugasan kepesantrenan tidak lagi tersedia.';
+            }
+
+            $identity = [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'penugasan_guru_pesantren_id' => $lockedAssignment->id,
+                'hari' => $hari,
+                'jam_mulai' => $jamMulai,
+            ];
+            $existingSchedules = Jadwal::query()
+                ->where($identity)
+                ->lockForUpdate()
+                ->get();
+
+            if ($existingSchedules->count() > 1) {
+                return 'Terdapat lebih dari satu jadwal lama dengan penugasan kepesantrenan, hari, dan jam mulai yang sama.';
+            }
+
+            $existingSchedule = $existingSchedules->first();
+            $scheduledJp = Jadwal::query()
+                ->where('penugasan_guru_pesantren_id', $lockedAssignment->id)
+                ->when(
+                    $existingSchedule,
+                    fn ($query) => $query->where('id', '!=', $existingSchedule->id),
+                )
+                ->sum('jumlah_jp');
+
+            if (
+                $lockedAssignment->jp_per_minggu !== null
+                && $scheduledJp + $jumlahJp > $lockedAssignment->jp_per_minggu
+            ) {
+                return 'Jumlah JP melebihi target mingguan penugasan kepesantrenan.';
+            }
+
+            $hasConflict = Jadwal::query()
+                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('hari', $hari)
+                ->where('jam_mulai', '<', $jamSelesai)
+                ->where('jam_selesai', '>', $jamMulai)
+                ->where(fn ($query) => $query
+                    ->where('kelas_id', $lockedAssignment->kelas_id)
+                    ->orWhere('guru_id', $guru->id))
+                ->when(
+                    $existingSchedule,
+                    fn ($query) => $query->where('id', '!=', $existingSchedule->id),
+                )
+                ->exists();
+
+            if ($hasConflict) {
+                return 'Jadwal bertabrakan dengan jadwal kelas atau guru pada hari dan waktu yang sama.';
+            }
+
+            Jadwal::query()->updateOrCreate(
+                $identity,
+                [
+                    'tugas_mengajar_id' => null,
+                    'kelas_id' => $lockedAssignment->kelas_id,
+                    'mapel_id' => null,
+                    'mapel_pesantren_id' => $lockedAssignment->mapel_pesantren_id,
+                    'guru_id' => $guru->id,
+                    'jumlah_jp' => $jumlahJp,
+                    'ruang' => $ruang === '' ? null : $ruang,
+                    'jam_selesai' => $jamSelesai,
+                ],
+            );
+
+            return null;
+        });
     }
 
     private static function normalize(string $value): string

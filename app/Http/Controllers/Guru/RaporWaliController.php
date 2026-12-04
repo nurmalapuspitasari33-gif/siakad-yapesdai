@@ -11,6 +11,7 @@ use App\Models\PengaturanSekolah;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
+use App\Support\MataPelajaranMatcher;
 use App\Support\StudentReportData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,10 @@ class RaporWaliController extends Controller
             ? $mapelKurikulum
             : $mapelTerjadwal->sortBy('nama_mapel')->values();
         $mataPelajarans = $mataPelajaranSumber
+            ->reject(fn ($mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
+                (string) $mapel->nama_mapel,
+                (string) $mapel->kode_mapel,
+            ))
             ->map(fn ($mapel): array => [
                 'id' => $mapel->id,
                 'kode_mapel' => $mapel->kode_mapel,
@@ -89,7 +94,8 @@ class RaporWaliController extends Controller
                     'programKeahlian:id,nama_jurusan',
                     'konsentrasiKeahlian:id,program_keahlian_id,nama_konsentrasi',
                     'nilais' => fn ($query) => $query
-                        ->where('tahun_ajaran_id', $tahunAjaranAktif->id),
+                        ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                        ->with('mataPelajaran:id,kode_mapel,nama_mapel'),
                     'nilaiGurus' => fn ($query) => $query
                         ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
                         ->where('kelas_id', $selectedKelasId)
@@ -119,11 +125,18 @@ class RaporWaliController extends Controller
             $catatan = $siswa->catatanRapors->first();
             $attendance = $attendanceByStudent->get($siswa->id);
             $requiredMapelIds = $mataPelajarans->pluck('id');
-            $scores = $siswa->nilais
+            $generalNilais = $siswa->nilais->reject(fn (Nilai $nilai): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
+                (string) $nilai->mataPelajaran?->nama_mapel,
+                (string) $nilai->mataPelajaran?->kode_mapel,
+            ));
+            $reportNilais = $requiredMapelIds->isNotEmpty()
+                ? $generalNilais->whereIn('mapel_id', $requiredMapelIds)
+                : $generalNilais;
+            $scores = $reportNilais
                 ->pluck('nilai_akhir')
                 ->filter(fn ($nilai): bool => $nilai !== null)
                 ->map(fn ($nilai): float => (float) $nilai);
-            $completedSubjectCount = $siswa->nilais
+            $completedSubjectCount = $reportNilais
                 ->whereIn('mapel_id', $requiredMapelIds)
                 ->filter(fn (Nilai $nilai): bool => $nilai->nilai_akhir !== null)
                 ->pluck('mapel_id')
@@ -136,7 +149,7 @@ class RaporWaliController extends Controller
                 'id' => $siswa->id,
                 'wali_kelas_nama' => $guru->nama_lengkap,
                 'wali_niky' => $guru->nip,
-                'nilai' => $siswa->nilais->mapWithKeys(function (Nilai $nilai) use ($siswa): array {
+                'nilai' => $reportNilais->mapWithKeys(function (Nilai $nilai) use ($siswa): array {
                     $contributions = $siswa->nilaiGurus->where('mapel_id', $nilai->mapel_id);
 
                     return [$nilai->mapel_id => [

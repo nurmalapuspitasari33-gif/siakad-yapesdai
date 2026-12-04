@@ -32,6 +32,16 @@ class MataPelajaranMatcher
         'pelayanan farmasi' => 'KJ06.d',
     ];
 
+    /**
+     * @var array<string, string>
+     */
+    private const PESANTREN_CODES = [
+        'IMP-BTQ' => 'BTQ',
+        'IMP-NAHWU' => 'Nahwu',
+        'IMP-KE-NU-AN' => 'Ke-NU-an',
+        'IMP-FIQIH' => 'Fiqih',
+    ];
+
     public static function normalize(string $name): string
     {
         $withoutParentheticalText = preg_replace('/\s*\([^)]*\)/u', ' ', $name) ?? $name;
@@ -93,5 +103,42 @@ class MataPelajaranMatcher
     public static function curriculumCode(string $name): ?string
     {
         return self::CURRICULUM_CODES[self::normalize($name)] ?? null;
+    }
+
+    public static function pesantrenSubject(string $name, ?string $code = null): ?string
+    {
+        $normalizedCode = mb_strtoupper(trim((string) $code));
+
+        if (isset(self::PESANTREN_CODES[$normalizedCode])) {
+            return self::PESANTREN_CODES[$normalizedCode];
+        }
+
+        $normalizedName = self::normalize($name);
+
+        return match (true) {
+            $normalizedName === 'btq',
+            str_starts_with($normalizedName, 'baca tulis') => 'BTQ',
+            str_contains($normalizedName, 'nahwu') => 'Nahwu',
+            str_contains($normalizedName, 'ke nu an') => 'Ke-NU-an',
+            str_contains($normalizedName, 'fiqih'),
+            str_contains($normalizedName, 'fikih') => 'Fiqih',
+            default => null,
+        };
+    }
+
+    public static function isCounselingSubject(string $name, ?string $code = null): bool
+    {
+        $normalizedCode = mb_strtoupper(trim((string) $code));
+        $normalizedName = self::normalize($name);
+
+        return in_array($normalizedCode, ['BK', 'IMP-BK'], true)
+            || $normalizedName === 'bk'
+            || str_contains($normalizedName, 'bimbingan');
+    }
+
+    public static function isExcludedFromGeneralReport(string $name, ?string $code = null): bool
+    {
+        return self::pesantrenSubject($name, $code) !== null
+            || self::isCounselingSubject($name, $code);
     }
 }

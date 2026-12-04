@@ -5,10 +5,18 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'mapel_pesantren_id', 'kelas_id', 'tahun_ajaran_id', 'semester'])]
+#[Fillable(['user_id', 'mapel_pesantren_id', 'kelas_id', 'tahun_ajaran_id', 'semester', 'jp_per_minggu'])]
 class PenugasanGuruPesantren extends Model
 {
+    protected function casts(): array
+    {
+        return [
+            'jp_per_minggu' => 'integer',
+        ];
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -27,5 +35,10 @@ class PenugasanGuruPesantren extends Model
     public function tahunAjaran(): BelongsTo
     {
         return $this->belongsTo(TahunAjaran::class);
+    }
+
+    public function jadwals(): HasMany
+    {
+        return $this->hasMany(Jadwal::class);
     }
 }

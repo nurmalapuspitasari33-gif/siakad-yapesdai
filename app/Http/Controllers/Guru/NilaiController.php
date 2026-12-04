@@ -7,9 +7,11 @@ use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Nilai;
 use App\Models\NilaiGuru;
+use App\Models\MataPelajaran;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\Ujian;
+use App\Support\MataPelajaranMatcher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -210,7 +212,8 @@ class NilaiController extends Controller
             ->where('guru_id', $guru->id)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])
-            ->exists();
+            ->exists()
+            && $this->isGeneralReportMapel((int) $validated['mapel_id']);
 
         if (! $isAssigned) {
             throw ValidationException::withMessages([
@@ -277,7 +280,8 @@ class NilaiController extends Controller
             ->where('guru_id', $guru->id)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])
-            ->exists();
+            ->exists()
+            && $this->isGeneralReportMapel((int) $validated['mapel_id']);
 
         if (! $isAssigned) {
             throw ValidationException::withMessages([
@@ -405,8 +409,23 @@ class NilaiController extends Controller
                 'mataPelajaran:id,kode_mapel,nama_mapel',
             ])
             ->get()
+            ->filter(fn (Jadwal $jadwal): bool => $jadwal->mapel_id !== null
+                && ! MataPelajaranMatcher::isExcludedFromGeneralReport(
+                    (string) $jadwal->mataPelajaran?->nama_mapel,
+                    (string) $jadwal->mataPelajaran?->kode_mapel,
+                ))
             ->unique(fn (Jadwal $jadwal): string => "{$jadwal->kelas_id}:{$jadwal->mapel_id}")
             ->values();
+    }
+
+    private function isGeneralReportMapel(int $mapelId): bool
+    {
+        $mapel = MataPelajaran::query()->findOrFail($mapelId);
+
+        return ! MataPelajaranMatcher::isExcludedFromGeneralReport(
+            (string) $mapel->nama_mapel,
+            (string) $mapel->kode_mapel,
+        );
     }
 
     /**
