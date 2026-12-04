@@ -195,7 +195,7 @@ export default function GuruRaporWaliIndex({
 
         if (ledgerPageStyle) {
             const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
-            const margin = orientation === 'landscape' ? '10mm 12mm' : '8mm';
+            const margin = orientation === 'landscape' ? '8mm 10mm' : '8mm';
             ledgerPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
             document.head.appendChild(ledgerPageStyle);
         }
@@ -206,35 +206,10 @@ export default function GuruRaporWaliIndex({
             setIsLedgerPrinting(false);
             setLedgerPrintSiswas([]);
         };
-        let cancelled = false;
-        const printWhenReady = async () => {
-            if (isLedgerPrinting) {
-                const logo = document.querySelector('.ledger-print-document .ledger-school-heading img');
-
-                if (logo instanceof HTMLImageElement) {
-                    while (!logo.complete && !cancelled) {
-                        await new Promise((resolve) => {
-                            logo.addEventListener('load', resolve, { once: true });
-                            logo.addEventListener('error', resolve, { once: true });
-                        });
-                    }
-
-                    if (logo.complete && logo.naturalWidth === 0) {
-                        console.error('Logo sekolah gagal dimuat untuk cetak leger.');
-                    }
-                }
-            }
-
-            if (!cancelled) {
-                window.print();
-            }
-        };
-
         window.addEventListener('afterprint', handleAfterPrint);
-        void printWhenReady();
+        window.print();
 
         return () => {
-            cancelled = true;
             window.removeEventListener('afterprint', handleAfterPrint);
             ledgerPageStyle?.remove();
         };

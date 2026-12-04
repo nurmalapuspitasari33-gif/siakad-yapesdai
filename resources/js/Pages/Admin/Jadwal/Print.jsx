@@ -521,7 +521,7 @@ export default function JadwalPrint({
         <div className="schedule-print-root print-area">
             <Head title="Cetak Jadwal Pelajaran" />
             <style>{`
-                @page { size: A4 portrait; margin: 6mm; }
+                @page { size: A4 portrait; margin: 5mm; }
                 .schedule-print-root {
                     background: #e2e8f0;
                     color: #000;
@@ -681,10 +681,12 @@ export default function JadwalPrint({
                     .print-page {
                         display: flex !important;
                         height: auto !important;
-                        min-height: 285mm !important;
+                        min-height: 287mm !important;
                         margin: 0 !important;
                         overflow: visible !important;
                         width: 100% !important;
+                        break-inside: avoid !important;
+                        page-break-inside: avoid !important;
                     }
                     .schedule-print-root .print-table {
                         min-width: 0 !important;
@@ -701,6 +703,11 @@ export default function JadwalPrint({
                         text-align: center !important;
                         vertical-align: middle !important;
                     }
+                    .schedule-print-root .timetable th,
+                    .schedule-print-root .timetable td {
+                        line-height: 1.05 !important;
+                        padding: 0.5px 2px !important;
+                    }
                     .timetable { table-layout: fixed !important; width: 100% !important; }
                     .day-column { width: 20px; }
                     .time-column { width: 54px; }
@@ -715,27 +722,30 @@ export default function JadwalPrint({
                     .schedule-print-root .timetable .class-heading,
                     .schedule-print-root .timetable .subject-cell {
                         font-size: 6.5pt !important;
-                        line-height: 1.15 !important;
-                        padding: 0.35mm 0.25mm !important;
+                        line-height: 1.05 !important;
+                        padding: 0.5px 2px !important;
                         text-align: center !important;
                     }
                     .schedule-print-root .timetable .class-heading {
                         letter-spacing: 0 !important;
                         white-space: nowrap !important;
                         overflow-wrap: normal;
-                        padding: 0.5mm 0.1mm !important;
+                        padding: 0.5px 2px !important;
                     }
                     .timetable tbody tr:not(.activity-row) { height: 13px !important; }
                     .timetable .activity-row { height: 9px !important; }
                     .timetable .subject-cell { padding: 0.35mm 0.25mm !important; }
-                    .schedule-entry,
-                    .subject-abbreviation,
-                    .teacher-code {
-                        font-size: 6.5pt !important;
-                        line-height: 1.15 !important;
+                    .schedule-entry { line-height: 1.05 !important; }
+                    .subject-abbreviation {
+                        font-size: 5.9pt !important;
+                        font-weight: 400 !important;
+                        line-height: 1.05 !important;
                     }
-                    .subject-abbreviation { font-weight: 400 !important; }
-                    .teacher-code { font-weight: 700 !important; }
+                    .teacher-code {
+                        font-size: 6.1pt !important;
+                        font-weight: 700 !important;
+                        line-height: 1.05 !important;
+                    }
                     .activity-row td {
                         background: #eef2f6 !important;
                         font-size: 6pt !important;
@@ -748,7 +758,28 @@ export default function JadwalPrint({
                         line-height: 1.1 !important;
                         padding: 0.5mm 0.25mm !important;
                     }
-                    .print-title { margin-bottom: 1mm; }
+                    .schedule-print-root .timetable thead th {
+                        line-height: 1.05 !important;
+                        padding: 0.5px 2px !important;
+                    }
+                    .timetable-page .print-title {
+                        margin-bottom: 4px !important;
+                        line-height: 1.05 !important;
+                    }
+                    .timetable-page .print-title h1 { font-size: 10pt !important; }
+                    .timetable-page .print-title h2 { font-size: 9.5pt !important; }
+                    .timetable-page .print-footer {
+                        margin-top: 4px !important;
+                        padding-top: 0 !important;
+                    }
+                    .timetable-note,
+                    .timetable-page .signature,
+                    .timetable-page .signature * {
+                        font-size: 6.5pt !important;
+                        line-height: 1.05 !important;
+                    }
+                    .timetable-page .signature { gap: 1px !important; }
+                    .timetable-page .signature strong { margin-top: 4px !important; }
                     .print-footer { padding-top: 1mm; }
                     .print-area * { opacity: 1 !important; visibility: visible !important; position: static !important; }
                     .print-area > .print-page { width: 100% !important; }
@@ -777,7 +808,7 @@ export default function JadwalPrint({
                         break-inside: avoid;
                         page-break-inside: avoid;
                     }
-                    .print-page {
+                    .timetable-page {
                         break-after: page;
                         page-break-after: always;
                     }

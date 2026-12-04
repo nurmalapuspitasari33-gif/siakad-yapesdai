@@ -1,6 +1,3 @@
-import { Fragment } from 'react';
-import { usePage } from '@inertiajs/react';
-
 function printValue(value) {
     return value === null || value === undefined || value === '' ? '—' : String(value);
 }
@@ -79,7 +76,7 @@ function subjectGroups(mataPelajarans) {
     }));
 }
 
-function LedgerTable({ groups, students, columnCount, startingIndex = 0, showEmpty = false }) {
+function LedgerTable({ groups, students, columnCount, showEmpty = false }) {
     const subjectColumnCount = groups.reduce(
         (total, group) => total + Math.max(group.subjects.length, 1),
         0,
@@ -160,7 +157,7 @@ function LedgerTable({ groups, students, columnCount, startingIndex = 0, showEmp
             <tbody>
                 {students.map((siswa, index) => (
                     <tr key={siswa.id}>
-                        <td className="ledger-center">{startingIndex + index + 1}</td>
+                        <td className="ledger-center">{index + 1}</td>
                         <td>{printValue(siswa.nama_lengkap)}</td>
                         <td className="ledger-center ledger-nisn">{printValue(siswa.nisn)}</td>
                         {groups.flatMap((group) => group.subjects.length > 0
@@ -207,7 +204,6 @@ export default function ClassLedgerPrintDocument({
     mataPelajarans = [],
     siswas = [],
 }) {
-    const { assetUrls = {} } = usePage().props;
     const placeAndDate = [
         settings.tempat_rapor,
         formatLongDate(settings.tanggal_rapor),
@@ -217,71 +213,29 @@ export default function ClassLedgerPrintDocument({
         (total, group) => total + Math.max(group.subjects.length, 1),
         0,
     );
-    const studentsPerPage = 30;
-    const studentPages = orientation === 'landscape'
-        ? Array.from(
-            { length: Math.max(1, Math.ceil(siswas.length / studentsPerPage)) },
-            (_, index) => siswas.slice(
-                index * studentsPerPage,
-                (index + 1) * studentsPerPage,
-            ),
-        )
-        : [siswas];
-
     return (
         <section
             className={`print-document ledger-print-document hidden bg-white text-black print:block ${
                 orientation === 'portrait' ? 'ledger-print-portrait' : 'ledger-print-landscape'
             }`}
         >
-            <header className="ledger-school-heading">
-                <table className="report-table ledger-school-heading-table">
-                    <tbody>
-                        <tr>
-                            <td className="ledger-school-logo-cell">
-                                <img
-                                    src={assetUrls.logoSekolah || '/logo.png'}
-                                    alt="Logo sekolah"
-                                    onError={(event) => {
-                                        if (event.currentTarget.dataset.fallbackAttempted !== 'true') {
-                                            event.currentTarget.dataset.fallbackAttempted = 'true';
-                                            event.currentTarget.src = assetUrls.logoYapesdai || '/yapesdai.png';
-                                        }
-                                    }}
-                                />
-                            </td>
-                            <td className="ledger-school-info">
-                                <h1>{printValue(settings.nama_sekolah)}</h1>
-                                <p>NPSN: {printValue(settings.npsn)}</p>
-                                <p>{printValue(settings.alamat)}</p>
-                            </td>
-                            <td className="ledger-school-heading-spacer" aria-hidden="true" />
-                        </tr>
-                    </tbody>
-                </table>
+            <header className="ledger-print-heading">
+                <h1>LEGER NILAI KELAS - SMK AL MU&apos;ALLIM KESUGIHAN</h1>
             </header>
-
-            <h2 className="ledger-title">LEGER NILAI KELAS</h2>
             <p className="ledger-class-identity">
-                Kelas: {printValue(kelas)}{fase ? ` · Fase ${fase}` : ''}
-                {' · '}Tahun Ajaran: {printValue(tahunAjaran?.nama_tahun)}
-                {' · '}Semester: {formatSemester(tahunAjaran?.semester)}
+                Kelas: {printValue(kelas)} • Fase: {printValue(fase)}
+                {' • '}Tahun Ajaran: {printValue(tahunAjaran?.nama_tahun)}
+                {' • '}Semester: {formatSemester(tahunAjaran?.semester)}
             </p>
 
-            {studentPages.map((pageStudents, pageIndex) => (
-                <Fragment key={`ledger-page-${pageIndex}`}>
-                    {pageIndex > 0 && <div className="ledger-page-break" />}
-                    <LedgerTable
-                        groups={groups}
-                        students={pageStudents}
-                        columnCount={columnCount}
-                        startingIndex={pageIndex * studentsPerPage}
-                        showEmpty={siswas.length === 0 && pageIndex === 0}
-                    />
-                </Fragment>
-            ))}
+            <LedgerTable
+                groups={groups}
+                students={siswas}
+                columnCount={columnCount}
+                showEmpty={siswas.length === 0}
+            />
 
-            <footer>
+            <footer className="ledger-signatures-wrapper">
                 <table className="report-table ledger-signatures">
                     <tbody>
                         <tr>

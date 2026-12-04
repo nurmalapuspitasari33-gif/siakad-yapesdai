@@ -281,7 +281,7 @@
 
 @page ledger-print-landscape {
     size: A4 landscape;
-    margin: 10mm 12mm;
+    margin: 8mm 10mm;
 }
 
 @page ledger-print-portrait {
@@ -976,6 +976,11 @@
         height: auto;
     }
 
+    .ledger-print-document,
+    .ledger-print-document * {
+        font-family: Arial, Helvetica, sans-serif !important;
+    }
+
     .attendance-table tbody td {
         padding-top: 2px !important;
         padding-bottom: 2px !important;
@@ -992,77 +997,22 @@
         page: ledger-print-portrait;
     }
 
-    .ledger-school-heading {
-        display: block;
-        border-bottom: 0.6mm solid #000;
-        padding-bottom: 2mm;
+    .ledger-print-heading {
+        margin: 0 0 2mm;
         text-align: center;
     }
 
-    .ledger-school-heading-table {
-        width: 100%;
+    .ledger-print-heading h1 {
         margin: 0;
-        border-collapse: collapse;
-        table-layout: fixed;
-    }
-
-    .ledger-school-heading-table td {
-        padding: 0 !important;
-        border: 0 !important;
-        vertical-align: middle;
-    }
-
-    .ledger-school-logo-cell {
-        width: 24mm;
-        text-align: left;
-    }
-
-    .ledger-school-heading-spacer {
-        width: 24mm;
-    }
-
-    .ledger-school-info {
-        text-align: center;
-    }
-
-    .ledger-school-heading img {
-        display: block;
-        width: 22mm;
-        height: 22mm;
-        object-fit: contain;
-    }
-
-    .ledger-school-heading h1 {
-        margin: 0 0 1mm;
-        font-size: 12pt !important;
+        font-size: 11pt !important;
         font-weight: 700;
-        text-transform: uppercase;
-    }
-
-    .ledger-school-heading p {
-        margin: 0.5mm 0;
-        font-size: 8pt !important;
-    }
-
-    .ledger-title {
-        margin: 1mm 0 6px;
-        font-size: 10pt !important;
-        font-weight: 700;
-        text-align: center;
     }
 
     .ledger-class-identity {
         margin: 0 0 6px;
         font-size: 8pt !important;
         text-align: center;
-    }
-
-    .ledger-page-break {
-        height: 0;
-        margin: 0;
-        padding: 0;
-        page-break-before: always;
-        break-before: page;
+        white-space: nowrap;
     }
 
     .ledger-print-table {
@@ -1074,11 +1024,15 @@
     .ledger-print-table th,
     .ledger-print-table td {
         border: 0.25mm solid #000 !important;
-        padding: 1.2px 3px !important;
+        padding: 2px 4px !important;
         font-size: 9pt !important;
         line-height: 1.05 !important;
         word-wrap: break-word;
         vertical-align: top;
+    }
+
+    .ledger-print-table thead {
+        display: table-header-group !important;
     }
 
     .ledger-print-table .ledger-nisn {
@@ -1134,13 +1088,21 @@
     .ledger-signatures {
         display: table;
         width: 100%;
-        margin-top: 10px;
+        margin-top: 0;
         border-collapse: collapse;
         table-layout: fixed;
         text-align: center;
         break-inside: avoid;
         page-break-inside: avoid;
         font-size: 8pt !important;
+    }
+
+    .ledger-signatures-wrapper {
+        margin-top: 10px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-before: avoid;
+        page-break-before: avoid;
     }
 
     .ledger-signatures td {
