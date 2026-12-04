@@ -54,6 +54,16 @@ class MataPelajaranMatcherTest extends TestCase
                 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
                 'Pendidikan Jasmani Olahraga dan Kesehatan',
             ],
+            'Layanan Farmasi synonym' => [
+                'Layanan Farmasi',
+                'Pelayanan Farmasi',
+            ],
         ];
+    }
+
+    public function test_layanan_farmasi_names_resolve_to_the_curriculum_code(): void
+    {
+        $this->assertSame('KJ06.d', MataPelajaranMatcher::curriculumCode('Layanan Farmasi'));
+        $this->assertSame('KJ06.d', MataPelajaranMatcher::curriculumCode('Pelayanan Farmasi'));
     }
 }

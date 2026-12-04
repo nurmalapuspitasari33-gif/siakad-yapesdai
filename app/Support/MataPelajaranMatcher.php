@@ -18,6 +18,7 @@ class MataPelajaranMatcher
         'pipas' => 'projek ilmu pengetahuan alam dan sosial',
         'paibp' => 'pendidikan agama islam dan budi pekerti',
         'pjok' => 'pendidikan jasmani olahraga dan kesehatan',
+        'layanan' => 'pelayanan',
     ];
 
     /**
@@ -28,6 +29,7 @@ class MataPelajaranMatcher
         'dasar dasar teknik otomotif' => 'KJ05.a',
         'koding dan kecerdasan artificial' => 'KJ06.a',
         'kreativitas inovasi dan kewirausahaan' => 'KJ08',
+        'pelayanan farmasi' => 'KJ06.d',
     ];
 
     public static function normalize(string $name): string
