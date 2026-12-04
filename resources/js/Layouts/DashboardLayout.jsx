@@ -268,7 +268,7 @@ function DashboardFrame({
                             <button
                                 type="button"
                                 onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
-                                aria-label={isSidebarCollapsed ? 'Tampilkan navigasi samping' : 'Sembunyikan navigasi samping'}
+                                aria-label={isSidebarCollapsed ? 'Perluas navigasi samping' : 'Ringkas navigasi samping'}
                                 aria-expanded={!isSidebarCollapsed}
                                 aria-controls="dashboard-sidebar"
                                 className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-brand-navy transition hover:border-brand-gold hover:bg-amber-50 lg:inline-flex"
@@ -358,14 +358,16 @@ function DashboardFrame({
             <div className="flex w-full">
                 {navigation.length > 0 && (
                     <>
-                        {isNavigationOpen && (
-                            <button
-                                type="button"
-                                aria-label="Tutup menu navigasi"
-                                onClick={() => setIsNavigationOpen(false)}
-                                className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-[2px] lg:hidden"
-                            />
-                        )}
+                        <button
+                            type="button"
+                            aria-label="Tutup menu navigasi"
+                            aria-hidden={!isNavigationOpen}
+                            tabIndex={isNavigationOpen ? 0 : -1}
+                            onClick={() => setIsNavigationOpen(false)}
+                            className={`fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-[2px] opacity-0 transition-opacity duration-300 ease-[cubic-bezier(0.2,0,0,1)] lg:hidden ${
+                                isNavigationOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none'
+                            }`}
+                        />
                         <DashboardSidebar
                             navigation={navigationItems}
                             isNavigationOpen={isNavigationOpen}
