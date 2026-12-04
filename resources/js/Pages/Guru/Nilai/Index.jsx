@@ -1,4 +1,5 @@
 import InputError from '@/Components/InputError';
+import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
@@ -119,6 +120,7 @@ export default function GuruNilaiIndex({
             <Head title="Input Nilai" />
 
             <div className="flex flex-col gap-5">
+                <GuruInputNilaiDeadlineBadge />
                 {!selectedAssignment ? (
                     assignments.length > 0 ? (
                         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">

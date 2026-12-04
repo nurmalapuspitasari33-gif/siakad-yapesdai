@@ -7,6 +7,7 @@ use App\Models\Kelas;
 use App\Models\KonsentrasiKeahlian;
 use App\Models\MapelPesantren;
 use App\Models\NilaiPkl;
+use App\Models\PengaturanSekolah;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\PenugasanKaprogKonsentrasi;
 use App\Models\ProgramKeahlian;
@@ -76,6 +77,10 @@ class NilaiPklControllerTest extends TestCase
     public function test_assigned_kaprog_sees_only_grade_twelve_classes_in_assigned_concentration(): void
     {
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $this->travelTo('2026-12-10 12:00:00+07:00');
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'tanggal_rapor' => '2026-12-18',
+        ]);
         $otherConcentration = $program->konsentrasiKeahlians()->create([
             'kode_konsentrasi' => 'AK',
             'nama_konsentrasi' => 'Akuntansi dan Keuangan Lembaga',
@@ -103,7 +108,8 @@ class NilaiPklControllerTest extends TestCase
                 ->has('kelasOptions', 1)
                 ->where('kelasOptions.0.id', $class->id)
                 ->where('kelasOptions.0.nama_kelas', 'XII TKR 1')
-                ->where('selectedKelasId', (string) $class->id));
+                ->where('selectedKelasId', (string) $class->id)
+                ->where('guruInputNilaiDeadline.deadline_input_nilai', '2026-12-16T23:59:59+07:00'));
     }
 
     public function test_unassigned_teacher_is_forbidden_from_the_pkl_entry_page(): void

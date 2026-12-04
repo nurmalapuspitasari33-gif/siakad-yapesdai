@@ -1,5 +1,6 @@
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
@@ -251,6 +252,7 @@ export default function NilaiPklIndex({
             <Head title="Nilai PKL" />
 
             <div className="flex flex-col gap-5">
+                <GuruInputNilaiDeadlineBadge />
                 <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7">
                     <div className="w-full sm:max-w-sm">
                         <label htmlFor="kelas-nilai-pkl" className="mb-2 block text-sm font-semibold text-slate-800">

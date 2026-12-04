@@ -7,11 +7,16 @@ use App\Models\PenugasanGuruBk;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\PenugasanPembinaEkstra;
 use App\Models\TahunAjaran;
+use App\Support\GuruInputNilaiDeadline;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    public function __construct(private GuruInputNilaiDeadline $guruInputNilaiDeadline)
+    {
+    }
+
     /**
      * The root template that is loaded on the first page visit.
      *
@@ -34,8 +39,18 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $deadlinePage = in_array($request->route()?->getName(), [
+            'guru.dashboard',
+            'guru.nilai.index',
+            'guru.nilai-pesantren.index',
+            'guru.nilai-pkl.index',
+        ], true);
+
         return [
             ...parent::share($request),
+            'guruInputNilaiDeadline' => fn (): ?array => $deadlinePage && $request->user()?->role === 'guru'
+                ? $this->guruInputNilaiDeadline->forUser($request->user())
+                : null,
             'auth' => [
                 'user' => $request->user(),
             ],

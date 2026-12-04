@@ -1,7 +1,8 @@
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
-import DashboardLayout from '@/Layouts/DashboardLayout';
+import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
+import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, Link } from '@inertiajs/react';
 
 const numberFormatter = new Intl.NumberFormat('id-ID');
@@ -133,6 +134,7 @@ export default function GuruDashboard({
                         description="Akses langsung ke pekerjaan yang perlu diselesaikan."
                     >
                         <div className="flex flex-col gap-2">
+                            <GuruInputNilaiDeadlineBadge />
                             <Link
                                 href={route('guru.nilai.index')}
                                 className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"

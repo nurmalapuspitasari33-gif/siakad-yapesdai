@@ -1,4 +1,5 @@
 import roleNavigationItems from '@/Components/RoleNavigationItems';
+import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -47,6 +48,7 @@ export default function NilaiPesantrenIndex({ assignments = [], selected = {}, t
             <Head title="Nilai Kepesantrenan" />
 
             <div className="flex flex-col gap-6">
+                <GuruInputNilaiDeadlineBadge />
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
