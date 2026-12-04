@@ -106,6 +106,23 @@
 }
 
 @layer utilities {
+    @keyframes countdown-tick {
+        from {
+            opacity: 0;
+            transform: perspective(200px) rotateX(-45deg) translateY(0.35rem);
+        }
+
+        to {
+            opacity: 1;
+            transform: perspective(200px) rotateX(0) translateY(0);
+        }
+    }
+
+    .animate-countdown-tick {
+        animation: countdown-tick 280ms ease-out both;
+        transform-origin: center top;
+    }
+
     .no-scrollbar {
         -ms-overflow-style: none;
         scrollbar-width: none;

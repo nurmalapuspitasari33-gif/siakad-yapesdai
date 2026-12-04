@@ -3,44 +3,86 @@ import { useEffect, useState } from 'react';
 
 const dayInMilliseconds = 24 * 60 * 60 * 1000;
 const hourInMilliseconds = 60 * 60 * 1000;
+const minuteInMilliseconds = 60 * 1000;
 
 export default function GuruInputNilaiDeadlineBadge() {
     const { guruInputNilaiDeadline } = usePage().props;
-    const [now, setNow] = useState(() => Date.now());
+    const [now, setNow] = useState(() => new Date().getTime());
+    const deadlineTime = guruInputNilaiDeadline?.deadline_input_nilai
+        ? new Date(guruInputNilaiDeadline.deadline_input_nilai).getTime()
+        : null;
 
     useEffect(() => {
-        const interval = window.setInterval(() => setNow(Date.now()), 60_000);
+        if (deadlineTime === null) {
+            return undefined;
+        }
+
+        const updateClock = () => {
+            const currentTime = new Date().getTime();
+            setNow(currentTime);
+
+            if (currentTime >= deadlineTime) {
+                window.clearInterval(interval);
+            }
+        };
+        const interval = window.setInterval(updateClock, 1000);
+        updateClock();
 
         return () => window.clearInterval(interval);
-    }, []);
+    }, [deadlineTime]);
 
     if (!guruInputNilaiDeadline?.deadline_input_nilai) {
         return null;
     }
 
-    const deadline = new Date(guruInputNilaiDeadline.deadline_input_nilai);
+    const deadline = new Date(deadlineTime);
     const remaining = deadline.getTime() - now;
-    const isOverdue = remaining < 0;
+    const isOverdue = remaining <= 0;
+    const countdown = getCountdown(remaining);
     const progress = guruInputNilaiDeadline.progress;
     const isComplete = progress.is_complete;
-    const tone = isComplete
-        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        : isOverdue || remaining <= 2 * dayInMilliseconds
-            ? 'border-rose-200 bg-rose-50 text-rose-700'
-            : remaining <= 5 * dayInMilliseconds
-                ? 'border-amber-200 bg-amber-50 text-amber-700'
-                : 'border-sky-200 bg-sky-50 text-sky-700';
+    const tone = isOverdue
+        ? 'border-rose-200 bg-rose-50 text-rose-700'
+        : isComplete
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            : remaining <= 2 * dayInMilliseconds
+                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                : remaining <= 5 * dayInMilliseconds
+                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                    : 'border-sky-200 bg-sky-50 text-sky-700';
     const deadlineDate = formatDate(deadline);
     const reportDate = formatDate(new Date(`${guruInputNilaiDeadline.tanggal_cetak_rapor}T00:00:00+07:00`));
-    const remainingLabel = isComplete
+    const remainingLabel = isComplete && !isOverdue
         ? 'Seluruh nilai guru sudah lengkap'
         : isOverdue
             ? 'Batas input nilai telah terlewati • Segera koordinasi dengan Wali Kelas / Admin'
-            : `${formatRemaining(remaining)} Tersisa`;
+            : 'Sisa waktu input nilai';
 
     return (
         <div className={`rounded-xl border px-3.5 py-3 text-sm ${tone}`} aria-live="off">
             <p className="font-semibold">{remainingLabel}</p>
+            <div className="mt-2 flex items-center gap-1.5 sm:gap-2" aria-label={`${countdown.days} Hari, ${countdown.hours} Jam, ${countdown.minutes} Menit, ${countdown.seconds} Detik`}>
+                {[
+                    ['Hari', countdown.days],
+                    ['Jam', countdown.hours],
+                    ['Menit', countdown.minutes],
+                    ['Detik', countdown.seconds],
+                ].map(([label, value], index) => (
+                    <div className="contents" key={label}>
+                        {index > 0 && (
+                            <span className="animate-pulse text-xs font-semibold opacity-70" aria-hidden="true">:</span>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col items-center rounded-lg border border-white/80 bg-white/70 px-1.5 py-1.5 shadow-sm backdrop-blur-md sm:px-2.5">
+                            <span key={`${label}-${value}`} className="animate-countdown-tick tabular-nums text-base font-bold leading-tight sm:text-lg">
+                                {value}
+                            </span>
+                            <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wide opacity-75 sm:text-[10px]">
+                                {label}
+                            </span>
+                        </div>
+                    </div>
+                ))}
+            </div>
             <p className="mt-1 text-xs">
                 Batas Input: {deadlineDate} • Cetak Rapor: {reportDate}
             </p>
@@ -51,16 +93,22 @@ export default function GuruInputNilaiDeadlineBadge() {
     );
 }
 
-function formatRemaining(milliseconds) {
-    const totalHours = Math.floor(milliseconds / hourInMilliseconds);
-    const days = Math.floor(totalHours / 24);
-    const hours = totalHours % 24;
+function getCountdown(milliseconds) {
+    let remaining = Math.max(0, Math.floor(milliseconds / 1000) * 1000);
+    const days = Math.floor(remaining / dayInMilliseconds);
+    remaining %= dayInMilliseconds;
+    const hours = Math.floor(remaining / hourInMilliseconds);
+    remaining %= hourInMilliseconds;
+    const minutes = Math.floor(remaining / minuteInMilliseconds);
+    remaining %= minuteInMilliseconds;
+    const seconds = Math.floor(remaining / 1000);
 
-    if (days > 0) {
-        return `${days} Hari ${hours} Jam`;
-    }
-
-    return totalHours > 0 ? `${hours} Jam` : 'Kurang dari 1 Jam';
+    return {
+        days: String(days).padStart(2, '0'),
+        hours: String(hours).padStart(2, '0'),
+        minutes: String(minutes).padStart(2, '0'),
+        seconds: String(seconds).padStart(2, '0'),
+    };
 }
 
 function formatDate(date) {
