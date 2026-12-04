@@ -332,6 +332,25 @@ export default function JadwalIndex({
                             >
                                 {isImporting ? 'Mengimpor...' : 'Impor Excel'}
                             </button>
+                            <a
+                                href={route('admin.jadwal.cetak')}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                                <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    className="h-4 w-4"
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M18 11h.01" />
+                                </svg>
+                                Cetak Jadwal
+                            </a>
                             <button
                                 type="button"
                                 onClick={() => setIsGenerateOpen(true)}

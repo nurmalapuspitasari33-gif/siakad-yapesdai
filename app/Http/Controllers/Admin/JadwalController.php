@@ -8,6 +8,7 @@ use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
+use App\Support\JadwalPrintData;
 use App\Support\JadwalSpreadsheet;
 use App\Support\JadwalTimeCalculator;
 use Illuminate\Http\RedirectResponse;
@@ -103,6 +104,13 @@ class JadwalController extends Controller
                 'hari' => $filters['hari'] ?? '',
             ],
         ]);
+    }
+
+    public function printSchedule(): Response
+    {
+        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+
+        return Inertia::render('Admin/Jadwal/Print', JadwalPrintData::make($tahunAjaranAktif));
     }
 
     public function template(): StreamedResponse

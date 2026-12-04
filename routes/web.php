@@ -217,6 +217,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->name('jadwal.import');
         Route::post('jadwal/generate', [AdminJadwalController::class, 'generate'])
             ->name('jadwal.generate');
+        Route::get('jadwal/cetak', [AdminJadwalController::class, 'printSchedule'])
+            ->name('jadwal.cetak');
 
         Route::resource('jadwal', AdminJadwalController::class)
             ->except(['create', 'edit', 'show'])

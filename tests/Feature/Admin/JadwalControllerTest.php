@@ -348,6 +348,146 @@ class JadwalControllerTest extends TestCase
         $this->assertDatabaseCount('jadwals', 3);
     }
 
+    public function test_print_view_shows_all_active_schedules_and_orders_classes_and_teachers(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $kelasNames = [
+            'X TO 2',
+            'XI TKR 2',
+            'X AKL',
+            'XI TSM',
+            'X TF',
+            'XI AK',
+            'X TO 1',
+            'XI FI',
+            'X TO 3',
+            'XI TKR 1',
+            'X TO 4',
+            'XII TKR 1',
+        ];
+        $classes = collect($kelasNames)
+            ->map(fn (string $name): Kelas => Kelas::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'nama_kelas' => $name,
+                'tingkat' => str_starts_with($name, 'XII') ? 12 : (str_starts_with($name, 'XI') ? 11 : 10),
+            ]));
+        $guruAAUser = User::factory()->create(['role' => 'guru']);
+        $guruAA = Guru::create([
+            'user_id' => $guruAAUser->id,
+            'nip' => '19870011',
+            'nama_lengkap' => 'Guru Berkode AA',
+            'kode_guru' => 'AA',
+        ]);
+        $guruAUser = User::factory()->create(['role' => 'guru']);
+        $guruA = Guru::create([
+            'user_id' => $guruAUser->id,
+            'nip' => '19870012',
+            'nama_lengkap' => 'Guru Berkode A',
+            'kode_guru' => 'A',
+        ]);
+        $mapel = MataPelajaran::create([
+            'kode_mapel' => 'MAT-001',
+            'nama_mapel' => 'Matematika',
+        ]);
+        $days = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+        $periodStarts = ['07:00', '07:40', '08:20', '09:00', '10:00', '10:40', '11:20', '12:30', '13:10'];
+        $periodEnds = ['07:40', '08:20', '09:00', '09:40', '10:40', '11:20', '12:00', '13:10', '13:50'];
+
+        foreach ($classes as $index => $kelas) {
+            $assignment = $this->createTugasMengajar($tahunAjaran, $kelas, $guruAA, $mapel, 1);
+            $periodIndex = $index % count($periodStarts);
+
+            Jadwal::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'tugas_mengajar_id' => $assignment->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+                'guru_id' => $guruAA->id,
+                'hari' => $days[$index % count($days)],
+                'jam_mulai' => $periodStarts[$periodIndex],
+                'jam_selesai' => $periodEnds[$periodIndex],
+                'jumlah_jp' => 1,
+            ]);
+        }
+
+        $this->createTugasMengajar($tahunAjaran, $classes->first(), $guruA, $mapel, 2);
+
+        $tahunAjaranLama = TahunAjaran::create([
+            'nama_tahun' => '2025/2026',
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $kelasLama = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranLama->id,
+            'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+        $tugasLama = $this->createTugasMengajar($tahunAjaranLama, $kelasLama, $guruAA, $mapel, 1);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaranLama->id,
+            'tugas_mengajar_id' => $tugasLama->id,
+            'kelas_id' => $kelasLama->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guruAA->id,
+            'hari' => 'senin',
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '07:40',
+            'jumlah_jp' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Jadwal/Print')
+                ->where('tahunAjaran.nama_tahun', '2026/2027')
+                ->where('tahunAjaran.semester', 'ganjil')
+                ->has('kelas', 12)
+                ->has('jadwals', 12)
+                ->has('guruGroups', 2)
+                ->where('kelas.0.nama_kelas', 'X AKL')
+                ->where('kelas.1.nama_kelas', 'X TF')
+                ->where('kelas.10.nama_kelas', 'XI TSM')
+                ->where('kelas.11.nama_kelas', 'XII TKR 1')
+                ->where('guruGroups.0.kode_guru', 'A')
+                ->where('guruGroups.1.kode_guru', 'AA')
+                ->where('guruGroups.1.totalJp', 12)
+                ->where('totalJpKeseluruhan', 14));
+    }
+
+    public function test_print_view_shows_empty_data_when_no_school_year_is_active(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Jadwal/Print')
+                ->where('tahunAjaran', null)
+                ->has('kelas', 0)
+                ->has('jadwals', 0)
+                ->has('guruGroups', 0)
+                ->where('totalJpKeseluruhan', 0));
+    }
+
+    public function test_print_view_redirects_guests_to_login_and_forbids_teacher_accounts(): void
+    {
+        $this->get(route('admin.jadwal.cetak'))
+            ->assertRedirectToRoute('login');
+
+        $teacher = User::factory()->create(['role' => 'guru']);
+
+        $this->actingAs($teacher)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertForbidden();
+    }
+
     public function test_admin_can_download_a_schedule_template_with_eight_columns(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
