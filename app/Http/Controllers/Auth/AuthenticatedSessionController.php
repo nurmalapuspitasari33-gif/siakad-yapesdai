@@ -33,16 +33,16 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        if ($request->user()->must_change_password) {
-            return redirect()->route('profile.edit');
-        }
-
         $dashboardRoute = match ($request->user()->role) {
             'admin' => 'admin.dashboard',
             'guru' => 'guru.dashboard',
             'siswa' => 'siswa.dashboard',
             default => 'dashboard',
         };
+
+        if ($request->user()->must_change_password) {
+            return redirect()->route($dashboardRoute, absolute: false);
+        }
 
         return redirect()->intended(route($dashboardRoute, absolute: false));
     }

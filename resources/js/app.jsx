@@ -5,13 +5,20 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { PersistentDashboardLayout } from '@/Layouts/DashboardLayout';
 import PublicSiteLayout from '@/Layouts/PublicSiteLayout';
+import RequiredPasswordChangeModal from '@/Components/RequiredPasswordChangeModal';
 import { createRoot } from 'react-dom/client';
 
 const withDashboardLayout = (page) => (
-    <PersistentDashboardLayout>{page}</PersistentDashboardLayout>
+    <>
+        <PersistentDashboardLayout>{page}</PersistentDashboardLayout>
+        <RequiredPasswordChangeModal />
+    </>
 );
 const withPublicSiteLayout = (page) => (
-    <PublicSiteLayout>{page}</PublicSiteLayout>
+    <>
+        <PublicSiteLayout>{page}</PublicSiteLayout>
+        <RequiredPasswordChangeModal />
+    </>
 );
 const publicPageNames = new Set([
     'Welcome',

@@ -15,9 +15,17 @@ class PasswordController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $mustChangePassword = $user->must_change_password;
         $validated = $request->validate([
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
+            'current_password' => $mustChangePassword
+                ? []
+                : ['required', 'current_password'],
+            'password' => [
+                'required',
+                $mustChangePassword ? Password::min(8) : Password::defaults(),
+                'confirmed',
+            ],
         ], [
             'current_password.required' => 'Kata sandi saat ini wajib diisi.',
             'current_password.current_password' => 'Kata sandi saat ini tidak sesuai.',
@@ -26,11 +34,21 @@ class PasswordController extends Controller
             'password.min' => 'Kata sandi baru minimal :min karakter.',
         ]);
 
-        $user = $request->user();
         $user->forceFill([
             'password' => Hash::make($validated['password']),
             'must_change_password' => false,
         ])->save();
+
+        if ($mustChangePassword) {
+            $dashboardRoute = match ($user->role) {
+                'admin' => 'admin.dashboard',
+                'guru' => 'guru.dashboard',
+                'siswa' => 'siswa.dashboard',
+                default => 'dashboard',
+            };
+
+            return to_route($dashboardRoute)->with('password_changed', true);
+        }
 
         return back();
     }

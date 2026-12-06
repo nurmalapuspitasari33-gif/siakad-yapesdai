@@ -13,6 +13,7 @@ export default function Modal({
     onClose = () => {},
     labelledBy,
     panelClassName = '',
+    backdropClassName = 'bg-slate-950/60 backdrop-blur-sm',
 }) {
     const close = () => {
         if (closeable) {
@@ -45,7 +46,7 @@ export default function Modal({
                     leaveFrom="opacity-100"
                     leaveTo="opacity-0"
                 >
-                    <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" />
+                    <div className={`absolute inset-0 ${backdropClassName}`} />
                 </TransitionChild>
 
                 <TransitionChild

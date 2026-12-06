@@ -17,9 +17,27 @@ class RequirePasswordChange
     {
         if (
             $request->user()?->must_change_password
-            && ! $request->routeIs('profile.edit', 'password.update', 'logout')
+            && ! $request->routeIs(
+                'dashboard',
+                'admin.dashboard',
+                'guru.dashboard',
+                'siswa.dashboard',
+                'verification.notice',
+                'verification.verify',
+                'verification.send',
+                'profile.edit',
+                'password.update',
+                'logout',
+            )
         ) {
-            return redirect()->route('profile.edit')
+            $dashboardRoute = match ($request->user()->role) {
+                'admin' => 'admin.dashboard',
+                'guru' => 'guru.dashboard',
+                'siswa' => 'siswa.dashboard',
+                default => 'dashboard',
+            };
+
+            return redirect()->route($dashboardRoute)
                 ->with('status', 'password-change-required');
         }
 

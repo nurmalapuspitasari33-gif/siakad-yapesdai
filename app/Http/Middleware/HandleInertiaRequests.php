@@ -52,7 +52,12 @@ class HandleInertiaRequests extends Middleware
                 ? $this->guruInputNilaiDeadline->forUser($request->user())
                 : null,
             'auth' => [
-                'user' => $request->user(),
+                'user' => fn () => $request->user()
+                    ? [
+                        ...$request->user()->toArray(),
+                        'must_change_password' => $request->user()->must_change_password,
+                    ]
+                    : null,
             ],
             'roleCapabilities' => function () use ($request): array {
                 $user = $request->user();
@@ -145,6 +150,7 @@ class HandleInertiaRequests extends Middleware
                 'temporaryPasswordTeacher' => fn () => $request->session()->pull('temporary_password_teacher'),
                 'temporaryPasswordTeacherGuru' => fn () => $request->session()->pull('temporary_password_teacher_guru'),
                 'temporaryCredentials' => fn () => $request->session()->pull('temporary_credentials'),
+                'passwordChanged' => fn () => $request->session()->pull('password_changed'),
             ],
             'assetUrls' => [
                 'logoSekolah' => asset('logo.png'),

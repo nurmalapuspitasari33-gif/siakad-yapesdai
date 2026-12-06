@@ -6,6 +6,7 @@ use App\Models\PengaturanSekolah;
 use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -90,7 +91,21 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('profile.edit', absolute: false));
+        $response->assertRedirect(route('guru.dashboard', absolute: false));
+    }
+
+    public function test_required_password_change_status_is_shared_with_inertia_pages(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'guru',
+            'must_change_password' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get('/profile')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Profile/Edit')
+                ->where('auth.user.must_change_password', true));
     }
 
     public function test_student_can_authenticate_with_nisn_as_a_fallback_identifier(): void
