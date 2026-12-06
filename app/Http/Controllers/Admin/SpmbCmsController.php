@@ -213,6 +213,7 @@ class SpmbCmsController extends Controller
             'alur.*.judul' => ['required', 'string', 'max:120'],
             'alur.*.deskripsi' => ['required', 'string', 'max:2000'],
             'kontak.nomor_whatsapp' => ['nullable', 'string', 'max:30'],
+            'kontak.nomor_whatsapp_2' => ['nullable', 'string', 'max:30'],
             'kontak.nomor_telepon' => ['nullable', 'string', 'max:30'],
             'kontak.email' => ['nullable', 'email', 'max:255'],
             'kontak.alamat' => ['nullable', 'string', 'max:1000'],

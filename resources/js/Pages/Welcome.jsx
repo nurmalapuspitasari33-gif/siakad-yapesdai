@@ -239,6 +239,8 @@ export default function Welcome({
     const helpdeskPhone = portalContacts.nomor_telepon || sharedSettings.telepon || '0282695626';
     const whatsappNumber = (portalContacts.nomor_whatsapp || helpdeskPhone).replace(/\D/g, '').replace(/^0/, '62');
     const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber}` : null;
+    const secondWhatsappNumber = (portalContacts.nomor_whatsapp_2 || '').replace(/\D/g, '').replace(/^0/, '62');
+    const secondWhatsappHref = secondWhatsappNumber ? `https://wa.me/${secondWhatsappNumber}` : null;
     const helpdeskEmail = portalContacts.email || sharedSettings.email;
     const helpdeskAddress = portalContacts.alamat || sharedSettings.alamat;
     const registrationIsOpen = isRegistrationStatusOpen(statistics.registration_open);
@@ -678,14 +680,26 @@ export default function Welcome({
                             <h3 className="mt-2 font-display text-xl font-bold">
                                 {isSmk ? 'Hubungi Panitia SPMB' : `Hubungi ${currentInstitution.label ?? 'YAPESDAI'}`}
                             </h3>
-                            <a
-                                href={whatsappHref}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0B3B78] transition hover:bg-amber-50"
-                            >
-                                WhatsApp {portalContacts.nomor_whatsapp || helpdeskPhone}
-                            </a>
+                            <div className="mt-5 flex flex-wrap gap-3">
+                                <a
+                                    href={whatsappHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0B3B78] transition hover:bg-amber-50"
+                                >
+                                    WhatsApp {portalContacts.nomor_whatsapp || helpdeskPhone}
+                                </a>
+                                {secondWhatsappHref && (
+                                    <a
+                                        href={secondWhatsappHref}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0B3B78] transition hover:bg-amber-50"
+                                    >
+                                        WhatsApp {portalContacts.nomor_whatsapp_2}
+                                    </a>
+                                )}
+                            </div>
                             {helpdeskEmail && (
                                 <a href={`mailto:${helpdeskEmail}`} className="mt-4 block break-all text-sm text-blue-100 hover:text-white">
                                     {helpdeskEmail}

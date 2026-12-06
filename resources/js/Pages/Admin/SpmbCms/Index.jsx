@@ -37,6 +37,7 @@ const emptyContents = {
     alur: [],
     kontak: {
         nomor_whatsapp: '',
+        nomor_whatsapp_2: '',
         nomor_telepon: '',
         email: '',
         alamat: '',
@@ -504,6 +505,7 @@ function SpmbCmsPage({
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     {[
                                         ['nomor_whatsapp', 'Nomor WhatsApp Panitia'],
+                                        ['nomor_whatsapp_2', 'Nomor WhatsApp Panitia 2'],
                                         ['nomor_telepon', 'Nomor Telepon'],
                                         ['email', 'Email'],
                                         ['alamat', 'Alamat'],
@@ -515,7 +517,7 @@ function SpmbCmsPage({
                                                 <TextInput
                                                     id={`contact-${field}`}
                                                     type={field === 'email' ? 'email' : 'text'}
-                                                    placeholder={field === 'nomor_whatsapp' ? 'Contoh: 6281234567890' : undefined}
+                                                    placeholder={field.startsWith('nomor_whatsapp') ? 'Contoh: 6281234567890' : undefined}
                                                     value={contentsForm.data.kontak[field]}
                                                     onChange={(value) => contentsForm.setData('kontak', { ...contentsForm.data.kontak, [field]: value })}
                                                 />

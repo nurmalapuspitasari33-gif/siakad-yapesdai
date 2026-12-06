@@ -217,6 +217,7 @@ class SpmbCmsControllerTest extends TestCase
                 ]],
                 'kontak' => [
                     'nomor_whatsapp' => '081234567890',
+                    'nomor_whatsapp_2' => '081234567891',
                     'nomor_telepon' => '0282123456',
                     'email' => 'spmb@sekolah.sch.id',
                     'alamat' => 'Kesugihan, Cilacap',
@@ -233,6 +234,7 @@ class SpmbCmsControllerTest extends TestCase
                 ->where('requirements.0.judul', 'Kartu Keluarga')
                 ->where('processSteps.0.judul', 'Daftar dengan NIK')
                 ->where('portalContacts.nomor_whatsapp', '081234567890')
+                ->where('portalContacts.nomor_whatsapp_2', '081234567891')
                 ->where('wave.nama_gelombang', 'Gelombang CMS')
                 ->where('statistics.registration_open', true));
 
