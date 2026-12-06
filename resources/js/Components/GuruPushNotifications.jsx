@@ -106,7 +106,7 @@ export default function GuruPushNotifications() {
                 await sdk.login(String(userId));
 
                 if (isMounted) {
-                    setOneSignal(sdk);
+                    setOneSignal(() => sdk);
                 }
             })
             .catch((error) => {
