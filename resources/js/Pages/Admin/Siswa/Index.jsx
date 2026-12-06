@@ -8,9 +8,10 @@ import {
 import InputError from '@/Components/InputError';
 import Modal from '@/Components/Modal';
 import SecondaryButton from '@/Components/SecondaryButton';
+import TemporaryCredentialsModal from '@/Components/TemporaryCredentialsModal';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function dateInputValue(value) {
     return value ? String(value).slice(0, 10) : '';
@@ -83,11 +84,16 @@ export default function SiswaIndex({
     const [deletingSiswa, setDeletingSiswa] = useState(null);
     const [resettingSiswa, setResettingSiswa] = useState(null);
     const [dismissedTemporaryPassword, setDismissedTemporaryPassword] = useState(null);
+    const [temporaryCredentials, setTemporaryCredentials] = useState([]);
     const { flash = {} } = usePage().props;
     const temporaryPassword = String(flash.temporaryPasswordStudent ?? '') === String(resettingSiswa?.id ?? '')
         && flash.temporaryPassword !== dismissedTemporaryPassword
         ? flash.temporaryPassword
         : null;
+
+    useEffect(() => {
+        setTemporaryCredentials(flash.temporaryCredentials ?? []);
+    }, [flash.temporaryCredentials]);
 
     // Single student class actions
     const [assignClassSiswa, setAssignClassSiswa] = useState(null);
@@ -654,7 +660,7 @@ export default function SiswaIndex({
                     <ExcelImportPanel
                         templateUrl={route('admin.siswa.template')}
                         importUrl={route('admin.siswa.import')}
-                        description="Impor data siswa aktif ke kelas pada tahun ajaran aktif. NIK 16 digit menjadi kunci utama; format kolom NIK sebagai teks agar nol di depan tetap tersimpan. Format tanggal lahir: YYYY-MM-DD."
+                        description="Impor data siswa aktif ke kelas pada tahun ajaran aktif. NIK 16 digit menjadi kunci utama; format kolom NIK sebagai teks agar nol di depan tetap tersimpan. Akun baru mendapat password sementara acak yang ditampilkan satu kali setelah impor."
                     />
                 </div>
 
@@ -946,22 +952,27 @@ export default function SiswaIndex({
                                 <InputError message={form.errors.email} className="mt-1" />
                             </div>
 
-                            <div>
-                                <label htmlFor="password-siswa" className="mb-1.5 block text-xs font-semibold text-slate-700">
-                                    Kata Sandi {editingSiswa ? <span className="font-normal text-slate-400">(kosongkan jika tetap)</span> : <span className="text-rose-500">*</span>}
-                                </label>
-                                <input
-                                    id="password-siswa"
-                                    type="password"
-                                    required={!editingSiswa}
-                                    autoComplete="new-password"
-                                    value={form.data.password}
-                                    onChange={(event) => form.setData('password', event.target.value)}
-                                    placeholder={editingSiswa ? '••••••••' : 'Minimal 8 karakter'}
-                                    className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                />
-                                <InputError message={form.errors.password} className="mt-1" />
-                            </div>
+                            {editingSiswa ? (
+                                <div>
+                                    <label htmlFor="password-siswa" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                                        Kata Sandi Baru <span className="font-normal text-slate-400">(kosongkan jika tetap)</span>
+                                    </label>
+                                    <input
+                                        id="password-siswa"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        value={form.data.password}
+                                        onChange={(event) => form.setData('password', event.target.value)}
+                                        placeholder="••••••••"
+                                        className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    />
+                                    <InputError message={form.errors.password} className="mt-1" />
+                                </div>
+                            ) : (
+                                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                                    Sistem akan membuat password sementara acak 8 karakter. Password ditampilkan satu kali setelah akun dibuat.
+                                </p>
+                            )}
 
                             <div>
                                 <label htmlFor="kelas-siswa" className="mb-1.5 block text-xs font-semibold text-slate-700">
@@ -1631,6 +1642,11 @@ export default function SiswaIndex({
                     </p>
                 )}
             </AdminResourceModal>
+
+            <TemporaryCredentialsModal
+                credentials={temporaryCredentials}
+                onClose={() => setTemporaryCredentials([])}
+            />
 
             <Modal
                 show={isCredentialPrintModalOpen}

@@ -142,6 +142,9 @@ class HandleInertiaRequests extends Middleware
                 'importSummary' => fn () => $request->session()->get('importSummary'),
                 'temporaryPassword' => fn () => $request->session()->pull('temporary_password'),
                 'temporaryPasswordStudent' => fn () => $request->session()->pull('temporary_password_student'),
+                'temporaryPasswordTeacher' => fn () => $request->session()->pull('temporary_password_teacher'),
+                'temporaryPasswordTeacherGuru' => fn () => $request->session()->pull('temporary_password_teacher_guru'),
+                'temporaryCredentials' => fn () => $request->session()->pull('temporary_credentials'),
             ],
             'assetUrls' => [
                 'logoSekolah' => asset('logo.png'),

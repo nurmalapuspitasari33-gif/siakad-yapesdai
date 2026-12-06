@@ -6,9 +6,10 @@ import {
     AdminResourceModal,
 } from '@/Components/AdminResourceModal';
 import InputError from '@/Components/InputError';
+import TemporaryCredentialsModal from '@/Components/TemporaryCredentialsModal';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 
 export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuruOptions = [] }) {
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -16,6 +17,12 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
     const [deletingGuru, setDeletingGuru] = useState(null);
     const [resettingGuru, setResettingGuru] = useState(null);
     const [credentialsPdfError, setCredentialsPdfError] = useState('');
+    const [temporaryCredentials, setTemporaryCredentials] = useState([]);
+    const [dismissedTemporaryCredentials, setDismissedTemporaryCredentials] = useState(false);
+    const { flash = {} } = usePage().props;
+    const temporaryPassword = String(flash.temporaryPasswordTeacherGuru ?? '') === String(resettingGuru?.id ?? '')
+        ? flash.temporaryPasswordTeacher
+        : null;
     const form = useForm({
         nip: '',
         kode_guru: '',
@@ -35,6 +42,11 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
             user_id: concentration.user_id,
         })),
     });
+
+    useEffect(() => {
+        setTemporaryCredentials(flash.temporaryCredentials ?? []);
+        setDismissedTemporaryCredentials(false);
+    }, [flash.temporaryCredentials]);
 
     const closeForm = () => {
         setIsFormOpen(false);
@@ -116,9 +128,14 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
             return;
         }
 
+        if (temporaryPassword) {
+            closeResetPassword();
+            return;
+        }
+
         resetPasswordForm.patch(route('admin.guru.reset-password', resettingGuru.id), {
             preserveScroll: true,
-            onSuccess: closeResetPassword,
+            onSuccess: () => resetPasswordForm.reset(),
         });
     };
 
@@ -269,7 +286,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                     <ExcelImportPanel
                         templateUrl={route('admin.guru.template')}
                         importUrl={route('admin.guru.import')}
-                        description="Kolom NIKY dan nama wajib. Kode Guru (maksimal 10 karakter), email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dibuat dari nama; kata sandi awal password wajib diganti saat login pertama."
+                        description="Kolom NIKY dan nama wajib. Kode Guru (maksimal 10 karakter), email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dan password sementara dibuat otomatis; simpan password yang ditampilkan setelah impor."
                     />
                 </div>
 
@@ -367,7 +384,7 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                 title={editingGuru ? 'Edit Data Guru' : 'Tambah Guru'}
                 description={editingGuru
                     ? 'Username dapat diubah. Isi kata sandi baru hanya jika ingin menggantinya; guru wajib mengganti password saat login berikutnya.'
-                    : 'Tentukan username dan kata sandi akun guru. Kata sandi akan tersimpan dalam bentuk hash dan wajib diganti saat login pertama.'}
+                    : 'Tentukan username akun guru. Password sementara dibuat otomatis dan wajib diganti saat login pertama.'}
                 processing={form.processing}
                 submitLabel={editingGuru ? 'Simpan Perubahan' : 'Tambah Guru'}
                 onClose={closeForm}
@@ -447,24 +464,27 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
                         />
                         <InputError message={form.errors.no_wa} className="mt-2" />
                     </div>
-                    <div className="sm:col-span-2">
-                        <label htmlFor="password-guru" className="mb-2 block text-sm font-semibold text-slate-700">
-                            {editingGuru ? 'Kata Sandi Baru' : 'Kata Sandi'}
-                            {editingGuru && <span className="font-normal text-slate-400"> (kosongkan jika tidak diubah)</span>}
-                        </label>
-                        <input
-                            id="password-guru"
-                            type="password"
-                            autoComplete="new-password"
-                            required={!editingGuru}
-                            minLength={8}
-                            value={form.data.password}
-                            onChange={(event) => form.setData('password', event.target.value)}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                        />
-                        <p className="mt-1 text-xs text-slate-500">Minimal 8 karakter. Sistem tidak dapat menampilkan kembali password yang sudah disimpan.</p>
-                        <InputError message={form.errors.password} className="mt-2" />
-                    </div>
+                    {editingGuru ? (
+                        <div className="sm:col-span-2">
+                            <label htmlFor="password-guru" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Kata Sandi Baru <span className="font-normal text-slate-400">(kosongkan jika tidak diubah)</span>
+                            </label>
+                            <input
+                                id="password-guru"
+                                type="password"
+                                autoComplete="new-password"
+                                minLength={8}
+                                value={form.data.password}
+                                onChange={(event) => form.setData('password', event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <InputError message={form.errors.password} className="mt-2" />
+                        </div>
+                    ) : (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 sm:col-span-2">
+                            Sistem akan membuat password sementara acak 8 karakter. Password ditampilkan satu kali setelah akun dibuat.
+                        </p>
+                    )}
                     <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 sm:col-span-2">
                         <input
                             type="checkbox"
@@ -506,17 +526,36 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
             <AdminResourceModal
                 show={Boolean(resettingGuru)}
                 title="Reset kata sandi akun guru?"
-                description={`Kata sandi akun ${resettingGuru?.nama_lengkap ?? 'guru'} akan diatur ulang.`}
+                description={temporaryPassword
+                    ? `Password sementara untuk ${resettingGuru?.nama_lengkap ?? 'guru'} hanya ditampilkan pada respons ini.`
+                    : `Password akun ${resettingGuru?.nama_lengkap ?? 'guru'} akan diatur ulang.`}
                 processing={resetPasswordForm.processing}
                 processingLabel="Mereset..."
-                submitLabel="Reset Password"
+                submitLabel={temporaryPassword ? 'Selesai' : 'Buat Password Sementara'}
                 onClose={closeResetPassword}
                 onSubmit={submitResetPassword}
             >
-                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                    Kata sandi baru adalah <span className="font-bold">password</span>. Sampaikan secara aman; guru wajib menggantinya saat login berikutnya.
-                </p>
+                {temporaryPassword ? (
+                    <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+                        <p>Sampaikan password ini secara aman. Guru wajib menggantinya saat login berikutnya.</p>
+                        <code className="select-all rounded-lg bg-white px-3 py-2 text-base font-bold tracking-wider">
+                            {temporaryPassword}
+                        </code>
+                    </div>
+                ) : (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                        Sistem akan membuat password sementara acak yang hanya ditampilkan satu kali.
+                    </p>
+                )}
             </AdminResourceModal>
+
+            <TemporaryCredentialsModal
+                credentials={dismissedTemporaryCredentials ? [] : temporaryCredentials}
+                onClose={() => {
+                    setTemporaryCredentials([]);
+                    setDismissedTemporaryCredentials(true);
+                }}
+            />
         </DashboardLayout>
     );
 }

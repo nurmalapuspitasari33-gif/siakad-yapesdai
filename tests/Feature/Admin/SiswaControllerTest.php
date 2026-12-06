@@ -12,6 +12,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class SiswaControllerTest extends TestCase
@@ -32,13 +34,12 @@ class SiswaControllerTest extends TestCase
                 ->component('Admin/Siswa/Index')
                 ->where('filters.kelas_id', (string) $kelas->id));
 
-        $this->actingAs($admin)
+        $createResponse = $this->actingAs($admin)
             ->post(route('admin.siswa.store'), [
                 'nik' => '0012345678901001',
                 'nisn' => '1000000001',
                 'nama_lengkap' => 'Rani Putri',
                 'email' => '',
-                'password' => 'password123',
                 'kelas_id' => $kelas->id,
                 'no_wa_wali' => '081234567890',
                 'nis' => 'SMK-1001',
@@ -57,7 +58,15 @@ class SiswaControllerTest extends TestCase
         $this->assertSame('0012345678901001', $user->nik);
         $this->assertNull($user->email);
         $this->assertSame('aktif', $siswa->status_siswa);
-        $this->assertTrue(Hash::check('password123', $user->password));
+        $temporaryPassword = $createResponse->getSession()->get('temporary_credentials')[0]['password'];
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $temporaryPassword);
+        $this->assertTrue(Hash::check($temporaryPassword, $user->password));
+        $this->assertTrue($user->must_change_password);
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryCredentials.0.password', $temporaryPassword));
 
         $this->actingAs($admin)
             ->get(route('admin.siswa.index'))
@@ -124,6 +133,68 @@ class SiswaControllerTest extends TestCase
 
         $this->assertDatabaseMissing('siswas', ['id' => $siswa->id]);
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
+    }
+
+    public function test_admin_can_import_students_with_generated_temporary_credentials(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $headers = [
+            'nisn',
+            'nis',
+            'nama_lengkap',
+            'email',
+            'nama_kelas',
+            'jenis_kelamin',
+            'tempat_lahir',
+            'tanggal_lahir',
+            'agama',
+            'alamat_murid',
+            'nama_ayah',
+            'nama_ibu',
+            'sekolah_asal',
+            'no_wa_wali',
+            'tipe_program',
+            'ukuran_seragam',
+            'program_keahlian',
+            'konsentrasi_keahlian',
+            'status_keluarga',
+            'anak_ke',
+            'telepon_rumah',
+            'diterima_di_kelas',
+            'tanggal_diterima',
+            'alamat_ortu',
+            'telepon_ortu',
+            'pekerjaan_ayah',
+            'pekerjaan_ibu',
+            'nama_wali',
+            'alamat_wali',
+            'telepon_wali',
+            'pekerjaan_wali',
+            'nik',
+        ];
+        $row = array_fill_keys($headers, '');
+        $row['nisn'] = '1000000099';
+        $row['nama_lengkap'] = 'Siswa Impor';
+        $row['tipe_program'] = 'reguler';
+        $file = $this->xlsxUpload($headers, [array_values($row)]);
+
+        $response = $this->actingAs($admin)
+            ->post(route('admin.siswa.import'), ['file' => $file])
+            ->assertRedirect(route('admin.siswa.index', absolute: false));
+
+        $credentials = $response->getSession()->get('temporary_credentials');
+        $this->assertCount(1, $credentials);
+        $this->assertSame('Siswa Impor', $credentials[0]['name']);
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $credentials[0]['password']);
+
+        $student = Siswa::query()->where('nisn', '1000000099')->firstOrFail();
+        $this->assertTrue(Hash::check($credentials[0]['password'], $student->user->password));
+        $this->assertTrue($student->user->must_change_password);
+
+        $this->actingAs($admin)
+            ->get(route('admin.siswa.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryCredentials.0.password', $credentials[0]['password']));
     }
 
     public function test_non_admin_cannot_manage_student_accounts(): void
@@ -273,6 +344,7 @@ class SiswaControllerTest extends TestCase
         $printedPassword = $pageData['props']['credentials'][0]['password'];
 
         $this->assertIsString($printedPassword);
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $printedPassword);
         $this->assertTrue(Hash::check($printedPassword, $studentUser->password));
 
         $this->actingAs($admin)
@@ -375,13 +447,18 @@ class SiswaControllerTest extends TestCase
                 'has_credentials' => true,
             ]);
 
-        $this->actingAs($admin)
+        $printResponse = $this->actingAs($admin)
             ->get(route('admin.siswa.credentials.print.show'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/Siswa/Credentials')
                 ->has('credentials', 51)
                 ->has('issues', 0));
+
+        $pageData = $printResponse->getOriginalContent()->getData()['page'];
+        foreach ($pageData['props']['credentials'] as $credential) {
+            $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $credential['password']);
+        }
 
         $this->assertTrue(collect($studentUsers)->every(
             static fn (User $user): bool => $user->refresh()->must_change_password,
@@ -448,7 +525,7 @@ class SiswaControllerTest extends TestCase
         $student->refresh();
         $temporaryPassword = $response->getSession()->get('temporary_password');
         $this->assertIsString($temporaryPassword);
-        $this->assertNotSame('password', $temporaryPassword);
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $temporaryPassword);
         $this->assertTrue(Hash::check($temporaryPassword, $student->password));
         $this->assertFalse(Hash::check('old-password', $student->password));
         $this->assertTrue($student->must_change_password);
@@ -819,5 +896,29 @@ class SiswaControllerTest extends TestCase
             'nama_kelas' => $namaKelas,
             'tingkat' => 10,
         ]);
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, string>>  $rows
+     */
+    private function xlsxUpload(array $headers, array $rows): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray($headers, null, 'A1');
+
+        foreach ($rows as $index => $row) {
+            $sheet->fromArray($row, null, 'A'.($index + 2));
+        }
+
+        ob_start();
+        (new Xlsx($spreadsheet))->save('php://output');
+        $content = ob_get_clean();
+        $spreadsheet->disconnectWorksheets();
+
+        return UploadedFile::fake()
+            ->createWithContent('students.xlsx', $content)
+            ->mimeType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 }

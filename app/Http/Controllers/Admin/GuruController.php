@@ -10,6 +10,7 @@ use App\Models\PenugasanKaprogKonsentrasi;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
+use App\Support\TemporaryPasswordGenerator;
 use App\Support\UsernameGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -153,9 +154,9 @@ class GuruController extends Controller
         return to_route('admin.guru.index')->with('success', 'Penugasan Kaprog konsentrasi berhasil diperbarui.');
     }
 
-    public function credentialsPdf(): HttpResponse
+    public function credentialsPdf(TemporaryPasswordGenerator $passwords): HttpResponse
     {
-        $credentials = DB::transaction(function (): array {
+        $credentials = DB::transaction(function () use ($passwords): array {
             $teachers = Guru::query()
                 ->with([
                     'user' => fn ($query) => $query
@@ -170,12 +171,12 @@ class GuruController extends Controller
 
             foreach ($teachers as $teacher) {
                 do {
-                    $temporaryPassword = Str::password(16);
+                    $temporaryPassword = $passwords->generate();
                 } while (isset($issuedPasswords[$temporaryPassword]));
 
                 $issuedPasswords[$temporaryPassword] = true;
                 $teacher->user->forceFill([
-                    'password' => $temporaryPassword,
+                    'password' => Hash::make($temporaryPassword),
                     'must_change_password' => true,
                 ])->save();
 
@@ -203,7 +204,11 @@ class GuruController extends Controller
         return SpreadsheetFile::downloadTemplate('template-guru.xlsx', self::IMPORT_HEADERS);
     }
 
-    public function import(Request $request, UsernameGenerator $usernames): RedirectResponse
+    public function import(
+        Request $request,
+        UsernameGenerator $usernames,
+        TemporaryPasswordGenerator $passwords,
+    ): RedirectResponse
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
@@ -323,15 +328,19 @@ class GuruController extends Controller
             throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
         }
 
-        DB::transaction(function () use ($teachers, $usernames): void {
+        $credentials = DB::transaction(function () use ($teachers, $usernames, $passwords): array {
+            $credentials = [];
+
             foreach ($teachers as $teacher) {
                 $data = $teacher['data'];
+                $username = $usernames->generate($data['nama_lengkap']);
+                $temporaryPassword = $passwords->generate();
                 $user = User::create([
                     'name' => $data['nama_lengkap'],
-                    'username' => $usernames->generate($data['nama_lengkap']),
+                    'username' => $username,
                     'email' => $data['email'] ?? null,
                     'no_wa' => $data['no_wa'] ?? null,
-                    'password' => 'password',
+                    'password' => Hash::make($temporaryPassword),
                     'role' => 'guru',
                 ]);
                 $user->forceFill([
@@ -350,7 +359,15 @@ class GuruController extends Controller
                 if ($teacher['class_id'] !== null) {
                     Kelas::query()->whereKey($teacher['class_id'])->update(['wali_kelas_id' => $guru->id]);
                 }
+
+                $credentials[] = [
+                    'name' => $data['nama_lengkap'],
+                    'username' => $username,
+                    'password' => $temporaryPassword,
+                ];
             }
+
+            return $credentials;
         });
 
         $message = count($teachers).' guru baru berhasil diimpor.';
@@ -359,14 +376,16 @@ class GuruController extends Controller
             $message .= ' '.count($skippedRows).' baris dilewati karena NIKY atau email sudah terdaftar.';
         }
 
-        if ($teachers !== []) {
-            $message .= ' Kata sandi awal akun adalah password dan wajib diganti saat login pertama.';
+        if ($credentials !== []) {
+            $message .= ' Catat password sementara yang ditampilkan satu kali; password wajib diganti saat login pertama.';
         }
 
-        return to_route('admin.guru.index')->with('success', $message);
+        return to_route('admin.guru.index')
+            ->with('success', $message)
+            ->with('temporary_credentials', $credentials);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, TemporaryPasswordGenerator $passwords): RedirectResponse
     {
         $this->normalizeUsernameInput($request);
 
@@ -384,7 +403,6 @@ class GuruController extends Controller
             ],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')],
             'no_wa' => ['nullable', 'string', 'max:30'],
-            'password' => ['required', 'string', 'min:8'],
             'is_wali_kelas' => ['required', 'boolean'],
             'is_kaprog_kepesantrenan' => ['sometimes', 'boolean'],
         ], [
@@ -395,12 +413,11 @@ class GuruController extends Controller
             'username.regex' => 'Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.',
             'username.not_regex' => 'Username tidak boleh berupa 16 digit angka karena akan dianggap sebagai NIK.',
             'email.unique' => 'Email sudah digunakan.',
-            'password.required' => 'Kata sandi wajib diisi.',
-            'password.min' => 'Kata sandi minimal 8 karakter.',
         ], ['nip' => 'NIKY']);
 
         $isKaprogKepesantrenan = (bool) ($validated['is_kaprog_kepesantrenan'] ?? false);
-        $username = DB::transaction(function () use ($validated, $isKaprogKepesantrenan): string {
+        $temporaryPassword = $passwords->generate();
+        $username = DB::transaction(function () use ($validated, $isKaprogKepesantrenan, $temporaryPassword): string {
             if ($isKaprogKepesantrenan) {
                 User::query()->where('is_kaprog_kepesantrenan', true)->update([
                     'is_kaprog_kepesantrenan' => false,
@@ -412,7 +429,7 @@ class GuruController extends Controller
                 'username' => $validated['username'],
                 'email' => $validated['email'] ?? null,
                 'no_wa' => $validated['no_wa'] ?? null,
-                'password' => $validated['password'],
+                'password' => Hash::make($temporaryPassword),
                 'role' => 'guru',
                 'is_kaprog_kepesantrenan' => $isKaprogKepesantrenan,
             ]);
@@ -432,10 +449,13 @@ class GuruController extends Controller
             return $user->username;
         });
 
-        return to_route('admin.guru.index')->with(
-            'success',
-            "Data guru berhasil ditambahkan. Username: {$username}. Guru wajib mengganti kata sandi saat login pertama.",
-        );
+        return to_route('admin.guru.index')
+            ->with('success', "Data guru berhasil ditambahkan. Username: {$username}. Guru wajib mengganti password saat login pertama.")
+            ->with('temporary_credentials', [[
+                'name' => $validated['nama_lengkap'],
+                'username' => $username,
+                'password' => $temporaryPassword,
+            ]]);
     }
 
     public function update(Request $request, Guru $guru): RedirectResponse
@@ -525,15 +545,18 @@ class GuruController extends Controller
         return to_route('admin.guru.index')->with('success', 'Data guru berhasil dihapus.');
     }
 
-    public function resetPassword(Guru $guru): RedirectResponse
+    public function resetPassword(Guru $guru, TemporaryPasswordGenerator $passwords): RedirectResponse
     {
+        $temporaryPassword = $passwords->generate();
         $guru->user->forceFill([
-            'password' => Hash::make('password'),
+            'password' => Hash::make($temporaryPassword),
             'must_change_password' => true,
         ])->save();
 
         return to_route('admin.guru.index')
-            ->with('success', 'Kata sandi akun guru berhasil direset menjadi password dan wajib diganti saat login berikutnya.');
+            ->with('success', 'Password sementara berhasil dibuat dan wajib diganti saat login berikutnya.')
+            ->with('temporary_password_teacher', $temporaryPassword)
+            ->with('temporary_password_teacher_guru', $guru->id);
     }
 
     private function normalizeUsernameInput(Request $request): void

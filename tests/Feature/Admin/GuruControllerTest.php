@@ -11,8 +11,11 @@ use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class GuruControllerTest extends TestCase
@@ -227,14 +230,13 @@ class GuruControllerTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Admin/Guru/Index'));
 
-        $this->actingAs($admin)
+        $createResponse = $this->actingAs($admin)
             ->post(route('admin.guru.store'), [
                 'nip' => '19870001',
                 'kode_guru' => 'GR-01',
                 'nama_lengkap' => 'Dewi Puspita, S.T., M.Pd.',
                 'username' => 'dewi.puspita',
                 'no_wa' => '081234567890',
-                'password' => 'initial-password',
                 'is_wali_kelas' => true,
             ])
             ->assertRedirect(route('admin.guru.index', absolute: false));
@@ -248,9 +250,21 @@ class GuruControllerTest extends TestCase
         $this->assertSame('Dewi Puspita, S.T., M.Pd.', $user->name);
         $this->assertNull($user->email);
         $this->assertTrue($guru->is_wali_kelas);
-        $this->assertTrue(Hash::check('initial-password', $user->password));
+        $temporaryPassword = $createResponse->getSession()->get('temporary_credentials')[0]['password'];
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $temporaryPassword);
+        $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertTrue($user->must_change_password);
         $this->assertNotNull($user->email_verified_at);
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryCredentials.0.password', $temporaryPassword));
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryCredentials', null));
 
         $user->forceFill(['must_change_password' => false])->save();
 
@@ -285,6 +299,33 @@ class GuruControllerTest extends TestCase
 
         $this->assertDatabaseMissing('gurus', ['id' => $guru->id]);
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
+    }
+
+    public function test_admin_can_import_teachers_with_generated_temporary_credentials(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $headers = ['niky', 'nama_lengkap', 'email', 'no_wa', 'is_wali_kelas', 'nama_kelas_wali', 'kode_guru'];
+        $file = $this->xlsxUpload($headers, [
+            ['19870099', 'Guru Impor', '', '', 'tidak', '', 'GR-99'],
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->post(route('admin.guru.import'), ['file' => $file])
+            ->assertRedirect(route('admin.guru.index', absolute: false));
+
+        $credentials = $response->getSession()->get('temporary_credentials');
+        $this->assertCount(1, $credentials);
+        $this->assertSame('Guru Impor', $credentials[0]['name']);
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $credentials[0]['password']);
+
+        $teacher = User::query()->where('username', $credentials[0]['username'])->firstOrFail();
+        $this->assertTrue(Hash::check($credentials[0]['password'], $teacher->password));
+        $this->assertTrue($teacher->must_change_password);
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryCredentials.0.password', $credentials[0]['password']));
     }
 
     public function test_admin_cannot_assign_a_username_already_used_by_another_teacher(): void
@@ -414,6 +455,7 @@ class GuruControllerTest extends TestCase
             foreach ($credentials as $credential) {
                 $teacher = User::query()->where('username', $credential['username'])->firstOrFail();
 
+                $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $credential['password']);
                 $this->assertTrue(Hash::check($credential['password'], $teacher->password));
                 $this->assertTrue($teacher->must_change_password);
                 $this->assertNotSame($credential['password'], $teacher->password);
@@ -518,18 +560,34 @@ class GuruControllerTest extends TestCase
             'is_wali_kelas' => false,
         ]);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->patch(route('admin.guru.reset-password', $guru))
             ->assertRedirect(route('admin.guru.index', absolute: false))
             ->assertSessionHas(
                 'success',
-                'Kata sandi akun guru berhasil direset menjadi password dan wajib diganti saat login berikutnya.',
-            );
+                'Password sementara berhasil dibuat dan wajib diganti saat login berikutnya.',
+            )
+            ->assertSessionHas('temporary_password_teacher')
+            ->assertSessionHas('temporary_password_teacher_guru', $guru->id);
 
         $teacher->refresh();
-        $this->assertTrue(Hash::check('password', $teacher->password));
+        $temporaryPassword = $response->getSession()->get('temporary_password_teacher');
+        $this->assertMatchesRegularExpression('/\A(?=.*[A-HJ-NP-Za-hj-km-np-z])(?=.*[2-9])[A-HJ-NP-Za-hj-km-np-z2-9]{8}\z/', $temporaryPassword);
+        $this->assertTrue(Hash::check($temporaryPassword, $teacher->password));
         $this->assertFalse(Hash::check('old-password', $teacher->password));
         $this->assertTrue($teacher->must_change_password);
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryPasswordTeacher', $temporaryPassword)
+                ->where('flash.temporaryPasswordTeacherGuru', $guru->id));
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.temporaryPasswordTeacher', null)
+                ->where('flash.temporaryPasswordTeacherGuru', null));
     }
 
     public function test_guest_is_redirected_from_teacher_password_reset(): void
@@ -579,5 +637,29 @@ class GuruControllerTest extends TestCase
         }
 
         return $concentrations;
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, string>>  $rows
+     */
+    private function xlsxUpload(array $headers, array $rows): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray($headers, null, 'A1');
+
+        foreach ($rows as $index => $row) {
+            $sheet->fromArray($row, null, 'A'.($index + 2));
+        }
+
+        ob_start();
+        (new Xlsx($spreadsheet))->save('php://output');
+        $content = ob_get_clean();
+        $spreadsheet->disconnectWorksheets();
+
+        return UploadedFile::fake()
+            ->createWithContent('teachers.xlsx', $content)
+            ->mimeType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 }

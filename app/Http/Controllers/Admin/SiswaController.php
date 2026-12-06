@@ -12,6 +12,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
 use App\Support\StudentIdentity;
+use App\Support\TemporaryPasswordGenerator;
 use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -160,7 +161,11 @@ class SiswaController extends Controller
         return SpreadsheetFile::downloadTemplate('template-siswa.xlsx', self::IMPORT_HEADERS);
     }
 
-    public function import(Request $request, UsernameGenerator $usernames): RedirectResponse
+    public function import(
+        Request $request,
+        UsernameGenerator $usernames,
+        TemporaryPasswordGenerator $passwords,
+    ): RedirectResponse
     {
         set_time_limit(300);
 
@@ -571,11 +576,9 @@ class SiswaController extends Controller
             throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
         }
 
-        $newStudentPasswordHash = collect($students)->contains(
-            static fn (array $student): bool => ! ($student['existing'] instanceof Siswa),
-        ) ? Hash::make('password') : null;
+        $credentials = DB::transaction(function () use ($students, $usernames, $passwords): array {
+            $credentials = [];
 
-        DB::transaction(function () use ($students, $newStudentPasswordHash, $usernames): void {
             foreach ($students as $student) {
                 $data = $student['data'];
                 $studentAttributes = [
@@ -638,14 +641,17 @@ class SiswaController extends Controller
                     continue;
                 }
 
+                $username = $usernames->generate($data['nama_lengkap']);
+                $temporaryPassword = $passwords->generate();
                 $user = User::create([
                     'name' => $data['nama_lengkap'],
-                    'username' => $usernames->generate($data['nama_lengkap']),
+                    'username' => $username,
                     'email' => $data['email'] ?? null,
                     'nik' => $data['nik'],
-                    'password' => $newStudentPasswordHash,
+                    'password' => Hash::make($temporaryPassword),
                     'role' => 'siswa',
                 ]);
+                $user->forceFill(['must_change_password' => true])->save();
 
                 if (($data['email'] ?? null) !== null) {
                     $user->forceFill(['email_verified_at' => now()])->save();
@@ -654,7 +660,15 @@ class SiswaController extends Controller
                 $studentAttributes['user_id'] = $user->id;
                 $studentAttributes['status_siswa'] = 'aktif';
                 Siswa::create($studentAttributes);
+
+                $credentials[] = [
+                    'name' => $data['nama_lengkap'],
+                    'username' => $username,
+                    'password' => $temporaryPassword,
+                ];
             }
+
+            return $credentials;
         });
 
         $updatedCount = collect($students)
@@ -663,14 +677,14 @@ class SiswaController extends Controller
         $createdCount = count($students) - $updatedCount;
         $successMessage = "{$createdCount} siswa baru ditambahkan, {$updatedCount} siswa diperbarui.";
 
-        if ($createdCount > 0) {
-            $successMessage .= ' Kata sandi awal akun baru adalah password.';
+        if ($credentials !== []) {
+            $successMessage .= ' Catat password sementara yang ditampilkan satu kali; password wajib diganti saat login pertama.';
         }
 
         return to_route('admin.siswa.index')->with(
             'success',
             $successMessage,
-        );
+        )->with('temporary_credentials', $credentials);
     }
 
     public function generateUsernames(UsernameGenerator $usernames): RedirectResponse
@@ -775,7 +789,11 @@ class SiswaController extends Controller
         ]);
     }
 
-    public function printCredentialsBatch(Request $request, UsernameGenerator $usernames): JsonResponse
+    public function printCredentialsBatch(
+        Request $request,
+        UsernameGenerator $usernames,
+        TemporaryPasswordGenerator $passwords,
+    ): JsonResponse
     {
         $validated = $request->validate([
             'token' => ['required', 'uuid'],
@@ -815,7 +833,7 @@ class SiswaController extends Controller
 
         if ($students->isNotEmpty()) {
             try {
-                $batchResult = DB::transaction(function () use ($students, $usernames): array {
+                $batchResult = DB::transaction(function () use ($students, $usernames, $passwords): array {
                     $users = User::query()
                         ->whereKey($students->pluck('user_id')->filter()->unique())
                         ->lockForUpdate()
@@ -836,7 +854,7 @@ class SiswaController extends Controller
                         $username = filled($user->username)
                             ? $user->username
                             : $usernames->generate($siswa->nama_lengkap);
-                        $password = Str::password(16);
+                        $password = $passwords->generate();
 
                         $user->forceFill([
                             'username' => $username,
@@ -972,7 +990,11 @@ class SiswaController extends Controller
             );
     }
 
-    public function store(Request $request, UsernameGenerator $usernames): RedirectResponse
+    public function store(
+        Request $request,
+        UsernameGenerator $usernames,
+        TemporaryPasswordGenerator $passwords,
+    ): RedirectResponse
     {
         $request->merge([
             'nisn' => blank($request->input('nisn')) ? null : $request->input('nisn'),
@@ -983,7 +1005,6 @@ class SiswaController extends Controller
             'nisn' => ['nullable', 'string', 'max:255', Rule::unique('siswas', 'nisn')],
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')],
-            'password' => ['required', 'string', 'min:8'],
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
             'no_wa_wali' => ['nullable', 'string', 'max:30'],
             ...$this->programRules($request),
@@ -994,8 +1015,6 @@ class SiswaController extends Controller
             'nik.digits' => 'NIK harus terdiri dari 16 digit.',
             'nik.unique' => 'NIK sudah digunakan.',
             'email.unique' => 'Email sudah digunakan.',
-            'password.required' => 'Kata sandi wajib diisi.',
-            'password.min' => 'Kata sandi minimal 8 karakter.',
         ]);
 
         $photoPath = $request->file('foto_siswa')?->store('foto-siswa', 'public');
@@ -1004,18 +1023,21 @@ class SiswaController extends Controller
             return back()->with('error', 'Pas foto gagal disimpan. Silakan coba kembali.');
         }
 
-        DB::transaction(function () use ($validated, $photoPath, $usernames): void {
+        $temporaryPassword = $passwords->generate();
+        $credentials = DB::transaction(function () use ($validated, $photoPath, $usernames, $temporaryPassword): array {
+            $username = $usernames->generate($validated['nama_lengkap']);
             $user = User::create([
                 'name' => $validated['nama_lengkap'],
-                'username' => $usernames->generate($validated['nama_lengkap']),
+                'username' => $username,
                 'email' => $validated['email'] ?? null,
                 'nik' => $validated['nik'] ?? null,
-                'password' => $validated['password'],
+                'password' => Hash::make($temporaryPassword),
                 'role' => 'siswa',
             ]);
-            if (($validated['email'] ?? null) !== null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-            }
+            $user->forceFill([
+                'email_verified_at' => ($validated['email'] ?? null) !== null ? now() : null,
+                'must_change_password' => true,
+            ])->save();
 
             Siswa::create([
                 'user_id' => $user->id,
@@ -1029,9 +1051,17 @@ class SiswaController extends Controller
                 ...StudentIdentity::attributes($validated),
                 'foto_siswa_path' => $photoPath,
             ]);
+
+            return [
+                'name' => $validated['nama_lengkap'],
+                'username' => $username,
+                'password' => $temporaryPassword,
+            ];
         });
 
-        return to_route('admin.siswa.index')->with('success', 'Data siswa berhasil ditambahkan.');
+        return to_route('admin.siswa.index')
+            ->with('success', 'Data siswa berhasil ditambahkan. Siswa wajib mengganti password saat login pertama.')
+            ->with('temporary_credentials', [$credentials]);
     }
 
     public function update(Request $request, Siswa $siswa): RedirectResponse
@@ -1192,11 +1222,11 @@ class SiswaController extends Controller
         return to_route('admin.siswa.index')->with('success', 'Data siswa berhasil dihapus.');
     }
 
-    public function resetPassword(Siswa $siswa): RedirectResponse
+    public function resetPassword(Siswa $siswa, TemporaryPasswordGenerator $passwords): RedirectResponse
     {
         abort_unless($siswa->status_siswa === 'aktif', 404);
 
-        $temporaryPassword = Str::password(16);
+        $temporaryPassword = $passwords->generate();
 
         $siswa->user->forceFill([
             'password' => Hash::make($temporaryPassword),
