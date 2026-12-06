@@ -73,7 +73,7 @@ function getBrowserPermission() {
 export default function GuruPushNotifications() {
     const { auth = {} } = usePage().props;
     const userId = auth?.user?.id;
-    const [permission, setPermission] = useState(getBrowserPermission);
+    const [permission, setPermission] = useState('default');
     const [oneSignal, setOneSignal] = useState(null);
     const [optedIn, setOptedIn] = useState(null);
     const [isActivating, setIsActivating] = useState(false);
@@ -124,7 +124,12 @@ export default function GuruPushNotifications() {
 
     useEffect(() => {
         const updatePermission = () => {
-            setPermission(getBrowserPermission());
+            try {
+                setPermission(getBrowserPermission());
+            } catch (error) {
+                console.error('Gagal membaca izin notifikasi browser:', error);
+                setPermission('unsupported');
+            }
         };
 
         updatePermission();
