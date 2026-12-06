@@ -41,6 +41,7 @@ function initializeOneSignal(appId) {
             try {
                 await OneSignal.init({
                     appId,
+                    allowLocalhostAsSecureOrigin: ['localhost', '127.0.0.1'].includes(window.location.hostname),
                     serviceWorkerPath: 'OneSignalSDKWorker.js',
                     serviceWorkerParam: { scope: '/' },
                 });
