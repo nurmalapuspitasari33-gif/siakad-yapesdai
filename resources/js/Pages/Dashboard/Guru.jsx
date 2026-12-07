@@ -1,7 +1,6 @@
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
 import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
-import GuruPushNotifications from '@/Components/GuruPushNotifications';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, Link } from '@inertiajs/react';
@@ -77,7 +76,6 @@ export default function GuruDashboard({
             <Head title="Dasbor Guru" />
 
             <div className="flex flex-col gap-5">
-                <GuruPushNotifications />
                 <DashboardKpiStrip items={kpis} />
 
                 <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
