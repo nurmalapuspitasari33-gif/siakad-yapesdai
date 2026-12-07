@@ -1,5 +1,6 @@
 import InputError from '@/Components/InputError';
 import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
+import LoadingSpinner from '@/Components/LoadingSpinner';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
@@ -270,9 +271,15 @@ export default function GuruNilaiIndex({
                                 type="button"
                                 onClick={importExamResults}
                                 disabled={isImporting || !ujianId || ujians.length === 0}
-                                className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                aria-busy={isImporting}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {isImporting ? 'Menarik Nilai...' : 'Tarik Nilai Ujian'}
+                                {isImporting ? (
+                                    <>
+                                        <LoadingSpinner />
+                                        Menarik Nilai...
+                                    </>
+                                ) : 'Tarik Nilai Ujian'}
                             </button>
                         </section>
 
@@ -287,9 +294,15 @@ export default function GuruNilaiIndex({
                                 <button
                                     type="submit"
                                     disabled={form.processing || siswas.length === 0}
-                                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-busy={form.processing}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
-                                    {form.processing ? 'Menyimpan...' : 'Simpan Nilai'}
+                                    {form.processing ? (
+                                        <>
+                                            <LoadingSpinner />
+                                            Menyimpan...
+                                        </>
+                                    ) : 'Simpan Nilai'}
                                 </button>
                             </div>
                             <div className="border-b border-slate-100 px-5 py-4 sm:px-7">

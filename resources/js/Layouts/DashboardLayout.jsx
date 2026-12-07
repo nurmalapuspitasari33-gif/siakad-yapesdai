@@ -70,7 +70,6 @@ function DashboardFrame({
 }) {
     const {
         auth = {},
-        flash = {},
         activeTahunAjaran = null,
         roleCapabilities = {},
     } = usePage().props;
@@ -379,22 +378,6 @@ function DashboardFrame({
 
                 <main className="min-w-0 flex-1 px-4 pt-5 pb-8 print:p-0 sm:px-6 sm:pt-6 lg:px-8">
                     <div className="w-full print:max-w-none">
-                        {flash.success && (
-                            <div
-                                role="status"
-                                className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 print:hidden"
-                            >
-                                {flash.success}
-                            </div>
-                        )}
-                        {flash.error && (
-                            <div
-                                role="alert"
-                                className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 print:hidden"
-                            >
-                                {flash.error}
-                            </div>
-                        )}
                         {children}
                     </div>
                 </main>
