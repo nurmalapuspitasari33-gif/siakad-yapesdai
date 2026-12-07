@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -302,6 +303,43 @@ class SpreadsheetImportTest extends TestCase
 
         $this->assertSame('L', $student->jenis_kelamin);
         $this->assertSame('2011-02-01', $student->tanggal_lahir->format('Y-m-d'));
+    }
+
+    public function test_admin_can_import_student_data_from_rich_text_cells(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $kelas = $this->createActiveClass();
+        $row = [
+            '1000000006', 'SMK-1006', 'Siswa Rich Text', 'siswa.rich@sekolah.sch.id',
+            $kelas->nama_kelas, 'L', 'Cilacap', '01 februari 2011', 'Islam',
+            'Jl. Pendidikan', 'Ayah', 'Ibu', '081234567890', 'reguler', 'L',
+            '0012345678904006',
+        ];
+        $richTextRow = array_map(static function (string $value): RichText {
+            $richText = new RichText;
+            $richText->createTextRun($value);
+
+            return $richText;
+        }, $row);
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.import'), [
+                'file' => $this->xlsxUpload(
+                    [
+                        'nisn', 'nis', 'nama_lengkap', 'email', 'nama_kelas', 'jenis_kelamin',
+                        'tempat_lahir', 'tanggal_lahir', 'agama', 'alamat_murid', 'nama_ayah',
+                        'nama_ibu', 'no_wa_wali', 'tipe_program', 'ukuran_seragam', 'nik',
+                    ],
+                    [$richTextRow],
+                ),
+            ])
+            ->assertRedirect(route('admin.siswa.index', absolute: false));
+
+        $student = Siswa::query()->where('nisn', '1000000006')->firstOrFail();
+
+        $this->assertSame('Siswa Rich Text', $student->nama_lengkap);
+        $this->assertSame('2011-02-01', $student->tanggal_lahir->format('Y-m-d'));
+        $this->assertSame('0012345678904006', $student->user->nik);
     }
 
     public function test_admin_can_import_a_student_with_blank_optional_fields(): void
@@ -816,7 +854,7 @@ class SpreadsheetImportTest extends TestCase
 
     /**
      * @param  array<int, string>  $headers
-     * @param  array<int, array<int, string>>  $rows
+     * @param  array<int, array<int, mixed>>  $rows
      */
     private function xlsxUpload(array $headers, array $rows, string $sheetName = 'Worksheet'): UploadedFile
     {

@@ -8,6 +8,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -152,6 +153,10 @@ class SpreadsheetFile
                     }
 
                     $value = $cell->getValue();
+
+                    if ($value instanceof RichText) {
+                        $value = $value->getPlainText();
+                    }
 
                     if (is_numeric($value) && Date::isDateTime($cell)) {
                         $value = Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
