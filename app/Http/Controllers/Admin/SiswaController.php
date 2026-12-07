@@ -19,6 +19,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -235,11 +236,17 @@ class SiswaController extends Controller
             ->map(static fn (string $value): string => mb_strtolower($value))
             ->unique()
             ->values();
-        $existingStudentRelations = [
-            'user:id,name,username,email,nik',
-            'programKeahlian:id,kode_jurusan,nama_jurusan',
-            'konsentrasiKeahlian:id,program_keahlian_id,kode_konsentrasi,nama_konsentrasi',
-        ];
+        $importStudentNames = collect($rows)
+            ->pluck('data.nama_lengkap')
+            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
+            ->map(static fn (string $value): string => mb_strtolower(trim($value)))
+            ->unique()
+            ->values();
+        $activeClassIds = $classesByName
+            ->flatMap(static fn (Collection $classes): Collection => $classes->pluck('id'))
+            ->unique()
+            ->values();
+        $existingStudentRelations = ['user:id,name,username,email,nik'];
         $existingStudents = collect();
 
         if ($importNiks->isNotEmpty()) {
@@ -287,6 +294,16 @@ class SiswaController extends Controller
             );
         }
 
+        if ($importStudentNames->isNotEmpty() && $activeClassIds->isNotEmpty()) {
+            $existingStudents = $existingStudents->merge(
+                Siswa::query()
+                    ->with($existingStudentRelations)
+                    ->whereIn(DB::raw('LOWER(nama_lengkap)'), $importStudentNames->all())
+                    ->whereIn('kelas_id', $activeClassIds->all())
+                    ->get(),
+            );
+        }
+
         $existingStudents = $existingStudents->unique('id')->values();
         $existingStudentsByNik = $existingStudents
             ->filter(static fn (Siswa $student): bool => $student->user?->nik !== null)
@@ -300,6 +317,9 @@ class SiswaController extends Controller
         $existingStudentsByEmail = $existingStudents
             ->filter(static fn (Siswa $student): bool => $student->user?->email !== null)
             ->keyBy(static fn (Siswa $student): string => mb_strtolower($student->user->email));
+        $existingStudentsByNameAndClass = $existingStudents
+            ->filter(static fn (Siswa $student): bool => $student->kelas_id !== null)
+            ->groupBy(static fn (Siswa $student): string => $student->kelas_id.'|'.mb_strtolower(trim($student->nama_lengkap)));
         $programsByIdentifier = collect();
 
         foreach (ProgramKeahlian::query()
@@ -315,26 +335,66 @@ class SiswaController extends Controller
         $seenNis = [];
         $seenEmails = [];
         $seenStudentIds = [];
+        $seenNameAndClassKeys = [];
         $students = [];
 
         foreach ($rows as $item) {
             $rowNumber = $item['row'];
             $data = $item['data'];
+            $matchingClass = null;
+
+            if ($data['nama_kelas'] !== null) {
+                $matchingClasses = $classesByName->get(mb_strtolower($data['nama_kelas']), collect());
+
+                if ($matchingClasses->count() !== 1) {
+                    $errors[] = "Baris {$rowNumber}: Nama kelas tidak ditemukan secara unik pada tahun ajaran aktif.";
+
+                    continue;
+                }
+
+                $matchingClass = $matchingClasses->first();
+            }
+
             $nikKey = $data['nik'] !== null ? trim($data['nik']) : null;
             $nisnKey = $data['nisn'] !== null ? mb_strtolower($data['nisn']) : null;
             $nisKey = $data['nis'] !== null ? mb_strtolower($data['nis']) : null;
             $emailKey = $data['email'] !== null ? mb_strtolower($data['email']) : null;
-            $matchingStudents = collect([
-                $nikKey !== null ? $existingStudentsByNik->get($nikKey) : null,
-                $nisnKey !== null ? $existingStudentsByNisn->get($nisnKey) : null,
-                $nisKey !== null ? $existingStudentsByNis->get($nisKey) : null,
-                $emailKey !== null ? $existingStudentsByEmail->get($emailKey) : null,
-            ])->filter()->unique('id')->values();
+            $nameAndClassKey = $matchingClass !== null
+                ? $matchingClass->id.'|'.mb_strtolower(trim((string) ($data['nama_lengkap'] ?? '')))
+                : null;
+            $matchingStudents = $nameAndClassKey !== null
+                ? $existingStudentsByNameAndClass->get($nameAndClassKey, collect())
+                : collect();
 
             if ($matchingStudents->count() > 1) {
-                $errors[] = "Baris {$rowNumber}: NIK dan identitas lain merujuk ke akun siswa yang berbeda.";
+                $errors[] = "Baris {$rowNumber}: Nama lengkap dan kelas cocok dengan lebih dari satu akun siswa.";
 
                 continue;
+            }
+
+            if ($nameAndClassKey !== null) {
+                if (isset($seenNameAndClassKeys[$nameAndClassKey])) {
+                    $errors[] = "Baris {$rowNumber}: Nama lengkap dan kelas yang sama dicantumkan lebih dari sekali di dalam file.";
+
+                    continue;
+                }
+
+                $seenNameAndClassKeys[$nameAndClassKey] = true;
+            }
+
+            if ($matchingStudents->isEmpty()) {
+                $matchingStudents = collect([
+                    $nikKey !== null ? $existingStudentsByNik->get($nikKey) : null,
+                    $nisnKey !== null ? $existingStudentsByNisn->get($nisnKey) : null,
+                    $nisKey !== null ? $existingStudentsByNis->get($nisKey) : null,
+                    $emailKey !== null ? $existingStudentsByEmail->get($emailKey) : null,
+                ])->filter()->unique('id')->values();
+
+                if ($matchingStudents->count() > 1) {
+                    $errors[] = "Baris {$rowNumber}: NIK dan identitas lain merujuk ke akun siswa yang berbeda.";
+
+                    continue;
+                }
             }
 
             $existingStudent = $matchingStudents->first();
@@ -345,57 +405,11 @@ class SiswaController extends Controller
                 }
 
                 $seenStudentIds[$existingStudent->id] = true;
-                $existingData = [
-                    'nik' => $existingStudent->user?->nik,
-                    'nisn' => $existingStudent->nisn,
-                    'nis' => $existingStudent->nis,
-                    'email' => $existingStudent->user?->email,
-                    'jenis_kelamin' => $existingStudent->jenis_kelamin,
-                    'tempat_lahir' => $existingStudent->tempat_lahir,
-                    'tanggal_lahir' => $existingStudent->tanggal_lahir?->format('Y-m-d'),
-                    'agama' => $existingStudent->agama,
-                    'alamat_murid' => $existingStudent->alamat_murid,
-                    'nama_ayah' => $existingStudent->nama_ayah,
-                    'nama_ibu' => $existingStudent->nama_ibu,
-                    'sekolah_asal' => $existingStudent->sekolah_asal,
-                    'status_keluarga' => $existingStudent->status_keluarga,
-                    'anak_ke' => $existingStudent->anak_ke,
-                    'telepon_rumah' => $existingStudent->telepon_rumah,
-                    'diterima_di_kelas' => $existingStudent->diterima_di_kelas,
-                    'tanggal_diterima' => $existingStudent->tanggal_diterima?->format('Y-m-d'),
-                    'alamat_ortu' => $existingStudent->alamat_ortu,
-                    'telepon_ortu' => $existingStudent->telepon_ortu,
-                    'pekerjaan_ayah' => $existingStudent->pekerjaan_ayah,
-                    'pekerjaan_ibu' => $existingStudent->pekerjaan_ibu,
-                    'nama_wali' => $existingStudent->nama_wali,
-                    'alamat_wali' => $existingStudent->alamat_wali,
-                    'telepon_wali' => $existingStudent->telepon_wali,
-                    'pekerjaan_wali' => $existingStudent->pekerjaan_wali,
-                    'no_wa_wali' => $existingStudent->no_wa_wali,
-                    'tipe_program' => $existingStudent->tipe_program,
-                    'ukuran_seragam' => $existingStudent->ukuran_seragam,
-                ];
-
-                foreach ($existingData as $field => $value) {
-                    if ($data[$field] === null) {
-                        $data[$field] = $value;
-                    }
-                }
-
-                if ($data['program_keahlian'] !== null || $data['konsentrasi_keahlian'] !== null) {
-                    if ($data['program_keahlian'] === null && $existingStudent->programKeahlian !== null) {
-                        $data['program_keahlian'] = $existingStudent->programKeahlian->kode_jurusan;
-                    }
-
-                    if ($data['konsentrasi_keahlian'] === null && $existingStudent->konsentrasiKeahlian !== null) {
-                        $data['konsentrasi_keahlian'] = $existingStudent->konsentrasiKeahlian->kode_konsentrasi;
-                    }
-                }
             }
 
             $programType = trim((string) ($data['tipe_program'] ?? ''));
             $data['tipe_program'] = $programType === ''
-                ? ($existingStudent?->tipe_program ?? 'reguler')
+                ? 'reguler'
                 : mb_strtolower($programType);
             $gender = mb_strtolower(trim((string) ($data['jenis_kelamin'] ?? '')));
             $data['jenis_kelamin'] = match ($gender) {
@@ -405,24 +419,13 @@ class SiswaController extends Controller
             };
             $data['tanggal_lahir'] = $this->normalizeStudentImportDate($data['tanggal_lahir'] ?? null);
             $data['tanggal_diterima'] = $this->normalizeStudentImportDate($data['tanggal_diterima'] ?? null);
-            $nisnUniqueRule = Rule::unique('siswas', 'nisn');
-            $nisUniqueRule = Rule::unique('siswas', 'nis');
-            $emailUniqueRule = Rule::unique('users', 'email');
-            $nikUniqueRule = Rule::unique('users', 'nik');
-
-            if ($existingStudent !== null) {
-                $nisnUniqueRule->ignore($existingStudent);
-                $nisUniqueRule->ignore($existingStudent);
-                $emailUniqueRule->ignore($existingStudent->user);
-                $nikUniqueRule->ignore($existingStudent->user);
-            }
 
             $validator = Validator::make($data, [
-                'nik' => ['nullable', 'string', 'digits:16', $nikUniqueRule],
-                'nisn' => ['nullable', 'string', 'max:255', $nisnUniqueRule],
-                'nis' => ['nullable', 'string', 'max:255', $nisUniqueRule],
+                'nik' => ['nullable', 'string', 'digits:16'],
+                'nisn' => ['nullable', 'string', 'max:255'],
+                'nis' => ['nullable', 'string', 'max:255'],
                 'nama_lengkap' => ['required', 'string', 'max:255'],
-                'email' => ['nullable', 'email', 'max:255', $emailUniqueRule],
+                'email' => ['nullable', 'email', 'max:255'],
                 'nama_kelas' => ['nullable', 'string', 'max:255'],
                 'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],
                 'tempat_lahir' => ['nullable', 'string', 'max:100'],
@@ -532,20 +535,6 @@ class SiswaController extends Controller
                 $seenNis[$nisKey] = true;
             }
 
-            $matchingClass = null;
-
-            if ($data['nama_kelas'] !== null) {
-                $matchingClasses = $classesByName->get(mb_strtolower($data['nama_kelas']), collect());
-
-                if ($matchingClasses->count() !== 1) {
-                    $errors[] = "Baris {$rowNumber}: Nama kelas tidak ditemukan secara unik pada tahun ajaran aktif.";
-
-                    continue;
-                }
-
-                $matchingClass = $matchingClasses->first();
-            }
-
             if (
                 $programKeahlian
                 && $matchingClass
@@ -560,24 +549,155 @@ class SiswaController extends Controller
             }
 
             $students[] = [
+                'row' => $rowNumber,
                 'data' => $data,
                 'existing' => $existingStudent,
-                'kelas_id' => $matchingClass?->id ?? $existingStudent?->kelas_id,
+                'original_email' => $existingStudent?->user?->email,
+                'kelas_id' => $matchingClass?->id,
                 'program_keahlian_id' => $programKeahlian?->id
-                    ?? $matchingClass?->program_keahlian_id
-                    ?? $existingStudent?->program_keahlian_id,
+                    ?? $matchingClass?->program_keahlian_id,
                 'konsentrasi_keahlian_id' => $konsentrasiKeahlian?->id
-                    ?? $matchingClass?->konsentrasi_keahlian_id
-                    ?? $existingStudent?->konsentrasi_keahlian_id,
+                    ?? $matchingClass?->konsentrasi_keahlian_id,
             ];
+        }
+
+        $matchedExistingStudents = collect($students)
+            ->pluck('existing')
+            ->filter(static fn (mixed $student): bool => $student instanceof Siswa)
+            ->unique('id')
+            ->values();
+        $matchedStudentIds = $matchedExistingStudents->pluck('id')->all();
+        $matchedUserIds = $matchedExistingStudents
+            ->pluck('user_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $importedNisns = collect($students)
+            ->pluck('data.nisn')
+            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
+            ->map(static fn (string $value): string => mb_strtolower($value))
+            ->unique()
+            ->values();
+        $importedNis = collect($students)
+            ->pluck('data.nis')
+            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
+            ->map(static fn (string $value): string => mb_strtolower($value))
+            ->unique()
+            ->values();
+        $importedNiks = collect($students)
+            ->pluck('data.nik')
+            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
+            ->unique()
+            ->values();
+        $importedEmails = collect($students)
+            ->pluck('data.email')
+            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
+            ->map(static fn (string $value): string => mb_strtolower($value))
+            ->unique()
+            ->values();
+        $existingNisnOwners = Siswa::query()
+            ->whereIn(DB::raw('LOWER(nisn)'), $importedNisns->all())
+            ->get(['id', 'nisn']);
+        $existingNisOwners = Siswa::query()
+            ->whereIn(DB::raw('LOWER(nis)'), $importedNis->all())
+            ->get(['id', 'nis']);
+        $existingNikOwners = User::query()
+            ->whereIn('nik', $importedNiks->all())
+            ->get(['id', 'nik', 'role']);
+        $existingEmailOwners = User::query()
+            ->whereIn(DB::raw('LOWER(email)'), $importedEmails->all())
+            ->get(['id', 'email', 'role']);
+        $studentNikOwnerIds = $existingNikOwners
+            ->where('role', 'siswa')
+            ->pluck('id')
+            ->diff($matchedUserIds)
+            ->values()
+            ->all();
+        $studentEmailOwnerIds = $existingEmailOwners
+            ->where('role', 'siswa')
+            ->pluck('id')
+            ->diff($matchedUserIds)
+            ->values()
+            ->all();
+        $studentNisnOwnerIds = $existingNisnOwners
+            ->pluck('id')
+            ->diff($matchedStudentIds)
+            ->values()
+            ->all();
+        $studentNisOwnerIds = $existingNisOwners
+            ->pluck('id')
+            ->diff($matchedStudentIds)
+            ->values()
+            ->all();
+        $nonStudentNiks = array_fill_keys(
+            $existingNikOwners
+                ->where('role', '!=', 'siswa')
+                ->pluck('nik')
+                ->all(),
+            true,
+        );
+        $nonStudentEmails = array_fill_keys(
+            $existingEmailOwners
+                ->where('role', '!=', 'siswa')
+                ->pluck('email')
+                ->map(static fn (string $value): string => mb_strtolower($value))
+                ->all(),
+            true,
+        );
+
+        foreach ($students as $student) {
+            $data = $student['data'];
+            $rowNumber = $student['row'];
+
+            if ($data['nik'] !== null && isset($nonStudentNiks[$data['nik']])) {
+                $errors[] = "Baris {$rowNumber}: The nik has already been taken.";
+            }
+
+            if ($data['email'] !== null && isset($nonStudentEmails[mb_strtolower($data['email'])])) {
+                $errors[] = "Baris {$rowNumber}: The email has already been taken.";
+            }
         }
 
         if ($errors !== []) {
             throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
         }
 
-        $credentials = DB::transaction(function () use ($students, $usernames, $passwords): array {
+        $credentials = DB::transaction(function () use (
+            $students,
+            $matchedExistingStudents,
+            $studentNisnOwnerIds,
+            $studentNisOwnerIds,
+            $studentNikOwnerIds,
+            $studentEmailOwnerIds,
+            $usernames,
+            $passwords,
+        ): array {
             $credentials = [];
+
+            foreach ($matchedExistingStudents as $existingStudent) {
+                $existingStudent->forceFill(['nisn' => null, 'nis' => null])->save();
+                $existingStudent->user->forceFill(['nik' => null, 'email' => null])->save();
+            }
+
+            if ($studentNisnOwnerIds !== []) {
+                Siswa::query()->whereIn('id', $studentNisnOwnerIds)->update(['nisn' => null]);
+            }
+
+            if ($studentNisOwnerIds !== []) {
+                Siswa::query()->whereIn('id', $studentNisOwnerIds)->update(['nis' => null]);
+            }
+
+            if ($studentNikOwnerIds !== []) {
+                User::query()->whereIn('id', $studentNikOwnerIds)->update(['nik' => null]);
+            }
+
+            if ($studentEmailOwnerIds !== []) {
+                User::query()->whereIn('id', $studentEmailOwnerIds)->update([
+                    'email' => null,
+                    'email_verified_at' => null,
+                ]);
+            }
 
             foreach ($students as $student) {
                 $data = $student['data'];
@@ -621,14 +741,11 @@ class SiswaController extends Controller
                     $userAttributes = [
                         'name' => $data['nama_lengkap'],
                         'email' => $data['email'] ?? null,
+                        'nik' => $data['nik'] ?? null,
                     ];
 
-                    if ($user->email !== ($data['email'] ?? null)) {
+                    if ($student['original_email'] !== ($data['email'] ?? null)) {
                         $userAttributes['email_verified_at'] = null;
-                    }
-
-                    if ($data['nik'] !== null) {
-                        $userAttributes['nik'] = $data['nik'];
                     }
 
                     if (blank($user->username)) {

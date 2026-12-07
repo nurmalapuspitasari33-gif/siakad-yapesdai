@@ -499,7 +499,7 @@ class SpreadsheetImportTest extends TestCase
         $this->assertDatabaseMissing('users', ['nik' => '123456789012345']);
     }
 
-    public function test_admin_import_updates_students_by_identifiers_and_preserves_blank_cells(): void
+    public function test_admin_import_updates_students_by_identifiers_and_clears_blank_cells(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $kelas = $this->createActiveClass();
@@ -593,28 +593,199 @@ class SpreadsheetImportTest extends TestCase
             $student->refresh();
 
             $this->assertSame($existingRecords[$index]['updated_name'], $student->nama_lengkap);
-            $this->assertSame('P', $student->jenis_kelamin);
-            $this->assertSame('2010-01-02', $student->tanggal_lahir->format('Y-m-d'));
-            $this->assertSame('Islam', $student->agama);
-            $this->assertSame('Ayah Lama', $student->nama_ayah);
-            $this->assertSame('SMP Lama', $student->sekolah_asal);
-            $this->assertSame('Anak Kandung', $student->status_keluarga);
-            $this->assertSame(2, $student->anak_ke);
-            $this->assertSame('0282-123456', $student->telepon_rumah);
-            $this->assertSame('X IPA 1', $student->diterima_di_kelas);
-            $this->assertSame('2025-07-14', $student->tanggal_diterima->format('Y-m-d'));
-            $this->assertSame('Alamat Orang Tua Lama', $student->alamat_ortu);
-            $this->assertSame('081111111111', $student->telepon_ortu);
-            $this->assertSame('Petani', $student->pekerjaan_ayah);
-            $this->assertSame('Guru', $student->pekerjaan_ibu);
-            $this->assertSame('Wali Lama', $student->nama_wali);
-            $this->assertSame('Alamat Wali Lama', $student->alamat_wali);
-            $this->assertSame('082222222222', $student->telepon_wali);
-            $this->assertSame('Wiraswasta', $student->pekerjaan_wali);
-            $this->assertSame($kelas->id, $student->kelas_id);
-            $this->assertSame($existingRecords[$index]['email'], $student->user->email);
-            $this->assertSame('santri_internal', $student->tipe_program);
+            $this->assertNull($student->jenis_kelamin);
+            $this->assertNull($student->tanggal_lahir);
+            $this->assertNull($student->agama);
+            $this->assertNull($student->nama_ayah);
+            $this->assertNull($student->sekolah_asal);
+            $this->assertNull($student->status_keluarga);
+            $this->assertNull($student->anak_ke);
+            $this->assertNull($student->telepon_rumah);
+            $this->assertNull($student->diterima_di_kelas);
+            $this->assertNull($student->tanggal_diterima);
+            $this->assertNull($student->alamat_ortu);
+            $this->assertNull($student->telepon_ortu);
+            $this->assertNull($student->pekerjaan_ayah);
+            $this->assertNull($student->pekerjaan_ibu);
+            $this->assertNull($student->nama_wali);
+            $this->assertNull($student->alamat_wali);
+            $this->assertNull($student->telepon_wali);
+            $this->assertNull($student->pekerjaan_wali);
+            $this->assertNull($student->kelas_id);
+            $this->assertNull($student->user->email);
+            $this->assertSame('reguler', $student->tipe_program);
         }
+    }
+
+    public function test_admin_student_import_matches_by_name_and_class_and_replaces_identifiers(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $kelas = $this->createActiveClass();
+        $firstUser = User::factory()->create([
+            'role' => 'siswa',
+            'email' => 'siswa.pertama@sekolah.sch.id',
+            'nik' => '0012345678904021',
+        ]);
+        $secondUser = User::factory()->create([
+            'role' => 'siswa',
+            'email' => 'siswa.kedua@sekolah.sch.id',
+            'nik' => '0012345678904022',
+        ]);
+        $firstStudent = Siswa::create([
+            'user_id' => $firstUser->id,
+            'kelas_id' => $kelas->id,
+            'nisn' => '1000000021',
+            'nis' => 'SMK-0021',
+            'nama_lengkap' => 'Siswa Pertama',
+            'alamat_murid' => 'Alamat Lama Pertama',
+            'status_siswa' => 'aktif',
+        ]);
+        $secondStudent = Siswa::create([
+            'user_id' => $secondUser->id,
+            'kelas_id' => $kelas->id,
+            'nisn' => '1000000022',
+            'nis' => 'SMK-0022',
+            'nama_lengkap' => 'Siswa Kedua',
+            'alamat_murid' => 'Alamat Lama Kedua',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.import'), [
+                'file' => $this->xlsxUpload(
+                    [
+                        'nisn', 'nis', 'nama_lengkap', 'email', 'nama_kelas', 'jenis_kelamin',
+                        'tempat_lahir', 'tanggal_lahir', 'agama', 'alamat_murid', 'nama_ayah',
+                        'nama_ibu', 'no_wa_wali', 'tipe_program', 'ukuran_seragam', 'nik',
+                    ],
+                    [
+                        [
+                            '1000000022', 'SMK-0022', 'Siswa Pertama', 'siswa.kedua@sekolah.sch.id',
+                            $kelas->nama_kelas, 'P', 'Bandung', '02 januari 2010', 'Islam',
+                            '', '', '', '', '', '', '0012345678904022',
+                        ],
+                        [
+                            '1000000021', 'SMK-0021', 'Siswa Kedua', 'siswa.pertama@sekolah.sch.id',
+                            $kelas->nama_kelas, 'L', 'Cilacap', '03 februari 2010', 'Islam',
+                            '', '', '', '', '', '', '0012345678904021',
+                        ],
+                    ],
+                ),
+            ])
+            ->assertRedirect(route('admin.siswa.index', absolute: false))
+            ->assertSessionHas('success', '0 siswa baru ditambahkan, 2 siswa diperbarui.');
+
+        $firstStudent->refresh()->load('user');
+        $secondStudent->refresh()->load('user');
+
+        $this->assertSame('1000000022', $firstStudent->nisn);
+        $this->assertSame('SMK-0022', $firstStudent->nis);
+        $this->assertSame('siswa.kedua@sekolah.sch.id', $firstStudent->user->email);
+        $this->assertSame('0012345678904022', $firstStudent->user->nik);
+        $this->assertSame('2010-01-02', $firstStudent->tanggal_lahir->format('Y-m-d'));
+        $this->assertNull($firstStudent->alamat_murid);
+
+        $this->assertSame('1000000021', $secondStudent->nisn);
+        $this->assertSame('SMK-0021', $secondStudent->nis);
+        $this->assertSame('siswa.pertama@sekolah.sch.id', $secondStudent->user->email);
+        $this->assertSame('0012345678904021', $secondStudent->user->nik);
+        $this->assertSame('2010-02-03', $secondStudent->tanggal_lahir->format('Y-m-d'));
+        $this->assertNull($secondStudent->alamat_murid);
+    }
+
+    public function test_admin_student_import_reassigns_identifiers_to_name_and_class_match(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $kelas = $this->createActiveClass();
+        $targetUser = User::factory()->create([
+            'role' => 'siswa',
+            'email' => 'target.lama@sekolah.sch.id',
+            'nik' => '0012345678904031',
+        ]);
+        $otherUser = User::factory()->create([
+            'role' => 'siswa',
+            'email' => 'identitas.baru@sekolah.sch.id',
+            'nik' => '0012345678904032',
+        ]);
+        $targetStudent = Siswa::create([
+            'user_id' => $targetUser->id,
+            'kelas_id' => $kelas->id,
+            'nisn' => '1000000031',
+            'nis' => 'SMK-0031',
+            'nama_lengkap' => 'Siswa Target',
+            'status_siswa' => 'aktif',
+        ]);
+        $otherStudent = Siswa::create([
+            'user_id' => $otherUser->id,
+            'kelas_id' => $kelas->id,
+            'nisn' => '1000000032',
+            'nis' => 'SMK-0032',
+            'nama_lengkap' => 'Siswa Lain',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.import'), [
+                'file' => $this->xlsxUpload(
+                    [
+                        'nisn', 'nis', 'nama_lengkap', 'email', 'nama_kelas', 'jenis_kelamin',
+                        'tempat_lahir', 'tanggal_lahir', 'agama', 'alamat_murid', 'nama_ayah',
+                        'nama_ibu', 'no_wa_wali', 'tipe_program', 'ukuran_seragam', 'nik',
+                    ],
+                    [[
+                        '1000000032', 'SMK-0032', 'Siswa Target', 'identitas.baru@sekolah.sch.id',
+                        $kelas->nama_kelas, 'P', 'Bandung', '02 januari 2010', 'Islam', '', '', '',
+                        '', '', '', '0012345678904032',
+                    ]],
+                ),
+            ])
+            ->assertRedirect(route('admin.siswa.index', absolute: false))
+            ->assertSessionHas('success', '0 siswa baru ditambahkan, 1 siswa diperbarui.');
+
+        $targetStudent->refresh()->load('user');
+        $otherStudent->refresh()->load('user');
+
+        $this->assertSame('1000000032', $targetStudent->nisn);
+        $this->assertSame('SMK-0032', $targetStudent->nis);
+        $this->assertSame('identitas.baru@sekolah.sch.id', $targetStudent->user->email);
+        $this->assertSame('0012345678904032', $targetStudent->user->nik);
+        $this->assertSame('Siswa Lain', $otherStudent->nama_lengkap);
+        $this->assertNull($otherStudent->nisn);
+        $this->assertNull($otherStudent->nis);
+        $this->assertNull($otherStudent->user->email);
+        $this->assertNull($otherStudent->user->nik);
+    }
+
+    public function test_admin_student_import_rejects_ambiguous_name_and_class_matches(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $kelas = $this->createActiveClass();
+
+        foreach (['1000000031', '1000000032'] as $nisn) {
+            $user = User::factory()->create(['role' => 'siswa']);
+            Siswa::create([
+                'user_id' => $user->id,
+                'kelas_id' => $kelas->id,
+                'nisn' => $nisn,
+                'nama_lengkap' => 'Nama Sama',
+                'status_siswa' => 'aktif',
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->post(route('admin.siswa.import'), [
+                'file' => $this->xlsxUpload(
+                    ['nisn', 'nis', 'nama_lengkap', 'email', 'nama_kelas', 'jenis_kelamin'],
+                    [['', '', 'Nama Sama', '', $kelas->nama_kelas, 'P']],
+                ),
+            ])
+            ->assertSessionHasErrors([
+                'file' => 'Baris 2: Nama lengkap dan kelas cocok dengan lebih dari satu akun siswa.',
+            ]);
+
+        $this->assertDatabaseCount('siswas', 2);
+        $this->assertDatabaseHas('siswas', ['nisn' => '1000000031', 'nama_lengkap' => 'Nama Sama']);
+        $this->assertDatabaseHas('siswas', ['nisn' => '1000000032', 'nama_lengkap' => 'Nama Sama']);
     }
 
     public function test_admin_student_import_saves_a_matching_program_and_concentration(): void

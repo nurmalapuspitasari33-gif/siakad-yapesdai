@@ -660,7 +660,7 @@ export default function SiswaIndex({
                     <ExcelImportPanel
                         templateUrl={route('admin.siswa.template')}
                         importUrl={route('admin.siswa.import')}
-                        description="Impor data siswa aktif ke kelas pada tahun ajaran aktif. NIK 16 digit menjadi kunci utama; format kolom NIK sebagai teks agar nol di depan tetap tersimpan. Akun baru mendapat password sementara acak yang ditampilkan satu kali setelah impor."
+                        description="Nama lengkap dan kelas mencocokkan siswa. Gunakan template lengkap: data file menggantikan data lama, kolom kosong menghapus nilai lama, dan tipe program kosong menjadi reguler. NIK/NISN/NIS/email yang dipakai siswa lain dipindahkan ke siswa yang cocok; akun asal tetap ada. Siswa yang tidak tercantum tetap dipertahankan. Format NIK sebagai teks agar nol di depan tersimpan. Password akun baru ditampilkan satu kali."
                     />
                 </div>
 
