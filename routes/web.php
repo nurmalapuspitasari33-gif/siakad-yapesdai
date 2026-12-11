@@ -50,7 +50,7 @@ Route::get('/', SpmbPortalController::class)->name('home');
 
 Route::get('/spmb', SpmbPortalController::class)->name('spmb.home');
 
-Route::get('/spmb/brosur', [SpmbPortalController::class, 'brochure'])
+Route::get('/spmb/lihat-brosur', [SpmbPortalController::class, 'brochure'])
     ->name('spmb.brochure');
 
 Route::middleware(['auth', 'force-password-change', 'verified'])->group(function () {
