@@ -12,26 +12,13 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class SpmbPortalController extends Controller
 {
-    public function brochure(): Response
+    public function brochure(): SymfonyResponse
     {
-        $brochureImages = SpmbBanner::query()
-            ->where('unit', 'smk')
-            ->where('is_active', true)
-            ->orderBy('urutan')
-            ->orderBy('id')
-            ->limit(3)
-            ->get(['gambar_path'])
-            ->map(fn (SpmbBanner $banner): ?string => $banner->gambar_path
-                ? Storage::disk('public')->url($banner->gambar_path)
-                : null)
-            ->values();
-
-        return Inertia::render('Brochure', [
-            'brochureImages' => $brochureImages,
-        ]);
+        return Inertia::location(url('/spmb/brosur/lihat-brosur.html'));
     }
 
     public function __invoke(Request $request): Response

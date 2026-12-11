@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Lihat Brosur · SPMB SMK Al Mu’allim Kesugihan 2027/2028</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Brosur digital SPMB SMK Al Mu’allim Kesugihan 2027/2028 berbentuk buku 3D interaktif.">
+<link rel="preload" as="image" href="brosur/latar.webp?v=5">
+<link rel="preload" as="image" href="brosur/halaman-1.webp?v=4">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap">
+<style>
+:root{--teal:#0b4a4a;--deep:#062f30;--gold:#f5a623;--paper:#fbf8ef;--pw:400px;--ph:566px;--sw:50px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--deep);font-family:Poppins,system-ui,sans-serif;color:#fff;overscroll-behavior:none}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:pan-y;cursor:grab;background:#2e2538}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%;transform:scale(1.06);will-change:transform;pointer-events:none;user-select:none;-webkit-user-drag:none}
+#vg{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(8,18,24,.7),rgba(8,18,24,.25) 14%,transparent 28%),linear-gradient(transparent 72%,rgba(8,16,20,.6)),radial-gradient(ellipse 60% 70% at 50% 50%,transparent 45%,rgba(10,14,20,.42) 100%)}
+#stage.dr{cursor:grabbing}
+.ly{position:absolute;inset:0;pointer-events:none;will-change:transform}
+.pt{position:absolute;top:0;border-radius:50%;background:var(--gold);opacity:0;animation:fl linear infinite}
+.pt.s{background:#ffb7c9;border-radius:80% 0 80% 0;animation-name:fd}
+@keyframes fl{0%{transform:translateY(105vh);opacity:0}15%{opacity:.7}100%{transform:translateY(-10vh);opacity:0}}
+@keyframes fd{0%{transform:translateY(-10vh) rotate(0);opacity:0}15%{opacity:.85}100%{transform:translateY(105vh) rotate(420deg);opacity:0}}
+#wrap{position:absolute;inset:0;display:grid;place-items:center;perspective:2400px;filter:drop-shadow(0 30px 38px rgba(45,22,8,.5)) drop-shadow(0 8px 12px rgba(35,18,8,.35));animation:in 1.2s cubic-bezier(.2,.8,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(7vh) scale(.9)}}
+#book{position:relative;width:var(--pw);height:var(--ph);transform-style:preserve-3d;will-change:transform;margin-top:-3vh}
+.leaf{position:absolute;top:0;left:0;width:var(--pw);height:100%;transform-style:preserve-3d;transform-origin:0 50%}
+.fc{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-color:var(--paper);background-size:100% 100%;background-position:0 0}
+.fc::after{content:"";position:absolute;inset:0;background:#000;opacity:var(--sh,0)}
+.bk{transform:rotateY(180deg)}
+#base{position:absolute;inset:0;container-type:size;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3.4cqw;padding:7cqw;background:radial-gradient(120% 80% at 80% 0,#12625f,var(--teal) 45%,var(--deep));box-shadow:3px 0 0 #e9e3d0,6px 0 0 #d6cfb9,9px 0 0 #c4bca4,0 10px 40px rgba(0,0,0,.5)}
+#base h2{font-family:'Bricolage Grotesque',Poppins,sans-serif;font-size:16.5cqw;line-height:.92;font-weight:800;letter-spacing:-.035em;text-shadow:0 .8cqw 3cqw rgba(0,0,0,.35)}
+#base h2 em{font-style:normal;color:var(--gold)}
+.ey{font-size:3.4cqw;font-weight:600;letter-spacing:.4em;color:var(--gold);text-transform:uppercase}
+.ct{display:flex;flex-direction:column;align-items:center;gap:1.8cqw;font-size:3.6cqw;opacity:.95}
+#base a.wa{border:.4cqw solid rgba(255,255,255,.55);color:#fff;padding:1.5cqw 6cqw;border-radius:9cqw;font-size:4.6cqw;font-weight:600;text-decoration:none;letter-spacing:.03em}
+#base .g{color:#ffd58a;font-weight:600;font-size:4cqw;line-height:1.5}
+#base p{font-size:3.8cqw;line-height:1.5}
+.cta{font-size:5.4cqw;padding:2.6cqw 9cqw;box-shadow:0 1.4cqw 4cqw rgba(245,166,35,.35);border-radius:9cqw;font-weight:800;text-decoration:none;background:var(--gold);color:var(--deep);display:inline-block}
+.cta.o{background:transparent;color:#fff;border:.4cqw solid #fff;padding:1.6cqw 4cqw;font-weight:600;font-size:3cqw}
+#base a:not(.cta){color:var(--gold);font-weight:600}
+.ui{position:fixed;z-index:20}
+#top{left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 14px;background:linear-gradient(rgba(6,47,48,.9),transparent)}
+#top b{flex:1;font-size:13px;line-height:1.25}#top small{font-weight:400;opacity:.75;font-size:11px}
+.btn{font:600 13px Poppins,system-ui,sans-serif;padding:8px 14px;border-radius:99px;border:1.5px solid rgba(255,255,255,.7);background:transparent;color:#fff;text-decoration:none;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;white-space:nowrap}
+.btn.g{background:var(--gold);border-color:var(--gold);color:var(--deep)}
+#dock{left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:6px;padding:6px;border-radius:99px;background:rgba(6,47,48,.78);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.15);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#dock>button{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer}
+#dock>button:disabled{opacity:.3;cursor:default}
+#th{display:flex;gap:5px;padding:0 4px}
+#th button{width:30px;height:42px;border-radius:6px;padding:0;overflow:hidden;border:2px solid transparent;background:none;opacity:.55;cursor:pointer;transition:.25s}
+#th img{width:100%;height:100%;object-fit:cover;display:block}
+#th button.on{border-color:var(--gold);opacity:1;transform:translateY(-5px) scale(1.1)}
+#lab{left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.85;white-space:nowrap;pointer-events:none;text-shadow:0 1px 6px #000}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#lb{position:fixed;inset:0;z-index:50;background:rgba(3,22,23,.96);display:none;flex-direction:column}
+#lb.on{display:flex}
+#lb header{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}
+#lb header span{flex:1;font-weight:600;font-size:14px}
+#ls{flex:1;overflow:auto;display:grid;padding:0 12px 20px;touch-action:pan-x pan-y pinch-zoom}
+#li{margin:auto;max-width:100%;max-height:calc(100dvh - 90px);cursor:zoom-in;box-shadow:0 8px 40px rgba(0,0,0,.6)}
+#lb.z #li{max-width:none;max-height:none;width:min(2200px,230vw);cursor:zoom-out}
+@media (max-width:560px){#th,#fs{display:none}#top small{display:none}}
+@media (prefers-reduced-motion:reduce){.pt{display:none}#wrap{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+ <img id="bg" src="brosur/latar.webp?v=5" alt="" decoding="async">
+ <div id="vg"></div>
+ <div class="ly" id="L1"></div>
+ <div id="wrap"><div id="book"></div></div>
+ <div class="ly" id="L2" style="z-index:5"></div>
+</div>
+<header id="top" class="ui"><b>SMK Al Mu’allim Kesugihan<br><small>SPMB 2027/2028 · Berbasis Pesantren dan Digital</small></b><a class="btn" href="https://wa.me/6283221077367" target="_blank" rel="noopener">WhatsApp</a><a class="btn g" href="https://yapesdai.online" target="_blank" rel="noopener">Daftar sekarang</a></header>
+<div id="lab" class="ui" aria-live="polite"></div>
+<nav id="dock" class="ui" aria-label="Navigasi brosur"><button id="pv" aria-label="Halaman sebelumnya">‹</button><span id="th"></span><button id="nx" aria-label="Halaman berikutnya">›</button><button id="zm" aria-label="Perbesar halaman">⤢</button><button id="fs" aria-label="Layar penuh">⛶</button></nav>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Perbesar halaman"><header><span id="lt"></span><button class="btn" id="lp">‹</button><button class="btn" id="ln">›</button><button class="btn g" id="lx">Tutup</button></header><div id="ls"><img id="li" alt=""></div></div>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)},cl=function(x){return Math.max(0,Math.min(1,x))};
+var ORD=[1,2,3,4,5,6],SRC=ORD.map(function(n){return'brosur/halaman-'+n+'.webp?v=4'}),TH=ORD.map(function(n){return'brosur/mini-'+n+'.webp?v=4'});
+var ALT=['Sampul: Penerimaan murid dan santri baru 2027/2028','Visi, konsentrasi keahlian dan syarat pendaftar','Misi, program beasiswa dan mitra industri','Ekstrakurikuler SMK Al Mu’allim Kesugihan','Program pendidikan dan tempat pendaftaran','Alur pendaftaran dan gelombang SPMB'];
+var END='<span class="ey">SPMB 2027/2028</span><h2>Ayo mondok,<br><em>jadi hebat.</em></h2><p class="g">#SMKBISAHEBAT<br>#AYOMONDOK #PESANTRENKUKEREN</p><a class="cta" href="https://yapesdai.online" target="_blank" rel="noopener">Daftar sekarang →</a><div class="ct"><span>Layanan SPMB</span><a class="wa" href="https://wa.me/6283221077367" target="_blank" rel="noopener">083221077367</a><a class="wa" href="https://wa.me/6285700983354" target="_blank" rel="noopener">085700983354</a></div><p>Jadwal lengkap<br><a href="https://smk.yapesdai.online" target="_blank" rel="noopener">smk.yapesdai.online</a></p>';
+var N=8,BEND=3,R=1.4136,rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var stage=$('#stage'),book=$('#book'),lb=$('#lb'),lab=$('#lab'),pvb=$('#pv'),nxb=$('#nx'),thw=$('#th');
+var mode=-1,leaves=[],pw=400,NN=3,T=0,P=0,mx=0,my=0,smx=0,smy=0,lk=-1,li=0,dirty=true,drag=false;
+function dv(c,h){var e=document.createElement('div');e.className=c;if(h)e.innerHTML=h;return e}
+function face(p,c){var e=dv('fc '+c);e.style.backgroundImage='url('+SRC[p]+')';return e}
+function mkLeaf(f,b){var el=dv('leaf');if(f!=null)el.appendChild(face(f,''));if(b!=null)el.appendChild(face(b,'bk'));return{el:el}}
+function build(){book.innerHTML='';leaves=[];var b=dv('',END);b.id='base';book.appendChild(b);
+ if(mode){for(var i=0;i<6;i++)leaves.push(mkLeaf(i,null))}else{for(var j=0;j<6;j+=2)leaves.push(mkLeaf(j,j+1))}
+ leaves.forEach(function(l){book.appendChild(l.el)});NN=leaves.length;lk=-1}
+function stopOf(i){return mode?i:Math.floor((i+1)/2)}
+function vis(k){return mode?(k<6?[k]:[]):(k==0?[0]:k==3?[5]:[2*k-1,2*k])}
+function go(k){T=Math.max(0,Math.min(NN,k));dirty=true}
+function size(){var w=innerWidth,h=innerHeight,m=w<820?1:0;
+ pw=Math.max(200,m?Math.min(w*.92,(h-190)/R):Math.min(w*.44,(h-170)/R));
+ var s=document.documentElement.style;s.setProperty('--pw',pw+'px');s.setProperty('--ph',pw*R+'px');s.setProperty('--sw',pw/N+'px');
+ if(m!==mode){var p=0;if(mode>=0){var v=vis(Math.round(T));p=v.length?v[0]:6}mode=m;build();T=P=stopOf(p)}
+ dirty=true}
+function render(){
+ var n=leaves.length,tot=0;
+ leaves.forEach(function(l,i){var f=cl(P-i);tot+=f;
+  l.el.style.transform='translateZ('+((f<.5?(n-i):(i+1))*.6)+'px) rotateY('+(-180*f)+'deg)';
+  l.el.style.setProperty('--sh',(Math.sin(Math.PI*f)*.4).toFixed(3))});
+ var o=mode?0:cl(tot),sx=pw/2*o,q=P/NN,rx=rm?0:9-smy*4,ry=rm?0:-10*(1-cl(P*2))+smx*5;
+ book.style.transform='rotateX('+rx+'deg) rotateY('+ry+'deg) translateX('+sx+'px)';
+ $('#bg').style.transform='translate3d('+(-q*1.6-smx*1.2)+'vw,'+(-q*.5-smy*1)+'vh,0) scale(1.06)';
+ $('#L1').style.transform='translate3d('+(-q*60-smx*14)+'px,'+(-smy*10)+'px,0)';
+ $('#L2').style.transform='translate3d('+(-q*140-smx*34)+'px,'+(-smy*24)+'px,0)';
+}
+function label(){var k=Math.round(P);if(k===lk)return;lk=k;var v=vis(k);
+ [].forEach.call(thw.children,function(b,i){b.classList.toggle('on',v.indexOf(i)>-1)});
+ lab.textContent=k==0?'Seret atau klik sampul untuk membuka':(v.length?'Halaman '+v.map(function(i){return i+1}).join('–')+' dari 6'+(!mode&&k==3?' · Penutup':''):'Penutup · Daftar sekarang');
+ pvb.disabled=k<=0;nxb.disabled=k>=NN}
+var last=performance.now();
+function loop(now){var dt=Math.min(.05,(now-last)/1e3);last=now;
+ var mv=Math.abs(mx-smx)>.002||Math.abs(my-smy)>.002;
+ if(mv){var e=Math.min(1,dt*5);smx+=(mx-smx)*e;smy+=(my-smy)*e}
+ if(P!==T){P+=(T-P)*(rm?1:1-Math.exp(-dt*(drag?18:7)));if(Math.abs(T-P)<.0003)P=T;dirty=true}
+ if(dirty||mv){dirty=false;render();label()}
+ requestAnimationFrame(loop)}
+function dust(el,n,c){for(var i=0;i<n;i++){var p=dv('pt '+c),s=c?6+Math.random()*8:3+Math.random()*4;p.style.cssText='left:'+Math.random()*100+'%;width:'+s+'px;height:'+s+'px;animation-duration:'+(12+Math.random()*16)+'s;animation-delay:-'+Math.random()*20+'s';el.appendChild(p)}}
+dust($('#L1'),16,'');dust($('#L2'),9,'s');
+TH.forEach(function(t,i){var b=document.createElement('button'),im=new Image();im.src=t;im.alt='';b.appendChild(im);b.setAttribute('aria-label','Ke halaman '+(i+1)+': '+ALT[i]);b.onclick=function(){go(stopOf(i))};thw.appendChild(b)});
+pvb.onclick=function(){go(Math.round(T)-1)};nxb.onclick=function(){go(Math.round(T)+1)};
+$('#zm').onclick=function(){var v=vis(Math.round(T));openLb(v.length?v[0]:5)};
+$('#fs').onclick=function(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+/* seret / ketuk */
+var x0=0,lx=0,lt=0,vx=0,base=0,moved=false;
+stage.addEventListener('pointerdown',function(e){if(e.target.closest('.ui,a'))return;drag=true;moved=false;x0=lx=e.clientX;lt=e.timeStamp;vx=0;base=Math.round(T);stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',function(e){mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1;if(!drag)return;var dx=e.clientX-x0;if(Math.abs(dx)>6)moved=true;
+ if(moved){stage.classList.add('dr');T=Math.max(0,Math.min(NN,Math.max(base-1,Math.min(base+1,base-dx/(pw*.85)))))}
+ vx=(e.clientX-lx)/Math.max(1,e.timeStamp-lt);lx=e.clientX;lt=e.timeStamp});
+function up(e){if(!drag)return;drag=false;stage.classList.remove('dr');
+ if(!moved){tap(e);return}
+ var d=T-base,k=base;if(d>.22||vx<-.5)k=base+1;else if(d<-.22||vx>.5)k=base-1;go(k)}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+function tap(e){var k=Math.round(T);if(!mode&&k==0){go(1);return}
+ var p=mode?k:(k==3?(e.clientX>innerWidth/2?-1:5):(e.clientX>innerWidth/2?2*k:2*k-1));
+ if(p>=0&&p<6)openLb(p)}
+var acc=0,lock=0,wt;
+stage.addEventListener('wheel',function(e){e.preventDefault();if(lock)return;acc+=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;clearTimeout(wt);wt=setTimeout(function(){acc=0},250);
+ if(Math.abs(acc)>45){go(Math.round(T)+(acc>0?1:-1));acc=0;lock=1;setTimeout(function(){lock=0},550)}},{passive:false});
+/* lightbox */
+function openLb(i){li=i;$('#li').src=SRC[i];$('#li').alt=ALT[i];$('#lt').textContent='Halaman '+(i+1)+' dari 6 · '+ALT[i];lb.classList.add('on');lb.classList.remove('z');$('#ls').scrollTo(0,0);$('#lx').focus()}
+function closeLb(){lb.classList.remove('on');go(stopOf(li))}
+$('#lx').onclick=closeLb;$('#lp').onclick=function(){openLb(Math.max(0,li-1))};$('#ln').onclick=function(){openLb(Math.min(5,li+1))};
+$('#li').onclick=function(){lb.classList.toggle('z')};
+addEventListener('keydown',function(e){var k=e.key;
+ if(lb.classList.contains('on')){if(k=='Escape')closeLb();else if(k=='ArrowRight')openLb(Math.min(5,li+1));else if(k=='ArrowLeft')openLb(Math.max(0,li-1));return}
+ if(k=='ArrowRight'||k=='PageDown'){e.preventDefault();go(Math.round(T)+1)}else if(k=='ArrowLeft'||k=='PageUp'){e.preventDefault();go(Math.round(T)-1)}else if(k=='Home')go(0);else if(k=='End')go(NN)});
+addEventListener('resize',size);
+size();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
