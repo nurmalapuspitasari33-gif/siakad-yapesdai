@@ -198,23 +198,31 @@ export default function PublicSiteHeader() {
                         })}
                     </nav>
                     {isSmk ? (
-                        auth.user ? (
-                            <Link href={route('dashboard')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:mt-0 sm:w-auto">
-                                Daftar Sekarang
-                            </Link>
-                        ) : registrationIsClosed ? (
-                            <button
-                                type="button"
-                                disabled
-                                className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-slate-100 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 opacity-50 cursor-not-allowed pointer-events-none sm:mt-0 sm:w-auto"
+                        <div className="mt-2 flex w-full shrink-0 items-center gap-2 sm:mt-0 sm:w-auto">
+                            {auth.user ? (
+                                <Link href={route('dashboard')} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:flex-none sm:px-4 sm:text-xs">
+                                    Daftar Sekarang
+                                </Link>
+                            ) : registrationIsClosed ? (
+                                <button
+                                    type="button"
+                                    disabled
+                                    className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600 opacity-50 cursor-not-allowed pointer-events-none sm:flex-none sm:px-4 sm:text-xs"
+                                >
+                                    Pendaftaran Ditutup
+                                </button>
+                            ) : (
+                                <Link href={route('register')} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:flex-none sm:px-4 sm:text-xs">
+                                    Daftar Sekarang
+                                </Link>
+                            )}
+                            <Link
+                                href={route('spmb.brochure')}
+                                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:flex-none sm:px-4 sm:text-xs"
                             >
-                                Pendaftaran Ditutup
-                            </button>
-                        ) : (
-                            <Link href={route('register')} className="mt-2 inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-[#0B3B78] transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:mt-0 sm:w-auto">
-                                Daftar Sekarang
+                                Lihat Brosur
                             </Link>
-                        )
+                        </div>
                     ) : (
                         <a
                             href={`${homeHref}#persyaratan-biaya`}

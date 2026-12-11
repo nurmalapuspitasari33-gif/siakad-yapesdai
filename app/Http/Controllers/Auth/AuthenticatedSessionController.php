@@ -41,7 +41,7 @@ class AuthenticatedSessionController extends Controller
         };
 
         if ($request->user()->must_change_password) {
-            return redirect()->route($dashboardRoute, absolute: false);
+            return redirect()->to(route($dashboardRoute, absolute: false));
         }
 
         return redirect()->intended(route($dashboardRoute, absolute: false));

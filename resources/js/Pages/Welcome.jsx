@@ -401,22 +401,35 @@ export default function Welcome({
                                                 }`}>
                                                     {slide.subjudul}
                                                 </p>
-                                                {slide.cta_url || registrationIsAvailable ? (
-                                                    <Link
-                                                        href={slide.cta_url || registerHref}
-                                                        tabIndex={activeSlide === index ? undefined : -1}
-                                                        className={`inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 text-sm font-bold uppercase tracking-wide shadow-md transition focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 ${
-                                                            hasImage
-                                                                ? 'bg-amber-400 text-[#0B2447] hover:bg-amber-300'
-                                                                : 'bg-[#0B3B78] text-white hover:bg-[#004A99]'
-                                                        }`}
-                                                    >
-                                                        {slide.cta_label || 'Daftar Sekarang'}
-                                                        <ArrowIcon />
-                                                    </Link>
-                                                ) : (
-                                                    <ClosedRegistrationButton className="px-6 py-3 text-sm uppercase tracking-wide" />
-                                                )}
+                                                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                                                    {slide.cta_url || registrationIsAvailable ? (
+                                                        <Link
+                                                            href={slide.cta_url || registerHref}
+                                                            tabIndex={activeSlide === index ? undefined : -1}
+                                                            className={`inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 text-sm font-bold uppercase tracking-wide shadow-md transition focus:outline-none focus:ring-4 focus:ring-[#FACC15]/50 ${
+                                                                hasImage
+                                                                    ? 'bg-amber-400 text-[#0B2447] hover:bg-amber-300'
+                                                                    : 'bg-[#0B3B78] text-white hover:bg-[#004A99]'
+                                                            }`}
+                                                        >
+                                                            {slide.cta_label || 'Daftar Sekarang'}
+                                                            <ArrowIcon />
+                                                        </Link>
+                                                    ) : (
+                                                        <ClosedRegistrationButton className="px-6 py-3 text-sm uppercase tracking-wide" />
+                                                    )}
+                                                    {isSmk && (
+                                                        <Link
+                                                            href={route('spmb.brochure')}
+                                                            tabIndex={activeSlide === index ? undefined : -1}
+                                                            className={`inline-flex min-h-11 items-center gap-2 text-sm font-semibold transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
+                                                                hasImage ? 'text-white' : 'text-[#0066cc]'
+                                                            }`}
+                                                        >
+                                                            Lihat Brosur <span aria-hidden="true">›</span>
+                                                        </Link>
+                                                    )}
+                                                </div>
                                             </div>
                                         ) : (
                                             <div className="w-full max-w-5xl space-y-3 sm:space-y-4">

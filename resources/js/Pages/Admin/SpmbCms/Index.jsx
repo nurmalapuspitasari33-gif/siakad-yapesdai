@@ -364,7 +364,7 @@ function SpmbCmsPage({
                             <form onSubmit={submitBanner} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
                                 <div>
                                     <h2 className="font-bold text-slate-900">{editingBanner ? 'Edit Slide Hero' : 'Tambah Slide Hero'}</h2>
-                                    <p className="mt-1 text-xs leading-5 text-slate-600">Gambar JPG, PNG, atau WebP maksimal 5 MB. Kosongkan gambar untuk tampilan gradien.</p>
+                                    <p className="mt-1 text-xs leading-5 text-slate-600">Gambar JPG, PNG, atau WebP maksimal 5 MB. Foto slide aktif urutan 1–3 juga dipakai di Brosur SPMB; ubah foto dari sini.</p>
                                 </div>
                                 <Field id="banner-kicker" label="Kicker" error={bannerForm.errors.kicker}>
                                     <TextInput id="banner-kicker" value={bannerForm.data.kicker} onChange={(value) => bannerForm.setData('kicker', value)} />

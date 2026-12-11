@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Guru;
 use App\Models\PengaturanSekolah;
 use App\Models\Siswa;
 use App\Models\User;
@@ -92,6 +93,38 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('guru.dashboard', absolute: false));
+    }
+
+    public function test_admin_created_teacher_can_sign_in_and_open_the_dashboard_on_first_login(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $createResponse = $this->actingAs($admin)
+            ->post(route('admin.guru.store'), [
+                'nip' => '19870003',
+                'kode_guru' => 'GR-03',
+                'nama_lengkap' => 'Guru Login Uji',
+                'username' => 'guru.login.uji',
+                'is_wali_kelas' => false,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false));
+
+        $temporaryPassword = $createResponse->getSession()->get('temporary_credentials')[0]['password'];
+        $teacher = Guru::query()->where('nip', '19870003')->firstOrFail()->user;
+
+        $this->post('/logout')->assertRedirect('/');
+
+        $response = $this->followingRedirects()->post('/login', [
+            'email' => 'guru.login.uji',
+            'password' => $temporaryPassword,
+        ]);
+
+        $response->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Guru')
+                ->where('auth.user.must_change_password', true)
+                ->where('guru.nama_lengkap', 'Guru Login Uji'));
+        $this->assertAuthenticatedAs($teacher);
     }
 
     public function test_required_password_change_status_is_shared_with_inertia_pages(): void

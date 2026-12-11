@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\SpmbBanner;
 use App\Models\User;
 use Database\Seeders\SpmbCmsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -41,6 +43,35 @@ class WelcomePageTest extends TestCase
                 ->component('Welcome')
                 ->where('canLogin', true)
                 ->where('canRegister', true));
+    }
+
+    public function test_spmb_brochure_page_is_public_and_renders_the_brochure_component(): void
+    {
+        $this->get(route('spmb.brochure'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Brochure')
+                ->has('brochureImages', 0));
+    }
+
+    public function test_spmb_brochure_uses_active_smk_banner_images_in_order(): void
+    {
+        Storage::fake('public');
+
+        $this->createBrochureBanner('Hero', 1, 'spmb/banners/hero.jpg');
+        $this->createBrochureBanner('Tanpa gambar', 2, null);
+        $this->createBrochureBanner('Foto pendukung', 3, 'spmb/banners/pendukung.jpg');
+        $this->createBrochureBanner('Banner nonaktif', 0, 'spmb/banners/nonaktif.jpg', false);
+        $this->createBrochureBanner('Banner unit lain', 0, 'spmb/banners/mts.jpg', true, 'mts');
+
+        $this->get(route('spmb.brochure'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Brochure')
+                ->has('brochureImages', 3)
+                ->where('brochureImages.0', Storage::disk('public')->url('spmb/banners/hero.jpg'))
+                ->where('brochureImages.1', null)
+                ->where('brochureImages.2', Storage::disk('public')->url('spmb/banners/pendukung.jpg')));
     }
 
     public function test_homepage_displays_default_content_for_each_non_smk_institution(): void
@@ -82,5 +113,25 @@ class WelcomePageTest extends TestCase
             ->get('/')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Welcome'));
+    }
+
+    private function createBrochureBanner(
+        string $title,
+        int $order,
+        ?string $imagePath,
+        bool $isActive = true,
+        string $unit = 'smk',
+    ): SpmbBanner {
+        return SpmbBanner::create([
+            'unit' => $unit,
+            'kicker' => 'SPMB',
+            'judul' => $title,
+            'subjudul' => 'Informasi penerimaan murid baru.',
+            'gambar_path' => $imagePath,
+            'cta_label' => 'Daftar Sekarang',
+            'cta_url' => '/register',
+            'urutan' => $order,
+            'is_active' => $isActive,
+        ]);
     }
 }

@@ -15,6 +15,25 @@ use Inertia\Response;
 
 class SpmbPortalController extends Controller
 {
+    public function brochure(): Response
+    {
+        $brochureImages = SpmbBanner::query()
+            ->where('unit', 'smk')
+            ->where('is_active', true)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->limit(3)
+            ->get(['gambar_path'])
+            ->map(fn (SpmbBanner $banner): ?string => $banner->gambar_path
+                ? Storage::disk('public')->url($banner->gambar_path)
+                : null)
+            ->values();
+
+        return Inertia::render('Brochure', [
+            'brochureImages' => $brochureImages,
+        ]);
+    }
+
     public function __invoke(Request $request): Response
     {
         $requestedUnit = $request->query('unit');

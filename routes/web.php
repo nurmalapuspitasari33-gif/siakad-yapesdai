@@ -50,6 +50,9 @@ Route::get('/', SpmbPortalController::class)->name('home');
 
 Route::get('/spmb', SpmbPortalController::class)->name('spmb.home');
 
+Route::get('/spmb/brosur', [SpmbPortalController::class, 'brochure'])
+    ->name('spmb.brochure');
+
 Route::middleware(['auth', 'force-password-change', 'verified'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
