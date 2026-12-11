@@ -20,5 +20,7 @@ jobs:
           script: |
             cd /home/yaps5718/repositories/siakad-yapesdai
             git pull origin HEAD
+            mkdir -p /home/yaps5718/public_html/spmb
+            cp -a public/spmb/. /home/yaps5718/public_html/spmb/
             php artisan migrate --force
             php artisan optimize:clear
