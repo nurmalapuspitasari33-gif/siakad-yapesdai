@@ -52,7 +52,7 @@ class JadwalSpreadsheet
             sheetIndex: 0,
         );
         $kelasByName = Kelas::query()
-            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
             ->get(['id', 'nama_kelas'])
             ->groupBy(fn (Kelas $kelas): string => self::normalize((string) $kelas->nama_kelas));
         $tugasMengajars = TugasMengajar::query()

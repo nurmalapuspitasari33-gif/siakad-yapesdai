@@ -44,8 +44,14 @@ class Guru extends Model
             return new EloquentCollection;
         }
 
+        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+
+        if (! $tahunAjaranAktif) {
+            return new EloquentCollection;
+        }
+
         return $this->kelasWalian()
-            ->whereHas('tahunAjaran', fn ($query) => $query->where('is_aktif', true))
+            ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
             ->orderBy('nama_kelas')
             ->get([
                 'id',

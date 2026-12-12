@@ -80,7 +80,7 @@ class RaporPesantrenController extends Controller
     private function index(Request $request, bool $isAdmin): InertiaResponse
     {
         $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
-        $classes = $this->availableClasses($request->user(), $activeYear?->id, $isAdmin);
+        $classes = $this->availableClasses($request->user(), $activeYear, $isAdmin);
         $filters = $request->validate([
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
         ]);
@@ -144,21 +144,22 @@ class RaporPesantrenController extends Controller
         ]);
     }
 
-    private function availableClasses(User $user, ?int $yearId, bool $isAdmin): Collection
+    private function availableClasses(User $user, ?TahunAjaran $activeYear, bool $isAdmin): Collection
     {
-        if (! $yearId) {
+        if (! $activeYear) {
             return collect();
         }
 
+        $classYearIds = $activeYear->kelasTahunAjaranIds();
         $query = Kelas::query()
-            ->where('tahun_ajaran_id', $yearId)
+            ->whereIn('tahun_ajaran_id', $classYearIds)
             ->orderBy('tingkat')
             ->orderBy('nama_kelas');
 
         if (! $isAdmin) {
             abort_unless($user->role === 'guru' && $user->guru, 403);
             $query->whereIn('id', $user->guru->kelasWalian()
-                ->where('tahun_ajaran_id', $yearId)
+                ->whereIn('tahun_ajaran_id', $classYearIds)
                 ->pluck('kelas.id'));
         }
 
@@ -167,8 +168,12 @@ class RaporPesantrenController extends Controller
 
     private function assertActiveClass(Kelas $kelas): void
     {
-        $activeYearId = TahunAjaran::query()->where('is_aktif', true)->value('id');
-        abort_unless($activeYearId && $kelas->tahun_ajaran_id === $activeYearId, 404);
+        $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
+        abort_unless(
+            $activeYear
+                && in_array((int) $kelas->tahun_ajaran_id, $activeYear->kelasTahunAjaranIds(), true),
+            404,
+        );
     }
 
     private function assertWaliClass(User $user, Kelas $kelas): void
@@ -187,14 +192,13 @@ class RaporPesantrenController extends Controller
         KepesantrenanCalculator $calculator,
         ?Siswa $singleStudent = null,
     ): InertiaResponse {
-        $activeYear = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
+        $activeYear = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
         $reportDate = PengaturanSekolah::query()->find(1)?->tanggal_rapor ?? now();
         $students = Siswa::query()
             ->where('kelas_id', $kelas->id)
             ->where('status_siswa', 'aktif')
             ->when($singleStudent, fn ($query) => $query->whereKey($singleStudent->id))
             ->with([
-                'kelas.tahunAjaran:id,nama_tahun,semester',
                 'kelas.waliKelas:id,nama_lengkap,nip',
             ])
             ->orderBy('nama_lengkap')
@@ -237,6 +241,7 @@ class RaporPesantrenController extends Controller
 
         $reports = $students->map(function (Siswa $student) use (
             $activeMonths,
+            $activeYear,
             $attendance,
             $calculator,
             $kelas,
@@ -257,8 +262,8 @@ class RaporPesantrenController extends Controller
                 'nama_lengkap' => $student->nama_lengkap,
                 'nisn' => $student->nisn,
                 'nama_kelas' => $kelas->nama_kelas,
-                'semester' => $this->semesterLabel($student->kelas->tahunAjaran->semester),
-                'tahun_ajaran' => $student->kelas->tahunAjaran->nama_tahun,
+                'semester' => $this->semesterLabel($activeYear->semester),
+                'tahun_ajaran' => $activeYear->nama_tahun,
                 'wali_kelas' => $student->kelas->waliKelas?->nama_lengkap,
                 'wali_niky' => $student->kelas->waliKelas?->nip,
                 'mata_pelajaran' => $subjects->map(function (MapelPesantren $subject) use ($studentScores, $calculator): array {

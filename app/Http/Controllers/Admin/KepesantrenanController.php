@@ -40,7 +40,7 @@ class KepesantrenanController extends Controller
             ->get();
         $classes = $activeYear
             ? Kelas::query()
-                ->where('tahun_ajaran_id', $activeYear->id)
+                ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
                 ->with([
                     'penugasanGuruPesantrens.mapelPesantren:id,nama_mapel',
                     'penugasanGuruPesantrens.user:id,name',
@@ -206,8 +206,9 @@ class KepesantrenanController extends Controller
                         ->where('semester', $activeYear->semester)),
             ],
             'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')
-                ->where('tahun_ajaran_id', $activeYear->id)
-                ->whereIn('tingkat', [10, 11, 12])],
+                ->where(fn ($query) => $query
+                    ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
+                    ->whereIn('tingkat', [10, 11, 12]))],
         ], [
             'mapel_pesantren_id.unique' => 'Mata pelajaran tersebut sudah memiliki guru pengampu di kelas ini.',
         ]);

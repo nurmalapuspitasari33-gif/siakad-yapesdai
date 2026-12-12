@@ -42,7 +42,8 @@ class TugasMengajarSpreadsheet
     public static function import(UploadedFile $file, TahunAjaran $tahunAjaran): array
     {
         $rows = SpreadsheetFile::readRows($file, self::HEADERS);
-        $kelasByName = $tahunAjaran->kelas()
+        $kelasByName = Kelas::query()
+            ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
             ->with(['programKeahlian:id', 'konsentrasiKeahlian:id'])
             ->get([
                 'id',
@@ -193,7 +194,7 @@ class TugasMengajarSpreadsheet
                 $subjectsByName,
             ): ?string {
                 $assignmentIdentity = [
-                    'tahun_ajaran_id' => $kelas->tahun_ajaran_id,
+                    'tahun_ajaran_id' => $tahunAjaran->id,
                     'semester' => $tahunAjaran->semester,
                     'kelas_id' => $kelas->id,
                     'guru_id' => $guru->id,

@@ -190,9 +190,101 @@ class TugasMengajarControllerTest extends TestCase
             'tahun_ajaran_id' => $tahunAjaranGenap->id,
             'semester' => 'genap',
             'guru_id' => $guru->id,
-            'kelas_id' => $kelasGenap->id,
+            'kelas_id' => $kelasGanjil->id,
             'mapel_id' => $mapelTambahan->id,
             'jp_per_minggu' => 3,
+        ]);
+    }
+
+    public function test_genap_copy_reuses_the_ganjil_class_when_genap_has_no_class_record(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createAssignmentData();
+        $sourceAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasGanjil->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.copy-semester'), [
+                'tahun_ajaran_ganjil_id' => $tahunAjaranGanjil->id,
+                'tahun_ajaran_genap_id' => $tahunAjaranGenap->id,
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false))
+            ->assertSessionHas('success', 'Penugasan Semester Ganjil disalin: 1 dibuat, 0 dilewati tanpa menimpa data Semester Genap.');
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'id' => $sourceAssignment->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+        ]);
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'kelas_id' => $kelasGanjil->id,
+            'mapel_id' => $mapel->id,
+        ]);
+
+        $this->get(route('admin.tugas-mengajar.index', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+        ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('kelasOptions.0.id', $kelasGanjil->id)
+                ->has('tugasMengajars.data', 1));
+    }
+
+    public function test_genap_assignment_can_use_the_matching_ganjil_class_without_changing_its_year(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru] = $this->createAssignmentData();
+        $mapel = MataPelajaran::create([
+            'kode_mapel' => 'BIN-001',
+            'nama_mapel' => 'Bahasa Indonesia',
+        ]);
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.store'), [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelasGanjil->id,
+                'mapel_id' => $mapel->id,
+                'jp_per_minggu' => 3,
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'kelas_id' => $kelasGanjil->id,
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $kelasGanjil->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
         ]);
     }
 
@@ -336,6 +428,52 @@ class TugasMengajarControllerTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('flash.importSummary.imported', 3)
                 ->where('flash.importSummary.skipped', []));
+    }
+
+    public function test_importing_genap_assignments_uses_the_ganjil_class_and_genap_term_id(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createAssignmentData();
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $file = $this->xlsxUpload([
+            'Kelas',
+            'Kode Guru',
+            'Nama Guru (Akun Website)',
+            'Username Website',
+            'Mata Pelajaran',
+            'Target JP / Minggu',
+        ], [
+            [$kelasGanjil->nama_kelas, '', $guru->nama_lengkap, '', $mapel->nama_mapel, '4'],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.import'), [
+                'file' => $file,
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false))
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'kelas_id' => $kelasGanjil->id,
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        $this->assertDatabaseMissing('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'genap',
+        ]);
     }
 
     public function test_import_reuses_curriculum_subject_for_an_acronym_name(): void

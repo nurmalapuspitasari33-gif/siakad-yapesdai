@@ -95,6 +95,24 @@ class RaporWaliControllerTest extends TestCase
                 ->where('siswas.1.catatan_rapor.tanpa_keterangan', 1));
     }
 
+    public function test_wali_teacher_keeps_the_ganjil_class_when_genap_becomes_active(): void
+    {
+        [$waliUser, , $tahunAjaranGanjil, $kelasGanjil] = $this->createWaliClass();
+        $tahunAjaranGanjil->update(['is_aktif' => false]);
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.rapor-wali.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tahunAjaran.semester', $tahunAjaranGenap->semester)
+                ->where('kelasOptions.0.id', $kelasGanjil->id));
+    }
+
     public function test_wali_teacher_can_view_report_scores_for_their_class(): void
     {
         PengaturanSekolah::query()->findOrFail(1)->update([

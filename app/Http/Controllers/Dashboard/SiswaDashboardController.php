@@ -142,7 +142,7 @@ class SiswaDashboardController extends Controller
 
             $ujians = $siswa->kelas?->ujians()
                 ->whereHas('kelas', fn ($query) => $query
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds()))
                 ->with('mataPelajaran:id,nama_mapel')
                 ->where('waktu_mulai', '>=', $startOfTodayUtc)
                 ->where('waktu_mulai', '<', $startOfTomorrowUtc)
@@ -164,7 +164,7 @@ class SiswaDashboardController extends Controller
 
             $ujiansAktif = $siswa->kelas?->ujians()
                 ->whereHas('kelas', fn ($query) => $query
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds()))
                 ->where('waktu_mulai', '<=', now())
                 ->where('waktu_mulai', '>=', $startOfTodayUtc)
                 ->with([

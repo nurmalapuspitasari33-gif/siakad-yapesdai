@@ -74,7 +74,10 @@ class TugasMengajarController extends Controller
             'tugasMengajars' => $tugasMengajars,
             'guruOptions' => Guru::query()->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
             'kelasOptions' => $tahunAjaranAktif
-                ? $tahunAjaranAktif->kelas()->orderBy('nama_kelas')->get(['id', 'nama_kelas'])
+                ? Kelas::query()
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
+                    ->orderBy('nama_kelas')
+                    ->get(['id', 'nama_kelas'])
                 : [],
             'mapelOptions' => $generalMapelOptions,
             'tahunAjaranAktif' => $tahunAjaranAktif
@@ -268,7 +271,11 @@ class TugasMengajarController extends Controller
                 ->with('tugasMengajars')
                 ->get(['id', 'nama_kelas'])
                 ->groupBy('nama_kelas');
-            $targetClasses = $target->kelas()
+            $targetClasses = Kelas::query()
+                ->whereIn('tahun_ajaran_id', $target->kelasTahunAjaranIds())
+                ->get(['id', 'nama_kelas'])
+                ->groupBy('nama_kelas');
+            $legacyTargetClasses = $target->kelas()
                 ->get(['id', 'nama_kelas'])
                 ->groupBy('nama_kelas');
             $copied = 0;
@@ -282,13 +289,18 @@ class TugasMengajarController extends Controller
                 }
 
                 $targetClass = $targetClasses->get($className)->first();
+                $existingClassIds = $legacyTargetClasses->get($className, collect())
+                    ->pluck('id')
+                    ->push($targetClass->id)
+                    ->unique()
+                    ->all();
 
                 foreach ($classes->first()->tugasMengajars as $assignment) {
                     $alreadyExists = TugasMengajar::query()
                         ->where('tahun_ajaran_id', $target->id)
                         ->where('semester', 'genap')
                         ->where('guru_id', $assignment->guru_id)
-                        ->where('kelas_id', $targetClass->id)
+                        ->whereIn('kelas_id', $existingClassIds)
                         ->where('mapel_id', $assignment->mapel_id)
                         ->exists();
 
@@ -343,7 +355,8 @@ class TugasMengajarController extends Controller
             'kelas_id' => [
                 'required',
                 'integer',
-                Rule::exists('kelas', 'id')->where('tahun_ajaran_id', $tahunAjaran->id),
+                Rule::exists('kelas', 'id')->where(fn ($query) => $query
+                    ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())),
             ],
             'mapel_id' => ['required', 'integer', Rule::exists('mata_pelajarans', 'id'), $uniqueMapelRule],
             'jp_per_minggu' => ['required', 'integer', 'min:1', 'max:255'],

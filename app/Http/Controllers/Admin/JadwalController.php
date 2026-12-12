@@ -64,7 +64,10 @@ class JadwalController extends Controller
         return Inertia::render('Admin/Jadwal/Index', [
             'jadwals' => $jadwals,
             'kelasOptions' => $tahunAjaranAktif
-                ? $tahunAjaranAktif->kelas()->orderBy('nama_kelas')->get(['id', 'nama_kelas'])
+                ? Kelas::query()
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
+                    ->orderBy('nama_kelas')
+                    ->get(['id', 'nama_kelas'])
                 : [],
             'tugasMengajarOptions' => $tahunAjaranAktif
                 ? TugasMengajar::query()
@@ -766,7 +769,7 @@ class JadwalController extends Controller
 
             Kelas::query()
                 ->whereKey($assignment->kelas_id)
-                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
                 ->lockForUpdate()
                 ->firstOrFail();
             $validated['kelas_id'] = $assignment->kelas_id;

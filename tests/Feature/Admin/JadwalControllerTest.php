@@ -126,6 +126,36 @@ class JadwalControllerTest extends TestCase
         $this->assertDatabaseCount('jadwals', 0);
     }
 
+    public function test_genap_schedule_options_reuse_the_ganjil_class_records(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createScheduleData();
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'kelas_id' => $kelasGanjil->id,
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tahunAjaranAktif.semester', 'genap')
+                ->where('kelasOptions.0.id', $kelasGanjil->id)
+                ->where('tugasMengajarOptions.0.kelas.id', $kelasGanjil->id));
+    }
+
     public function test_non_friday_schedule_cannot_extend_beyond_the_ninth_period(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

@@ -79,7 +79,7 @@ class GuruDashboardController extends Controller
         $ujiansAktif = $guru && $tahunAjaranAktif
             ? $guru->ujians()
                 ->whereHas('kelas', fn ($query) => $query
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds()))
                 ->where('waktu_mulai', '>=', $startOfTodayUtc)
                 ->where('waktu_mulai', '<', $startOfTomorrowUtc)
                 ->where('waktu_mulai', '<=', $now)

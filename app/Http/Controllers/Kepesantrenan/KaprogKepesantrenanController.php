@@ -42,7 +42,7 @@ class KaprogKepesantrenanController extends Controller
         $selectedClassId = null;
         $classes = $activeYear
             ? Kelas::query()
-                ->where('tahun_ajaran_id', $activeYear->id)
+                ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
                 ->whereIn('tingkat', [10, 11, 12])
                 ->orderBy('tingkat')
                 ->orderBy('nama_kelas')
@@ -52,8 +52,9 @@ class KaprogKepesantrenanController extends Controller
         if ($request->filled('kelas_id')) {
             $validated = $request->validate([
                 'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')
-                    ->where('tahun_ajaran_id', $activeYear?->id)
-                    ->whereIn('tingkat', [10, 11, 12])],
+                    ->where(fn ($query) => $query
+                        ->whereIn('tahun_ajaran_id', $activeYear?->kelasTahunAjaranIds() ?? [])
+                        ->whereIn('tingkat', [10, 11, 12]))],
             ]);
             $selectedClassId = (int) $validated['kelas_id'];
         } else {
@@ -210,8 +211,9 @@ class KaprogKepesantrenanController extends Controller
         $activeYear = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
         $validated = $request->validate([
             'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')
-                ->where('tahun_ajaran_id', $activeYear->id)
-                ->whereIn('tingkat', [10, 11, 12])],
+                ->where(fn ($query) => $query
+                    ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
+                    ->whereIn('tingkat', [10, 11, 12]))],
             'bulan' => ['required', 'integer', Rule::exists('pengaturan_bulan_sholats', 'bulan')
                 ->where('tahun_ajaran_id', $activeYear->id)
                 ->where('semester', $activeYear->semester)

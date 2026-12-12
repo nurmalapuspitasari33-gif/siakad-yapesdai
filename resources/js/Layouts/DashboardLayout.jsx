@@ -115,7 +115,7 @@ function DashboardFrame({
             },
             {
                 id: 'susunan-mapel-rapor',
-                label: 'Susunan Mapel Rapor',
+                label: 'Mata Pelajaran & Susunan Rapor',
                 sectionTitle: 'Kurikulum & Jadwal',
                 href: route('admin.mapel.index', { tab: 'urutan-rapor' }),
                 isRoute: true,

@@ -859,7 +859,7 @@ export default function MataPelajaranIndex({
                                                 ) : groupMapels.map((mapel, index) => (
                                                     <li
                                                         key={mapel.id}
-                                                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                                                        className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-center"
                                                     >
                                                         <div className="flex min-w-0 items-center gap-3">
                                                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
@@ -874,7 +874,7 @@ export default function MataPelajaranIndex({
                                                                 </p>
                                                             </div>
                                                         </div>
-                                                        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                                                        <label className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 sm:justify-end">
                                                             KKM
                                                             <input
                                                                 type="number"
@@ -890,7 +890,7 @@ export default function MataPelajaranIndex({
                                                                 className="w-20 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                             />
                                                         </label>
-                                                        <div className="flex items-center gap-1">
+                                                        <div className="flex items-center justify-end gap-1">
                                                             <button
                                                                 type="button"
                                                                 onClick={() => moveMapelInRapor(kelompok, index, -1)}

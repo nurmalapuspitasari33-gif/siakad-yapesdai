@@ -345,7 +345,7 @@ class RaporWaliController extends Controller
         ]);
 
         $isAssignedClass = $guru->kelasWalian()
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+            ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
             ->whereKey($validated['kelas_id'])
             ->exists();
 

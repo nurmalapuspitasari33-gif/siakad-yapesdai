@@ -21,6 +21,25 @@ class TahunAjaran extends Model
         return $this->hasMany(Kelas::class);
     }
 
+    /**
+     * @return array<int, int>
+     */
+    public function kelasTahunAjaranIds(): array
+    {
+        if ($this->semester === 'genap') {
+            $tahunAjaranGanjilId = self::query()
+                ->where('nama_tahun', $this->nama_tahun)
+                ->where('semester', 'ganjil')
+                ->value('id');
+
+            if ($tahunAjaranGanjilId !== null) {
+                return [(int) $tahunAjaranGanjilId];
+            }
+        }
+
+        return [(int) $this->getKey()];
+    }
+
     public function jadwals(): HasMany
     {
         return $this->hasMany(Jadwal::class);
