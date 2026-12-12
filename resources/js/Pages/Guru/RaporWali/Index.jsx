@@ -468,7 +468,7 @@ export default function GuruRaporWaliIndex({
                                                                 <InputStatusBadge complete={note.absensi_bk_diinput} />
                                                             </td>
                                                             <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">
-                                                                Sakit {note.sakit} · Izin {note.izin} · Alpa {note.tanpa_keterangan}
+                                                                Sakit {note.sakit ?? '—'} · Izin {note.izin ?? '—'} · Alpa {note.tanpa_keterangan ?? '—'}
                                                             </td>
                                                             <td className="px-4 py-3">
                                                                 <InputStatusBadge complete={note.ekstrakurikuler_diinput.length > 0} />
@@ -819,9 +819,9 @@ export default function GuruRaporWaliIndex({
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_3_ket ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_4_nama ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_4_ket ?? '—'}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.sakit}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.izin}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.tanpa_keterangan}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.sakit ?? '—'}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.izin ?? '—'}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.tanpa_keterangan ?? '—'}</td>
                                                     <td className="min-w-40 border border-slate-400 px-2 py-2">{siswa.catatan_rapor.catatan_wali_kelas ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2 text-center font-bold">{siswa.has_nilai ? siswa.jumlah_nilai : '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2 text-center font-bold">{siswa.ranking ?? '—'}</td>

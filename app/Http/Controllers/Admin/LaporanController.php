@@ -686,9 +686,9 @@ class LaporanController extends Controller
      *     nama_tahun: ?string,
      *     semester: ?string,
      *     absensi_bk_diinput: bool,
-     *     sakit: int,
-     *     izin: int,
-     *     tanpa_keterangan: int,
+     *     sakit: ?int,
+     *     izin: ?int,
+     *     tanpa_keterangan: ?int,
      *     ekstrakurikuler_diinput: bool,
      *     ekstrakurikulers: array<int, array{nama: string, predikat: ?string}>,
      *     kokurikuler_diinput: bool,
@@ -698,11 +698,7 @@ class LaporanController extends Controller
      *     catatan_wali_kelas: ?string,
      *     kenaikan_diinput: bool,
      *     status_kenaikan: ?string,
-     *     naik_ke_kelas: ?string,
-     *     presensi_manual_sakit: int,
-     *     presensi_manual_izin: int,
-     *     presensi_manual_tanpa_keterangan: int,
-     *     presensi_manual_diinput: bool
+     *     naik_ke_kelas: ?string
      * }>
      */
     private function reportReadiness(?int $tahunAjaranId): array
@@ -728,9 +724,6 @@ class LaporanController extends Controller
                 'catatan_rapors.sakit',
                 'catatan_rapors.izin',
                 'catatan_rapors.tanpa_keterangan',
-                'catatan_rapors.presensi_manual_sakit',
-                'catatan_rapors.presensi_manual_izin',
-                'catatan_rapors.presensi_manual_tanpa_keterangan',
                 'catatan_rapors.ekstra_1_nama',
                 'catatan_rapors.ekstra_1_ket',
                 'catatan_rapors.ekstra_2_nama',
@@ -762,6 +755,8 @@ class LaporanController extends Controller
                     }
                 }
 
+                $absensiBkDiinput = (bool) $row->absensi_bk_diinput;
+
                 return [
                     'siswa_id' => (int) $row->siswa_id,
                     'nama_lengkap' => $row->nama_lengkap,
@@ -769,16 +764,10 @@ class LaporanController extends Controller
                     'nama_kelas' => $row->nama_kelas,
                     'nama_tahun' => $row->nama_tahun,
                     'semester' => $row->semester,
-                    'absensi_bk_diinput' => (bool) $row->absensi_bk_diinput,
-                    'sakit' => (int) ($row->sakit ?? 0),
-                    'izin' => (int) ($row->izin ?? 0),
-                    'tanpa_keterangan' => (int) ($row->tanpa_keterangan ?? 0),
-                    'presensi_manual_sakit' => (int) ($row->presensi_manual_sakit ?? 0),
-                    'presensi_manual_izin' => (int) ($row->presensi_manual_izin ?? 0),
-                    'presensi_manual_tanpa_keterangan' => (int) ($row->presensi_manual_tanpa_keterangan ?? 0),
-                    'presensi_manual_diinput' => $row->presensi_manual_sakit !== null
-                        || $row->presensi_manual_izin !== null
-                        || $row->presensi_manual_tanpa_keterangan !== null,
+                    'absensi_bk_diinput' => $absensiBkDiinput,
+                    'sakit' => $absensiBkDiinput ? (int) ($row->sakit ?? 0) : null,
+                    'izin' => $absensiBkDiinput ? (int) ($row->izin ?? 0) : null,
+                    'tanpa_keterangan' => $absensiBkDiinput ? (int) ($row->tanpa_keterangan ?? 0) : null,
                     'ekstrakurikuler_diinput' => $ekstrakurikulers !== [],
                     'ekstrakurikulers' => $ekstrakurikulers,
                     'kokurikuler_diinput' => filled($row->kokurikuler_predikat) || filled($row->kokurikuler_deskripsi),

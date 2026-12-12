@@ -239,11 +239,6 @@ export default function LaporanIndex({
             total: monitoringRapor.length,
         },
         {
-            label: 'Presensi manual pada rapor',
-            complete: readinessMetric('presensi_manual_diinput'),
-            total: monitoringRapor.length,
-        },
-        {
             label: 'Ekstrakurikuler pada rapor',
             complete: readinessMetric('ekstrakurikuler_diinput'),
             total: monitoringRapor.length,
@@ -381,7 +376,7 @@ export default function LaporanIndex({
                 <ReportAccordion
                     id="monitoring-rapor"
                     title="Monitoring Isian Rapor per Siswa"
-                    description="Absensi BK, presensi manual, ekstrakurikuler, kokurikuler, catatan wali, dan keputusan kenaikan."
+                    description="Absensi BK, ekstrakurikuler, kokurikuler, catatan wali, dan keputusan kenaikan."
                     isOpen={openReports.includes('monitoring-rapor')}
                     onToggle={() => toggleReport('monitoring-rapor')}
                     onPrint={() => printReport('monitoring-rapor')}
@@ -392,7 +387,7 @@ export default function LaporanIndex({
                         yearLabel={yearLabel}
                     />
                     <ReportTable
-                        headers={['Tahun Ajaran', 'Kelas', 'Nama Siswa', 'Absensi BK', 'Rincian BK', 'Presensi Manual', 'Ekstrakurikuler', 'Kokurikuler', 'Catatan Wali Kelas', 'Kenaikan Kelas']}
+                        headers={['Tahun Ajaran', 'Kelas', 'Nama Siswa', 'Absensi BK', 'Rincian BK', 'Ekstrakurikuler', 'Kokurikuler', 'Catatan Wali Kelas', 'Kenaikan Kelas']}
                         rows={monitoringRapor}
                         emptyMessage="Belum ada siswa aktif untuk filter tahun ajaran ini."
                         renderRow={(row, index) => (
@@ -405,13 +400,7 @@ export default function LaporanIndex({
                                 </td>
                                 <td><InputStatusBadge complete={row.absensi_bk_diinput} /></td>
                                 <td className="whitespace-nowrap">
-                                    Sakit {row.sakit} · Izin {row.izin} · Alpa {row.tanpa_keterangan}
-                                </td>
-                                <td className="whitespace-nowrap">
-                                    <InputStatusBadge complete={row.presensi_manual_diinput} />
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        Sakit {row.presensi_manual_sakit} · Izin {row.presensi_manual_izin} · Alpa {row.presensi_manual_tanpa_keterangan}
-                                    </p>
+                                    Sakit {row.sakit ?? '—'} · Izin {row.izin ?? '—'} · Alpa {row.tanpa_keterangan ?? '—'}
                                 </td>
                                 <td className="min-w-52">
                                     <InputStatusBadge complete={row.ekstrakurikuler_diinput} />

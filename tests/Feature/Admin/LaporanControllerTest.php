@@ -102,6 +102,13 @@ class LaporanControllerTest extends TestCase
             'status_kenaikan' => 'Naik',
             'naik_ke_kelas' => 'XI',
         ]);
+        CatatanRapor::create([
+            'tahun_ajaran_id' => $activeYear->id,
+            'siswa_id' => $studentWithoutScholarship->id,
+            'presensi_manual_sakit' => 8,
+            'presensi_manual_izin' => 7,
+            'presensi_manual_tanpa_keterangan' => 6,
+        ]);
         Tagihan::create([
             'siswa_id' => $studentWithScholarship->id,
             'judul_tagihan' => 'SPP Oktober',
@@ -203,15 +210,15 @@ class LaporanControllerTest extends TestCase
                 ->where('monitoringRapor.0.sakit', 1)
                 ->where('monitoringRapor.0.izin', 2)
                 ->where('monitoringRapor.0.tanpa_keterangan', 3)
-                ->where('monitoringRapor.0.presensi_manual_sakit', 4)
-                ->where('monitoringRapor.0.presensi_manual_diinput', true)
                 ->where('monitoringRapor.0.ekstrakurikuler_diinput', true)
                 ->where('monitoringRapor.0.ekstrakurikulers.0.nama', 'Pramuka')
                 ->where('monitoringRapor.0.kokurikuler_diinput', true)
                 ->where('monitoringRapor.0.catatan_wali_diinput', true)
                 ->where('monitoringRapor.0.kenaikan_diinput', true)
                 ->where('monitoringRapor.1.absensi_bk_diinput', false)
-                ->where('monitoringRapor.1.presensi_manual_diinput', false)
+                ->where('monitoringRapor.1.sakit', null)
+                ->where('monitoringRapor.1.izin', null)
+                ->where('monitoringRapor.1.tanpa_keterangan', null)
                 ->where('monitoringRapor.1.ekstrakurikuler_diinput', false));
     }
 

@@ -9,7 +9,6 @@ use App\Models\Kelas;
 use App\Models\Nilai;
 use App\Models\NilaiGuru;
 use App\Models\PengaturanSekolah;
-use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Support\MataPelajaranMatcher;
@@ -137,23 +136,8 @@ class RaporWaliController extends Controller
                 ->orderBy('nama_lengkap')
                 ->get()
             : collect();
-        $attendanceByStudent = $selectedKelasId && $tahunAjaranAktif
-            ? PresensiKelas::query()
-                ->where('kelas_id', $selectedKelasId)
-                ->whereHas('jadwal', fn ($query) => $query
-                    ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester))
-                ->select('siswa_id')
-                ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'S' THEN tanggal END) AS sakit")
-                ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'I' THEN tanggal END) AS izin")
-                ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'A' THEN tanggal END) AS tanpa_keterangan")
-                ->groupBy('siswa_id')
-                ->get()
-                ->keyBy('siswa_id')
-            : collect();
-
-        $students = $siswas->map(function (Siswa $siswa) use ($waliKelas, $attendanceByStudent, $mataPelajarans): array {
+        $students = $siswas->map(function (Siswa $siswa) use ($waliKelas, $mataPelajarans): array {
             $catatan = $siswa->catatanRapors->first();
-            $attendance = $attendanceByStudent->get($siswa->id);
             $requiredMapelIds = $mataPelajarans->pluck('id');
             $generalNilais = $siswa->nilais->reject(fn (Nilai $nilai): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                 (string) $nilai->mataPelajaran?->nama_mapel,
@@ -215,19 +199,10 @@ class RaporWaliController extends Controller
                     'ekstra_3_ket' => $catatan?->ekstra_3_ket,
                     'ekstra_4_nama' => $catatan?->ekstra_4_nama,
                     'ekstra_4_ket' => $catatan?->ekstra_4_ket,
-                    'sakit' => (int) ($catatan?->absensi_bk_diinput
-                        ? $catatan->sakit
-                        : ($catatan?->presensi_manual_sakit ?? (int) ($attendance?->sakit ?? 0))),
-                    'izin' => (int) ($catatan?->absensi_bk_diinput
-                        ? $catatan->izin
-                        : ($catatan?->presensi_manual_izin ?? (int) ($attendance?->izin ?? 0))),
-                    'tanpa_keterangan' => (int) ($catatan?->absensi_bk_diinput
-                        ? $catatan->tanpa_keterangan
-                        : ($catatan?->presensi_manual_tanpa_keterangan ?? (int) ($attendance?->tanpa_keterangan ?? 0))),
+                    'sakit' => $catatan?->absensi_bk_diinput ? $catatan->sakit : null,
+                    'izin' => $catatan?->absensi_bk_diinput ? $catatan->izin : null,
+                    'tanpa_keterangan' => $catatan?->absensi_bk_diinput ? $catatan->tanpa_keterangan : null,
                     'absensi_bk_diinput' => (bool) $catatan?->absensi_bk_diinput,
-                    'presensi_manual_sakit' => $catatan?->presensi_manual_sakit,
-                    'presensi_manual_izin' => $catatan?->presensi_manual_izin,
-                    'presensi_manual_tanpa_keterangan' => $catatan?->presensi_manual_tanpa_keterangan,
                     'ekstrakurikuler_diinput' => collect([
                         [$catatan?->ekstra_1_nama, $catatan?->ekstra_1_ket],
                         [$catatan?->ekstra_2_nama, $catatan?->ekstra_2_ket],

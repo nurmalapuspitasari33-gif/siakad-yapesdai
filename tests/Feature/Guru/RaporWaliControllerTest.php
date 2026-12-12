@@ -23,7 +23,7 @@ class RaporWaliControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_wali_teacher_sees_attendance_totals_and_subject_completeness(): void
+    public function test_wali_teacher_uses_only_bk_attendance_for_report_totals(): void
     {
         [$waliUser, $wali, $tahunAjaran, $kelas, $student, $mapel] = $this->createWaliClass();
         $secondStudent = Siswa::create([
@@ -76,6 +76,13 @@ class RaporWaliControllerTest extends TestCase
                 'status' => $status,
             ]);
         }
+        CatatanRapor::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $secondStudent->id,
+            'presensi_manual_sakit' => 6,
+            'presensi_manual_izin' => 5,
+            'presensi_manual_tanpa_keterangan' => 4,
+        ]);
 
         $this->actingAs($waliUser)
             ->get(route('guru.rapor-wali.index'))
@@ -89,10 +96,12 @@ class RaporWaliControllerTest extends TestCase
                 ->where('monitoringNilai.1.status', 'belum')
                 ->where('siswas.0.status_nilai_lengkap', false)
                 ->where('siswas.1.status_nilai_lengkap', false)
-                ->where('siswas.0.catatan_rapor.sakit', 1)
-                ->where('siswas.0.catatan_rapor.izin', 1)
-                ->where('siswas.0.catatan_rapor.tanpa_keterangan', 1)
-                ->where('siswas.1.catatan_rapor.tanpa_keterangan', 1));
+                ->where('siswas.0.catatan_rapor.sakit', null)
+                ->where('siswas.0.catatan_rapor.izin', null)
+                ->where('siswas.0.catatan_rapor.tanpa_keterangan', null)
+                ->where('siswas.1.catatan_rapor.sakit', null)
+                ->where('siswas.1.catatan_rapor.izin', null)
+                ->where('siswas.1.catatan_rapor.tanpa_keterangan', null));
     }
 
     public function test_admin_can_view_and_print_reports_for_active_classes_without_edit_access(): void
