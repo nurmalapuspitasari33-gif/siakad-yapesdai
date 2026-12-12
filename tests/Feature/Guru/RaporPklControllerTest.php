@@ -94,6 +94,53 @@ class RaporPklControllerTest extends TestCase
                 ->where('siswas.1.status_nilai_lengkap', false));
     }
 
+    public function test_admin_can_view_the_pkl_roster_without_editing_wali_notes(): void
+    {
+        [, , $class, $student] = $this->createWaliFixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        NilaiPkl::create([
+            'siswa_id' => $student->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $class->tahun_ajaran_id,
+            'semester' => 'ganjil',
+            'tp1_skor' => 88,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.rapor-pkl.index', ['kelas_id' => $class->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/RaporPkl/Index')
+                ->where('isAdmin', true)
+                ->where('canEdit', false)
+                ->where('kelasOptions.0.id', $class->id)
+                ->where('siswas.0.id', $student->id));
+    }
+
+    public function test_admin_can_print_a_pkl_class_report_without_being_its_wali(): void
+    {
+        [$waliUser, , $class, $student] = $this->createWaliFixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        NilaiPkl::create([
+            'siswa_id' => $student->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $class->tahun_ajaran_id,
+            'semester' => 'ganjil',
+            'tempat_pkl' => 'Bengkel Sejahtera',
+            'tanggal_mulai' => '2026-08-01',
+            'tanggal_selesai' => '2026-12-01',
+            'nama_instruktur' => 'Instruktur PKL',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.rapor-pkl.kelas.cetak', $class))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/RaporPkl/Print')
+                ->where('reports.0.siswa_id', $student->id)
+                ->where('reports.0.wali_kelas', $waliUser->guru->nama_lengkap));
+    }
+
     public function test_wali_can_save_a_note_at_the_180_character_limit(): void
     {
         [$waliUser, , $class, $student] = $this->createWaliFixture();

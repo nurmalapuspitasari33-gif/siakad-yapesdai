@@ -27,18 +27,33 @@ class SertifikatPklController extends Controller
 {
     public function index(Request $request): Response
     {
+        return $this->renderIndex($request);
+    }
+
+    public function adminIndex(Request $request): Response
+    {
+        return $this->renderIndex($request, true);
+    }
+
+    private function renderIndex(Request $request, bool $isAdmin = false): Response
+    {
         $user = $request->user();
-        $assignedConcentrations = $this->assignedConcentrations($user);
+        $assignedConcentrations = $isAdmin ? collect() : $this->assignedConcentrations($user);
         $activeYear = TahunAjaran::query()
             ->where('is_aktif', true)
             ->first(['id', 'nama_tahun', 'semester']);
+        $classesQuery = Kelas::query()
+            ->where('tingkat', 12)
+            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
+            ->orderBy('nama_kelas');
+
+        if (! $isAdmin) {
+            $classesQuery->whereIn('konsentrasi_keahlian_id', $assignedConcentrations);
+        }
+
         $classes = $activeYear?->semester === 'ganjil'
-            ? Kelas::query()
+            ? $classesQuery
                 ->where('tahun_ajaran_id', $activeYear->id)
-                ->where('tingkat', 12)
-                ->whereIn('konsentrasi_keahlian_id', $assignedConcentrations)
-                ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
-                ->orderBy('nama_kelas')
                 ->get(['id', 'nama_kelas', 'tingkat', 'konsentrasi_keahlian_id', 'tahun_ajaran_id'])
             : collect();
         $filters = $request->validate([
@@ -134,22 +149,37 @@ class SertifikatPklController extends Controller
                 'tempat_terbit' => $setting?->tempat_terbit ?? 'Cilacap',
                 'tanggal_terbit' => $setting?->tanggal_terbit?->format('Y-m-d') ?? now()->toDateString(),
                 'bg_sertifikat_depan_url' => $selectedClass
-                    ? $this->assetUrl($setting?->bg_sertifikat_depan, $selectedClass->id, 'depan')
+                    ? $this->assetUrl($setting?->bg_sertifikat_depan, $selectedClass->id, 'depan', $isAdmin)
                     : null,
                 'bg_sertifikat_belakang_url' => $selectedClass
-                    ? $this->assetUrl($setting?->bg_sertifikat_belakang, $selectedClass->id, 'belakang')
+                    ? $this->assetUrl($setting?->bg_sertifikat_belakang, $selectedClass->id, 'belakang', $isAdmin)
                     : null,
             ],
             'tahunAjaran' => $activeYear ? [
                 'nama_tahun' => $activeYear->nama_tahun,
                 'semester' => $activeYear->semester,
             ] : null,
+            'isAdmin' => $isAdmin,
         ]);
     }
 
     public function asset(Request $request, int $kelasId, string $asset): StreamedResponse
     {
-        $class = $this->authorizedClass($request->user(), $kelasId, $this->activeGanjilYear());
+        return $this->streamAsset($request, $kelasId, $asset);
+    }
+
+    public function adminAsset(Request $request, int $kelasId, string $asset): StreamedResponse
+    {
+        return $this->streamAsset($request, $kelasId, $asset, true);
+    }
+
+    private function streamAsset(
+        Request $request,
+        int $kelasId,
+        string $asset,
+        bool $isAdmin = false,
+    ): StreamedResponse {
+        $class = $this->authorizedClass($request->user(), $kelasId, $this->activeGanjilYear(), $isAdmin);
         $setting = SertifikatPklSetting::query()
             ->where('konsentrasi_keahlian_id', $class->konsentrasi_keahlian_id)
             ->firstOrFail();
@@ -186,6 +216,16 @@ class SertifikatPklController extends Controller
 
     public function updateSettings(Request $request): RedirectResponse
     {
+        return $this->saveSettings($request);
+    }
+
+    public function adminUpdateSettings(Request $request): RedirectResponse
+    {
+        return $this->saveSettings($request, true);
+    }
+
+    private function saveSettings(Request $request, bool $isAdmin = false): RedirectResponse
+    {
         $activeYear = $this->activeGanjilYear();
         $validated = $request->validate([
             'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
@@ -195,7 +235,7 @@ class SertifikatPklController extends Controller
             'bg_sertifikat_depan' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
             'bg_sertifikat_belakang' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:8192'],
         ]);
-        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear, $isAdmin);
         $uploadedPaths = [];
 
         try {
@@ -255,16 +295,26 @@ class SertifikatPklController extends Controller
                 && Storage::disk('public')->exists($oldPath)
                 && ! Storage::disk('public')->delete($oldPath)
             ) {
-                return to_route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
+                return to_route($isAdmin ? 'admin.sertifikat-pkl.index' : 'guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
                     ->with('error', 'Pengaturan tersimpan, tetapi berkas lama gagal dihapus.');
             }
         }
 
-        return to_route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
+        return to_route($isAdmin ? 'admin.sertifikat-pkl.index' : 'guru.sertifikat-pkl.index', ['kelas_id' => $class->id])
             ->with('success', 'Pengaturan sertifikat PKL berhasil disimpan.');
     }
 
     public function print(Request $request): Response
+    {
+        return $this->renderPrint($request);
+    }
+
+    public function adminPrint(Request $request): Response
+    {
+        return $this->renderPrint($request, true);
+    }
+
+    private function renderPrint(Request $request, bool $isAdmin = false): Response
     {
         $activeYear = $this->activeGanjilYear();
         $validated = $request->validate([
@@ -276,7 +326,7 @@ class SertifikatPklController extends Controller
                 'integer',
             ],
         ]);
-        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear);
+        $class = $this->authorizedClass($request->user(), (int) $validated['kelas_id'], $activeYear, $isAdmin);
         $students = Siswa::query()
             ->where('kelas_id', $class->id)
             ->where('status_siswa', 'aktif')
@@ -363,8 +413,8 @@ class SertifikatPklController extends Controller
             'kelasId' => (string) $class->id,
             'kelasNama' => $class->nama_kelas,
             'latar' => [
-                'depan' => $this->assetUrl($setting?->bg_sertifikat_depan, $class->id, 'depan'),
-                'belakang' => $this->assetUrl($setting?->bg_sertifikat_belakang, $class->id, 'belakang'),
+                'depan' => $this->assetUrl($setting?->bg_sertifikat_depan, $class->id, 'depan', $isAdmin),
+                'belakang' => $this->assetUrl($setting?->bg_sertifikat_belakang, $class->id, 'belakang', $isAdmin),
             ],
             'certificates' => $certificates,
         ]);
@@ -391,17 +441,26 @@ class SertifikatPklController extends Controller
         return $activeYear;
     }
 
-    private function authorizedClass(User $user, int $classId, TahunAjaran $activeYear): Kelas
+    private function authorizedClass(
+        User $user,
+        int $classId,
+        TahunAjaran $activeYear,
+        bool $isAdmin = false,
+    ): Kelas
     {
-        $concentrationIds = $this->assignedConcentrations($user);
-
-        return Kelas::query()
+        $query = Kelas::query()
             ->whereKey($classId)
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('tingkat', 12)
-            ->whereIn('konsentrasi_keahlian_id', $concentrationIds)
-            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
-            ->firstOrFail();
+            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl');
+
+        if ($isAdmin) {
+            abort_unless($user->role === 'admin', 403);
+        } else {
+            $query->whereIn('konsentrasi_keahlian_id', $this->assignedConcentrations($user));
+        }
+
+        return $query->firstOrFail();
     }
 
     private function assetMimeType(string $path): string
@@ -487,10 +546,13 @@ class SertifikatPklController extends Controller
         return $date->format('j').' '.$months[(int) $date->format('n')].' '.$date->format('Y');
     }
 
-    private function assetUrl(?string $path, int $classId, string $asset): ?string
+    private function assetUrl(?string $path, int $classId, string $asset, bool $isAdmin = false): ?string
     {
         return is_string($path) && Storage::disk('public')->exists($path)
-            ? route('guru.sertifikat-pkl.asset', ['kelasId' => $classId, 'asset' => $asset])
+            ? route($isAdmin ? 'admin.sertifikat-pkl.asset' : 'guru.sertifikat-pkl.asset', [
+                'kelasId' => $classId,
+                'asset' => $asset,
+            ])
             : null;
     }
 

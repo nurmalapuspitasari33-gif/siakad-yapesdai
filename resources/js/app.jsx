@@ -48,7 +48,8 @@ createInertiaApp({
             || name === 'Admin/Siswa/Credentials'
         ) {
             page.default.layout = (page) => page;
-        } else if (/^(Admin|Guru|Siswa|Profile)\//.test(name) || /^Dashboard\/(Admin|Guru|Siswa)$/.test(name)) {
+        } else if (/^(Admin|Guru|GuruBk|Kepesantrenan|Ekstrakurikuler|Siswa|Profile)\//.test(name)
+            || /^Dashboard\/(Admin|Guru|Siswa)$/.test(name)) {
             page.default.layout = withDashboardLayout;
         } else if (publicPageNames.has(name)) {
             page.default.layout = withPublicSiteLayout;

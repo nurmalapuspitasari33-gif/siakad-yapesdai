@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Guru;
 use App\Http\Controllers\Controller;
 use App\Models\CatatanRapor;
 use App\Models\Jadwal;
+use App\Models\Kelas;
 use App\Models\Nilai;
 use App\Models\NilaiGuru;
 use App\Models\PengaturanSekolah;
@@ -27,11 +28,38 @@ class RaporWaliController extends Controller
 
     public function index(Request $request): Response
     {
+        return $this->renderIndex($request);
+    }
+
+    public function adminIndex(Request $request): Response
+    {
+        return $this->renderIndex($request, true);
+    }
+
+    private function renderIndex(Request $request, bool $isAdmin = false): Response
+    {
         $guru = $request->user()->guru;
-        abort_unless($guru, 403);
+        abort_unless($isAdmin || $guru, 403);
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
-        $kelasOptions = $guru->kelasWalianAktif();
-        abort_unless($kelasOptions->isNotEmpty(), 403);
+        $kelasOptions = $isAdmin
+            ? ($tahunAjaranAktif
+                ? Kelas::query()
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
+                    ->with('waliKelas:id,nama_lengkap,nip')
+                    ->orderBy('nama_kelas')
+                    ->get([
+                        'id',
+                        'nama_kelas',
+                        'tahun_ajaran_id',
+                        'wali_kelas_id',
+                        'program_keahlian_id',
+                        'konsentrasi_keahlian_id',
+                        'tingkat',
+                        'fase',
+                    ])
+                : collect())
+            : $guru->kelasWalianAktif();
+        abort_unless($isAdmin || $kelasOptions->isNotEmpty(), 403);
 
         $filters = $request->validate([
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
@@ -45,6 +73,7 @@ class RaporWaliController extends Controller
         $kelas = $selectedKelasId
             ? $kelasOptions->firstWhere('id', (int) $selectedKelasId)
             : null;
+        $waliKelas = $kelas?->waliKelas ?? $guru;
         $kelasKurikulum = $kelas ? clone $kelas : null;
         if ($kelasKurikulum) {
             $kelasKurikulum->load([
@@ -122,7 +151,7 @@ class RaporWaliController extends Controller
                 ->keyBy('siswa_id')
             : collect();
 
-        $students = $siswas->map(function (Siswa $siswa) use ($guru, $attendanceByStudent, $mataPelajarans): array {
+        $students = $siswas->map(function (Siswa $siswa) use ($waliKelas, $attendanceByStudent, $mataPelajarans): array {
             $catatan = $siswa->catatanRapors->first();
             $attendance = $attendanceByStudent->get($siswa->id);
             $requiredMapelIds = $mataPelajarans->pluck('id');
@@ -148,8 +177,8 @@ class RaporWaliController extends Controller
             return [
                 ...StudentReportData::identity($siswa),
                 'id' => $siswa->id,
-                'wali_kelas_nama' => $guru->nama_lengkap,
-                'wali_niky' => $guru->nip,
+                'wali_kelas_nama' => $waliKelas?->nama_lengkap,
+                'wali_niky' => $waliKelas?->nip,
                 'nilai' => $reportNilais->mapWithKeys(function (Nilai $nilai) use ($siswa): array {
                     $contributions = $siswa->nilaiGurus->where('mapel_id', $nilai->mapel_id);
 
@@ -276,12 +305,14 @@ class RaporWaliController extends Controller
                 ->all() ?? [],
             'selectedKelasId' => (string) ($selectedKelasId ?? ''),
             'kelas' => $kelas?->nama_kelas ?? null,
+            'canEdit' => ! $isAdmin,
+            'isAdmin' => $isAdmin,
             'raporPklAvailable' => (bool) ($tahunAjaranAktif?->semester === 'ganjil'
                 && $kelas?->tingkat === 12
             ),
             'fase' => $kelas?->fase ?? null,
-            'namaWaliKelas' => $guru->nama_lengkap ?? null,
-            'waliNiky' => $guru->nip ?? null,
+            'namaWaliKelas' => $waliKelas?->nama_lengkap,
+            'waliNiky' => $waliKelas?->nip,
             'waliKelasName' => (string) $kelasOptions->pluck('nama_kelas')->filter()->implode(', '),
             'tahunAjaran' => $tahunAjaranAktif ? [
                 'id' => $tahunAjaranAktif->id,

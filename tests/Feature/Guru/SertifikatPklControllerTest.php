@@ -74,6 +74,84 @@ class SertifikatPklControllerTest extends TestCase
                 ->where('summary.siap_cetak', 4));
     }
 
+    public function test_admin_can_view_kaprog_scores_and_certificate_settings(): void
+    {
+        [, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $this->createNilaiPkl($student, $class, $year, 85);
+        SertifikatPklSetting::create([
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nomor_awal' => '012',
+            'tempat_terbit' => 'Cilacap',
+            'tanggal_terbit' => '2026-12-20',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.sertifikat-pkl.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/SertifikatPkl/Index')
+                ->where('isAdmin', true)
+                ->where('settings.nomor_awal', '012')
+                ->where('settings.tempat_terbit', 'Cilacap')
+                ->where('students.0.nama_lengkap', 'Ayu')
+                ->where('students.0.siap_cetak', true));
+    }
+
+    public function test_admin_can_print_certificates_from_kaprog_entered_scores(): void
+    {
+        [, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $this->createNilaiPkl($student, $class, $year, 85);
+
+        $this->actingAs($admin)
+            ->get(route('admin.sertifikat-pkl.cetak', [
+                'kelas_id' => $class->id,
+                'semua' => true,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/SertifikatPkl/Print')
+                ->where('certificates.0.nama_siswa', 'Ayu')
+                ->where('certificates.0.rata_rata', 85));
+    }
+
+    public function test_admin_can_update_certificate_settings_without_changing_pkl_scores(): void
+    {
+        [, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $record = $this->createNilaiPkl($student, $class, $year, 85);
+
+        $this->actingAs($admin)
+            ->post(route('admin.sertifikat-pkl.pengaturan.update'), [
+                'kelas_id' => $class->id,
+                'nomor_awal' => '015',
+                'tempat_terbit' => 'Kesugihan',
+                'tanggal_terbit' => '2026-12-20',
+            ])
+            ->assertRedirect(route('admin.sertifikat-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHas('success', 'Pengaturan sertifikat PKL berhasil disimpan.');
+
+        $this->assertDatabaseHas('sertifikat_pkl_settings', [
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nomor_awal' => '015',
+            'tempat_terbit' => 'Kesugihan',
+        ]);
+        $this->assertSame(85, $record->refresh()->tp1_skor);
+    }
+
+    public function test_admin_cannot_submit_pkl_scores_as_a_kaprog(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->post(route('guru.nilai-pkl.store'), [])
+            ->assertForbidden();
+    }
+
     public function test_bulk_print_keeps_the_alphabetical_certificate_number_order(): void
     {
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();

@@ -40,16 +40,43 @@ class RaporPklController extends Controller
 
     public function index(Request $request): Response
     {
+        return $this->renderIndex($request);
+    }
+
+    public function adminIndex(Request $request): Response
+    {
+        return $this->renderIndex($request, true);
+    }
+
+    private function renderIndex(Request $request, bool $isAdmin = false): Response
+    {
         $guru = $request->user()->guru;
-        abort_unless($guru, 403);
+        abort_unless($isAdmin || $guru, 403);
         $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
         $classes = $activeYear?->semester === 'ganjil'
-            ? $guru->kelasWalian()
-                ->where('tahun_ajaran_id', $activeYear->id)
-                ->where('tingkat', 12)
-                ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
-                ->orderBy('nama_kelas')
-                ->get(['id', 'nama_kelas', 'tingkat', 'tahun_ajaran_id', 'konsentrasi_keahlian_id'])
+            ? ($isAdmin
+                ? Kelas::query()
+                    ->where('tahun_ajaran_id', $activeYear->id)
+                    ->where('tingkat', 12)
+                    ->with([
+                        'waliKelas:id,nama_lengkap,nip',
+                        'konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl',
+                    ])
+                    ->orderBy('nama_kelas')
+                    ->get([
+                        'id',
+                        'nama_kelas',
+                        'tingkat',
+                        'tahun_ajaran_id',
+                        'wali_kelas_id',
+                        'konsentrasi_keahlian_id',
+                    ])
+                : $guru->kelasWalian()
+                    ->where('tahun_ajaran_id', $activeYear->id)
+                    ->where('tingkat', 12)
+                    ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
+                    ->orderBy('nama_kelas')
+                    ->get(['id', 'nama_kelas', 'tingkat', 'tahun_ajaran_id', 'konsentrasi_keahlian_id']))
             : collect();
         $filters = $request->validate([
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
@@ -143,7 +170,9 @@ class RaporPklController extends Controller
                 'nama_tahun' => $activeYear->nama_tahun,
                 'semester' => $activeYear->semester,
             ] : null,
-            'namaWaliKelas' => $guru->nama_lengkap,
+            'namaWaliKelas' => $selectedClass?->waliKelas?->nama_lengkap ?? $guru?->nama_lengkap,
+            'canEdit' => ! $isAdmin,
+            'isAdmin' => $isAdmin,
         ]);
     }
 
@@ -213,6 +242,21 @@ class RaporPklController extends Controller
         return $this->printReports($kelas, $siswa);
     }
 
+    public function adminPrintClass(Request $request, Kelas $kelas): Response
+    {
+        $this->assertAdminClass($request->user(), $kelas);
+
+        return $this->printReports($kelas);
+    }
+
+    public function adminPrintStudent(Request $request, Kelas $kelas, Siswa $siswa): Response
+    {
+        $this->assertAdminClass($request->user(), $kelas);
+        abort_unless($siswa->kelas_id === $kelas->id && $siswa->status_siswa === 'aktif', 404);
+
+        return $this->printReports($kelas, $siswa);
+    }
+
     private function activeGanjilYear(): TahunAjaran
     {
         $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
@@ -243,6 +287,17 @@ class RaporPklController extends Controller
                 && $user->role === 'guru'
                 && $user->guru
                 && $user->guru->kelasWalian()->whereKey($kelas->id)->exists(),
+            404,
+        );
+    }
+
+    private function assertAdminClass(User $user, Kelas $kelas): void
+    {
+        $activeYear = $this->activeGanjilYear();
+        abort_unless(
+            $user->role === 'admin'
+                && $kelas->tahun_ajaran_id === $activeYear->id
+                && $kelas->tingkat === 12,
             404,
         );
     }

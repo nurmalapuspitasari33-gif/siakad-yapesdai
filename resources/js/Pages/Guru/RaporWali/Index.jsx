@@ -3,6 +3,7 @@ import ClassLedgerPrintDocument from '@/Components/ClassLedgerPrintDocument';
 import ReportStudentList from '@/Components/ReportStudentList';
 import StudentReportDocument from '@/Components/StudentReportDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -120,6 +121,8 @@ export default function GuruRaporWaliIndex({
     raporPklAvailable = false,
     namaWaliKelas = null,
     waliNiky = null,
+    canEdit = true,
+    isAdmin = false,
     waliKelasName = '',
     tahunAjaran = null,
     tahunAjaranAktif = null,
@@ -216,7 +219,7 @@ export default function GuruRaporWaliIndex({
     }, [printTarget, isLedgerPrinting, ledgerOrientation]);
 
     const changeClass = (event) => {
-        router.get(route('guru.rapor-wali.index'), { kelas_id: event.target.value }, {
+        router.get(route(isAdmin ? 'admin.rapor-wali.index' : 'guru.rapor-wali.index'), { kelas_id: event.target.value }, {
             preserveScroll: true,
             replace: true,
         });
@@ -298,16 +301,20 @@ export default function GuruRaporWaliIndex({
 
     return (
         <DashboardLayout
-            title="Rapor Kelas Wali"
-            subtitle="Kelola catatan rapor, pantau nilai akhir dan capaian, serta cetak dokumen siswa."
-            roleLabel="Wali Kelas"
-            navigation={roleNavigationItems('guru', 'rapor-wali', {
-                isWaliKelas: kelasOptions.length > 0,
-                hasPklClass: raporPklAvailable,
-                waliKelasName,
-            })}
+            title={isAdmin ? 'Cetak Rapor Kelas' : 'Rapor Kelas Wali'}
+            subtitle={isAdmin
+                ? 'Tinjau dan cetak rapor umum atau leger kelas tanpa mengubah data wali kelas.'
+                : 'Kelola catatan rapor, pantau nilai akhir dan capaian, serta cetak dokumen siswa.'}
+            roleLabel={isAdmin ? 'Administrator' : 'Wali Kelas'}
+            navigation={isAdmin
+                ? AdminNavigationItems('rapor-wali')
+                : roleNavigationItems('guru', 'rapor-wali', {
+                    isWaliKelas: kelasOptions.length > 0,
+                    hasPklClass: raporPklAvailable,
+                    waliKelasName,
+                })}
         >
-            <Head title="Rapor Kelas Wali" />
+            <Head title={isAdmin ? 'Cetak Rapor Kelas' : 'Rapor Kelas Wali'} />
 
             <div className="flex flex-col gap-5 print:hidden">
                 <ReportStudentList
@@ -316,7 +323,7 @@ export default function GuruRaporWaliIndex({
                     classOptions={kelasOptions}
                     selectedClassId={selectedKelasId}
                     onClassChange={changeClass}
-                    classLabel="Pilih kelas wali"
+                    classLabel={isAdmin ? 'Pilih kelas' : 'Pilih kelas wali'}
                     summary={`${tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'} · Wali kelas: ${
                         namaWaliKelas ?? '—'
                     }${waliNiky ? ` · NIKY ${waliNiky}` : ''}`}
@@ -341,7 +348,7 @@ export default function GuruRaporWaliIndex({
                         },
                     ]}
                     extraActionHref={raporPklAvailable
-                        ? route('walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })
+                        ? route(isAdmin ? 'admin.rapor-pkl.index' : 'walikelas.rapor-pkl.index', { kelas_id: selectedKelasId })
                         : null}
                     extraActionLabel="Cetak Rapor PKL"
                     onPrintStudent={(student) => setPrint('semester', [student])}
@@ -349,6 +356,7 @@ export default function GuruRaporWaliIndex({
 
                 {kelas ? (
                     <>
+                        {canEdit && (
                         <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:grid-cols-3" role="tablist" aria-label="Rapor kelas wali">
                             {[
                                 ['monitoring', 'Monitoring Nilai Mapel'],
@@ -371,6 +379,7 @@ export default function GuruRaporWaliIndex({
                                 </button>
                             ))}
                         </nav>
+                        )}
 
                         {activeTab === 'monitoring' && (
                         <>
@@ -480,7 +489,7 @@ export default function GuruRaporWaliIndex({
                         </>
                         )}
 
-                        {activeTab !== 'monitoring' && (
+                        {canEdit && activeTab !== 'monitoring' && (
                     <form onSubmit={saveNotes} className="flex flex-col gap-5">
                         {activeTab !== 'cetak' && (
                         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -831,7 +840,11 @@ export default function GuruRaporWaliIndex({
                     </>
                 ) : (
                     <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center shadow-sm">
-                        <p className="text-sm text-slate-500">Belum ada kelas yang ditetapkan sebagai kelas wali pada tahun ajaran aktif.</p>
+                        <p className="text-sm text-slate-500">
+                            {isAdmin
+                                ? 'Belum ada kelas pada tahun ajaran aktif.'
+                                : 'Belum ada kelas yang ditetapkan sebagai kelas wali pada tahun ajaran aktif.'}
+                        </p>
                     </section>
                 )}
             </div>

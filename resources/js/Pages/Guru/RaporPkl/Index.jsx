@@ -1,4 +1,5 @@
 import InputError from '@/Components/InputError';
+import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import PklLegerTableHeader, { getPklLegerTableWidth } from '@/Components/PklLegerTableHeader';
 import ReportStudentList from '@/Components/ReportStudentList';
@@ -23,6 +24,8 @@ export default function RaporPklIndex({
     tahunAjaran = null,
     tujuanPembelajaran = [],
     namaWaliKelas = '',
+    canEdit = true,
+    isAdmin = false,
 }) {
     const form = useForm({
         kelas_id: selectedKelasId,
@@ -38,7 +41,7 @@ export default function RaporPklIndex({
     }, [siswas, selectedKelasId]);
 
     const changeClass = (event) => {
-        router.get(route('walikelas.rapor-pkl.index'), { kelas_id: event.target.value }, {
+        router.get(route(isAdmin ? 'admin.rapor-pkl.index' : 'walikelas.rapor-pkl.index'), { kelas_id: event.target.value }, {
             preserveScroll: true,
         });
     };
@@ -79,16 +82,20 @@ export default function RaporPklIndex({
 
     return (
         <DashboardLayout
-            title="Rapor PKL"
-            subtitle="Tinjau data PKL, isi catatan wali kelas, dan cetak rapor."
-            roleLabel="Wali Kelas XII"
-            navigation={roleNavigationItems('guru', 'rapor-pkl', {
-                isWaliKelas: true,
-                hasPklClass: true,
-                waliKelasName: namaWaliKelas,
-            })}
+            title={isAdmin ? 'Cetak Rapor PKL' : 'Rapor PKL'}
+            subtitle={isAdmin
+                ? 'Tinjau dan cetak rapor PKL siswa kelas XII tanpa mengubah catatan wali kelas.'
+                : 'Tinjau data PKL, isi catatan wali kelas, dan cetak rapor.'}
+            roleLabel={isAdmin ? 'Administrator' : 'Wali Kelas XII'}
+            navigation={isAdmin
+                ? AdminNavigationItems('rapor-pkl')
+                : roleNavigationItems('guru', 'rapor-pkl', {
+                    isWaliKelas: true,
+                    hasPklClass: true,
+                    waliKelasName: namaWaliKelas,
+                })}
         >
-            <Head title="Rapor PKL" />
+            <Head title={isAdmin ? 'Cetak Rapor PKL' : 'Rapor PKL'} />
 
             <div className="flex flex-col gap-5">
                 <ReportStudentList
@@ -107,11 +114,18 @@ export default function RaporPklIndex({
                             : 'Rapor PKL hanya tersedia saat tahun ajaran aktif berada pada Semester Ganjil.'
                     }`}
                     classPrintLabel="Cetak Semua Rapor PKL"
-                    classPrintHref={kelas ? route('walikelas.rapor-pkl.kelas.cetak', kelas.id) : null}
+                    classPrintHref={kelas
+                        ? route(isAdmin ? 'admin.rapor-pkl.kelas.cetak' : 'walikelas.rapor-pkl.kelas.cetak', kelas.id)
+                        : null}
                     getStudentPrintHref={(student) => kelas
-                        ? route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: student.id })
+                        ? route(isAdmin ? 'admin.rapor-pkl.siswa.cetak' : 'walikelas.rapor-pkl.siswa.cetak', {
+                            kelas: kelas.id,
+                            siswa: student.id,
+                        })
                         : null}
                 />
+                {canEdit && (
+                <>
                 <InputError message={form.errors.kelas_id} />
 
                 {kelas ? (
@@ -159,7 +173,10 @@ export default function RaporPklIndex({
                                                     <td className="sticky z-10 border-r border-b border-slate-300 bg-white px-1 py-0 whitespace-nowrap" style={{ left: '40px' }}>
                                                         <div>{siswa.nama_lengkap}</div>
                                                         <Link
-                                                            href={route('walikelas.rapor-pkl.siswa.cetak', { kelas: kelas.id, siswa: siswa.id })}
+                                                            href={route(isAdmin ? 'admin.rapor-pkl.siswa.cetak' : 'walikelas.rapor-pkl.siswa.cetak', {
+                                                                kelas: kelas.id,
+                                                                siswa: siswa.id,
+                                                            })}
                                                             target="_blank"
                                                             className="text-[10px] font-semibold text-brand-blue underline"
                                                         >
@@ -222,6 +239,8 @@ export default function RaporPklIndex({
                             Periksa tahun ajaran aktif, tingkat kelas, dan penugasan wali kelas. Nilai serta ketidakhadiran PKL hanya dapat diubah oleh Kaprog.
                         </p>
                     </section>
+                )}
+                </>
                 )}
             </div>
         </DashboardLayout>

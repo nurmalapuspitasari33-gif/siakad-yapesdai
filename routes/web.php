@@ -155,6 +155,33 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::get('rapor-pesantren/{kelas}/{siswa}/cetak', [RaporPesantrenController::class, 'adminPrintStudent'])
             ->name('rapor-pesantren.siswa.cetak');
 
+        Route::get('rapor-wali', [RaporWaliController::class, 'adminIndex'])
+            ->middleware('role:admin')
+            ->name('rapor-wali.index');
+        Route::get('rapor-pkl', [RaporPklController::class, 'adminIndex'])
+            ->middleware('role:admin')
+            ->name('rapor-pkl.index');
+        Route::get('rapor-pkl/{kelas}/cetak', [RaporPklController::class, 'adminPrintClass'])
+            ->middleware('role:admin')
+            ->name('rapor-pkl.kelas.cetak');
+        Route::get('rapor-pkl/{kelas}/{siswa}/cetak', [RaporPklController::class, 'adminPrintStudent'])
+            ->middleware('role:admin')
+            ->name('rapor-pkl.siswa.cetak');
+        Route::get('sertifikat-pkl', [SertifikatPklController::class, 'adminIndex'])
+            ->middleware('role:admin')
+            ->name('sertifikat-pkl.index');
+        Route::post('sertifikat-pkl/pengaturan', [SertifikatPklController::class, 'adminUpdateSettings'])
+            ->middleware('role:admin')
+            ->name('sertifikat-pkl.pengaturan.update');
+        Route::get('sertifikat-pkl/asset/{kelasId}/{asset}', [SertifikatPklController::class, 'adminAsset'])
+            ->whereNumber('kelasId')
+            ->whereIn('asset', ['depan', 'belakang', 'font'])
+            ->middleware('role:admin')
+            ->name('sertifikat-pkl.asset');
+        Route::get('sertifikat-pkl/cetak', [SertifikatPklController::class, 'adminPrint'])
+            ->middleware('role:admin')
+            ->name('sertifikat-pkl.cetak');
+
         Route::get('tugas-mengajar/template', [AdminTugasMengajarController::class, 'template'])
             ->name('tugas-mengajar.template');
         Route::post('tugas-mengajar/import', [AdminTugasMengajarController::class, 'import'])

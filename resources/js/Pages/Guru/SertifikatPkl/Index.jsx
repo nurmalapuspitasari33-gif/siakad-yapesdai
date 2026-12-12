@@ -1,4 +1,5 @@
 import InputError from '@/Components/InputError';
+import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, Link, router, useForm } from '@inertiajs/react';
@@ -18,6 +19,7 @@ export default function SertifikatPklIndex({
     summary = { jumlah_siswa: 0, siap_cetak: 0 },
     settings = {},
     tahunAjaran = null,
+    isAdmin = false,
 }) {
     const [uploadKey, setUploadKey] = useState(0);
     const form = useForm({
@@ -75,14 +77,14 @@ export default function SertifikatPklIndex({
     }, [selectedKelasId, settings]);
 
     const changeClass = (event) => {
-        router.get(route('guru.sertifikat-pkl.index'), { kelas_id: event.target.value }, {
+        router.get(route(isAdmin ? 'admin.sertifikat-pkl.index' : 'guru.sertifikat-pkl.index'), { kelas_id: event.target.value }, {
             preserveScroll: true,
         });
     };
 
     const saveSettings = (event) => {
         event.preventDefault();
-        form.post(route('guru.sertifikat-pkl.pengaturan.update'), {
+        form.post(route(isAdmin ? 'admin.sertifikat-pkl.pengaturan.update' : 'guru.sertifikat-pkl.pengaturan.update'), {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => setUploadKey((currentKey) => currentKey + 1),
@@ -90,15 +92,22 @@ export default function SertifikatPklIndex({
     };
 
     const printAllUrl = kelas
-        ? route('guru.sertifikat-pkl.cetak', { kelas_id: kelas.id, semua: true })
+        ? route(isAdmin ? 'admin.sertifikat-pkl.cetak' : 'guru.sertifikat-pkl.cetak', {
+            kelas_id: kelas.id,
+            semua: true,
+        })
         : '#';
 
     return (
         <DashboardLayout
             title="Sertifikat PKL"
-            subtitle="Kelola nomor dan latar, lalu cetak sertifikat depan-belakang siswa kelas XII."
-            roleLabel="Kepala Konsentrasi Keahlian"
-            navigation={roleNavigationItems('guru', 'sertifikat-pkl', { isKaprogPkl: true })}
+            subtitle={isAdmin
+                ? 'Tinjau hasil nilai dari Kaprog, atur nomor dan latar sertifikat, lalu cetak sertifikat kelas XII.'
+                : 'Kelola nomor dan latar, lalu cetak sertifikat depan-belakang siswa kelas XII.'}
+            roleLabel={isAdmin ? 'Administrator' : 'Kepala Konsentrasi Keahlian'}
+            navigation={isAdmin
+                ? AdminNavigationItems('sertifikat-pkl')
+                : roleNavigationItems('guru', 'sertifikat-pkl', { isKaprogPkl: true })}
         >
             <Head title="Sertifikat PKL" />
 
@@ -303,7 +312,7 @@ export default function SertifikatPklIndex({
                                         <td className="px-4 py-3 text-right">
                                             {student.siap_cetak ? (
                                                 <Link
-                                                    href={route('guru.sertifikat-pkl.cetak', {
+                                                    href={route(isAdmin ? 'admin.sertifikat-pkl.cetak' : 'guru.sertifikat-pkl.cetak', {
                                                         kelas_id: kelas.id,
                                                         siswa_id: student.id,
                                                     })}
