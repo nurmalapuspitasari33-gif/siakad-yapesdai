@@ -14,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -117,6 +118,82 @@ class TugasMengajarControllerTest extends TestCase
             ]);
 
         $this->assertDatabaseCount('tugas_mengajars', 0);
+    }
+
+    public function test_copying_assignments_to_genap_preserves_existing_assignments_and_ganjil_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createAssignmentData();
+        $sourceAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasGanjil->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        $mapelTambahan = MataPelajaran::create([
+            'kode_mapel' => 'BIN-001',
+            'nama_mapel' => 'Bahasa Indonesia',
+        ]);
+        TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasGanjil->id,
+            'mapel_id' => $mapelTambahan->id,
+            'jp_per_minggu' => 3,
+        ]);
+
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $kelasGenap = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'nama_kelas' => $kelasGanjil->nama_kelas,
+            'tingkat' => $kelasGanjil->tingkat,
+        ]);
+        $existingTargetAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasGenap->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.copy-semester'), [
+                'tahun_ajaran_ganjil_id' => $tahunAjaranGanjil->id,
+                'tahun_ajaran_genap_id' => $tahunAjaranGenap->id,
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'id' => $sourceAssignment->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'jp_per_minggu' => 4,
+        ]);
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'id' => $existingTargetAssignment->id,
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'jp_per_minggu' => 1,
+        ]);
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelasGenap->id,
+            'mapel_id' => $mapelTambahan->id,
+            'jp_per_minggu' => 3,
+        ]);
     }
 
     public function test_general_teaching_assignments_hide_pesantren_and_bk_subjects(): void
@@ -538,6 +615,36 @@ class TugasMengajarControllerTest extends TestCase
         $this->actingAs($guru)
             ->post(route('admin.tugas-mengajar.import'))
             ->assertForbidden();
+    }
+
+    #[DataProvider('curriculumAppointments')]
+    public function test_curriculum_appointments_can_manage_curriculum_without_admin_access(
+        string $appointment,
+        string $nip,
+    ): void {
+        $user = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $user->id,
+            'nip' => $nip,
+            'nama_lengkap' => 'Guru Kurikulum',
+            'jabatan_kurikulum' => $appointment,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('admin.guru.index'))
+            ->assertForbidden();
+    }
+
+    public static function curriculumAppointments(): array
+    {
+        return [
+            'waka kurikulum' => ['waka_kurikulum', '19870011'],
+            'asisten waka kurikulum' => ['asisten_waka_kurikulum', '19870012'],
+        ];
     }
 
     /**

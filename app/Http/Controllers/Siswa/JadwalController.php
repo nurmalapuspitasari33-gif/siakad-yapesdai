@@ -17,7 +17,7 @@ class JadwalController extends Controller
 
         $jadwals = $siswa?->status_siswa === 'aktif' && $siswa->kelas && $tahunAjaranAktif
             ? $siswa->kelas->jadwals()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
                 ->with(['mataPelajaran:id,nama_mapel', 'guru:id,nama_lengkap'])
                 ->orderByRaw("CASE hari WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
                 ->orderBy('jam_mulai')

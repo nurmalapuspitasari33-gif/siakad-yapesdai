@@ -179,6 +179,10 @@ class MataPelajaranControllerTest extends TestCase
         $this->actingAs($admin)
             ->put(route('admin.mapel.urutan-rapor.update', $concentration), [
                 'mapel_ids' => [$secondSubject->id, $firstSubject->id],
+                'mapel_kkm' => [
+                    $secondSubject->id => 82,
+                    $firstSubject->id => 78,
+                ],
             ])
             ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor'])
             ->assertSessionHas('success', 'Mata pelajaran rapor berhasil disimpan untuk konsentrasi keahlian.');
@@ -187,11 +191,13 @@ class MataPelajaranControllerTest extends TestCase
             'konsentrasi_keahlian_id' => $concentration->id,
             'mata_pelajaran_id' => $secondSubject->id,
             'urutan' => 1,
+            'kkm' => 82,
         ]);
         $this->assertDatabaseHas('konsentrasi_keahlian_mata_pelajaran', [
             'konsentrasi_keahlian_id' => $concentration->id,
             'mata_pelajaran_id' => $firstSubject->id,
             'urutan' => 2,
+            'kkm' => 78,
         ]);
 
         $this->get(route('admin.mapel.index', ['tab' => 'urutan-rapor']))
@@ -202,6 +208,10 @@ class MataPelajaranControllerTest extends TestCase
                 ->where('konsentrasiKeahlians.0.mata_pelajaran_ids', [
                     $secondSubject->id,
                     $firstSubject->id,
+                ])
+                ->where('konsentrasiKeahlians.0.mata_pelajaran_kkm', [
+                    $secondSubject->id => 82,
+                    $firstSubject->id => 78,
                 ])
                 ->where('konsentrasiKeahlians.1.mata_pelajaran_ids', [$firstSubject->id]));
     }
@@ -227,6 +237,10 @@ class MataPelajaranControllerTest extends TestCase
         $this->actingAs($admin)
             ->put(route('admin.mapel.urutan-rapor.program-kelas-x.update', $program), [
                 'mapel_ids' => [$secondSubject->id, $firstSubject->id],
+                'mapel_kkm' => [
+                    $secondSubject->id => 88,
+                    $firstSubject->id => 80,
+                ],
             ])
             ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor'])
             ->assertSessionHas('success', 'Mata pelajaran rapor kelas X berhasil disimpan untuk program keahlian.');
@@ -235,6 +249,7 @@ class MataPelajaranControllerTest extends TestCase
             'program_keahlian_id' => $program->id,
             'mata_pelajaran_id' => $secondSubject->id,
             'urutan' => 1,
+            'kkm' => 88,
         ]);
         $this->assertDatabaseHas('program_keahlian_mata_pelajaran_kelas_x', [
             'program_keahlian_id' => $program->id,
@@ -248,7 +263,70 @@ class MataPelajaranControllerTest extends TestCase
                 ->where('programKeahlians.0.mata_pelajaran_ids', [
                     $secondSubject->id,
                     $firstSubject->id,
+                ])
+                ->where('programKeahlians.0.mata_pelajaran_kkm', [
+                    $secondSubject->id => 88,
+                    $firstSubject->id => 80,
                 ]));
+    }
+
+    public function test_curriculum_role_can_manage_report_subjects_and_kkm_without_admin_access(): void
+    {
+        $user = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $user->id,
+            'nip' => '19870031',
+            'nama_lengkap' => 'Waka Kurikulum',
+            'jabatan_kurikulum' => 'waka_kurikulum',
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'RPL',
+            'nama_jurusan' => 'Rekayasa Perangkat Lunak',
+        ]);
+        $concentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'PPLG',
+            'nama_konsentrasi' => 'Pengembangan Perangkat Lunak dan Gim',
+        ]);
+        $subject = MataPelajaran::create([
+            'kode_mapel' => 'MAT-001',
+            'nama_mapel' => 'Matematika',
+            'kelompok_mapel' => 'umum',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.mapel.index', ['tab' => 'urutan-rapor']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('isKurikulumManager', true)
+                ->where('activeTab', 'urutan-rapor'));
+
+        $this->actingAs($user)
+            ->put(route('admin.mapel.urutan-rapor.update', $concentration), [
+                'mapel_ids' => [$subject->id],
+                'mapel_kkm' => [$subject->id => 85],
+            ])
+            ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor']);
+
+        $this->assertDatabaseHas('konsentrasi_keahlian_mata_pelajaran', [
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'mata_pelajaran_id' => $subject->id,
+            'kkm' => 85,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.guru.index'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('admin.kepesantrenan.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Kepesantrenan/Index')
+                ->where('isKurikulumManager', true));
+
+        $this->actingAs($user)
+            ->post(route('admin.kepesantrenan.penugasan.store'), [])
+            ->assertForbidden();
     }
 
     public function test_admin_cannot_save_duplicate_subjects_in_a_concentration_report_order(): void

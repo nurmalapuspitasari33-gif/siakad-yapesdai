@@ -109,7 +109,9 @@ class PresensiController extends Controller
             $guru
                 && $tahunAjaranAktif
                 && $jadwal->guru_id === $guru->id
-                && $jadwal->tahun_ajaran_id === $tahunAjaranAktif->id,
+                && $jadwal->tahun_ajaran_id === $tahunAjaranAktif->id
+                && $jadwal->semester === $tahunAjaranAktif->semester
+                && $jadwal->status === 'published',
             404,
         );
 

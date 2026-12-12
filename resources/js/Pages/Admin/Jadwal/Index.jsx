@@ -7,7 +7,7 @@ import {
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const days = [
     { value: 'senin', label: 'Senin' },
@@ -119,6 +119,7 @@ export default function JadwalIndex({
     tugasMengajarOptions,
     pesantrenAssignmentOptions,
     tahunAjaranAktif,
+    tahunAjaranOptions = [],
     filters,
     jamKeOptions,
     canGenerateSchedule,
@@ -139,13 +140,28 @@ export default function JadwalIndex({
         ruang: '',
         hari: 'senin',
         jam_ke_mulai: '1',
+        tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+        semester: tahunAjaranAktif?.semester ?? '',
     });
-    const generateForm = useForm({});
+    const generateForm = useForm({
+        tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+        semester: tahunAjaranAktif?.semester ?? '',
+    });
     const filterForm = useForm({
+        tahun_ajaran_id: filters.tahun_ajaran_id ?? '',
+        semester: filters.semester ?? '',
         kelas_id: filters.kelas_id ?? '',
         hari: filters.hari ?? '',
     });
     const deleteForm = useForm({});
+    const filterTerm = tahunAjaranOptions.find(
+        (term) => String(term.id) === String(filterForm.data.tahun_ajaran_id),
+    );
+    const selectedYearName = filterTerm?.nama_tahun ?? '';
+    const isTermFilterPending = String(filterForm.data.tahun_ajaran_id)
+        !== String(tahunAjaranAktif?.id ?? '')
+        || filterForm.data.semester !== (tahunAjaranAktif?.semester ?? '');
+    const yearOptions = [...new Set(tahunAjaranOptions.map((term) => term.nama_tahun))];
     const assignmentOptions = [
         ...tugasMengajarOptions.map((assignment) => ({ ...assignment, type: 'umum' })),
         ...pesantrenAssignmentOptions.map((assignment) => ({ ...assignment, type: 'pesantren' })),
@@ -188,6 +204,28 @@ export default function JadwalIndex({
             : Number(editingJadwal.tugas_mengajar_id) === Number(assignment.id)
     );
 
+    useEffect(() => {
+        filterForm.setData({
+            tahun_ajaran_id: filters.tahun_ajaran_id ?? '',
+            semester: filters.semester ?? '',
+            kelas_id: filters.kelas_id ?? '',
+            hari: filters.hari ?? '',
+        });
+        form.setData('tahun_ajaran_id', tahunAjaranAktif?.id ?? '');
+        form.setData('semester', tahunAjaranAktif?.semester ?? '');
+        generateForm.setData({
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
+        });
+    }, [
+        filters.tahun_ajaran_id,
+        filters.semester,
+        filters.kelas_id,
+        filters.hari,
+        tahunAjaranAktif?.id,
+        tahunAjaranAktif?.semester,
+    ]);
+
     const closeForm = () => {
         setIsFormOpen(false);
         setEditingJadwal(null);
@@ -204,6 +242,8 @@ export default function JadwalIndex({
             ruang: '',
             hari: 'senin',
             jam_ke_mulai: '1',
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -222,6 +262,8 @@ export default function JadwalIndex({
             ruang: jadwal.ruang ?? '',
             hari: jadwal.hari,
             jam_ke_mulai: String(findPeriodForStartTime(jadwal.jam_mulai, jamKeOptions)),
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -282,7 +324,11 @@ export default function JadwalIndex({
 
         setImportError('');
         setIsImporting(true);
-        router.post(route('admin.jadwal.import'), { file }, {
+        router.post(route('admin.jadwal.import'), {
+            file,
+            tahun_ajaran_id: tahunAjaranAktif?.id,
+            semester: tahunAjaranAktif?.semester,
+        }, {
             forceFormData: true,
             preserveScroll: true,
             onError: (errors) => setImportError(errors.file ?? ''),
@@ -300,7 +346,12 @@ export default function JadwalIndex({
     };
 
     const clearFilter = () => {
-        filterForm.setData({ kelas_id: '', hari: '' });
+        filterForm.setData({
+            tahun_ajaran_id: '',
+            semester: '',
+            kelas_id: '',
+            hari: '',
+        });
         router.get(route('admin.jadwal.index'), {}, {
             preserveState: true,
             preserveScroll: true,
@@ -314,8 +365,46 @@ export default function JadwalIndex({
         }
 
         deleteForm.delete(route('admin.jadwal.destroy', deletingJadwal.id), {
+            data: {
+                tahun_ajaran_id: tahunAjaranAktif?.id,
+                semester: tahunAjaranAktif?.semester,
+            },
             preserveScroll: true,
             onSuccess: () => setDeletingJadwal(null),
+        });
+    };
+
+    const changeYear = (yearName) => {
+        const matchingTerm = tahunAjaranOptions.find(
+            (term) => term.nama_tahun === yearName && term.semester === filterForm.data.semester,
+        ) ?? tahunAjaranOptions.find((term) => term.nama_tahun === yearName);
+        filterForm.setData({
+            ...filterForm.data,
+            tahun_ajaran_id: matchingTerm?.id ?? '',
+            semester: matchingTerm?.semester ?? filterForm.data.semester,
+        });
+    };
+
+    const changeSemester = (semester) => {
+        const matchingTerm = tahunAjaranOptions.find(
+            (term) => term.nama_tahun === selectedYearName && term.semester === semester,
+        );
+        filterForm.setData({
+            ...filterForm.data,
+            tahun_ajaran_id: matchingTerm?.id ?? '',
+            semester,
+        });
+    };
+
+    const publishSelectedTerm = () => {
+        if (!tahunAjaranAktif || !window.confirm(
+            `Terbitkan jadwal ${tahunAjaranAktif.nama_tahun} Semester ${tahunAjaranAktif.semester} dan aktifkan semester ini?`,
+        )) {
+            return;
+        }
+
+        router.patch(route('admin.jadwal.publish', tahunAjaranAktif.id), {}, {
+            preserveScroll: true,
         });
     };
 
@@ -334,9 +423,9 @@ export default function JadwalIndex({
                         <div>
                             <h2 className="font-bold text-slate-900">Daftar jadwal</h2>
                             <p className="mt-1 text-sm text-slate-500">
-                                {tahunAjaranAktif
-                                    ? `Tahun ajaran ${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}`
-                                    : 'Belum ada tahun ajaran aktif'}
+                                        {tahunAjaranAktif
+                                            ? `Tahun ajaran ${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}${tahunAjaranAktif.is_aktif ? ' · Aktif' : ' · Draft/nonaktif'}`
+                                            : 'Pilih tahun ajaran dan semester'}
                             </p>
                         </div>
                         <div className="flex flex-col gap-2 sm:flex-row">
@@ -356,13 +445,16 @@ export default function JadwalIndex({
                             <button
                                 type="button"
                                 onClick={() => importInput.current?.click()}
-                                disabled={!tahunAjaranAktif || isImporting}
+                                disabled={!tahunAjaranAktif || isImporting || isTermFilterPending}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {isImporting ? 'Mengimpor...' : 'Impor Excel'}
                             </button>
                             <a
-                                href={route('admin.jadwal.cetak')}
+                                href={route('admin.jadwal.cetak', {
+                                    tahun_ajaran_id: tahunAjaranAktif?.id,
+                                    semester: tahunAjaranAktif?.semester,
+                                })}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
@@ -383,7 +475,7 @@ export default function JadwalIndex({
                             <button
                                 type="button"
                                 onClick={() => setIsGenerateOpen(true)}
-                                disabled={!canGenerateSchedule}
+                                disabled={!canGenerateSchedule || isTermFilterPending}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Generate Otomatis
@@ -391,7 +483,7 @@ export default function JadwalIndex({
                             <button
                                 type="button"
                                 onClick={openCreateForm}
-                                disabled={!canCreate}
+                                disabled={!canCreate || isTermFilterPending}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <span className="text-lg leading-none" aria-hidden="true">+</span>
@@ -429,8 +521,63 @@ export default function JadwalIndex({
                             Generator hanya tersedia sebelum ada jadwal tersimpan agar jadwal semester berjalan tetap aman.
                         </p>
                     )}
+                    {tahunAjaranAktif && !tahunAjaranAktif.is_aktif && hasExistingSchedules && (
+                        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm text-amber-900">
+                                Jadwal semester nonaktif belum digunakan dalam tampilan operasional guru.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={publishSelectedTerm}
+                                disabled={isTermFilterPending}
+                                className="min-h-10 rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Terbitkan / Aktifkan Semester
+                            </button>
+                        </div>
+                    )}
 
                     <form onSubmit={submitFilter} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div className="flex-1 sm:max-w-xs">
+                            <label htmlFor="filter-jadwal-year" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                Tahun Ajaran
+                            </label>
+                            <select
+                                id="filter-jadwal-year"
+                                value={selectedYearName}
+                                onChange={(event) => changeYear(event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            >
+                                <option value="">Pilih tahun ajaran</option>
+                                {yearOptions.map((year) => (
+                                    <option key={year} value={year}>{year}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="flex-1 sm:max-w-xs">
+                            <label htmlFor="filter-jadwal-semester" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                Semester
+                            </label>
+                            <select
+                                id="filter-jadwal-semester"
+                                value={filterForm.data.semester}
+                                onChange={(event) => changeSemester(event.target.value)}
+                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            >
+                                <option value="">Pilih semester</option>
+                                {['ganjil', 'genap'].map((semester) => (
+                                    <option
+                                        key={semester}
+                                        value={semester}
+                                        disabled={!tahunAjaranOptions.some(
+                                            (term) => term.nama_tahun === selectedYearName && term.semester === semester,
+                                        )}
+                                    >
+                                        {semester === 'ganjil' ? 'Ganjil' : 'Genap'}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                         <div className="flex-1 sm:max-w-xs">
                             <label htmlFor="filter-jadwal-kelas" className="mb-1.5 block text-sm font-semibold text-slate-700">
                                 Kelas
@@ -471,7 +618,7 @@ export default function JadwalIndex({
                             >
                                 Terapkan
                             </button>
-                            {(filters.kelas_id || filters.hari) && (
+                            {(filters.tahun_ajaran_id || filters.kelas_id || filters.hari) && (
                                 <button
                                     type="button"
                                     onClick={clearFilter}
@@ -511,6 +658,13 @@ export default function JadwalIndex({
                                 <tr key={jadwal.id} className="hover:bg-slate-50/70">
                                     <td className="whitespace-nowrap px-5 py-4 sm:px-7">
                                         <p className="text-sm font-semibold capitalize text-slate-800">{jadwal.hari}</p>
+                                        <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                            jadwal.status === 'draft'
+                                                ? 'bg-amber-100 text-amber-800'
+                                                : 'bg-emerald-100 text-emerald-800'
+                                        }`}>
+                                            {jadwal.status === 'draft' ? 'Draft' : 'Terbit'}
+                                        </span>
                                         <p className="mt-1 text-xs font-semibold text-slate-700">
                                             {getPeriodRange(jadwal.jam_mulai, jadwal.jumlah_jp, jadwal.hari, jamKeOptions)
                                                 || 'Jam lama / nonbaku'}
@@ -562,7 +716,7 @@ export default function JadwalIndex({
             <AdminResourceModal
                 show={isGenerateOpen}
                 title="Generate Jadwal Otomatis"
-                description="Generator menyusun seluruh JP target untuk tahun ajaran aktif tanpa mengubah jadwal yang sudah tersimpan."
+                description="Generator menyusun seluruh JP target untuk tahun ajaran dan semester yang dipilih tanpa mengubah jadwal yang sudah tersimpan."
                 processing={generateForm.processing}
                 submitLabel="Generate Jadwal"
                 onClose={() => setIsGenerateOpen(false)}
@@ -571,6 +725,9 @@ export default function JadwalIndex({
                 <div className="space-y-3 rounded-xl bg-indigo-50 px-4 py-4 text-sm leading-6 text-indigo-900">
                     <p>
                         Generator mengatur jadwal Senin–Sabtu, maksimal 9 jam ke- per hari dan 5 jam ke- pada Jumat. Jam istirahat 09.40–10.00 serta 12.00–12.30 tidak dihitung sebagai JP.
+                    </p>
+                    <p>
+                        Semester aktif disimpan sebagai jadwal terbit. Semester yang belum aktif disimpan sebagai draft sampai diterbitkan.
                     </p>
                     <p>
                         Target JP setiap penugasan akan disebar dengan blok maksimal 3 jam ke- berurutan. Bentrok guru maupun kelas dihindari. Jika semua JP tidak dapat ditempatkan, generator tidak menyimpan jadwal parsial.

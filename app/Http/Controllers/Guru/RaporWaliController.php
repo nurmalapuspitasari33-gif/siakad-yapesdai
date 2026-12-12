@@ -54,7 +54,7 @@ class RaporWaliController extends Controller
         }
         $jadwals = $selectedKelasId && $tahunAjaranAktif
             ? Jadwal::query()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
                 ->where('kelas_id', $selectedKelasId)
                 ->with([
                     'mataPelajaran:id,kode_mapel,nama_mapel,kelompok_mapel',
@@ -81,6 +81,7 @@ class RaporWaliController extends Controller
                 'kode_mapel' => $mapel->kode_mapel,
                 'nama_mapel' => $mapel->nama_mapel,
                 'kelompok_mapel' => $mapel->kelompok_mapel,
+                'kkm' => (int) ($mapel->pivot?->kkm ?? 75),
                 'nama_guru' => $jadwals->firstWhere('mapel_id', $mapel->id)?->guru?->nama_lengkap,
             ]);
 
@@ -111,7 +112,7 @@ class RaporWaliController extends Controller
             ? PresensiKelas::query()
                 ->where('kelas_id', $selectedKelasId)
                 ->whereHas('jadwal', fn ($query) => $query
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+                    ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester))
                 ->select('siswa_id')
                 ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'S' THEN tanggal END) AS sakit")
                 ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'I' THEN tanggal END) AS izin")

@@ -29,7 +29,7 @@ class NilaiController extends Controller
         abort_unless($guru, 404);
         $kelasWalianAktif = $guru->kelasWalianAktif();
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
-        $assignments = $this->assignments($guru, $tahunAjaranAktif?->id);
+        $assignments = $this->assignments($guru, $tahunAjaranAktif);
         $classIds = $assignments->pluck('kelas_id')->unique()->values();
         $subjectIds = $assignments->pluck('mapel_id')->unique()->values();
         $studentCounts = $classIds->isNotEmpty()
@@ -58,7 +58,7 @@ class NilaiController extends Controller
                 ->get()
                 ->keyBy(fn (NilaiGuru $nilaiGuru): string => "{$nilaiGuru->kelas_id}:{$nilaiGuru->mapel_id}");
             $teacherCounts = Jadwal::query()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
                 ->whereIn('kelas_id', $classIds)
                 ->whereIn('mapel_id', $subjectIds)
                 ->select('kelas_id', 'mapel_id')
@@ -208,7 +208,7 @@ class NilaiController extends Controller
 
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
         $isAssigned = $tahunAjaranAktif && Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+            ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
             ->where('guru_id', $guru->id)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])
@@ -276,7 +276,7 @@ class NilaiController extends Controller
 
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
         $isAssigned = $tahunAjaranAktif && Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+            ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
             ->where('guru_id', $guru->id)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])
@@ -324,7 +324,7 @@ class NilaiController extends Controller
             ->get(['siswa_id', 'nilai_akhir'])
             ->keyBy('siswa_id');
         $assignedTeacherCount = Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+            ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])
             ->distinct()
@@ -393,14 +393,14 @@ class NilaiController extends Controller
     /**
      * @return Collection<int, Jadwal>
      */
-    private function assignments(Guru $guru, ?int $tahunAjaranId): Collection
+    private function assignments(Guru $guru, ?TahunAjaran $tahunAjaran): Collection
     {
-        if (! $tahunAjaranId) {
+        if (! $tahunAjaran) {
             return new Collection;
         }
 
         return Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranId)
+            ->publishedForSemester($tahunAjaran->id, $tahunAjaran->semester)
             ->where('guru_id', $guru->id)
             ->with([
                 'kelas:id,nama_kelas,program_keahlian_id,konsentrasi_keahlian_id',

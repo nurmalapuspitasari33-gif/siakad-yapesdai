@@ -321,13 +321,93 @@ class JadwalControllerTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.jadwal.generate'))
-            ->assertSessionHas('error', 'Jadwal tahun ajaran aktif sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
+            ->assertSessionHas('error', 'Jadwal pada tahun ajaran dan semester terpilih sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
 
         $this->assertDatabaseCount('jadwals', 1);
         $this->assertDatabaseHas('jadwals', [
             'tahun_ajaran_id' => $tahunAjaran->id,
             'jam_mulai' => '08:00',
             'jam_selesai' => '09:00',
+        ]);
+    }
+
+    public function test_inactive_semester_schedule_is_draft_until_published_and_activated(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createScheduleData();
+        $jadwalGanjil = $this->createJadwal(
+            $tahunAjaranGanjil,
+            $kelasGanjil,
+            $guru,
+            $mapel,
+            '08:00',
+            '08:40',
+        );
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $kelasGenap = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'nama_kelas' => $kelasGanjil->nama_kelas,
+            'tingkat' => $kelasGanjil->tingkat,
+        ]);
+        $this->createTugasMengajar($tahunAjaranGenap, $kelasGenap, $guru, $mapel, 2);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.generate'), [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ])
+            ->assertRedirect(route('admin.jadwal.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'status' => 'draft',
+        ]);
+        $this->assertDatabaseHas('jadwals', [
+            'id' => $jadwalGanjil->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'status' => 'published',
+        ]);
+        $this->assertSame(
+            0,
+            Jadwal::query()->publishedForSemester($tahunAjaranGenap->id, 'genap')->count(),
+        );
+
+        $this->actingAs($admin)
+            ->patch(route('admin.jadwal.publish', $tahunAjaranGenap))
+            ->assertRedirect(route('admin.jadwal.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('tahun_ajarans', [
+            'id' => $tahunAjaranGenap->id,
+            'is_aktif' => true,
+        ]);
+        $this->assertSame(
+            $tahunAjaranGenap->id,
+            (int) TahunAjaran::query()->where('is_aktif', true)->value('id'),
+        );
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'status' => 'published',
+        ]);
+        $this->assertSame(
+            1,
+            Jadwal::query()->publishedForSemester($tahunAjaranGenap->id, 'genap')->count(),
+        );
+        $this->assertDatabaseHas('jadwals', [
+            'id' => $jadwalGanjil->id,
+            'status' => 'published',
         ]);
     }
 
@@ -783,6 +863,62 @@ class JadwalControllerTest extends TestCase
         ]);
     }
 
+    public function test_schedule_import_keeps_an_inactive_semester_as_draft(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createScheduleData();
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $kelasGenap = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'nama_kelas' => $kelasGanjil->nama_kelas,
+            'tingkat' => $kelasGanjil->tingkat,
+        ]);
+        $guru->update(['kode_guru' => 'GR-01']);
+        $this->createTugasMengajar($tahunAjaranGenap, $kelasGenap, $guru, $mapel, 1);
+        $file = $this->scheduleUpload([
+            'Hari',
+            'Kelas',
+            'Kode Guru',
+            'Username Website',
+            'Mata Pelajaran',
+            'Mulai Jam Ke',
+            'Jumlah JP',
+            'Ruang',
+        ], [[
+            'Senin',
+            $kelasGenap->nama_kelas,
+            'GR-01',
+            '',
+            $mapel->nama_mapel,
+            '1',
+            '1',
+            'R-1',
+        ]]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.import'), [
+                'file' => $file,
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ])
+            ->assertRedirect(route('admin.jadwal.index', [
+                'tahun_ajaran_id' => $tahunAjaranGenap->id,
+                'semester' => 'genap',
+            ], absolute: false))
+            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'status' => 'draft',
+            'ruang' => 'R-1',
+        ]);
+    }
+
     public function test_schedule_import_matches_pesantren_assignments_and_is_idempotent(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -980,6 +1116,7 @@ class JadwalControllerTest extends TestCase
     ): Jadwal {
         return Jadwal::create([
             'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
             'kelas_id' => $kelas->id,
             'mapel_id' => $mapel->id,
             'guru_id' => $guru->id,
@@ -998,6 +1135,7 @@ class JadwalControllerTest extends TestCase
     ): TugasMengajar {
         return TugasMengajar::create([
             'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
             'kelas_id' => $kelas->id,
             'guru_id' => $guru->id,
             'mapel_id' => $mapel->id,

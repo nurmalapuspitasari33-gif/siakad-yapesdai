@@ -9,11 +9,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['tahun_ajaran_id', 'guru_id', 'kelas_id', 'mapel_id', 'jp_per_minggu'])]
+#[Fillable([
+    'tahun_ajaran_id',
+    'guru_id',
+    'kelas_id',
+    'mapel_id',
+    'jp_per_minggu',
+    'semester',
+    'status',
+])]
 class TugasMengajar extends Model
 {
     /** @use HasFactory<TugasMengajarFactory> */
     use HasFactory;
+
+    protected $attributes = [
+        'semester' => 'ganjil',
+        'status' => 'published',
+    ];
 
     protected function casts(): array
     {

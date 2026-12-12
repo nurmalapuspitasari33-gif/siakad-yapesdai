@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,17 +17,32 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'guru_id',
     'jumlah_jp',
     'ruang',
+    'semester',
+    'status',
     'hari',
     'jam_mulai',
     'jam_selesai',
 ])]
 class Jadwal extends Model
 {
+    protected $attributes = [
+        'semester' => 'ganjil',
+        'status' => 'published',
+    ];
+
     protected function casts(): array
     {
         return [
             'jumlah_jp' => 'integer',
         ];
+    }
+
+    public function scopePublishedForSemester(Builder $query, int $tahunAjaranId, string $semester): Builder
+    {
+        return $query
+            ->where('tahun_ajaran_id', $tahunAjaranId)
+            ->where('semester', $semester)
+            ->where('status', 'published');
     }
 
     public function tahunAjaran(): BelongsTo

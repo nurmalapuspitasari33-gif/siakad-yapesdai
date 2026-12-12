@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import Dropdown from '@/Components/Dropdown';
 import DashboardSidebar from '@/Components/DashboardSidebar';
 import formatDashboardUserName from '@/Components/formatDashboardUserName';
+import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 const SIDEBAR_PREFERENCE_KEY = 'siakad.dashboard.sidebar.collapsed';
@@ -79,8 +80,59 @@ function DashboardFrame({
         : roleLabel;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
+    const isKurikulumManager = user?.role === 'guru' && roleCapabilities.can_manage_kurikulum;
+    const isKurikulumAdminPage = route().current('admin.tugas-mengajar.*')
+        || route().current('admin.jadwal.*')
+        || route().current('admin.mapel.*')
+        || route().current('admin.kepesantrenan.*');
+    const curriculumActiveItem = route().current('admin.tugas-mengajar.*')
+        ? 'tugas-mengajar'
+        : route().current('admin.jadwal.*')
+            ? 'jadwal'
+            : 'susunan-mapel-rapor';
+    const managerNavigation = isKurikulumManager && isKurikulumAdminPage
+        ? [
+            ...roleNavigationItems('guru', curriculumActiveItem, {
+                isWaliKelas: roleCapabilities.is_wali_kelas,
+                waliKelasName: roleCapabilities.wali_kelas_name,
+                hasPklClass: roleCapabilities.has_rapor_pkl,
+            }),
+            {
+                id: 'tugas-mengajar',
+                label: 'Pembagian Tugas Guru (Pengampu)',
+                sectionTitle: 'Kurikulum & Jadwal',
+                href: route('admin.tugas-mengajar.index'),
+                isRoute: true,
+                active: route().current('admin.tugas-mengajar.*'),
+            },
+            {
+                id: 'jadwal',
+                label: 'Penyusunan & Generate Jadwal',
+                sectionTitle: 'Kurikulum & Jadwal',
+                href: route('admin.jadwal.index'),
+                isRoute: true,
+                active: route().current('admin.jadwal.*'),
+            },
+            {
+                id: 'susunan-mapel-rapor',
+                label: 'Susunan Mapel Rapor',
+                sectionTitle: 'Kurikulum & Jadwal',
+                href: route('admin.mapel.index', { tab: 'urutan-rapor' }),
+                isRoute: true,
+                active: route().current('admin.mapel.*'),
+            },
+            {
+                id: 'deskripsi-kokurikuler',
+                label: 'Deskripsi Kokurikuler',
+                sectionTitle: 'Kurikulum & Jadwal',
+                href: route('admin.mapel.index', { tab: 'kokurikuler' }),
+                isRoute: true,
+                active: route().current('admin.mapel.*'),
+            },
+        ]
+        : navigation;
     const additionalNavigationItems = [
-        ...(roleCapabilities.guru_bk && !navigation.some((item) => item.id === 'rekap-absensi')
+        ...(roleCapabilities.guru_bk && !managerNavigation.some((item) => item.id === 'rekap-absensi')
             ? [{
                 id: 'rekap-absensi',
                 label: 'Rekap Absensi Rapor',
@@ -90,7 +142,7 @@ function DashboardFrame({
                 active: route().current('bk.rekap-absensi.index'),
             }]
             : []),
-        ...(roleCapabilities.pembina_ekstra && !navigation.some((item) => item.id === 'input-nilai-ekstra')
+        ...(roleCapabilities.pembina_ekstra && !managerNavigation.some((item) => item.id === 'input-nilai-ekstra')
             ? [{
                 id: 'input-nilai-ekstra',
                 label: 'Input Nilai Ekstra',
@@ -101,7 +153,7 @@ function DashboardFrame({
             }]
             : []),
     ];
-    const navigationItems = [...navigation, ...additionalNavigationItems];
+    const navigationItems = [...managerNavigation, ...additionalNavigationItems];
     const insertNavigationItem = (item, anchors) => {
         if (navigationItems.some((navigationItem) => navigationItem.id === item.id)) {
             return;
@@ -209,7 +261,7 @@ function DashboardFrame({
         typeof window !== 'undefined'
         && window.localStorage.getItem(SIDEBAR_PREFERENCE_KEY) === 'true',
     );
-    const activePageLabel = title ?? navigation.find((item) => item.active)?.label ?? 'Dasbor';
+    const activePageLabel = title ?? managerNavigation.find((item) => item.active)?.label ?? 'Dasbor';
     const academicTerm = activeTahunAjaran?.label ?? 'Belum ditetapkan';
 
     useEffect(() => {
@@ -249,7 +301,7 @@ function DashboardFrame({
             <header className="sticky top-0 z-40 border-b border-slate-200 bg-white print:hidden">
                 <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                        {navigation.length > 0 && (
+                        {managerNavigation.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setIsNavigationOpen((open) => !open)}
@@ -263,7 +315,7 @@ function DashboardFrame({
                                 </svg>
                             </button>
                         )}
-                        {navigation.length > 0 && (
+                        {managerNavigation.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
@@ -355,7 +407,7 @@ function DashboardFrame({
             </header>
 
             <div className="flex w-full">
-                {navigation.length > 0 && (
+                {managerNavigation.length > 0 && (
                     <>
                         <button
                             type="button"

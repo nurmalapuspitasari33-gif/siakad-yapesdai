@@ -10,6 +10,7 @@ export default function KepesantrenanIndex({
     teachers = [],
     classes = [],
     tahunAjaranAktif,
+    isKurikulumManager = false,
 }) {
     const [editingMapel, setEditingMapel] = useState(null);
     const mapelForm = useForm({ nama_mapel: '', kode_mapel: '', kkm: 75, is_active: true });
@@ -208,7 +209,7 @@ export default function KepesantrenanIndex({
                         <button disabled={levelForm.processing} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Simpan Pengaturan Tingkat</button>
                     </form>
 
-                    <form onSubmit={saveAssignment} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                    {!isKurikulumManager && <form onSubmit={saveAssignment} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                         <h2 className="text-lg font-bold text-slate-900">Penugasan Guru Pengampu</h2>
                         <p className="mt-1 text-sm text-slate-500">
                             {tahunAjaranAktif ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}` : 'Tahun ajaran aktif belum ditetapkan.'}
@@ -240,7 +241,7 @@ export default function KepesantrenanIndex({
                                 </div>
                             )))}
                         </div>
-                    </form>
+                    </form>}
                 </section>
             </div>
         </DashboardLayout>

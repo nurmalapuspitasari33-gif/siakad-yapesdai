@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Guru;
+use App\Models\Kelas;
 use App\Models\MataPelajaran;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
@@ -20,9 +21,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TugasMengajarController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $filters = $request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]);
+        $tahunAjaranAktif = $this->resolveTahunAjaran($filters);
         $allMapelOptions = MataPelajaran::query()
             ->orderBy('nama_mapel')
             ->get(['id', 'kode_mapel', 'nama_mapel']);
@@ -38,7 +43,9 @@ class TugasMengajarController extends Controller
             ->values();
 
         $tugasMengajars = TugasMengajar::query()
-            ->when($tahunAjaranAktif, fn ($query) => $query->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+            ->when($tahunAjaranAktif, fn ($query) => $query
+                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('semester', $tahunAjaranAktif->semester))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
             ->whereNotIn('mapel_id', $excludedMapelIds)
             ->with([
@@ -59,6 +66,8 @@ class TugasMengajarController extends Controller
                 'mata_pelajaran' => $tugasMengajar->mataPelajaran,
                 'jp_per_minggu' => $tugasMengajar->jp_per_minggu,
                 'jp_terjadwal' => (int) ($tugasMengajar->jadwals_sum_jumlah_jp ?? 0),
+                'semester' => $tugasMengajar->semester,
+                'status' => $tugasMengajar->status,
             ]);
 
         return Inertia::render('Admin/TugasMengajar/Index', [
@@ -73,8 +82,17 @@ class TugasMengajarController extends Controller
                     'id' => $tahunAjaranAktif->id,
                     'nama_tahun' => $tahunAjaranAktif->nama_tahun,
                     'semester' => $tahunAjaranAktif->semester,
+                    'is_aktif' => $tahunAjaranAktif->is_aktif,
                 ]
                 : null,
+            'tahunAjaranOptions' => TahunAjaran::query()
+                ->orderByDesc('nama_tahun')
+                ->orderBy('semester')
+                ->get(['id', 'nama_tahun', 'semester', 'is_aktif']),
+            'filters' => [
+                'tahun_ajaran_id' => (string) ($tahunAjaranAktif?->id ?? ''),
+                'semester' => $tahunAjaranAktif?->semester ?? '',
+            ],
         ]);
     }
 
@@ -85,15 +103,17 @@ class TugasMengajarController extends Controller
 
     public function import(Request $request): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
-
-        if (! $tahunAjaranAktif) {
-            return back()->with('error', 'Aktifkan tahun ajaran sebelum mengimpor tugas mengajar.');
-        }
-
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
         ]);
+        $tahunAjaranAktif = $this->resolveTahunAjaran($validated);
+
+        if (! $tahunAjaranAktif) {
+            return back()->with('error', 'Pilih tahun ajaran dan semester sebelum mengimpor tugas mengajar.');
+        }
+
         $summary = TugasMengajarSpreadsheet::import($validated['file'], $tahunAjaranAktif);
         $skippedCount = count($summary['skipped']);
         $message = $summary['imported'].' baris berhasil diimpor atau diperbarui.';
@@ -102,38 +122,45 @@ class TugasMengajarController extends Controller
             $message .= " {$skippedCount} baris dilewati.";
         }
 
-        return to_route('admin.tugas-mengajar.index')
+        return $this->redirectToTerm($tahunAjaranAktif)
             ->with('success', $message)
             ->with('importSummary', $summary);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
 
-        if (! $tahunAjaranAktif) {
-            return back()->with('error', 'Aktifkan tahun ajaran sebelum menambahkan tugas mengajar.');
+        if (! $term) {
+            return back()->with('error', 'Pilih tahun ajaran dan semester sebelum menambahkan tugas mengajar.');
         }
 
-        $validated = $this->validatedTugasMengajar($request, $tahunAjaranAktif);
+        $validated = $this->validatedTugasMengajar($request, $term);
 
         TugasMengajar::create([
             ...$validated,
-            'tahun_ajaran_id' => $tahunAjaranAktif->id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
         ]);
 
-        return to_route('admin.tugas-mengajar.index')->with('success', 'Tugas mengajar berhasil ditambahkan.');
+        return $this->redirectToTerm($term)->with('success', 'Tugas mengajar berhasil ditambahkan.');
     }
 
     public function update(Request $request, TugasMengajar $tugasMengajar): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
         abort_unless(
-            $tahunAjaranAktif && (int) $tugasMengajar->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
+            $term && (int) $tugasMengajar->tahun_ajaran_id === (int) $term->id,
             404,
         );
 
-        $validated = $this->validatedTugasMengajar($request, $tahunAjaranAktif, $tugasMengajar);
+        $validated = $this->validatedTugasMengajar($request, $term, $tugasMengajar);
 
         DB::transaction(function () use ($validated, $tugasMengajar): void {
             $lockedTugasMengajar = TugasMengajar::query()
@@ -166,14 +193,17 @@ class TugasMengajarController extends Controller
             $lockedTugasMengajar->update($validated);
         });
 
-        return to_route('admin.tugas-mengajar.index')->with('success', 'Tugas mengajar berhasil diperbarui.');
+        return $this->redirectToTerm($term)->with('success', 'Tugas mengajar berhasil diperbarui.');
     }
 
-    public function destroy(TugasMengajar $tugasMengajar): RedirectResponse
+    public function destroy(Request $request, TugasMengajar $tugasMengajar): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
         abort_unless(
-            $tahunAjaranAktif && (int) $tugasMengajar->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
+            $term && (int) $tugasMengajar->tahun_ajaran_id === (int) $term->id,
             404,
         );
 
@@ -196,7 +226,98 @@ class TugasMengajarController extends Controller
             return back()->with('error', 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal.');
         }
 
-        return to_route('admin.tugas-mengajar.index')->with('success', 'Tugas mengajar berhasil dihapus.');
+        return $this->redirectToTerm($term)->with('success', 'Tugas mengajar berhasil dihapus.');
+    }
+
+    public function copySemester(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'tahun_ajaran_ganjil_id' => [
+                'required',
+                'integer',
+                Rule::exists('tahun_ajarans', 'id')->where('semester', 'ganjil'),
+            ],
+            'tahun_ajaran_genap_id' => [
+                'required',
+                'integer',
+                'different:tahun_ajaran_ganjil_id',
+                Rule::exists('tahun_ajarans', 'id')->where('semester', 'genap'),
+            ],
+        ], [
+            'tahun_ajaran_genap_id.different' => 'Pilih tahun ajaran Semester Genap yang berbeda.',
+        ]);
+        $result = DB::transaction(function () use ($validated): array {
+            $source = TahunAjaran::query()
+                ->whereKey($validated['tahun_ajaran_ganjil_id'])
+                ->where('semester', 'ganjil')
+                ->lockForUpdate()
+                ->firstOrFail();
+            $target = TahunAjaran::query()
+                ->whereKey($validated['tahun_ajaran_genap_id'])
+                ->where('semester', 'genap')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($source->nama_tahun !== $target->nama_tahun) {
+                throw ValidationException::withMessages([
+                    'tahun_ajaran_genap_id' => 'Semester Ganjil dan Genap harus berasal dari tahun ajaran yang sama.',
+                ]);
+            }
+
+            $sourceClasses = $source->kelas()
+                ->with('tugasMengajars')
+                ->get(['id', 'nama_kelas'])
+                ->groupBy('nama_kelas');
+            $targetClasses = $target->kelas()
+                ->get(['id', 'nama_kelas'])
+                ->groupBy('nama_kelas');
+            $copied = 0;
+            $skipped = 0;
+
+            foreach ($sourceClasses as $className => $classes) {
+                if ($classes->count() !== 1 || $targetClasses->get($className)?->count() !== 1) {
+                    $skipped += $classes->sum(fn (Kelas $kelas): int => $kelas->tugasMengajars->count());
+
+                    continue;
+                }
+
+                $targetClass = $targetClasses->get($className)->first();
+
+                foreach ($classes->first()->tugasMengajars as $assignment) {
+                    $alreadyExists = TugasMengajar::query()
+                        ->where('tahun_ajaran_id', $target->id)
+                        ->where('semester', 'genap')
+                        ->where('guru_id', $assignment->guru_id)
+                        ->where('kelas_id', $targetClass->id)
+                        ->where('mapel_id', $assignment->mapel_id)
+                        ->exists();
+
+                    if ($alreadyExists) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    TugasMengajar::create([
+                        'tahun_ajaran_id' => $target->id,
+                        'semester' => 'genap',
+                        'status' => 'published',
+                        'guru_id' => $assignment->guru_id,
+                        'kelas_id' => $targetClass->id,
+                        'mapel_id' => $assignment->mapel_id,
+                        'jp_per_minggu' => $assignment->jp_per_minggu,
+                    ]);
+                    $copied++;
+                }
+            }
+
+            return ['copied' => $copied, 'skipped' => $skipped, 'target' => $target];
+        });
+
+        return $this->redirectToTerm($result['target'])->with(
+            'success',
+            "Penugasan Semester Ganjil disalin: {$result['copied']} dibuat, {$result['skipped']} dilewati tanpa menimpa data Semester Genap.",
+        );
     }
 
     /**
@@ -209,6 +330,7 @@ class TugasMengajarController extends Controller
     ): array {
         $uniqueMapelRule = Rule::unique('tugas_mengajars', 'mapel_id')
             ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
             ->where('guru_id', $request->integer('guru_id'))
             ->where('kelas_id', $request->integer('kelas_id'));
 
@@ -247,6 +369,37 @@ class TugasMengajarController extends Controller
             'mapel_id' => (int) $validated['mapel_id'],
             'jp_per_minggu' => (int) $validated['jp_per_minggu'],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function resolveTahunAjaran(array $filters): ?TahunAjaran
+    {
+        if (isset($filters['tahun_ajaran_id'])) {
+            return TahunAjaran::query()
+                ->whereKey($filters['tahun_ajaran_id'])
+                ->when(
+                    isset($filters['semester']),
+                    fn ($query) => $query->where('semester', $filters['semester']),
+                )
+                ->firstOrFail();
+        }
+
+        return TahunAjaran::query()->where('is_aktif', true)->first();
+    }
+
+    private function redirectToTerm(TahunAjaran $tahunAjaran): RedirectResponse
+    {
+        return to_route(
+            'admin.tugas-mengajar.index',
+            $tahunAjaran->is_aktif
+                ? []
+                : [
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'semester' => $tahunAjaran->semester,
+                ],
+        );
     }
 
     private function isExcludedMapel(int $mapelId): bool

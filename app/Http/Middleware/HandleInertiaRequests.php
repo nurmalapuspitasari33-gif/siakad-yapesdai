@@ -72,6 +72,10 @@ class HandleInertiaRequests extends Middleware
                         'is_wali_kelas' => false,
                         'has_rapor_pkl' => false,
                         'wali_kelas_name' => '',
+                        'is_admin' => false,
+                        'is_waka_kurikulum' => false,
+                        'is_asisten_waka_kurikulum' => false,
+                        'can_manage_kurikulum' => false,
                     ];
                 }
 
@@ -103,14 +107,19 @@ class HandleInertiaRequests extends Middleware
                     ->where('tahun_ajaran_id', $activeYearId)
                     ->exists();
                 $isWaliKelas = $waliClasses->isNotEmpty();
+                $isWakaKurikulum = $guru?->jabatan_kurikulum === 'waka_kurikulum';
+                $isAsistenWakaKurikulum = $guru?->jabatan_kurikulum === 'asisten_waka_kurikulum';
+                $isAdmin = $user->role === 'admin';
                 $roleLabels = array_values(array_filter([
-                    $user->role === 'admin' ? 'Admin' : null,
+                    $isAdmin ? 'Admin' : null,
                     $isGuru ? 'Guru' : null,
                     $isWaliKelas ? 'Wali Kelas' : null,
                     $isKaprogPkl ? 'Kepala Konsentrasi Keahlian' : null,
                     $hasNilaiPesantren ? 'Kepesantrenan' : null,
                     $hasGuruBk ? 'Guru BK' : null,
                     $isPembinaEkstra ? 'Pembina Ekstrakurikuler' : null,
+                    $isWakaKurikulum ? 'Waka Kurikulum' : null,
+                    $isAsistenWakaKurikulum ? 'Asisten Waka Kurikulum' : null,
                 ]));
 
                 return [
@@ -123,6 +132,10 @@ class HandleInertiaRequests extends Middleware
                     'has_rapor_pkl' => $activeYear?->semester === 'ganjil'
                         && $waliClasses->contains(fn ($kelas): bool => (int) $kelas->tingkat === 12),
                     'wali_kelas_name' => $waliClasses->pluck('nama_kelas')->implode(', '),
+                    'is_admin' => $isAdmin,
+                    'is_waka_kurikulum' => $isWakaKurikulum,
+                    'is_asisten_waka_kurikulum' => $isAsistenWakaKurikulum,
+                    'can_manage_kurikulum' => $isAdmin || $isWakaKurikulum || $isAsistenWakaKurikulum,
                 ];
             },
             'activeTahunAjaran' => function (): ?array {

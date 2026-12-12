@@ -32,7 +32,7 @@ class KonsentrasiKeahlian extends Model
             'konsentrasi_keahlian_id',
             'mata_pelajaran_id',
         )
-            ->withPivot('urutan')
+            ->withPivot('urutan', 'kkm')
             ->withTimestamps()
             ->orderByPivot('urutan')
             ->orderBy('nama_mapel');

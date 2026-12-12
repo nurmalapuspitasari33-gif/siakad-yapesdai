@@ -28,7 +28,7 @@ class GuruGradeAssignments
         $guru = $user->guru;
         $generalAssignments = $guru
             ? Jadwal::query()
-                ->where('tahun_ajaran_id', $activeYearId)
+                ->publishedForSemester($activeYearId, $semester)
                 ->where('guru_id', $guru->id)
                 ->with([
                     'kelas:id,nama_kelas',

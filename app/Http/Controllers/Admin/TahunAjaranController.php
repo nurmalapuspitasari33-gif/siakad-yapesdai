@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Jadwal;
 use App\Models\TahunAjaran;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -104,6 +105,10 @@ class TahunAjaranController extends Controller
                 ->update(['is_aktif' => false]);
 
             $tahunAjaran->update(['is_aktif' => true]);
+            Jadwal::query()
+                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
+                ->update(['status' => 'published']);
         });
 
         return to_route('admin.tahun-ajaran.index')

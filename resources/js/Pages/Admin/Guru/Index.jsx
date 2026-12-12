@@ -11,7 +11,13 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuruOptions = [] }) {
+export default function GuruIndex({
+    gurus,
+    kaprogConcentrations = [],
+    kaprogGuruOptions = [],
+    kurikulumAssignments = {},
+    kurikulumGuruOptions = [],
+}) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingGuru, setEditingGuru] = useState(null);
     const [deletingGuru, setDeletingGuru] = useState(null);
@@ -41,6 +47,10 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
             konsentrasi_keahlian_id: concentration.id,
             user_id: concentration.user_id,
         })),
+    });
+    const kurikulumForm = useForm({
+        waka_guru_id: String(kurikulumAssignments.waka_guru_id ?? ''),
+        asisten_guru_id: String(kurikulumAssignments.asisten_guru_id ?? ''),
     });
 
     useEffect(() => {
@@ -152,6 +162,13 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
         });
     };
 
+    const submitKurikulumAssignments = (event) => {
+        event.preventDefault();
+        kurikulumForm.put(route('admin.guru.penugasan-kurikulum.update'), {
+            preserveScroll: true,
+        });
+    };
+
     const submitCredentialsPdf = (event) => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         const csrfInput = event.currentTarget.querySelector('input[name="_token"]');
@@ -181,6 +198,50 @@ export default function GuruIndex({ gurus, kaprogConcentrations = [], kaprogGuru
             navigation={AdminNavigationItems('guru')}
         >
             <Head title="Data Guru" />
+
+            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <div className="mb-5">
+                    <h2 className="font-bold text-slate-900">Hak Akses Kurikulum</h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                        Tetapkan Waka Kurikulum dan Asisten Waka kepada dua guru berbeda. Akses mereka dibatasi pada penugasan, jadwal, susunan mapel rapor, dan templat kokurikuler.
+                    </p>
+                </div>
+                <form onSubmit={submitKurikulumAssignments} className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {[
+                            ['waka_guru_id', 'Waka Kurikulum'],
+                            ['asisten_guru_id', 'Asisten Waka Kurikulum'],
+                        ].map(([field, label]) => (
+                            <div key={field}>
+                                <label htmlFor={field} className="mb-2 block text-sm font-semibold text-slate-800">
+                                    {label}
+                                </label>
+                                <select
+                                    id={field}
+                                    value={kurikulumForm.data[field]}
+                                    onChange={(event) => kurikulumForm.setData(field, event.target.value)}
+                                    className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                >
+                                    <option value="">Belum ditugaskan</option>
+                                    {kurikulumGuruOptions.map((guru) => (
+                                        <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
+                                    ))}
+                                </select>
+                                <InputError message={kurikulumForm.errors[field]} className="mt-2" />
+                            </div>
+                        ))}
+                    </div>
+                    <div>
+                        <button
+                            type="submit"
+                            disabled={kurikulumForm.processing}
+                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {kurikulumForm.processing ? 'Menyimpan...' : 'Simpan Hak Akses Kurikulum'}
+                        </button>
+                    </div>
+                </form>
+            </section>
 
             <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                 <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

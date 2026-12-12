@@ -25,9 +25,15 @@ class KepesantrenanController extends Controller
         12 => 'XII',
     ];
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $activeYear = TahunAjaran::query()->where('is_aktif', true)->first();
+        $isKurikulumManager = $request->user()?->role === 'guru'
+            && in_array(
+                $request->user()?->guru?->jabatan_kurikulum,
+                ['waka_kurikulum', 'asisten_waka_kurikulum'],
+                true,
+            );
         $mapels = MapelPesantren::query()
             ->with('tingkat:id,mapel_pesantren_id,tingkat')
             ->orderBy('nama_mapel')
@@ -90,6 +96,7 @@ class KepesantrenanController extends Controller
                 'nama_tahun' => $activeYear->nama_tahun,
                 'semester' => $activeYear->semester,
             ] : null,
+            'isKurikulumManager' => $isKurikulumManager,
         ]);
     }
 

@@ -33,14 +33,18 @@ class JadwalController extends Controller
 
     public function index(Request $request): Response
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
         $filters = $request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
             'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
             'hari' => ['nullable', Rule::in(self::HARI)],
         ]);
+        $tahunAjaranAktif = $this->resolveTahunAjaran($filters);
 
         $jadwals = Jadwal::query()
-            ->when($tahunAjaranAktif, fn ($query) => $query->where('tahun_ajaran_id', $tahunAjaranAktif->id))
+            ->when($tahunAjaranAktif, fn ($query) => $query
+                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('semester', $tahunAjaranAktif->semester))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
             ->when($filters['kelas_id'] ?? null, fn ($query, $kelasId) => $query->where('kelas_id', $kelasId))
             ->when($filters['hari'] ?? null, fn ($query, $hari) => $query->where('hari', $hari))
@@ -65,6 +69,7 @@ class JadwalController extends Controller
             'tugasMengajarOptions' => $tahunAjaranAktif
                 ? TugasMengajar::query()
                     ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                    ->where('semester', $tahunAjaranAktif->semester)
                     ->with([
                         'kelas:id,nama_kelas',
                         'mataPelajaran:id,kode_mapel,nama_mapel',
@@ -119,7 +124,10 @@ class JadwalController extends Controller
             ),
             'canGenerateSchedule' => $tahunAjaranAktif
                 && (
-                    TugasMengajar::query()->where('tahun_ajaran_id', $tahunAjaranAktif->id)->exists()
+                    TugasMengajar::query()
+                        ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                        ->where('semester', $tahunAjaranAktif->semester)
+                        ->exists()
                     || PenugasanGuruPesantren::query()
                         ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
                         ->where('semester', $tahunAjaranAktif->semester)
@@ -127,26 +135,42 @@ class JadwalController extends Controller
                         ->where('jp_per_minggu', '>', 0)
                         ->exists()
                 )
-                && ! Jadwal::query()->where('tahun_ajaran_id', $tahunAjaranAktif->id)->exists(),
+                && ! Jadwal::query()
+                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->exists(),
             'hasExistingSchedules' => $tahunAjaranAktif
-                && Jadwal::query()->where('tahun_ajaran_id', $tahunAjaranAktif->id)->exists(),
+                && Jadwal::query()
+                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->exists(),
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? [
                     'id' => $tahunAjaranAktif->id,
                     'nama_tahun' => $tahunAjaranAktif->nama_tahun,
                     'semester' => $tahunAjaranAktif->semester,
+                    'is_aktif' => $tahunAjaranAktif->is_aktif,
                 ]
                 : null,
+            'tahunAjaranOptions' => TahunAjaran::query()
+                ->orderByDesc('nama_tahun')
+                ->orderBy('semester')
+                ->get(['id', 'nama_tahun', 'semester', 'is_aktif']),
             'filters' => [
+                'tahun_ajaran_id' => (string) ($tahunAjaranAktif?->id ?? ''),
+                'semester' => $tahunAjaranAktif?->semester ?? '',
                 'kelas_id' => (string) ($filters['kelas_id'] ?? ''),
                 'hari' => $filters['hari'] ?? '',
             ],
         ]);
     }
 
-    public function printSchedule(): Response
+    public function printSchedule(Request $request): Response
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $tahunAjaranAktif = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
 
         return Inertia::render('Admin/Jadwal/Print', JadwalPrintData::make($tahunAjaranAktif));
     }
@@ -158,15 +182,17 @@ class JadwalController extends Controller
 
     public function import(Request $request): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
-
-        if (! $tahunAjaranAktif) {
-            return back()->with('error', 'Aktifkan tahun ajaran sebelum mengimpor jadwal.');
-        }
-
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'extensions:xlsx,xls,csv', 'max:5120'],
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
         ]);
+        $tahunAjaranAktif = $this->resolveTahunAjaran($validated);
+
+        if (! $tahunAjaranAktif) {
+            return back()->with('error', 'Pilih tahun ajaran dan semester sebelum mengimpor jadwal.');
+        }
+
         $summary = JadwalSpreadsheet::import($validated['file'], $tahunAjaranAktif);
         $message = $summary['imported'].' sesi jadwal berhasil disimpan atau diperbarui.';
 
@@ -174,31 +200,37 @@ class JadwalController extends Controller
             $message .= ' '.count($summary['skipped']).' baris dilewati.';
         }
 
-        return to_route('admin.jadwal.index')
+        return $this->redirectToTerm($tahunAjaranAktif)
             ->with('success', $message)
             ->with('importSummary', $summary);
     }
 
-    public function generate(): RedirectResponse
+    public function generate(Request $request): RedirectResponse
     {
-        $tahunAjaranId = TahunAjaran::query()->where('is_aktif', true)->value('id');
+        $filters = $request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]);
+        $tahunAjaran = $this->resolveTahunAjaran($filters);
+        $semester = $filters['semester'] ?? $tahunAjaran?->semester;
 
-        if (! $tahunAjaranId) {
-            return back()->with('error', 'Aktifkan tahun ajaran sebelum membuat jadwal otomatis.');
+        if (! $tahunAjaran || $tahunAjaran->semester !== $semester) {
+            return back()->with('error', 'Pilih tahun ajaran dengan semester yang sesuai sebelum membuat jadwal otomatis.');
         }
 
-        $result = DB::transaction(function () use ($tahunAjaranId): array {
+        $result = DB::transaction(function () use ($tahunAjaran): array {
             $tahunAjaran = TahunAjaran::query()
-                ->whereKey($tahunAjaranId)
+                ->whereKey($tahunAjaran->id)
                 ->lockForUpdate()
                 ->first();
 
-            if (! $tahunAjaran || ! $tahunAjaran->is_aktif) {
+            if (! $tahunAjaran) {
                 return ['status' => 'no_active_year'];
             }
 
             $tugasMengajars = TugasMengajar::query()
                 ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
                 ->with([
                     'guru:id,nama_lengkap',
                     'kelas:id,nama_kelas',
@@ -227,7 +259,10 @@ class JadwalController extends Controller
                 return ['status' => 'no_assignments'];
             }
 
-            if (Jadwal::query()->where('tahun_ajaran_id', $tahunAjaran->id)->exists()) {
+            if (Jadwal::query()
+                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
+                ->exists()) {
                 return ['status' => 'existing_schedules'];
             }
 
@@ -290,6 +325,8 @@ class JadwalController extends Controller
                 Jadwal::create([
                     ...$jadwal,
                     'tahun_ajaran_id' => $tahunAjaran->id,
+                    'semester' => $tahunAjaran->semester,
+                    'status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
                 ]);
             }
 
@@ -297,11 +334,12 @@ class JadwalController extends Controller
                 'status' => 'generated',
                 'jumlah_sesi' => count($plan['jadwals']),
                 'jumlah_jp' => $assignmentRows->sum('jp_per_minggu'),
+                'jadwal_status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
             ];
         });
 
         if ($result['status'] === 'existing_schedules') {
-            return back()->with('error', 'Jadwal tahun ajaran aktif sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
+            return back()->with('error', 'Jadwal pada tahun ajaran dan semester terpilih sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
         }
 
         if ($result['status'] === 'no_assignments') {
@@ -330,19 +368,22 @@ class JadwalController extends Controller
             return back()->with('error', 'Tahun ajaran aktif berubah. Muat ulang halaman lalu coba kembali.');
         }
 
-        return to_route('admin.jadwal.index')->with(
+        return $this->redirectToTerm($tahunAjaran)->with(
             'success',
             sprintf(
                 'Jadwal otomatis berhasil dibuat: %d JP dalam %d sesi.',
                 $result['jumlah_jp'],
                 $result['jumlah_sesi'],
-            ),
+            ).($result['jadwal_status'] === 'draft' ? ' Status jadwal: draft.' : ''),
         );
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $tahunAjaranAktif = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
 
         if (! $tahunAjaranAktif) {
             return back()->with('error', 'Aktifkan tahun ajaran sebelum menambahkan jadwal.');
@@ -353,21 +394,26 @@ class JadwalController extends Controller
         DB::transaction(function () use ($validated, $tahunAjaranAktif): void {
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated);
-            $this->ensureNoConflict($validated, $tahunAjaranAktif->id);
+            $this->ensureNoConflict($validated, $tahunAjaranAktif->id, $tahunAjaranAktif->semester);
             unset($validated['target_jp']);
 
             Jadwal::create([
                 ...$validated,
                 'tahun_ajaran_id' => $tahunAjaranAktif->id,
+                'semester' => $tahunAjaranAktif->semester,
+                'status' => $tahunAjaranAktif->is_aktif ? 'published' : 'draft',
             ]);
         });
 
-        return to_route('admin.jadwal.index')->with('success', 'Jadwal berhasil ditambahkan.');
+        return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil ditambahkan.');
     }
 
     public function update(Request $request, Jadwal $jadwal): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $tahunAjaranAktif = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
         abort_unless(
             $tahunAjaranAktif && (int) $jadwal->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
             404,
@@ -378,25 +424,68 @@ class JadwalController extends Controller
         DB::transaction(function () use ($validated, $tahunAjaranAktif, $jadwal): void {
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated, $jadwal);
-            $this->ensureNoConflict($validated, $tahunAjaranAktif->id, $jadwal);
+            $this->ensureNoConflict($validated, $tahunAjaranAktif->id, $tahunAjaranAktif->semester, $jadwal);
             unset($validated['target_jp']);
 
             $jadwal->update($validated);
         });
 
-        return to_route('admin.jadwal.index')->with('success', 'Jadwal berhasil diperbarui.');
+        return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil diperbarui.');
     }
 
-    public function destroy(Jadwal $jadwal): RedirectResponse
+    public function destroy(Request $request, Jadwal $jadwal): RedirectResponse
     {
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $tahunAjaranAktif = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
         abort_unless(
             $tahunAjaranAktif && (int) $jadwal->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
             404,
         );
         $jadwal->delete();
 
-        return to_route('admin.jadwal.index')->with('success', 'Jadwal berhasil dihapus.');
+        return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil dihapus.');
+    }
+
+    public function publish(TahunAjaran $tahunAjaran): RedirectResponse
+    {
+        $published = DB::transaction(function () use ($tahunAjaran): bool {
+            $lockedTerm = TahunAjaran::query()
+                ->whereKey($tahunAjaran->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $hasSchedules = Jadwal::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->exists();
+
+            if (! $hasSchedules) {
+                return false;
+            }
+
+            TahunAjaran::query()
+                ->where('is_aktif', true)
+                ->lockForUpdate()
+                ->get(['id']);
+            TahunAjaran::query()->where('is_aktif', true)->update(['is_aktif' => false]);
+            Jadwal::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->update(['status' => 'published']);
+            $lockedTerm->update(['is_aktif' => true]);
+
+            return true;
+        });
+
+        if (! $published) {
+            return back()->with('error', 'Jadwal belum tersedia. Buat atau impor jadwal sebelum menerbitkan semester.');
+        }
+
+        return to_route('admin.jadwal.index', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+        ])->with('success', 'Jadwal diterbitkan dan semester berhasil diaktifkan.');
     }
 
     /**
@@ -596,7 +685,9 @@ class JadwalController extends Controller
                 'required_without:penugasan_guru_pesantren_id',
                 'prohibited_with:penugasan_guru_pesantren_id',
                 'integer',
-                Rule::exists('tugas_mengajars', 'id')->where('tahun_ajaran_id', $tahunAjaran->id),
+                Rule::exists('tugas_mengajars', 'id')
+                    ->where('tahun_ajaran_id', $tahunAjaran->id)
+                    ->where('semester', $tahunAjaran->semester),
             ],
             'penugasan_guru_pesantren_id' => [
                 'nullable',
@@ -687,6 +778,7 @@ class JadwalController extends Controller
             $assignment = TugasMengajar::query()
                 ->whereKey($validated['tugas_mengajar_id'])
                 ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -739,10 +831,16 @@ class JadwalController extends Controller
     /**
      * @param  array<string, mixed>  $validated
      */
-    private function ensureNoConflict(array $validated, int $tahunAjaranId, ?Jadwal $jadwal = null): void
+    private function ensureNoConflict(
+        array $validated,
+        int $tahunAjaranId,
+        string $semester,
+        ?Jadwal $jadwal = null,
+    ): void
     {
         $hasConflict = Jadwal::query()
             ->where('tahun_ajaran_id', $tahunAjaranId)
+            ->where('semester', $semester)
             ->where('hari', $validated['hari'])
             ->where('jam_mulai', '<', $validated['jam_selesai'])
             ->where('jam_selesai', '>', $validated['jam_mulai'])
@@ -757,5 +855,36 @@ class JadwalController extends Controller
                 'jam_mulai' => 'Jadwal bertabrakan dengan jadwal kelas atau guru pada hari yang sama.',
             ]);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function resolveTahunAjaran(array $filters): ?TahunAjaran
+    {
+        if (isset($filters['tahun_ajaran_id'])) {
+            return TahunAjaran::query()
+                ->whereKey($filters['tahun_ajaran_id'])
+                ->when(
+                    isset($filters['semester']),
+                    fn ($query) => $query->where('semester', $filters['semester']),
+                )
+                ->firstOrFail();
+        }
+
+        return TahunAjaran::query()->where('is_aktif', true)->first();
+    }
+
+    private function redirectToTerm(TahunAjaran $tahunAjaran): RedirectResponse
+    {
+        return to_route(
+            'admin.jadwal.index',
+            $tahunAjaran->is_aktif
+                ? []
+                : [
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'semester' => $tahunAjaran->semester,
+                ],
+        );
     }
 }

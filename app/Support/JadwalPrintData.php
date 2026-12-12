@@ -53,6 +53,7 @@ class JadwalPrintData
 
         $tugasMengajars = TugasMengajar::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
             ->with([
                 'guru:id,nama_lengkap,kode_guru',
                 'mataPelajaran:id,kode_mapel,nama_mapel',
@@ -75,6 +76,7 @@ class JadwalPrintData
             ->get();
         $jadwalModels = Jadwal::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
             ->with([
                 'kelas:id,nama_kelas',
                 'guru:id,nama_lengkap,kode_guru',

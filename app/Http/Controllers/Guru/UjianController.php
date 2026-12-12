@@ -69,7 +69,7 @@ class UjianController extends Controller
 
         $assignments = $tahunAjaranAktif
             ? Jadwal::query()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
                 ->where('guru_id', $guru->id)
                 ->with(['kelas:id,nama_kelas', 'mataPelajaran:id,kode_mapel,nama_mapel'])
                 ->get()
@@ -704,7 +704,7 @@ class UjianController extends Controller
             && (int) $existingUjian->kelas_id === (int) $validated['kelas_id']
             && (int) $existingUjian->mapel_id === (int) $validated['mapel_id'];
         $isAssigned = $keepsExistingAssignment || ($tahunAjaranAktif && Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+            ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
             ->where('guru_id', $guru->id)
             ->where('kelas_id', $validated['kelas_id'])
             ->where('mapel_id', $validated['mapel_id'])

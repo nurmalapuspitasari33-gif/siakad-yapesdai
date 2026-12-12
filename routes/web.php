@@ -70,7 +70,7 @@ Route::middleware(['auth', 'force-password-change', 'verified'])->group(function
         ->name('siswa.dashboard');
 });
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-access'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -119,6 +119,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
         Route::post('guru/import', [AdminGuruController::class, 'import'])->name('guru.import');
         Route::put('guru/penugasan-kaprog', [AdminGuruController::class, 'updateKaprogKonsentrasi'])
             ->name('guru.penugasan-kaprog.update');
+        Route::put('guru/penugasan-kurikulum', [AdminGuruController::class, 'updateKurikulumRoles'])
+            ->name('guru.penugasan-kurikulum.update');
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
@@ -157,6 +159,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->name('tugas-mengajar.template');
         Route::post('tugas-mengajar/import', [AdminTugasMengajarController::class, 'import'])
             ->name('tugas-mengajar.import');
+        Route::post('tugas-mengajar/salin-semester', [AdminTugasMengajarController::class, 'copySemester'])
+            ->name('tugas-mengajar.copy-semester');
         Route::resource('tugas-mengajar', AdminTugasMengajarController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['tugas-mengajar' => 'tugasMengajar']);
@@ -222,6 +226,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin'])
             ->name('jadwal.generate');
         Route::get('jadwal/cetak', [AdminJadwalController::class, 'printSchedule'])
             ->name('jadwal.cetak');
+        Route::patch('jadwal/{tahun_ajaran}/publish', [AdminJadwalController::class, 'publish'])
+            ->name('jadwal.publish');
 
         Route::resource('jadwal', AdminJadwalController::class)
             ->except(['create', 'edit', 'show'])

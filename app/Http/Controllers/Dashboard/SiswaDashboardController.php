@@ -115,7 +115,7 @@ class SiswaDashboardController extends Controller
 
         if ($siswa?->status_siswa === 'aktif' && $tahunAjaranAktif) {
             $jadwals = $siswa->kelas?->jadwals()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->publishedForSemester($tahunAjaranAktif->id, $tahunAjaranAktif->semester)
                 ->where('hari', $hariIni)
                 ->with(['mataPelajaran:id,nama_mapel', 'guru:id,nama_lengkap'])
                 ->orderBy('jam_mulai')

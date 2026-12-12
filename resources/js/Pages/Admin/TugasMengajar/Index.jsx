@@ -15,6 +15,8 @@ export default function TugasMengajarIndex({
     kelasOptions,
     mapelOptions,
     tahunAjaranAktif,
+    tahunAjaranOptions = [],
+    filters = {},
 }) {
     const { flash = {} } = usePage().props;
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -28,10 +30,29 @@ export default function TugasMengajarIndex({
         kelas_id: '',
         mapel_id: '',
         jp_per_minggu: '1',
+        tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+        semester: tahunAjaranAktif?.semester ?? '',
     });
     const deleteForm = useForm({});
+    const filterForm = useForm({
+        tahun_ajaran_id: filters.tahun_ajaran_id ?? '',
+        semester: filters.semester ?? '',
+    });
+    const selectedTerm = tahunAjaranOptions.find(
+        (term) => String(term.id) === String(tahunAjaranAktif?.id ?? ''),
+    );
+    const genapTerm = selectedTerm?.semester === 'ganjil'
+        ? tahunAjaranOptions.find((term) => term.nama_tahun === selectedTerm.nama_tahun && term.semester === 'genap')
+        : null;
+    const [isCopying, setIsCopying] = useState(false);
+    const isTermFilterPending = String(filterForm.data.tahun_ajaran_id)
+        !== String(selectedTerm?.id ?? '');
     const canCreate = Boolean(
-        tahunAjaranAktif && guruOptions.length && kelasOptions.length && mapelOptions.length,
+        tahunAjaranAktif
+        && !isTermFilterPending
+        && guruOptions.length
+        && kelasOptions.length
+        && mapelOptions.length,
     );
 
     const closeForm = () => {
@@ -48,6 +69,8 @@ export default function TugasMengajarIndex({
             kelas_id: '',
             mapel_id: '',
             jp_per_minggu: '1',
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -60,6 +83,8 @@ export default function TugasMengajarIndex({
             kelas_id: String(tugasMengajar.kelas.id),
             mapel_id: String(tugasMengajar.mata_pelajaran.id),
             jp_per_minggu: String(tugasMengajar.jp_per_minggu),
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
         });
         form.clearErrors();
         setIsFormOpen(true);
@@ -90,7 +115,11 @@ export default function TugasMengajarIndex({
 
         setImportError('');
         setIsImporting(true);
-        router.post(route('admin.tugas-mengajar.import'), { file }, {
+        router.post(route('admin.tugas-mengajar.import'), {
+            file,
+            tahun_ajaran_id: tahunAjaranAktif?.id,
+            semester: tahunAjaranAktif?.semester,
+        }, {
             forceFormData: true,
             preserveScroll: true,
             onError: (errors) => setImportError(errors.file ?? ''),
@@ -104,8 +133,40 @@ export default function TugasMengajarIndex({
         }
 
         deleteForm.delete(route('admin.tugas-mengajar.destroy', deletingTugasMengajar.id), {
+            data: {
+                tahun_ajaran_id: tahunAjaranAktif?.id,
+                semester: tahunAjaranAktif?.semester,
+            },
             preserveScroll: true,
             onSuccess: () => setDeletingTugasMengajar(null),
+        });
+    };
+
+    const applyTermFilter = (event) => {
+        event.preventDefault();
+        filterForm.get(route('admin.tugas-mengajar.index'), {
+            preserveScroll: true,
+            preserveState: false,
+            replace: true,
+        });
+    };
+
+    const selectTerm = (termId) => {
+        const term = tahunAjaranOptions.find((option) => String(option.id) === termId);
+        filterForm.setData({
+            tahun_ajaran_id: term?.id ?? '',
+            semester: term?.semester ?? '',
+        });
+    };
+
+    const copyAssignments = () => {
+        router.post(route('admin.tugas-mengajar.copy-semester'), {
+            tahun_ajaran_ganjil_id: selectedTerm?.id,
+            tahun_ajaran_genap_id: genapTerm?.id,
+        }, {
+            preserveScroll: true,
+            onStart: () => setIsCopying(true),
+            onFinish: () => setIsCopying(false),
         });
     };
 
@@ -140,7 +201,7 @@ export default function TugasMengajarIndex({
                         <button
                             type="button"
                             onClick={() => importInput.current?.click()}
-                            disabled={!tahunAjaranAktif || isImporting}
+                            disabled={!tahunAjaranAktif || isImporting || isTermFilterPending}
                             className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {isImporting ? 'Mengimpor...' : 'Impor Excel'}
@@ -161,6 +222,51 @@ export default function TugasMengajarIndex({
                             Tambah Penugasan
                         </button>
                     </div>
+                </div>
+
+                <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-7">
+                    <form onSubmit={applyTermFilter} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div>
+                            <label htmlFor="filter-tugas-term" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                Tahun Ajaran · Semester
+                            </label>
+                            <select
+                                id="filter-tugas-term"
+                                value={filterForm.data.tahun_ajaran_id}
+                                onChange={(event) => selectTerm(event.target.value)}
+                                className="block min-h-11 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-w-64"
+                            >
+                                {tahunAjaranOptions.map((term) => (
+                                    <option key={term.id} value={term.id}>
+                                        {term.nama_tahun} · {term.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
+                                        {term.is_aktif ? ' (Aktif)' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <button
+                            type="submit"
+                            disabled={filterForm.processing || !filterForm.data.tahun_ajaran_id}
+                            className="min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            Tampilkan
+                        </button>
+                    </form>
+                    {selectedTerm?.semester === 'ganjil' && (
+                        <div>
+                            <button
+                                type="button"
+                                onClick={copyAssignments}
+                                disabled={!genapTerm || isCopying || isTermFilterPending}
+                                className="min-h-11 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isCopying ? 'Menyalin...' : 'Salin Penugasan Ganjil ke Genap'}
+                            </button>
+                            {!genapTerm && (
+                                <p className="mt-1 text-xs text-amber-700">Buat record Tahun Ajaran semester Genap terlebih dahulu.</p>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 {importError && (
@@ -199,7 +305,7 @@ export default function TugasMengajarIndex({
                     <table className="min-w-full divide-y divide-slate-100 text-left">
                         <thead className="bg-slate-50">
                             <tr>
-                                {['Guru', 'Kelas', 'Mata Pelajaran', 'JP Target/Minggu', 'Sudah Dijadwalkan', 'Aksi'].map((label) => (
+                                {['Guru', 'Kelas', 'Mata Pelajaran', 'JP Target/Minggu', 'Status', 'Sudah Dijadwalkan', 'Aksi'].map((label) => (
                                     <th
                                         key={label}
                                         className="whitespace-nowrap px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 first:sm:px-7 last:sm:px-7"
@@ -212,8 +318,8 @@ export default function TugasMengajarIndex({
                         <tbody className="divide-y divide-slate-100">
                             {tugasMengajars.data.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-5 py-12 text-center text-sm text-slate-500">
-                                        Belum ada pembagian tugas mengajar untuk tahun ajaran aktif.
+                                    <td colSpan="7" className="px-5 py-12 text-center text-sm text-slate-500">
+                                        Belum ada pembagian tugas mengajar untuk semester yang dipilih.
                                     </td>
                                 </tr>
                             ) : tugasMengajars.data.map((tugasMengajar) => (
@@ -229,6 +335,9 @@ export default function TugasMengajarIndex({
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-800">
                                         {tugasMengajar.jp_per_minggu} JP
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">
+                                        {tugasMengajar.status === 'draft' ? 'Draft' : 'Terbit'}
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">
                                         {tugasMengajar.jp_terjadwal} / {tugasMengajar.jp_per_minggu} JP
@@ -265,7 +374,7 @@ export default function TugasMengajarIndex({
             <AdminResourceModal
                 show={isFormOpen}
                 title={editingTugasMengajar ? 'Edit Penugasan Mengajar' : 'Tambah Penugasan Mengajar'}
-                description="Penugasan berlaku untuk tahun ajaran aktif dan akan menjadi sumber pilihan pada form jadwal."
+                description="Penugasan berlaku untuk tahun ajaran dan semester yang dipilih."
                 processing={form.processing}
                 submitLabel={editingTugasMengajar ? 'Simpan Perubahan' : 'Tambah Penugasan'}
                 onClose={closeForm}
@@ -273,7 +382,7 @@ export default function TugasMengajarIndex({
                 maxWidth="2xl"
             >
                 <div className="rounded-xl bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-800">
-                    Tahun ajaran aktif:{' '}
+                    Tahun ajaran dan semester:{' '}
                     {tahunAjaranAktif
                         ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}`
                         : 'belum ditetapkan'}

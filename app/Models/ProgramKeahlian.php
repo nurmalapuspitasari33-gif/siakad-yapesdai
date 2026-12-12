@@ -18,7 +18,7 @@ class ProgramKeahlian extends Model
             'program_keahlian_id',
             'mata_pelajaran_id',
         )
-            ->withPivot('urutan')
+            ->withPivot('urutan', 'kkm')
             ->withTimestamps()
             ->orderByPivot('urutan')
             ->orderBy('nama_mapel');

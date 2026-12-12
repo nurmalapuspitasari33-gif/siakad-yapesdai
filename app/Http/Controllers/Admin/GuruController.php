@@ -70,6 +70,14 @@ class GuruController extends Controller
                 ->orderBy('nama_lengkap')
                 ->paginate(10)
                 ->withQueryString(),
+            'kurikulumAssignments' => [
+                'waka_guru_id' => Guru::query()->where('jabatan_kurikulum', 'waka_kurikulum')->value('id'),
+                'asisten_guru_id' => Guru::query()->where('jabatan_kurikulum', 'asisten_waka_kurikulum')->value('id'),
+            ],
+            'kurikulumGuruOptions' => Guru::query()
+                ->whereHas('user', fn ($query) => $query->where('role', 'guru'))
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap']),
             'kaprogConcentrations' => $kaprogConcentrations->map(fn (KonsentrasiKeahlian $concentration): array => [
                 'id' => $concentration->id,
                 'kode' => $concentration->kode_konsentrasi,
@@ -88,6 +96,50 @@ class GuruController extends Controller
                     'nama' => $guru->nama_lengkap,
                 ]),
         ]);
+    }
+
+    public function updateKurikulumRoles(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'waka_guru_id' => ['nullable', 'integer', Rule::exists('gurus', 'id')],
+            'asisten_guru_id' => ['nullable', 'integer', 'different:waka_guru_id', Rule::exists('gurus', 'id')],
+        ], [
+            'asisten_guru_id.different' => 'Waka Kurikulum dan Asisten Waka harus ditugaskan kepada guru yang berbeda.',
+        ]);
+        $guruIds = array_values(array_filter([
+            $validated['waka_guru_id'] ?? null,
+            $validated['asisten_guru_id'] ?? null,
+        ]));
+        $eligibleGuruCount = Guru::query()
+            ->whereIn('id', $guruIds)
+            ->whereHas('user', fn ($query) => $query->where('role', 'guru'))
+            ->count();
+
+        if ($eligibleGuruCount !== count($guruIds)) {
+            throw ValidationException::withMessages([
+                'waka_guru_id' => 'Pilih akun yang terdaftar sebagai guru.',
+            ]);
+        }
+
+        DB::transaction(function () use ($validated): void {
+            Guru::query()
+                ->whereIn('jabatan_kurikulum', ['waka_kurikulum', 'asisten_waka_kurikulum'])
+                ->update(['jabatan_kurikulum' => null]);
+
+            if ($validated['waka_guru_id'] ?? null) {
+                Guru::query()
+                    ->whereKey($validated['waka_guru_id'])
+                    ->update(['jabatan_kurikulum' => 'waka_kurikulum']);
+            }
+
+            if ($validated['asisten_guru_id'] ?? null) {
+                Guru::query()
+                    ->whereKey($validated['asisten_guru_id'])
+                    ->update(['jabatan_kurikulum' => 'asisten_waka_kurikulum']);
+            }
+        });
+
+        return to_route('admin.guru.index')->with('success', 'Jabatan Waka Kurikulum berhasil diperbarui.');
     }
 
     public function updateKaprogKonsentrasi(Request $request): RedirectResponse

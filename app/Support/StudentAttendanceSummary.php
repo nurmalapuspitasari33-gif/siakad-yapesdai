@@ -34,7 +34,8 @@ class StudentAttendanceSummary
             ? $siswa->presensiKelas()
                 ->where('kelas_id', $siswa->kelas_id)
                 ->whereDate('tanggal', '<=', now('Asia/Jakarta')->toDateString())
-                ->whereHas('jadwal', fn ($query) => $query->where('tahun_ajaran_id', $tahunAjaran->id))
+                ->whereHas('jadwal', fn ($query) => $query
+                    ->publishedForSemester($tahunAjaran->id, $tahunAjaran->semester))
                 ->with('mataPelajaran:id,nama_mapel')
                 ->orderByDesc('tanggal')
                 ->orderBy('mapel_id')

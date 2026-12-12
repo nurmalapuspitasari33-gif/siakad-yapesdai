@@ -184,6 +184,7 @@ class TugasMengajarSpreadsheet
             }
 
             $skipReason = DB::transaction(function () use (
+                $tahunAjaran,
                 $kelas,
                 $guru,
                 $teacherCode,
@@ -193,6 +194,7 @@ class TugasMengajarSpreadsheet
             ): ?string {
                 $assignmentIdentity = [
                     'tahun_ajaran_id' => $kelas->tahun_ajaran_id,
+                    'semester' => $tahunAjaran->semester,
                     'kelas_id' => $kelas->id,
                     'guru_id' => $guru->id,
                 ];
@@ -236,7 +238,7 @@ class TugasMengajarSpreadsheet
                         ...$assignmentIdentity,
                         'mapel_id' => $mapel->id,
                     ],
-                    ['jp_per_minggu' => $targetJp],
+                    ['jp_per_minggu' => $targetJp, 'status' => 'published'],
                 );
 
                 return null;

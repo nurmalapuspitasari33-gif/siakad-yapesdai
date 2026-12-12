@@ -8,7 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'nip', 'kode_guru', 'nama_lengkap', 'is_wali_kelas'])]
+#[Fillable([
+    'user_id',
+    'nip',
+    'kode_guru',
+    'nama_lengkap',
+    'is_wali_kelas',
+    'jabatan_kurikulum',
+])]
 class Guru extends Model
 {
     protected function casts(): array

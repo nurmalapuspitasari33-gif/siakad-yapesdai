@@ -33,6 +33,7 @@ export default function MataPelajaranIndex({
     konsentrasiKeahlians = [],
     mapelOptions = [],
     activeTab: initialTab = 'mapel',
+    isKurikulumManager = false,
 }) {
     const [activeTab, setActiveTab] = useState(initialTab);
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -63,6 +64,7 @@ export default function MataPelajaranIndex({
     });
     const urutanRaporForm = useForm({
         mapel_ids: konsentrasiKeahlians[0]?.mata_pelajaran_ids ?? [],
+        mapel_kkm: konsentrasiKeahlians[0]?.mata_pelajaran_kkm ?? {},
     });
     const searchForm = useForm({
         search: filters.search ?? '',
@@ -221,6 +223,7 @@ export default function MataPelajaranIndex({
         setSelectedRaporScope(scope);
         setSelectedRaporTargetId(String(firstTarget?.id ?? ''));
         urutanRaporForm.setData('mapel_ids', firstTarget?.mata_pelajaran_ids ?? []);
+        urutanRaporForm.setData('mapel_kkm', firstTarget?.mata_pelajaran_kkm ?? {});
         urutanRaporForm.clearErrors();
         setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '' });
     };
@@ -232,6 +235,7 @@ export default function MataPelajaranIndex({
 
         setSelectedRaporTargetId(targetId);
         urutanRaporForm.setData('mapel_ids', target?.mata_pelajaran_ids ?? []);
+        urutanRaporForm.setData('mapel_kkm', target?.mata_pelajaran_kkm ?? {});
         urutanRaporForm.clearErrors();
         setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '' });
     };
@@ -250,6 +254,10 @@ export default function MataPelajaranIndex({
             ...urutanRaporForm.data.mapel_ids.map(Number),
             mapelId,
         ]);
+        urutanRaporForm.setData('mapel_kkm', {
+            ...urutanRaporForm.data.mapel_kkm,
+            [mapelId]: '75',
+        });
         setMapelToAdd((current) => ({ ...current, [kelompok]: '' }));
     };
 
@@ -258,6 +266,9 @@ export default function MataPelajaranIndex({
             'mapel_ids',
             urutanRaporForm.data.mapel_ids.filter((id) => Number(id) !== mapelId),
         );
+        const remainingKkm = { ...urutanRaporForm.data.mapel_kkm };
+        delete remainingKkm[mapelId];
+        urutanRaporForm.setData('mapel_kkm', remainingKkm);
     };
 
     const moveMapelInRapor = (kelompok, index, direction) => {
@@ -311,7 +322,7 @@ export default function MataPelajaranIndex({
                 >
                     Daftar Mata Pelajaran
                 </button>
-                <button
+                {!isKurikulumManager && <button
                     type="button"
                     role="tab"
                     aria-selected={activeTab === 'ekstrakurikuler'}
@@ -323,7 +334,7 @@ export default function MataPelajaranIndex({
                     }`}
                 >
                     Master Ekstrakurikuler
-                </button>
+                </button>}
                 <button
                     type="button"
                     role="tab"
@@ -558,7 +569,7 @@ export default function MataPelajaranIndex({
                 </>
             )}
 
-            {activeTab === 'ekstrakurikuler' && (
+            {!isKurikulumManager && activeTab === 'ekstrakurikuler' && (
                 <section
                     role="tabpanel"
                     className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
@@ -732,6 +743,14 @@ export default function MataPelajaranIndex({
                         <p className="mt-1 text-sm text-slate-500">
                             Atur mapel Kelas X per program keahlian dan mapel Kelas XI/XII per konsentrasi keahlian.
                         </p>
+                        {isKurikulumManager && (
+                            <Link
+                                href={route('admin.kepesantrenan.index')}
+                                className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                            >
+                                Kelola Mapel Kepesantrenan & KKM
+                            </Link>
+                        )}
                     </div>
 
                     <div className="grid gap-4 border-b border-slate-100 px-5 py-5 sm:px-7 md:grid-cols-2">
@@ -855,6 +874,22 @@ export default function MataPelajaranIndex({
                                                                 </p>
                                                             </div>
                                                         </div>
+                                                        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                                                            KKM
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                max="100"
+                                                                required
+                                                                aria-label={`KKM ${mapel.nama_mapel}`}
+                                                                value={urutanRaporForm.data.mapel_kkm[mapel.id] ?? '75'}
+                                                                onChange={(event) => urutanRaporForm.setData('mapel_kkm', {
+                                                                    ...urutanRaporForm.data.mapel_kkm,
+                                                                    [mapel.id]: event.target.value,
+                                                                })}
+                                                                className="w-20 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                            />
+                                                        </label>
                                                         <div className="flex items-center gap-1">
                                                             <button
                                                                 type="button"

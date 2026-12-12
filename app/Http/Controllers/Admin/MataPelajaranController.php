@@ -25,6 +25,12 @@ class MataPelajaranController extends Controller
         ]);
         $search = trim($filters['search'] ?? '');
         $requestedTab = $request->query('tab');
+        $isKurikulumManager = $request->user()?->role === 'guru'
+            && in_array(
+                $request->user()?->guru?->jabatan_kurikulum,
+                ['waka_kurikulum', 'asisten_waka_kurikulum'],
+                true,
+            );
 
         $mataPelajarans = MataPelajaran::query()
             ->when($search !== '', function ($query) use ($search): void {
@@ -53,6 +59,11 @@ class MataPelajaranController extends Controller
                     'kode_jurusan' => $program->kode_jurusan,
                     'nama_jurusan' => $program->nama_jurusan,
                     'mata_pelajaran_ids' => $program->mataPelajaranRaporKelasX->pluck('id')->all(),
+                    'mata_pelajaran_kkm' => $program->mataPelajaranRaporKelasX
+                        ->mapWithKeys(fn (MataPelajaran $mapel): array => [
+                            $mapel->id => (int) $mapel->pivot->kkm,
+                        ])
+                        ->all(),
                 ]),
             'konsentrasiKeahlians' => KonsentrasiKeahlian::query()
                 ->with([
@@ -67,13 +78,21 @@ class MataPelajaranController extends Controller
                     'nama_konsentrasi' => $konsentrasi->nama_konsentrasi,
                     'program_keahlian' => $konsentrasi->programKeahlian?->nama_jurusan,
                     'mata_pelajaran_ids' => $konsentrasi->mataPelajarans->pluck('id')->all(),
+                    'mata_pelajaran_kkm' => $konsentrasi->mataPelajarans
+                        ->mapWithKeys(fn (MataPelajaran $mapel): array => [
+                            $mapel->id => (int) $mapel->pivot->kkm,
+                        ])
+                        ->all(),
                 ]),
             'mapelOptions' => MataPelajaran::query()
                 ->orderBy('nama_mapel')
                 ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']),
-            'activeTab' => in_array($requestedTab, ['ekstrakurikuler', 'kokurikuler', 'urutan-rapor'], true)
-                ? $requestedTab
-                : 'mapel',
+            'activeTab' => $isKurikulumManager
+                ? (in_array($requestedTab, ['mapel', 'kokurikuler', 'urutan-rapor'], true) ? $requestedTab : 'urutan-rapor')
+                : (in_array($requestedTab, ['ekstrakurikuler', 'kokurikuler', 'urutan-rapor'], true)
+                    ? $requestedTab
+                    : 'mapel'),
+            'isKurikulumManager' => $isKurikulumManager,
         ]);
     }
 
@@ -106,6 +125,8 @@ class MataPelajaranController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'mapel_ids' => ['required', 'array', 'min:1'],
+            'mapel_kkm' => ['nullable', 'array'],
+            'mapel_kkm.*' => ['required', 'integer', 'between:0,100'],
             'mapel_ids.*' => [
                 'required',
                 'integer',
@@ -121,7 +142,10 @@ class MataPelajaranController extends Controller
 
         $pivotData = collect($validated['mapel_ids'])
             ->mapWithKeys(fn (int|string $mapelId, int $index): array => [
-                (int) $mapelId => ['urutan' => $index + 1],
+                (int) $mapelId => [
+                    'urutan' => $index + 1,
+                    'kkm' => (int) ($validated['mapel_kkm'][$mapelId] ?? 75),
+                ],
             ])
             ->all();
 
@@ -162,7 +186,7 @@ class MataPelajaranController extends Controller
 
         MataPelajaran::create($validated);
 
-        return to_route('admin.mapel.index')
+        return $this->redirectToSubjectManagement($request)
             ->with('success', 'Mata pelajaran berhasil ditambahkan.');
     }
 
@@ -185,11 +209,11 @@ class MataPelajaranController extends Controller
 
         $mapel->update($validated);
 
-        return to_route('admin.mapel.index')
+        return $this->redirectToSubjectManagement($request)
             ->with('success', 'Mata pelajaran berhasil diperbarui.');
     }
 
-    public function destroy(MataPelajaran $mapel): RedirectResponse
+    public function destroy(Request $request, MataPelajaran $mapel): RedirectResponse
     {
         if (
             $mapel->jadwals()->exists()
@@ -204,7 +228,22 @@ class MataPelajaranController extends Controller
 
         $mapel->delete();
 
-        return to_route('admin.mapel.index')
+        return $this->redirectToSubjectManagement($request)
             ->with('success', 'Mata pelajaran berhasil dihapus.');
+    }
+
+    private function redirectToSubjectManagement(Request $request): RedirectResponse
+    {
+        $isKurikulumManager = $request->user()?->role === 'guru'
+            && in_array(
+                $request->user()?->guru?->jabatan_kurikulum,
+                ['waka_kurikulum', 'asisten_waka_kurikulum'],
+                true,
+            );
+
+        return to_route(
+            'admin.mapel.index',
+            $isKurikulumManager ? ['tab' => 'mapel'] : [],
+        );
     }
 }

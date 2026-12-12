@@ -272,8 +272,8 @@ class RaporWaliControllerTest extends TestCase
             ]);
         }
         $concentration->mataPelajarans()->attach([
-            $firstInReport->id => ['urutan' => 1],
-            $scheduledMapel->id => ['urutan' => 2],
+            $firstInReport->id => ['urutan' => 1, 'kkm' => 88],
+            $scheduledMapel->id => ['urutan' => 2, 'kkm' => 77],
         ]);
 
         $this->actingAs($waliUser)
@@ -282,7 +282,9 @@ class RaporWaliControllerTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('mataPelajarans', 2)
                 ->where('mataPelajarans.0.id', $firstInReport->id)
+                ->where('mataPelajarans.0.kkm', 88)
                 ->where('mataPelajarans.1.id', $scheduledMapel->id)
+                ->where('mataPelajarans.1.kkm', 77)
                 ->where('monitoringNilai.0.nama_mapel', 'Zoologi')
                 ->where('monitoringNilai.1.nama_mapel', 'Matematika'));
     }

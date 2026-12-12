@@ -57,6 +57,7 @@ class JadwalSpreadsheet
             ->groupBy(fn (Kelas $kelas): string => self::normalize((string) $kelas->nama_kelas));
         $tugasMengajars = TugasMengajar::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
             ->with([
                 'kelas:id,nama_kelas',
                 'guru:id,user_id,nama_lengkap,kode_guru',
@@ -310,6 +311,7 @@ class JadwalSpreadsheet
 
                 $identity = [
                     'tahun_ajaran_id' => $tahunAjaran->id,
+                    'semester' => $tahunAjaran->semester,
                     'tugas_mengajar_id' => $lockedTugasMengajar->id,
                     'hari' => $hari,
                     'jam_mulai' => $jamMulai,
@@ -326,6 +328,7 @@ class JadwalSpreadsheet
                 $existingSchedule = $existingSchedules->first();
                 $scheduledJp = Jadwal::query()
                     ->where('tugas_mengajar_id', $lockedTugasMengajar->id)
+                    ->where('semester', $tahunAjaran->semester)
                     ->when(
                         $existingSchedule,
                         fn ($query) => $query->where('id', '!=', $existingSchedule->id),
@@ -338,6 +341,7 @@ class JadwalSpreadsheet
 
                 $hasConflict = Jadwal::query()
                     ->where('tahun_ajaran_id', $tahunAjaran->id)
+                    ->where('semester', $tahunAjaran->semester)
                     ->where('hari', $hari)
                     ->where('jam_mulai', '<', $jamSelesai)
                     ->where('jam_selesai', '>', $jamMulai)
@@ -363,6 +367,7 @@ class JadwalSpreadsheet
                         'jumlah_jp' => $jumlahJp,
                         'ruang' => $ruang === '' ? null : $ruang,
                         'jam_selesai' => $jamSelesai,
+                        'status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
                     ],
                 );
 
@@ -558,6 +563,7 @@ class JadwalSpreadsheet
 
             $identity = [
                 'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
                 'penugasan_guru_pesantren_id' => $lockedAssignment->id,
                 'hari' => $hari,
                 'jam_mulai' => $jamMulai,
@@ -574,6 +580,7 @@ class JadwalSpreadsheet
             $existingSchedule = $existingSchedules->first();
             $scheduledJp = Jadwal::query()
                 ->where('penugasan_guru_pesantren_id', $lockedAssignment->id)
+                ->where('semester', $tahunAjaran->semester)
                 ->when(
                     $existingSchedule,
                     fn ($query) => $query->where('id', '!=', $existingSchedule->id),
@@ -589,6 +596,7 @@ class JadwalSpreadsheet
 
             $hasConflict = Jadwal::query()
                 ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('semester', $tahunAjaran->semester)
                 ->where('hari', $hari)
                 ->where('jam_mulai', '<', $jamSelesai)
                 ->where('jam_selesai', '>', $jamMulai)
@@ -616,6 +624,7 @@ class JadwalSpreadsheet
                     'jumlah_jp' => $jumlahJp,
                     'ruang' => $ruang === '' ? null : $ruang,
                     'jam_selesai' => $jamSelesai,
+                    'status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
                 ],
             );
 

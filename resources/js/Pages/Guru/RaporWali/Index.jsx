@@ -747,7 +747,10 @@ export default function GuruRaporWaliIndex({
                                                 {groupedSubjects.map((group) => group.subjects.length === 0 ? (
                                                     <th key={group.key} rowSpan="2" className={`border border-slate-400 px-2 py-2 ${group.subjectClass}`}>—</th>
                                                 ) : group.subjects.map((mapel) => (
-                                                    <th key={mapel.id} colSpan="2" className={`border border-slate-400 px-2 py-2 ${group.subjectClass}`}>{mapel.nama_mapel}</th>
+                                                    <th key={mapel.id} colSpan="2" className={`border border-slate-400 px-2 py-2 ${group.subjectClass}`}>
+                                                        <span className="block">{mapel.nama_mapel}</span>
+                                                        <span className="mt-1 block text-[9px] font-medium">KKM {mapel.kkm ?? 75}</span>
+                                                    </th>
                                                 )))}
                                                 <th rowSpan="2" className="border border-slate-400 px-2 py-2">Predikat</th>
                                                 <th rowSpan="2" className="border border-slate-400 px-2 py-2">Deskripsi Otomatis</th>
