@@ -12,7 +12,6 @@ const iconNames = {
     kepesantrenan: 'book-open',
     'tugas-mengajar': 'notebook-pen',
     'susunan-mapel-rapor': 'scroll',
-    'deskripsi-kokurikuler': 'notebook-pen',
     siswa: 'school',
     jadwal: 'calendar-days',
     nilai: 'pen-square',

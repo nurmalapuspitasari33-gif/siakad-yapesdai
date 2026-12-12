@@ -110,17 +110,9 @@ function DashboardFrame({
             },
             {
                 id: 'susunan-mapel-rapor',
-                label: 'Mata Pelajaran & Susunan Rapor',
+                label: 'Mapel, Rapor & Kokurikuler',
                 sectionTitle: 'Kurikulum & Jadwal',
                 href: route('admin.mapel.index', { tab: 'urutan-rapor' }),
-                isRoute: true,
-                active: route().current('admin.mapel.*'),
-            },
-            {
-                id: 'deskripsi-kokurikuler',
-                label: 'Deskripsi Kokurikuler',
-                sectionTitle: 'Kurikulum & Jadwal',
-                href: route('admin.mapel.index', { tab: 'kokurikuler' }),
                 isRoute: true,
                 active: route().current('admin.mapel.*'),
             },
