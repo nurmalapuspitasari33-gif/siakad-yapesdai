@@ -92,6 +92,12 @@ function formatScore(value) {
         : String(Math.round(Number(value)));
 }
 
+function formatAttendanceCount(value) {
+    const count = Number(value);
+
+    return Number.isFinite(count) && count > 0 ? count : '—';
+}
+
 function InputStatusBadge({ complete }) {
     return (
         <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
@@ -819,9 +825,9 @@ export default function GuruRaporWaliIndex({
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_3_ket ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_4_nama ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2">{siswa.catatan_rapor.ekstra_4_ket ?? '—'}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.sakit ?? '—'}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.izin ?? '—'}</td>
-                                                    <td className="border border-slate-400 px-2 py-2 text-center">{siswa.catatan_rapor.tanpa_keterangan ?? '—'}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{formatAttendanceCount(siswa.catatan_rapor.sakit)}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{formatAttendanceCount(siswa.catatan_rapor.izin)}</td>
+                                                    <td className="border border-slate-400 px-2 py-2 text-center">{formatAttendanceCount(siswa.catatan_rapor.tanpa_keterangan)}</td>
                                                     <td className="min-w-40 border border-slate-400 px-2 py-2">{siswa.catatan_rapor.catatan_wali_kelas ?? '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2 text-center font-bold">{siswa.has_nilai ? siswa.jumlah_nilai : '—'}</td>
                                                     <td className="border border-slate-400 px-2 py-2 text-center font-bold">{siswa.ranking ?? '—'}</td>

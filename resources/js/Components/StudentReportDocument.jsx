@@ -10,6 +10,12 @@ function formatScore(value) {
         : String(Math.round(Number(value)));
 }
 
+function formatAttendanceCount(value) {
+    const count = Number(value);
+
+    return Number.isFinite(count) && count > 0 ? count : '—';
+}
+
 function formatLongDate(value) {
     if (!value) {
         return '';
@@ -346,9 +352,9 @@ function ExtracurricularTable({ notes }) {
 
 function AttendanceAndNotes({ notes }) {
     const attendanceRows = [
-        ['Sakit', notes.sakit ?? 0],
-        ['Izin', notes.izin ?? 0],
-        ['Tanpa Keterangan', notes.tanpa_keterangan ?? 0],
+        ['Sakit', formatAttendanceCount(notes.sakit)],
+        ['Izin', formatAttendanceCount(notes.izin)],
+        ['Tanpa Keterangan', formatAttendanceCount(notes.tanpa_keterangan)],
     ];
 
     return (

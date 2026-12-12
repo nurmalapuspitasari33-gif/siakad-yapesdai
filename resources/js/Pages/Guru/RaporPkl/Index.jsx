@@ -9,6 +9,12 @@ import { useEffect } from 'react';
 
 const MAX_WALI_CLASS_NOTE_LENGTH = 180;
 
+function formatAttendanceCount(value) {
+    const count = Number(value);
+
+    return Number.isFinite(count) && count > 0 ? count : '—';
+}
+
 function makeInitialNotes(siswas) {
     return siswas.map((siswa) => ({
         siswa_id: siswa.id,
@@ -193,9 +199,9 @@ export default function RaporPklIndex({
                                                     <ReadOnlyCell value={nilai.tempat_pkl} />
                                                     <ReadOnlyCell value={nilai.nama_pembimbing} />
                                                     <ReadOnlyCell value={nilai.nama_instruktur} />
-                                                    <ReadOnlyCell value={nilai.sakit ?? 0} centered />
-                                                    <ReadOnlyCell value={nilai.izin ?? 0} centered />
-                                                    <ReadOnlyCell value={nilai.tanpa_keterangan ?? 0} centered />
+                                                    <ReadOnlyCell value={formatAttendanceCount(nilai.sakit)} centered />
+                                                    <ReadOnlyCell value={formatAttendanceCount(nilai.izin)} centered />
+                                                    <ReadOnlyCell value={formatAttendanceCount(nilai.tanpa_keterangan)} centered />
                                                     <td className="min-w-[240px] border-r border-b border-slate-300 p-0 align-top">
                                                         <textarea
                                                             rows={2}

@@ -514,7 +514,7 @@ function AbsenceRow({ label, value }) {
             <td style={{ ...styles.absenceCell, ...styles.absenceLabel }}>{label}</td>
             <td style={{ ...styles.absenceCell, ...styles.absenceValue }}>
                 <span style={{ display: 'inline-block', width: '28px', textAlign: 'center' }}>
-                    {absenceCount > 0 ? absenceCount : '-'}
+                    {absenceCount > 0 ? absenceCount : '—'}
                 </span> Hari
             </td>
         </tr>

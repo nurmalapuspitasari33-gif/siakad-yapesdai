@@ -15,6 +15,12 @@ function formatScore(value) {
         : String(Math.round(Number(value)));
 }
 
+function formatAttendanceCount(value) {
+    const count = Number(value);
+
+    return Number.isFinite(count) && count > 0 ? count : '—';
+}
+
 function SubjectTable({ title, subjects = [] }) {
     return (
         <section className="overflow-hidden rounded-xl border border-slate-200">
@@ -56,9 +62,9 @@ function AttendanceAndNotes({ catatan = {} }) {
             <section className="rounded-xl border border-slate-200 p-4">
                 <h3 className="font-bold text-slate-900">Ketidakhadiran</h3>
                 <div className="mt-3 grid grid-cols-1 gap-2 text-sm text-slate-600 sm:grid-cols-3 sm:gap-3">
-                    <p>Sakit: {catatan.sakit ?? 0}</p>
-                    <p>Izin: {catatan.izin ?? 0}</p>
-                    <p>Alpa: {catatan.tanpa_keterangan ?? 0}</p>
+                    <p>Sakit: {formatAttendanceCount(catatan.sakit)}</p>
+                    <p>Izin: {formatAttendanceCount(catatan.izin)}</p>
+                    <p>Alpa: {formatAttendanceCount(catatan.tanpa_keterangan)}</p>
                 </div>
             </section>
             <section className="rounded-xl border border-slate-200 p-4">
