@@ -10,6 +10,18 @@ const currencyFormatter = new Intl.NumberFormat('id-ID', {
     currency: 'IDR',
     maximumFractionDigits: 0,
 });
+const REPORT_IDS = [
+    'dashboard',
+    'monitoring-rapor',
+    'nilai-umum',
+    'nilai-pesantren',
+    'presensi-jurnal',
+    'pkl',
+    'kepesantrenan',
+    'ujian',
+    'keuangan',
+    'demografi',
+];
 
 function PrintHeading({ schoolSettings, title, yearLabel }) {
     return (
@@ -56,7 +68,7 @@ function ReportTable({ headers, rows, emptyMessage, renderRow }) {
 function ReportAccordion({ id, title, description, isOpen, onToggle, onPrint, children }) {
     return (
         <section
-            data-report-print={id}
+            data-report-print={onPrint ? id : undefined}
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
             <div className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 print:hidden">
@@ -78,14 +90,16 @@ function ReportAccordion({ id, title, description, isOpen, onToggle, onPrint, ch
                         <span className="mt-1 block text-sm font-normal text-slate-500">{description}</span>
                     </span>
                 </button>
-                <button
-                    type="button"
-                    onClick={onPrint}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:self-center"
-                >
-                    <span aria-hidden="true">⎙</span>
-                    Cetak Laporan (Print A4)
-                </button>
+                {onPrint && (
+                    <button
+                        type="button"
+                        onClick={onPrint}
+                        className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:self-center"
+                    >
+                        <span aria-hidden="true">⎙</span>
+                        Cetak Laporan (Print A4)
+                    </button>
+                )}
             </div>
             <div id={`${id}-content`} className="executive-report-content" hidden={!isOpen}>
                 {children}
@@ -114,23 +128,142 @@ function InputStatusBadge({ complete }) {
     );
 }
 
+function CompletionChart({ metrics }) {
+    return (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {metrics.map((metric) => {
+                const percent = metric.total > 0
+                    ? Math.min(100, Math.round((metric.complete / metric.total) * 100))
+                    : 0;
+
+                return (
+                    <div key={metric.label} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                            <p className="text-sm font-semibold text-slate-700">{metric.label}</p>
+                            <span className="whitespace-nowrap text-xs font-bold text-indigo-700">
+                                {metric.total > 0 ? `${percent}%` : '—'}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                            {numberFormatter.format(metric.complete)} / {numberFormatter.format(metric.total)} data
+                        </p>
+                        <div
+                            className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"
+                            role="progressbar"
+                            aria-label={metric.label}
+                            aria-valuemin="0"
+                            aria-valuemax={metric.total || 1}
+                            aria-valuenow={metric.total > 0 ? Math.min(metric.complete, metric.total) : 0}
+                        >
+                            <div
+                                className="h-full rounded-full bg-indigo-600 transition-all"
+                                style={{ width: `${percent}%` }}
+                            />
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 export default function LaporanIndex({
     tahunAjaranOptions = [],
     filters,
     laporanKeuangan = [],
     demografiSiswa = [],
     monitoringNilai = [],
+    monitoringNilaiPesantren = [],
+    monitoringPresensiJurnal = [],
+    monitoringPkl = [],
+    monitoringSholat = [],
+    monitoringUjian = [],
     monitoringRapor = [],
 }) {
     const { pengaturanSekolah } = usePage().props;
     const filterForm = useForm(filters);
-    const [openReports, setOpenReports] = useState([]);
+    const [openReports, setOpenReports] = useState(['dashboard']);
     const selectedYear = tahunAjaranOptions.find(
         (option) => String(option.id) === String(filterForm.data.tahun_ajaran_id),
     );
     const yearLabel = selectedYear
         ? `${selectedYear.nama_tahun} · ${selectedYear.semester}`
         : 'Semua Tahun Ajaran';
+    const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
+    const readinessMetric = (field) => monitoringRapor.filter((row) => row[field]).length;
+    const completionMetrics = [
+        {
+            label: 'Nilai mapel oleh guru',
+            complete: sum(monitoringNilai, 'jumlah_nilai'),
+            total: sum(monitoringNilai, 'total_siswa'),
+        },
+        {
+            label: 'Nilai kepesantrenan',
+            complete: sum(monitoringNilaiPesantren, 'jumlah_nilai'),
+            total: sum(monitoringNilaiPesantren, 'total_siswa'),
+        },
+        {
+            label: 'Cakupan presensi pada hari tercatat',
+            complete: sum(monitoringPresensiJurnal, 'jumlah_presensi'),
+            total: monitoringPresensiJurnal.reduce(
+                (total, row) => total + (Number(row.jumlah_hari_input) * Number(row.total_siswa)),
+                0,
+            ),
+        },
+        {
+            label: 'Jurnal pada presensi tercatat',
+            complete: sum(monitoringPresensiJurnal, 'jumlah_jurnal'),
+            total: sum(monitoringPresensiJurnal, 'jumlah_presensi'),
+        },
+        {
+            label: 'Nilai TP PKL lengkap',
+            complete: sum(monitoringPkl, 'jumlah_nilai_lengkap'),
+            total: sum(monitoringPkl, 'total_siswa'),
+        },
+        {
+            label: 'Rekap sholat bulanan',
+            complete: sum(monitoringSholat, 'jumlah_rekap'),
+            total: monitoringSholat.reduce(
+                (total, row) => total + (Number(row.total_siswa) * Number(row.jumlah_bulan_aktif)),
+                0,
+            ),
+        },
+        {
+            label: 'Nilai ujian pada peserta tercatat',
+            complete: sum(monitoringUjian, 'jumlah_nilai'),
+            total: sum(monitoringUjian, 'jumlah_peserta'),
+        },
+        {
+            label: 'Absensi BK pada rapor',
+            complete: readinessMetric('absensi_bk_diinput'),
+            total: monitoringRapor.length,
+        },
+        {
+            label: 'Presensi manual pada rapor',
+            complete: readinessMetric('presensi_manual_diinput'),
+            total: monitoringRapor.length,
+        },
+        {
+            label: 'Ekstrakurikuler pada rapor',
+            complete: readinessMetric('ekstrakurikuler_diinput'),
+            total: monitoringRapor.length,
+        },
+        {
+            label: 'Kokurikuler pada rapor',
+            complete: readinessMetric('kokurikuler_diinput'),
+            total: monitoringRapor.length,
+        },
+        {
+            label: 'Catatan wali kelas',
+            complete: readinessMetric('catatan_wali_diinput'),
+            total: monitoringRapor.length,
+        },
+        {
+            label: 'Keputusan kenaikan kelas',
+            complete: readinessMetric('kenaikan_diinput'),
+            total: monitoringRapor.length,
+        },
+    ];
 
     const applyFilters = (event) => {
         event.preventDefault();
@@ -149,6 +282,9 @@ export default function LaporanIndex({
         ));
     };
 
+    const expandAll = () => setOpenReports(REPORT_IDS);
+    const collapseAll = () => setOpenReports([]);
+
     const printReport = (id) => {
         document.body.dataset.adminReportPrint = id;
 
@@ -162,7 +298,7 @@ export default function LaporanIndex({
     return (
         <DashboardLayout
             title="Laporan Sekolah"
-            subtitle="Tinjau rekap keuangan, demografi siswa, dan ketuntasan input nilai."
+            subtitle="Pantau seluruh input akademik guru dan tugas tambahan berdasarkan tahun ajaran."
             roleLabel="Administrator"
             navigation={AdminNavigationItems('laporan')}
         >
@@ -209,57 +345,309 @@ export default function LaporanIndex({
                 </form>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
-                <div className="mb-5">
-                    <h2 className="font-bold text-slate-900">Monitoring Absensi BK & Ekstrakurikuler</h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Pantau kelengkapan data baca-saja sebelum Rapor Umum dicetak.
-                    </p>
-                </div>
-                {monitoringRapor.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-slate-500">Belum ada siswa aktif untuk filter tahun ajaran ini.</p>
-                ) : (
-                    <div className="w-full overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="min-w-full divide-y divide-slate-100 text-left">
-                            <thead className="bg-slate-50">
-                                <tr>
-                                    {['Tahun Ajaran', 'Kelas', 'Nama Siswa', 'Absensi BK', 'Rincian Absensi', 'Ekstrakurikuler', 'Rincian Ekstrakurikuler'].map((heading) => (
-                                        <th key={heading} className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                            {heading}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {monitoringRapor.map((row, index) => (
-                                    <tr key={`${row.siswa_id}-${row.nama_tahun ?? 'tanpa-tahun'}-${row.semester ?? 'tanpa-semester'}-${index}`}>
-                                        <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-600">
-                                            {row.nama_tahun ? `${row.nama_tahun} · ${row.semester}` : 'Belum ada catatan'}
-                                        </td>
-                                        <td className="px-4 py-3 text-sm font-semibold text-slate-800">{row.nama_kelas}</td>
-                                        <td className="px-4 py-3">
-                                            <p className="text-sm font-semibold text-slate-800">{row.nama_lengkap}</p>
-                                            <p className="font-mono text-xs text-slate-500">{row.nisn || '—'}</p>
-                                        </td>
-                                        <td className="px-4 py-3"><InputStatusBadge complete={row.absensi_bk_diinput} /></td>
-                                        <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">
-                                            Sakit {row.sakit} · Izin {row.izin} · Alpa {row.tanpa_keterangan}
-                                        </td>
-                                        <td className="px-4 py-3"><InputStatusBadge complete={row.ekstrakurikuler_diinput} /></td>
-                                        <td className="px-4 py-3 text-sm text-slate-700">
-                                            {row.ekstrakurikulers.length > 0
-                                                ? row.ekstrakurikulers.map((ekstra) => `${ekstra.nama}: ${ekstra.predikat || '—'}`).join(' · ')
-                                                : '—'}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
+            <div className="flex flex-wrap justify-end gap-2 print:hidden">
+                <button
+                    type="button"
+                    onClick={expandAll}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                    Buka Semua Bagian
+                </button>
+                <button
+                    type="button"
+                    onClick={collapseAll}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                    Tutup Semua Bagian
+                </button>
+            </div>
 
             <div className="space-y-4">
+                <ReportAccordion
+                    id="dashboard"
+                    title="Grafik Monitoring Input Akademik"
+                    description={`Ringkasan kelengkapan input guru dan tugas tambahan · ${yearLabel}.`}
+                    isOpen={openReports.includes('dashboard')}
+                    onToggle={() => toggleReport('dashboard')}
+                >
+                    <div className="p-5 sm:p-6">
+                        <CompletionChart metrics={completionMetrics} />
+                        <p className="mt-4 text-xs text-slate-500">
+                            Rasio dihitung dari siswa aktif dan input yang tercatat. Presensi/jurnal dihitung pada hari yang memiliki data presensi; ujian yang belum dilaksanakan dapat terlihat belum lengkap.
+                        </p>
+                    </div>
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="monitoring-rapor"
+                    title="Monitoring Isian Rapor per Siswa"
+                    description="Absensi BK, presensi manual, ekstrakurikuler, kokurikuler, catatan wali, dan keputusan kenaikan."
+                    isOpen={openReports.includes('monitoring-rapor')}
+                    onToggle={() => toggleReport('monitoring-rapor')}
+                    onPrint={() => printReport('monitoring-rapor')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Monitoring Isian Rapor per Siswa"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Nama Siswa', 'Absensi BK', 'Rincian BK', 'Presensi Manual', 'Ekstrakurikuler', 'Kokurikuler', 'Catatan Wali Kelas', 'Kenaikan Kelas']}
+                        rows={monitoringRapor}
+                        emptyMessage="Belum ada siswa aktif untuk filter tahun ajaran ini."
+                        renderRow={(row, index) => (
+                            <tr key={`${row.siswa_id}-${row.nama_tahun ?? 'tanpa-tahun'}-${index}`}>
+                                <td>{row.nama_tahun ? `${row.nama_tahun} · ${row.semester}` : '—'}</td>
+                                <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                <td>
+                                    <p className="font-semibold text-slate-800">{row.nama_lengkap}</p>
+                                    <p className="font-mono text-xs text-slate-500">{row.nisn || '—'}</p>
+                                </td>
+                                <td><InputStatusBadge complete={row.absensi_bk_diinput} /></td>
+                                <td className="whitespace-nowrap">
+                                    Sakit {row.sakit} · Izin {row.izin} · Alpa {row.tanpa_keterangan}
+                                </td>
+                                <td className="whitespace-nowrap">
+                                    <InputStatusBadge complete={row.presensi_manual_diinput} />
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        Sakit {row.presensi_manual_sakit} · Izin {row.presensi_manual_izin} · Alpa {row.presensi_manual_tanpa_keterangan}
+                                    </p>
+                                </td>
+                                <td className="min-w-52">
+                                    <InputStatusBadge complete={row.ekstrakurikuler_diinput} />
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        {row.ekstrakurikulers.length > 0
+                                            ? row.ekstrakurikulers.map((ekstra) => `${ekstra.nama}: ${ekstra.predikat || '—'}`).join(' · ')
+                                            : 'Belum ada rincian'}
+                                    </p>
+                                </td>
+                                <td className="min-w-52">
+                                    <InputStatusBadge complete={row.kokurikuler_diinput} />
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        {[row.kokurikuler_predikat, row.kokurikuler_deskripsi].filter(Boolean).join(' · ') || 'Belum diisi'}
+                                    </p>
+                                </td>
+                                <td className="min-w-52">
+                                    <InputStatusBadge complete={row.catatan_wali_diinput} />
+                                    <p className="mt-1 text-xs text-slate-600">{row.catatan_wali_kelas || 'Belum diisi'}</p>
+                                </td>
+                                <td>
+                                    <InputStatusBadge complete={row.kenaikan_diinput} />
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        {[row.status_kenaikan, row.naik_ke_kelas].filter(Boolean).join(' · ') || 'Belum diisi'}
+                                    </p>
+                                </td>
+                            </tr>
+                        )}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="nilai-umum"
+                    title="Input Nilai Mapel oleh Guru"
+                    description="Membandingkan nilai yang diinput setiap guru dengan nilai rapor akhir yang tersinkron."
+                    isOpen={openReports.includes('nilai-umum')}
+                    onToggle={() => toggleReport('nilai-umum')}
+                    onPrint={() => printReport('nilai-umum')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Input Nilai Mapel oleh Guru"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Kode Mapel', 'Mata Pelajaran', 'Guru Pengampu', 'Input Guru', 'Nilai Rapor Akhir', 'Status Input']}
+                        rows={monitoringNilai}
+                        emptyMessage="Belum ada jadwal terbit untuk filter tahun ajaran ini."
+                        renderRow={(row, index) => {
+                            const isComplete = row.jumlah_nilai >= row.total_siswa;
+
+                            return (
+                                <tr key={`${row.nama_tahun}-${row.nama_kelas}-${row.kode_mapel}-${row.nama_guru}-${index}`}>
+                                    <td>{row.nama_tahun} · {row.semester}</td>
+                                    <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                    <td>{row.kode_mapel}</td>
+                                    <td>{row.nama_mapel}</td>
+                                    <td>{row.nama_guru}</td>
+                                    <td>{numberFormatter.format(row.jumlah_nilai)} / {numberFormatter.format(row.total_siswa)}</td>
+                                    <td>{numberFormatter.format(row.jumlah_nilai_rapor)} / {numberFormatter.format(row.total_siswa)}</td>
+                                    <td><CompletenessBadge complete={isComplete} /></td>
+                                </tr>
+                            );
+                        }}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="nilai-pesantren"
+                    title="Input Nilai Kepesantrenan"
+                    description="Monitoring nilai mapel pesantren menurut kelas dan pengampu."
+                    isOpen={openReports.includes('nilai-pesantren')}
+                    onToggle={() => toggleReport('nilai-pesantren')}
+                    onPrint={() => printReport('nilai-pesantren')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Input Nilai Kepesantrenan"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Mata Pelajaran', 'Pengampu', 'Nilai Terinput', 'Status']}
+                        rows={monitoringNilaiPesantren}
+                        emptyMessage="Belum ada penugasan mapel kepesantrenan untuk filter ini."
+                        renderRow={(row, index) => (
+                            <tr key={`${row.nama_tahun}-${row.nama_kelas}-${row.nama_mapel}-${index}`}>
+                                <td>{row.nama_tahun} · {row.semester}</td>
+                                <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                <td>{row.nama_mapel}</td>
+                                <td>{row.nama_guru}</td>
+                                <td>{numberFormatter.format(row.jumlah_nilai)} / {numberFormatter.format(row.total_siswa)}</td>
+                                <td><CompletenessBadge complete={row.jumlah_nilai >= row.total_siswa} /></td>
+                            </tr>
+                        )}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="presensi-jurnal"
+                    title="Presensi Kelas & Jurnal Mengajar"
+                    description="Kehadiran dan jurnal materi yang tercatat pada jadwal terbit, per kelas dan guru."
+                    isOpen={openReports.includes('presensi-jurnal')}
+                    onToggle={() => toggleReport('presensi-jurnal')}
+                    onPrint={() => printReport('presensi-jurnal')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Presensi Kelas & Jurnal Mengajar"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Mata Pelajaran', 'Guru', 'Jadwal', 'Hari Input', 'Presensi Siswa', 'Hadir / Sakit / Izin / Alpa', 'Jurnal Terisi']}
+                        rows={monitoringPresensiJurnal}
+                        emptyMessage="Belum ada jadwal terbit untuk filter tahun ajaran ini."
+                        renderRow={(row, index) => (
+                            <tr key={`${row.nama_tahun}-${row.nama_kelas}-${row.nama_mapel}-${row.hari}-${index}`}>
+                                <td>{row.nama_tahun} · {row.semester}</td>
+                                <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                <td>{row.nama_mapel}</td>
+                                <td>{row.nama_guru}</td>
+                                <td className="whitespace-nowrap">
+                                    {row.hari} · {row.jam_mulai}–{row.jam_selesai}
+                                </td>
+                                <td>{numberFormatter.format(row.jumlah_hari_input)}</td>
+                                <td>
+                                    {numberFormatter.format(row.jumlah_presensi)} / {numberFormatter.format(row.jumlah_hari_input * row.total_siswa)}
+                                </td>
+                                <td className="whitespace-nowrap">
+                                    H {row.jumlah_hadir} · S {row.jumlah_sakit} · I {row.jumlah_izin} · A {row.jumlah_alpa}
+                                </td>
+                                <td>
+                                    {numberFormatter.format(row.jumlah_jurnal)} / {numberFormatter.format(row.jumlah_presensi)}
+                                </td>
+                            </tr>
+                        )}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="pkl"
+                    title="Input Data & Nilai PKL"
+                    description="Pemantauan data tempat PKL, nilai tujuan pembelajaran, catatan PKL, dan catatan wali."
+                    isOpen={openReports.includes('pkl')}
+                    onToggle={() => toggleReport('pkl')}
+                    onPrint={() => printReport('pkl')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Input Data & Nilai PKL"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Konsentrasi', 'Data PKL', 'Nilai TP 1–4 Lengkap', 'Tempat PKL', 'Catatan PKL', 'Catatan Wali']}
+                        rows={monitoringPkl}
+                        emptyMessage="Belum ada kelas tingkat XII pada filter ini."
+                        renderRow={(row, index) => (
+                            <tr key={`${row.nama_tahun}-${row.nama_kelas}-${index}`}>
+                                <td>{row.nama_tahun} · {row.semester}</td>
+                                <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                <td>{row.konsentrasi_keahlian || '—'}</td>
+                                <td>{numberFormatter.format(row.jumlah_data)} / {numberFormatter.format(row.total_siswa)}</td>
+                                <td>{numberFormatter.format(row.jumlah_nilai_lengkap)} / {numberFormatter.format(row.total_siswa)}</td>
+                                <td>{numberFormatter.format(row.jumlah_tempat_pkl)} / {numberFormatter.format(row.total_siswa)}</td>
+                                <td>{numberFormatter.format(row.jumlah_catatan_pkl)} / {numberFormatter.format(row.total_siswa)}</td>
+                                <td>{numberFormatter.format(row.jumlah_catatan_wali)} / {numberFormatter.format(row.total_siswa)}</td>
+                            </tr>
+                        )}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="kepesantrenan"
+                    title="Rekap Sholat & Kepesantrenan"
+                    description="Monitoring rekap bulanan sholat berdasarkan bulan aktif dan jumlah siswa per kelas."
+                    isOpen={openReports.includes('kepesantrenan')}
+                    onToggle={() => toggleReport('kepesantrenan')}
+                    onPrint={() => printReport('kepesantrenan')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Rekap Sholat & Kepesantrenan"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Siswa Aktif', 'Bulan Aktif', 'Rekap Terisi', 'Target Rekap', 'Status']}
+                        rows={monitoringSholat}
+                        emptyMessage="Belum ada kelas untuk filter tahun ajaran ini."
+                        renderRow={(row, index) => {
+                            const expected = row.total_siswa * row.jumlah_bulan_aktif;
+
+                            return (
+                                <tr key={`${row.nama_tahun}-${row.nama_kelas}-${index}`}>
+                                    <td>{row.nama_tahun} · {row.semester}</td>
+                                    <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                    <td>{numberFormatter.format(row.total_siswa)}</td>
+                                    <td>{numberFormatter.format(row.jumlah_bulan_aktif)}</td>
+                                    <td>{numberFormatter.format(row.jumlah_rekap)}</td>
+                                    <td>{numberFormatter.format(expected)}</td>
+                                    <td><CompletenessBadge complete={expected > 0 && row.jumlah_rekap >= expected} /></td>
+                                </tr>
+                            );
+                        }}
+                    />
+                </ReportAccordion>
+
+                <ReportAccordion
+                    id="ujian"
+                    title="Bank Soal, Hasil & Penilaian Ujian"
+                    description="Jumlah soal, siswa yang mengerjakan, serta hasil ujian yang sudah memiliki nilai."
+                    isOpen={openReports.includes('ujian')}
+                    onToggle={() => toggleReport('ujian')}
+                    onPrint={() => printReport('ujian')}
+                >
+                    <PrintHeading
+                        schoolSettings={pengaturanSekolah}
+                        title="Bank Soal, Hasil & Penilaian Ujian"
+                        yearLabel={yearLabel}
+                    />
+                    <ReportTable
+                        headers={['Tahun Ajaran', 'Kelas', 'Mata Pelajaran', 'Judul Ujian', 'Guru', 'Jumlah Soal', 'Peserta Tercatat', 'Nilai Terisi / Peserta']}
+                        rows={monitoringUjian}
+                        emptyMessage="Belum ada ujian pada filter tahun ajaran ini."
+                        renderRow={(row, index) => (
+                            <tr key={`${row.nama_tahun}-${row.nama_kelas}-${row.judul_ujian}-${index}`}>
+                                <td>{row.nama_tahun} · {row.semester}</td>
+                                <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
+                                <td>{row.nama_mapel}</td>
+                                <td>{row.judul_ujian}</td>
+                                <td>{row.nama_guru}</td>
+                                <td>{numberFormatter.format(row.jumlah_soal)}</td>
+                                <td>{numberFormatter.format(row.jumlah_peserta)}</td>
+                                <td>{numberFormatter.format(row.jumlah_nilai)} / {numberFormatter.format(row.jumlah_peserta)}</td>
+                            </tr>
+                        )}
+                    />
+                </ReportAccordion>
+
                 <ReportAccordion
                     id="keuangan"
                     title="Laporan Rekapitulasi Keuangan per Kelas"
@@ -324,40 +712,6 @@ export default function LaporanIndex({
                     />
                 </ReportAccordion>
 
-                <ReportAccordion
-                    id="ketuntasan"
-                    title="Laporan Monitoring Ketuntasan Input Nilai Guru"
-                    description="Pantau jumlah nilai yang sudah diinput untuk setiap mata pelajaran dan kelas."
-                    isOpen={openReports.includes('ketuntasan')}
-                    onToggle={() => toggleReport('ketuntasan')}
-                    onPrint={() => printReport('ketuntasan')}
-                >
-                    <PrintHeading
-                        schoolSettings={pengaturanSekolah}
-                        title="Laporan Monitoring Ketuntasan Input Nilai Guru"
-                        yearLabel={yearLabel}
-                    />
-                    <ReportTable
-                        headers={['Tahun Ajaran', 'Kelas', 'Kode Mapel', 'Mata Pelajaran', 'Guru Pengampu', 'Nilai Terinput', 'Status']}
-                        rows={monitoringNilai}
-                        emptyMessage="Belum ada jadwal mata pelajaran untuk tahun ajaran ini."
-                        renderRow={(row, index) => {
-                            const isComplete = row.jumlah_nilai >= row.total_siswa;
-
-                            return (
-                                <tr key={`${row.nama_tahun}-${row.nama_kelas}-${row.kode_mapel}-${row.nama_guru}-${index}`}>
-                                    <td>{row.nama_tahun} · {row.semester}</td>
-                                    <td className="font-semibold text-slate-800">{row.nama_kelas}</td>
-                                    <td>{row.kode_mapel}</td>
-                                    <td>{row.nama_mapel}</td>
-                                    <td>{row.nama_guru}</td>
-                                    <td>{numberFormatter.format(row.jumlah_nilai)} / {numberFormatter.format(row.total_siswa)} Siswa</td>
-                                    <td><CompletenessBadge complete={isComplete} /></td>
-                                </tr>
-                            );
-                        }}
-                    />
-                </ReportAccordion>
             </div>
         </DashboardLayout>
     );

@@ -66,4 +66,27 @@ class PklLearningObjectives
             array_keys($objectives),
         );
     }
+
+    /**
+     * @param  array<int, array<string, mixed>>|null  $configuredObjectives
+     */
+    public static function scoresComplete(?NilaiPkl $record, ?array $configuredObjectives): bool
+    {
+        if ($record === null) {
+            return false;
+        }
+
+        $objectives = self::normalize($record->tujuan_pembelajaran_pkl ?? $configuredObjectives);
+        $scores = $record->skor_tujuan_pembelajaran ?? [];
+
+        foreach (array_keys($objectives) as $index) {
+            $score = $scores[$index] ?? $record->{'tp'.($index + 1).'_skor'};
+
+            if ($score === null || $score === '') {
+                return false;
+            }
+        }
+
+        return $objectives !== [];
+    }
 }

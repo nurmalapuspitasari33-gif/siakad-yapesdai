@@ -1348,7 +1348,13 @@
 
     body[data-admin-report-print="keuangan"] [data-report-print="keuangan"],
     body[data-admin-report-print="demografi"] [data-report-print="demografi"],
-    body[data-admin-report-print="ketuntasan"] [data-report-print="ketuntasan"] {
+    body[data-admin-report-print="monitoring-rapor"] [data-report-print="monitoring-rapor"],
+    body[data-admin-report-print="nilai-umum"] [data-report-print="nilai-umum"],
+    body[data-admin-report-print="nilai-pesantren"] [data-report-print="nilai-pesantren"],
+    body[data-admin-report-print="presensi-jurnal"] [data-report-print="presensi-jurnal"],
+    body[data-admin-report-print="pkl"] [data-report-print="pkl"],
+    body[data-admin-report-print="kepesantrenan"] [data-report-print="kepesantrenan"],
+    body[data-admin-report-print="ujian"] [data-report-print="ujian"] {
         display: block !important;
         position: absolute;
         top: 0;
@@ -1361,13 +1367,25 @@
 
     body[data-admin-report-print="keuangan"] [data-report-print="keuangan"] *,
     body[data-admin-report-print="demografi"] [data-report-print="demografi"] *,
-    body[data-admin-report-print="ketuntasan"] [data-report-print="ketuntasan"] * {
+    body[data-admin-report-print="monitoring-rapor"] [data-report-print="monitoring-rapor"] *,
+    body[data-admin-report-print="nilai-umum"] [data-report-print="nilai-umum"] *,
+    body[data-admin-report-print="nilai-pesantren"] [data-report-print="nilai-pesantren"] *,
+    body[data-admin-report-print="presensi-jurnal"] [data-report-print="presensi-jurnal"] *,
+    body[data-admin-report-print="pkl"] [data-report-print="pkl"] *,
+    body[data-admin-report-print="kepesantrenan"] [data-report-print="kepesantrenan"] *,
+    body[data-admin-report-print="ujian"] [data-report-print="ujian"] * {
         visibility: visible !important;
     }
 
     body[data-admin-report-print="keuangan"] [data-report-print="keuangan"] .executive-report-content,
     body[data-admin-report-print="demografi"] [data-report-print="demografi"] .executive-report-content,
-    body[data-admin-report-print="ketuntasan"] [data-report-print="ketuntasan"] .executive-report-content {
+    body[data-admin-report-print="monitoring-rapor"] [data-report-print="monitoring-rapor"] .executive-report-content,
+    body[data-admin-report-print="nilai-umum"] [data-report-print="nilai-umum"] .executive-report-content,
+    body[data-admin-report-print="nilai-pesantren"] [data-report-print="nilai-pesantren"] .executive-report-content,
+    body[data-admin-report-print="presensi-jurnal"] [data-report-print="presensi-jurnal"] .executive-report-content,
+    body[data-admin-report-print="pkl"] [data-report-print="pkl"] .executive-report-content,
+    body[data-admin-report-print="kepesantrenan"] [data-report-print="kepesantrenan"] .executive-report-content,
+    body[data-admin-report-print="ujian"] [data-report-print="ujian"] .executive-report-content {
         display: block !important;
     }
 
