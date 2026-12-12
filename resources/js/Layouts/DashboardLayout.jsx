@@ -118,15 +118,17 @@ function DashboardFrame({
             },
         ]
         : [];
+    const curriculumNavigationIds = new Set(curriculumNavigationItems.map((item) => item.id));
+    const managerBaseNavigation = isKurikulumManager && isKurikulumAdminPage
+        ? roleNavigationItems('guru', curriculumActiveItem, {
+            isWaliKelas: roleCapabilities.is_wali_kelas,
+            waliKelasName: roleCapabilities.wali_kelas_name,
+            hasPklClass: roleCapabilities.has_rapor_pkl,
+        })
+        : navigation;
     const managerNavigation = isKurikulumManager
         ? [
-            ...(isKurikulumAdminPage
-                ? roleNavigationItems('guru', curriculumActiveItem, {
-                    isWaliKelas: roleCapabilities.is_wali_kelas,
-                    waliKelasName: roleCapabilities.wali_kelas_name,
-                    hasPklClass: roleCapabilities.has_rapor_pkl,
-                })
-                : navigation),
+            ...managerBaseNavigation.filter((item) => !curriculumNavigationIds.has(item.id)),
             ...curriculumNavigationItems,
         ]
         : navigation;
