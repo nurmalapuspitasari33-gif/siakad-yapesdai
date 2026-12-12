@@ -47,13 +47,14 @@ export default function TugasMengajarIndex({
     const [isCopying, setIsCopying] = useState(false);
     const isTermFilterPending = String(filterForm.data.tahun_ajaran_id)
         !== String(selectedTerm?.id ?? '');
-    const canCreate = Boolean(
-        tahunAjaranAktif
-        && !isTermFilterPending
-        && guruOptions.length
-        && kelasOptions.length
-        && mapelOptions.length,
-    );
+    const createBlockers = [
+        !tahunAjaranAktif && 'Pilih tahun ajaran dan semester terlebih dahulu.',
+        isTermFilterPending && 'Klik Tampilkan setelah mengganti semester.',
+        guruOptions.length === 0 && 'Belum ada data guru.',
+        kelasOptions.length === 0 && 'Belum ada kelas pada tahun ajaran dan semester ini.',
+        mapelOptions.length === 0 && 'Belum ada mata pelajaran Rapor Umum.',
+    ].filter(Boolean);
+    const canCreate = createBlockers.length === 0;
 
     const closeForm = () => {
         setIsFormOpen(false);
@@ -268,6 +269,18 @@ export default function TugasMengajarIndex({
                         </div>
                     )}
                 </div>
+
+                {selectedTerm?.semester === 'genap' && tugasMengajars.total === 0 && (
+                    <div className="border-b border-amber-100 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-900 sm:px-7">
+                        Untuk menyalin pengampu, pilih Semester Ganjil pada tahun ajaran yang sama, klik Tampilkan, lalu pilih Salin Penugasan Ganjil ke Genap. Setelah itu pilih kembali Genap untuk meninjau dan mengedit hasilnya. Penyalinan tidak menimpa data Genap; kelas tujuan harus sudah tersedia.
+                    </div>
+                )}
+
+                {!canCreate && (
+                    <div className="border-b border-slate-100 bg-slate-50 px-5 py-3 text-sm text-slate-600 sm:px-7" role="status">
+                        Tombol Tambah Penugasan belum aktif: {createBlockers.join(' ')}
+                    </div>
+                )}
 
                 {importError && (
                     <p className="border-b border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 sm:px-7" role="alert">

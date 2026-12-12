@@ -170,10 +170,11 @@ export default function DashboardSidebar({
     const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
     const navigationGroups = useMemo(() => visibleNavigation.reduce((groups, item) => {
         const currentGroup = groups[groups.length - 1];
+        const sectionTitle = item.sectionTitle ?? currentGroup?.title ?? 'Navigasi utama';
 
-        if (item.sectionTitle || !currentGroup) {
+        if (!currentGroup || sectionTitle !== currentGroup.title) {
             groups.push({
-                title: item.sectionTitle ?? 'Navigasi utama',
+                title: sectionTitle,
                 items: [item],
             });
         } else {
