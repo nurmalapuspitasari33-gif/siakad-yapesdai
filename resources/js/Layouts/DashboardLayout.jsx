@@ -90,13 +90,8 @@ function DashboardFrame({
         : route().current('admin.jadwal.*')
             ? 'jadwal'
             : 'susunan-mapel-rapor';
-    const managerNavigation = isKurikulumManager && isKurikulumAdminPage
+    const curriculumNavigationItems = isKurikulumManager
         ? [
-            ...roleNavigationItems('guru', curriculumActiveItem, {
-                isWaliKelas: roleCapabilities.is_wali_kelas,
-                waliKelasName: roleCapabilities.wali_kelas_name,
-                hasPklClass: roleCapabilities.has_rapor_pkl,
-            }),
             {
                 id: 'tugas-mengajar',
                 label: 'Pembagian Tugas Guru (Pengampu)',
@@ -129,6 +124,18 @@ function DashboardFrame({
                 isRoute: true,
                 active: route().current('admin.mapel.*'),
             },
+        ]
+        : [];
+    const managerNavigation = isKurikulumManager
+        ? [
+            ...(isKurikulumAdminPage
+                ? roleNavigationItems('guru', curriculumActiveItem, {
+                    isWaliKelas: roleCapabilities.is_wali_kelas,
+                    waliKelasName: roleCapabilities.wali_kelas_name,
+                    hasPklClass: roleCapabilities.has_rapor_pkl,
+                })
+                : navigation),
+            ...curriculumNavigationItems,
         ]
         : navigation;
     const additionalNavigationItems = [
