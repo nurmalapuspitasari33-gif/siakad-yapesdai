@@ -151,7 +151,7 @@ export default function SertifikatPklIndex({
                                     className="mt-1 block w-full rounded-xl border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"
                                 />
                                 <span className="mt-1 block text-xs font-normal text-slate-500">
-                                    Format: {form.data.nomor_awal || '001'}/PKL/{kelas?.kode_konsentrasi || 'KODE'}/SMK.ALM./KSG/XII/{form.data.tanggal_terbit?.slice(0, 4) || 'TAHUN'}
+                                    Format: {form.data.nomor_awal || '001'}/PKL/{kelas?.kode_sertifikat || 'KODE'}/SMK.ALM./KSG/XII/{form.data.tanggal_terbit?.slice(0, 4) || 'TAHUN'}
                                 </span>
                                 <InputError message={form.errors.nomor_awal} className="mt-1" />
                             </label>

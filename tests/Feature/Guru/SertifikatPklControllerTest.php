@@ -33,7 +33,7 @@ class SertifikatPklControllerTest extends TestCase
     public function test_index_lists_students_alphabetically_and_assigns_numbers_only_to_complete_records(): void
     {
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
-        $concentration->update(['kode_konsentrasi' => 'AK']);
+        $concentration->update(['kode_konsentrasi' => 'KK03']);
         $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
         $budi = $this->createStudent($class, $program->id, $concentration->id, 'Budi');
         $citra = $this->createStudent($class, $program->id, $concentration->id, 'Citra');
@@ -55,6 +55,7 @@ class SertifikatPklControllerTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Guru/SertifikatPkl/Index')
+                ->where('kelas.kode_sertifikat', 'AK')
                 ->has('students', 5)
                 ->where('students.0.nama_lengkap', 'Ayu')
                 ->where('students.0.siap_cetak', false)
@@ -117,6 +118,31 @@ class SertifikatPklControllerTest extends TestCase
                 ->component('Guru/SertifikatPkl/Print')
                 ->where('certificates.0.nama_siswa', 'Ayu')
                 ->where('certificates.0.rata_rata', 85));
+    }
+
+    public function test_certificate_print_maps_legacy_concentration_codes_to_abbreviations(): void
+    {
+        [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $this->createNilaiPkl($student, $class, $year, 85);
+        SertifikatPklSetting::create([
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nomor_awal' => '001',
+            'tanggal_terbit' => '2026-12-20',
+        ]);
+
+        foreach (['KK01' => 'TKR', 'KK02' => 'TSM', 'KK03' => 'AK', 'KK04' => 'FI'] as $code => $abbreviation) {
+            $concentration->update(['kode_konsentrasi' => $code]);
+
+            $this->actingAs($kaprogUser)
+                ->get(route('guru.sertifikat-pkl.cetak', [
+                    'kelas_id' => $class->id,
+                    'semua' => true,
+                ]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('certificates.0.nomor_sertifikat', "001/PKL/{$abbreviation}/SMK.ALM./KSG/XII/2026"));
+        }
     }
 
     public function test_admin_can_update_certificate_settings_without_changing_pkl_scores(): void

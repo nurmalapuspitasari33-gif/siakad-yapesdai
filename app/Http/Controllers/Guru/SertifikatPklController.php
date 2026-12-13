@@ -142,6 +142,9 @@ class SertifikatPklController extends Controller
                 'nama_kelas' => $selectedClass->nama_kelas,
                 'nama_konsentrasi' => $selectedClass->konsentrasiKeahlian?->nama_konsentrasi,
                 'kode_konsentrasi' => $selectedClass->konsentrasiKeahlian?->kode_konsentrasi,
+                'kode_sertifikat' => $this->certificateConcentrationCode(
+                    $selectedClass->konsentrasiKeahlian?->kode_konsentrasi ?? '',
+                ),
             ] : null,
             'students' => $studentRows,
             'summary' => [
@@ -523,12 +526,23 @@ class SertifikatPklController extends Controller
         int $offset,
         Carbon $issueDate,
         string $concentrationCode,
-    ): string
-    {
+    ): string {
         $start = (string) ($setting?->nomor_awal ?? '001');
         $number = str_pad((string) ((int) $start + $offset), max(3, strlen($start)), '0', STR_PAD_LEFT);
+        $certificateConcentrationCode = $this->certificateConcentrationCode($concentrationCode);
 
-        return "{$number}/PKL/".strtoupper($concentrationCode)."/SMK.ALM./KSG/XII/{$issueDate->format('Y')}";
+        return "{$number}/PKL/{$certificateConcentrationCode}/SMK.ALM./KSG/XII/{$issueDate->format('Y')}";
+    }
+
+    private function certificateConcentrationCode(string $concentrationCode): string
+    {
+        return match (strtoupper($concentrationCode)) {
+            'KK01' => 'TKR',
+            'KK02' => 'TSM',
+            'KK03' => 'AK',
+            'KK04' => 'FI',
+            default => strtoupper($concentrationCode),
+        };
     }
 
     private function formatIndonesianDate(?Carbon $date): string
