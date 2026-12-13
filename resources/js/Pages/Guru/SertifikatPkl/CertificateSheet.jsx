@@ -12,9 +12,7 @@ function formatAverage(value) {
 }
 
 function formatCertificateNumber(value) {
-    const [number, category, school, city, grade, year] = (value ?? '').split('/');
-
-    return `${number} / ${category} / ${school} / ${city} /${grade} /${year}`;
+    return (value ?? '').split('/').join(' / ');
 }
 
 function Background({ src }) {

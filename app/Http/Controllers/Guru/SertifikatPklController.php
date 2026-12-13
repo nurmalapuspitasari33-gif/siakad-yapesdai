@@ -44,7 +44,7 @@ class SertifikatPklController extends Controller
             ->first(['id', 'nama_tahun', 'semester']);
         $classesQuery = Kelas::query()
             ->where('tingkat', 12)
-            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl')
+            ->with('konsentrasiKeahlian:id,kode_konsentrasi,nama_konsentrasi,tujuan_pembelajaran_pkl')
             ->orderBy('nama_kelas');
 
         if (! $isAdmin) {
@@ -89,12 +89,14 @@ class SertifikatPklController extends Controller
             : collect();
 
         $numberOffset = 0;
+        $concentrationCode = $selectedClass?->konsentrasiKeahlian?->kode_konsentrasi ?? '';
         $objectives = PklLearningObjectives::normalize(
             $selectedClass?->konsentrasiKeahlian?->tujuan_pembelajaran_pkl,
         );
         $studentRows = $students->map(function (Siswa $student, int $index) use (
             $records,
             $setting,
+            $concentrationCode,
             $objectives,
             &$numberOffset,
         ): array {
@@ -111,7 +113,7 @@ class SertifikatPklController extends Controller
                 && $record->tanggal_selesai !== null
                 && filled($record->nama_instruktur);
             $number = $readyToPrint
-                ? $this->certificateNumber($setting, $numberOffset++, $this->issueDate($setting))
+                ? $this->certificateNumber($setting, $numberOffset++, $this->issueDate($setting), $concentrationCode)
                 : null;
 
             return [
@@ -132,12 +134,14 @@ class SertifikatPklController extends Controller
                 'id' => $class->id,
                 'nama_kelas' => $class->nama_kelas,
                 'nama_konsentrasi' => $class->konsentrasiKeahlian?->nama_konsentrasi,
+                'kode_konsentrasi' => $class->konsentrasiKeahlian?->kode_konsentrasi,
             ]),
             'selectedKelasId' => (string) ($selectedClass?->id ?? ''),
             'kelas' => $selectedClass ? [
                 'id' => $selectedClass->id,
                 'nama_kelas' => $selectedClass->nama_kelas,
                 'nama_konsentrasi' => $selectedClass->konsentrasiKeahlian?->nama_konsentrasi,
+                'kode_konsentrasi' => $selectedClass->konsentrasiKeahlian?->kode_konsentrasi,
             ] : null,
             'students' => $studentRows,
             'summary' => [
@@ -350,8 +354,9 @@ class SertifikatPklController extends Controller
             ->first();
         $issueDate = $this->issueDate($setting);
         $numberOffset = 0;
+        $concentrationCode = $class->konsentrasiKeahlian?->kode_konsentrasi ?? '';
         $certificates = $students
-            ->map(function (Siswa $student) use ($records, $setting, $issueDate, $class, &$numberOffset): ?array {
+            ->map(function (Siswa $student) use ($records, $setting, $issueDate, $class, $concentrationCode, &$numberOffset): ?array {
                 $record = $records->get($student->id);
                 $objectives = PklLearningObjectives::normalize(
                     $record?->tujuan_pembelajaran_pkl
@@ -390,7 +395,7 @@ class SertifikatPklController extends Controller
                     'tujuan_pembelajaran' => $certificateObjectives,
                     'rata_rata' => $summary['rata_rata'],
                     'predikat' => $summary['predikat'],
-                    'nomor_sertifikat' => $this->certificateNumber($setting, $numberOffset++, $issueDate),
+                    'nomor_sertifikat' => $this->certificateNumber($setting, $numberOffset++, $issueDate, $concentrationCode),
                     'tempat_terbit' => $setting?->tempat_terbit ?? 'Cilacap',
                     'tanggal_sertifikat' => $this->formatIndonesianDate($issueDate),
                     'tahun_sertifikat' => $issueDate->format('Y'),
@@ -451,7 +456,7 @@ class SertifikatPklController extends Controller
             ->whereKey($classId)
             ->where('tahun_ajaran_id', $activeYear->id)
             ->where('tingkat', 12)
-            ->with('konsentrasiKeahlian:id,nama_konsentrasi,tujuan_pembelajaran_pkl');
+            ->with('konsentrasiKeahlian:id,kode_konsentrasi,nama_konsentrasi,tujuan_pembelajaran_pkl');
 
         if ($isAdmin) {
             abort_unless($user->role === 'admin', 403);
@@ -513,12 +518,17 @@ class SertifikatPklController extends Controller
         return $setting?->tanggal_terbit ?? now()->startOfDay();
     }
 
-    private function certificateNumber(?SertifikatPklSetting $setting, int $offset, Carbon $issueDate): string
+    private function certificateNumber(
+        ?SertifikatPklSetting $setting,
+        int $offset,
+        Carbon $issueDate,
+        string $concentrationCode,
+    ): string
     {
         $start = (string) ($setting?->nomor_awal ?? '001');
         $number = str_pad((string) ((int) $start + $offset), max(3, strlen($start)), '0', STR_PAD_LEFT);
 
-        return "{$number}/PKL/SMK.ALM./KSG/XII/{$issueDate->format('Y')}";
+        return "{$number}/PKL/".strtoupper($concentrationCode)."/SMK.ALM./KSG/XII/{$issueDate->format('Y')}";
     }
 
     private function formatIndonesianDate(?Carbon $date): string

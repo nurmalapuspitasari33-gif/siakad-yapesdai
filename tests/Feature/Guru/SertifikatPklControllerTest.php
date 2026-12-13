@@ -33,6 +33,7 @@ class SertifikatPklControllerTest extends TestCase
     public function test_index_lists_students_alphabetically_and_assigns_numbers_only_to_complete_records(): void
     {
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
+        $concentration->update(['kode_konsentrasi' => 'AK']);
         $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
         $budi = $this->createStudent($class, $program->id, $concentration->id, 'Budi');
         $citra = $this->createStudent($class, $program->id, $concentration->id, 'Citra');
@@ -61,15 +62,15 @@ class SertifikatPklControllerTest extends TestCase
                 ->where('students.1.nama_lengkap', 'Budi')
                 ->where('students.1.rata_rata', 59)
                 ->where('students.1.predikat', 'Kurang (K)')
-                ->where('students.1.nomor_sertifikat', '007/PKL/SMK.ALM./KSG/XII/2026')
+                ->where('students.1.nomor_sertifikat', '007/PKL/AK/SMK.ALM./KSG/XII/2026')
                 ->where('students.2.nama_lengkap', 'Citra')
                 ->where('students.2.rata_rata', 60)
                 ->where('students.2.predikat', 'Cukup (C)')
-                ->where('students.2.nomor_sertifikat', '008/PKL/SMK.ALM./KSG/XII/2026')
+                ->where('students.2.nomor_sertifikat', '008/PKL/AK/SMK.ALM./KSG/XII/2026')
                 ->where('students.3.predikat', 'Baik (B)')
-                ->where('students.3.nomor_sertifikat', '009/PKL/SMK.ALM./KSG/XII/2026')
+                ->where('students.3.nomor_sertifikat', '009/PKL/AK/SMK.ALM./KSG/XII/2026')
                 ->where('students.4.predikat', 'Sangat Baik (SB)')
-                ->where('students.4.nomor_sertifikat', '010/PKL/SMK.ALM./KSG/XII/2026')
+                ->where('students.4.nomor_sertifikat', '010/PKL/AK/SMK.ALM./KSG/XII/2026')
                 ->where('summary.jumlah_siswa', 5)
                 ->where('summary.siap_cetak', 4));
     }
@@ -176,13 +177,13 @@ class SertifikatPklControllerTest extends TestCase
                 ->component('Guru/SertifikatPkl/Print')
                 ->has('certificates', 2)
                 ->where('certificates.0.nama_siswa', 'Andi')
-                ->where('certificates.0.nomor_sertifikat', '004/PKL/SMK.ALM./KSG/XII/2026')
+                ->where('certificates.0.nomor_sertifikat', '004/PKL/TKR/SMK.ALM./KSG/XII/2026')
                 ->where('certificates.0.tanggal_sertifikat', '20 Desember 2026')
                 ->where('certificates.0.rata_rata', 90)
                 ->where('certificates.0.predikat', 'Sangat Baik (SB)')
                 ->where('certificates.0.tujuan_pembelajaran.0.skor', 90)
                 ->where('certificates.1.nama_siswa', 'Zaki')
-                ->where('certificates.1.nomor_sertifikat', '005/PKL/SMK.ALM./KSG/XII/2026'));
+                ->where('certificates.1.nomor_sertifikat', '005/PKL/TKR/SMK.ALM./KSG/XII/2026'));
     }
 
     public function test_certificate_print_includes_all_saved_dynamic_objectives_in_order(): void
@@ -243,7 +244,7 @@ class SertifikatPklControllerTest extends TestCase
                 ->component('Guru/SertifikatPkl/Print')
                 ->has('certificates', 1)
                 ->where('certificates.0.nama_siswa', 'Budi')
-                ->where('certificates.0.nomor_sertifikat', '002/PKL/SMK.ALM./KSG/XII/2026'));
+                ->where('certificates.0.nomor_sertifikat', '002/PKL/TKR/SMK.ALM./KSG/XII/2026'));
     }
 
     public function test_unassigned_teacher_is_forbidden_from_the_certificate_page(): void
