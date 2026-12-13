@@ -221,6 +221,32 @@ class NilaiPklControllerTest extends TestCase
             'izin' => 1,
             'tanpa_keterangan' => 0,
         ]);
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.nilai-pkl.index', ['kelas_id' => $class->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('siswas.0.nilai_pkl.tanggal_mulai', '2026-08-01')
+                ->where('siswas.0.nilai_pkl.tanggal_selesai', '2026-12-01'));
+    }
+
+    public function test_kaprog_rejects_timestamp_dates_instead_of_failing_during_database_save(): void
+    {
+        [$kaprogUser, , , , $class, $student] = $this->createKaprogFixture();
+
+        $this->actingAs($kaprogUser)
+            ->from(route('guru.nilai-pkl.index', ['kelas_id' => $class->id]))
+            ->post(route('guru.nilai-pkl.store'), [
+                'kelas_id' => $class->id,
+                'records' => [[
+                    'siswa_id' => $student->id,
+                    'tanggal_mulai' => '2026-07-13T00:00:00.000000Z',
+                ]],
+            ])
+            ->assertRedirect(route('guru.nilai-pkl.index', ['kelas_id' => $class->id], absolute: false))
+            ->assertSessionHasErrors('records.0.tanggal_mulai');
+
+        $this->assertDatabaseCount('nilai_pkl', 0);
     }
 
     public function test_assigned_kaprog_can_save_variable_learning_objectives_and_scores(): void
