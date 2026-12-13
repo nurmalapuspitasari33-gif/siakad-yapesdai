@@ -480,18 +480,28 @@ export default function NilaiPklIndex({
                                                 onClick={() => scrollTableHorizontally(-1)}
                                                 disabled={!tableScrollBounds.canScrollLeft}
                                                 aria-label="Geser tabel nilai ke kiri"
-                                                className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-brand-blue bg-brand-blue px-3 text-sm font-semibold text-white transition hover:bg-brand-navy disabled:cursor-not-allowed disabled:border-blue-200 disabled:bg-blue-100 disabled:text-blue-300"
                                             >
-                                                ← <span className="ml-1 hidden sm:inline">Kiri</span>
+                                                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/70 bg-white/10">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                                                        <path d="M19 12H5m7 7-7-7 7-7" />
+                                                    </svg>
+                                                </span>
+                                                <span>Kiri</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => scrollTableHorizontally(1)}
                                                 disabled={!tableScrollBounds.canScrollRight}
                                                 aria-label="Geser tabel nilai ke kanan"
-                                                className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-brand-blue bg-brand-blue px-3 text-sm font-semibold text-white transition hover:bg-brand-navy disabled:cursor-not-allowed disabled:border-blue-200 disabled:bg-blue-100 disabled:text-blue-300"
                                             >
-                                                <span className="mr-1 hidden sm:inline">Kanan</span> →
+                                                <span>Kanan</span>
+                                                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/70 bg-white/10">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                                                        <path d="M5 12h14m-7-7 7 7-7 7" />
+                                                    </svg>
+                                                </span>
                                             </button>
                                         </div>
                                     </div>
