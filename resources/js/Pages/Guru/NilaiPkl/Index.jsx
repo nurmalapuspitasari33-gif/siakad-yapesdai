@@ -4,7 +4,7 @@ import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadg
 import PklLegerTableHeader from '@/Components/PklLegerTableHeader';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 function makeInitialRecords(siswas, objectives) {
     return siswas.map((siswa) => {
@@ -72,10 +72,35 @@ export default function NilaiPklIndex({
         tujuan_pembelajaran: tujuanPembelajaran,
         records: makeInitialRecords(siswas, tujuanPembelajaran),
     });
+    const tableScrollRef = useRef(null);
+    const [tableScrollBounds, setTableScrollBounds] = useState({
+        canScrollLeft: false,
+        canScrollRight: false,
+    });
     const importForm = useForm({
         kelas_id: selectedKelasId,
         file: null,
     });
+
+    const updateTableScrollBounds = useCallback(() => {
+        const tableScroll = tableScrollRef.current;
+
+        if (!tableScroll) {
+            return;
+        }
+
+        const nextBounds = {
+            canScrollLeft: tableScroll.scrollLeft > 0,
+            canScrollRight: tableScroll.scrollLeft + tableScroll.clientWidth < tableScroll.scrollWidth - 1,
+        };
+
+        setTableScrollBounds((currentBounds) => (
+            currentBounds.canScrollLeft === nextBounds.canScrollLeft
+                && currentBounds.canScrollRight === nextBounds.canScrollRight
+                ? currentBounds
+                : nextBounds
+        ));
+    }, []);
 
     useEffect(() => {
         const objectives = tujuanPembelajaran.map((objective) => ({ ...objective }));
@@ -91,6 +116,13 @@ export default function NilaiPklIndex({
         importForm.setData({ kelas_id: selectedKelasId, file: null });
         importForm.clearErrors();
     }, [siswas, selectedKelasId, tujuanPembelajaran]);
+
+    useEffect(() => {
+        updateTableScrollBounds();
+        window.addEventListener('resize', updateTableScrollBounds);
+
+        return () => window.removeEventListener('resize', updateTableScrollBounds);
+    }, [selectedKelasId, siswas.length, form.data.tujuan_pembelajaran.length, updateTableScrollBounds]);
 
     const changeClass = (event) => {
         router.get(route('guru.nilai-pkl.index'), { kelas_id: event.target.value }, {
@@ -232,6 +264,19 @@ export default function NilaiPklIndex({
     const saveRecords = (event) => {
         event.preventDefault();
         form.post(route('guru.nilai-pkl.store'), { preserveScroll: true });
+    };
+
+    const scrollTableHorizontally = (direction) => {
+        const tableScroll = tableScrollRef.current;
+
+        if (!tableScroll) {
+            return;
+        }
+
+        tableScroll.scrollBy({
+            left: direction * Math.max(tableScroll.clientWidth * 0.7, 180),
+            behavior: 'smooth',
+        });
     };
 
     const importLeger = (event) => {
@@ -425,7 +470,37 @@ export default function NilaiPklIndex({
                                         </div>
                                     </div>
 
-                                    <div className="w-full overflow-x-auto rounded-lg border border-slate-300">
+                                    <div className="sticky top-16 z-30 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
+                                        <p className="text-xs text-slate-600">
+                                            Geser tabel untuk melihat kolom lainnya.
+                                        </p>
+                                        <div className="flex shrink-0 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => scrollTableHorizontally(-1)}
+                                                disabled={!tableScrollBounds.canScrollLeft}
+                                                aria-label="Geser tabel nilai ke kiri"
+                                                className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                ← <span className="ml-1 hidden sm:inline">Kiri</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => scrollTableHorizontally(1)}
+                                                disabled={!tableScrollBounds.canScrollRight}
+                                                aria-label="Geser tabel nilai ke kanan"
+                                                className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                <span className="mr-1 hidden sm:inline">Kanan</span> →
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        ref={tableScrollRef}
+                                        onScroll={updateTableScrollBounds}
+                                        className="w-full overflow-x-auto rounded-lg border border-slate-300"
+                                    >
                                         <table
                                             className="border-collapse text-left text-xs"
                                             style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'collapse' }}
