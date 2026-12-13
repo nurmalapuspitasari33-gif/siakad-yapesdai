@@ -446,8 +446,7 @@ class SertifikatPklController extends Controller
         int $classId,
         TahunAjaran $activeYear,
         bool $isAdmin = false,
-    ): Kelas
-    {
+    ): Kelas {
         $query = Kelas::query()
             ->whereKey($classId)
             ->where('tahun_ajaran_id', $activeYear->id)
@@ -552,6 +551,7 @@ class SertifikatPklController extends Controller
             ? route($isAdmin ? 'admin.sertifikat-pkl.asset' : 'guru.sertifikat-pkl.asset', [
                 'kelasId' => $classId,
                 'asset' => $asset,
+                'v' => hash('sha256', $path),
             ])
             : null;
     }

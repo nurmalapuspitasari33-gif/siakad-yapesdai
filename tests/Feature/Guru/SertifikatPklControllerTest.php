@@ -316,10 +316,11 @@ class SertifikatPklControllerTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('settings.nomor_awal', '087')
-                ->where('settings.bg_sertifikat_depan_url', route('guru.sertifikat-pkl.asset', [
-                    'kelasId' => $otherClass->id,
-                    'asset' => 'depan',
-                ])));
+                ->where('settings.bg_sertifikat_depan_url', $this->certificateAssetUrl(
+                    $otherClass->id,
+                    'depan',
+                    $otherBackgroundPath,
+                )));
 
         $this->actingAs($kaprogUser)
             ->get(route('guru.sertifikat-pkl.asset', ['kelasId' => $otherClass->id, 'asset' => 'depan']))
@@ -377,6 +378,13 @@ class SertifikatPklControllerTest extends TestCase
         [$kaprogUser, $year, $program, $concentration, $class] = $this->createKaprogFixture();
         $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
         $this->createNilaiPkl($student, $class, $year, 90);
+        $otherClass = Kelas::create([
+            'tahun_ajaran_id' => $year->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'XII TKR 2',
+            'tingkat' => 12,
+        ]);
         $otherConcentration = $program->konsentrasiKeahlians()->create([
             'kode_konsentrasi' => 'AK',
             'nama_konsentrasi' => 'Akuntansi dan Keuangan Lembaga',
@@ -384,6 +392,13 @@ class SertifikatPklControllerTest extends TestCase
         SertifikatPklSetting::create([
             'konsentrasi_keahlian_id' => $otherConcentration->id,
             'nomor_awal' => '087',
+        ]);
+        $oldFrontPath = UploadedFile::fake()
+            ->image('old-front.png')
+            ->store('sertifikat/konsentrasi_'.$concentration->id, 'public');
+        SertifikatPklSetting::create([
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'bg_sertifikat_depan' => $oldFrontPath,
         ]);
         $front = UploadedFile::fake()->image('front.png');
         $back = UploadedFile::fake()->image('back.png');
@@ -403,6 +418,7 @@ class SertifikatPklControllerTest extends TestCase
         $setting = SertifikatPklSetting::query()
             ->where('konsentrasi_keahlian_id', $concentration->id)
             ->sole();
+        $oldFrontUrl = $this->certificateAssetUrl($class->id, 'depan', $oldFrontPath);
         $this->assertSame('015', $setting->nomor_awal);
         $this->assertSame('2026-12-20', $setting->tanggal_terbit?->format('Y-m-d'));
         $this->assertSame($concentration->id, $setting->konsentrasi_keahlian_id);
@@ -416,19 +432,32 @@ class SertifikatPklControllerTest extends TestCase
         ]);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_depan);
         Storage::disk('public')->assertExists($setting->bg_sertifikat_belakang);
+        Storage::disk('public')->assertMissing($oldFrontPath);
 
+        $frontUrl = $this->certificateAssetUrl($class->id, 'depan', $setting->bg_sertifikat_depan);
+        $backUrl = $this->certificateAssetUrl($class->id, 'belakang', $setting->bg_sertifikat_belakang);
+        $this->assertNotSame($oldFrontUrl, $frontUrl);
         $this->actingAs($kaprogUser)
             ->get(route('guru.sertifikat-pkl.index', ['kelas_id' => $class->id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('settings.bg_sertifikat_depan_url', route('guru.sertifikat-pkl.asset', [
-                    'kelasId' => $class->id,
-                    'asset' => 'depan',
-                ]))
-                ->where('settings.bg_sertifikat_belakang_url', route('guru.sertifikat-pkl.asset', [
-                    'kelasId' => $class->id,
-                    'asset' => 'belakang',
-                ])));
+                ->where('settings.bg_sertifikat_depan_url', $frontUrl)
+                ->where('settings.bg_sertifikat_belakang_url', $backUrl));
+
+        $this->actingAs($kaprogUser)
+            ->get(route('guru.sertifikat-pkl.index', ['kelas_id' => $otherClass->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.bg_sertifikat_depan_url', $this->certificateAssetUrl(
+                    $otherClass->id,
+                    'depan',
+                    $setting->bg_sertifikat_depan,
+                ))
+                ->where('settings.bg_sertifikat_belakang_url', $this->certificateAssetUrl(
+                    $otherClass->id,
+                    'belakang',
+                    $setting->bg_sertifikat_belakang,
+                )));
 
         $this->actingAs($kaprogUser)
             ->get(route('guru.sertifikat-pkl.cetak', [
@@ -437,14 +466,8 @@ class SertifikatPklControllerTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('latar.depan', route('guru.sertifikat-pkl.asset', [
-                    'kelasId' => $class->id,
-                    'asset' => 'depan',
-                ]))
-                ->where('latar.belakang', route('guru.sertifikat-pkl.asset', [
-                    'kelasId' => $class->id,
-                    'asset' => 'belakang',
-                ])));
+                ->where('latar.depan', $frontUrl)
+                ->where('latar.belakang', $backUrl));
 
         $this->actingAs($kaprogUser)
             ->get(route('guru.sertifikat-pkl.cetak', [
@@ -484,6 +507,15 @@ class SertifikatPklControllerTest extends TestCase
             ->assertSessionHasErrors(['nomor_awal', 'bg_sertifikat_depan']);
 
         $this->assertDatabaseCount('sertifikat_pkl_settings', 0);
+    }
+
+    private function certificateAssetUrl(int $classId, string $asset, string $path): string
+    {
+        return route('guru.sertifikat-pkl.asset', [
+            'kelasId' => $classId,
+            'asset' => $asset,
+            'v' => hash('sha256', $path),
+        ]);
     }
 
     /**
