@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
     'kepala_sekolah',
     'niky_kepala_sekolah',
     'logo_path',
+    'logo_cover_rapor_path',
     'template_kokurikuler',
     'tarif_spp_reguler',
     'tarif_praktikum',

@@ -167,8 +167,6 @@ export default function GuruRaporWaliIndex({
     const [ledgerPrintSiswas, setLedgerPrintSiswas] = useState([]);
     const [ledgerOrientation, setLedgerOrientation] = useState('landscape');
     const [selectedPrintStudentId, setSelectedPrintStudentId] = useState('all');
-    const [coverLogoUrl, setCoverLogoUrl] = useState(null);
-    const [coverLogoError, setCoverLogoError] = useState('');
     const [isLedgerTableExpanded, setIsLedgerTableExpanded] = useState(true);
     const [expandedStudentIds, setExpandedStudentIds] = useState(() => new Set());
     const form = useForm({
@@ -198,28 +196,29 @@ export default function GuruRaporWaliIndex({
         setExpandedStudentIds(new Set());
     }, [selectedKelasId]);
 
-    useEffect(() => () => {
-        if (coverLogoUrl) {
-            URL.revokeObjectURL(coverLogoUrl);
-        }
-    }, [coverLogoUrl]);
-
     useEffect(() => {
         if (!printTarget && !isLedgerPrinting) {
             return undefined;
         }
 
-        const ledgerPageStyle = isLedgerPrinting ? document.createElement('style') : null;
+        const printPageStyle = isLedgerPrinting || printTarget?.mode === 'cover'
+            ? document.createElement('style')
+            : null;
 
-        if (ledgerPageStyle) {
-            const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
-            const margin = orientation === 'landscape' ? '8mm 10mm' : '8mm';
-            ledgerPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
-            document.head.appendChild(ledgerPageStyle);
+        if (printPageStyle) {
+            if (isLedgerPrinting) {
+                const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
+                const margin = orientation === 'landscape' ? '8mm 10mm' : '8mm';
+                printPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
+            } else {
+                printPageStyle.textContent = '@page { size: A4 portrait; margin: 0; } @page rapor-cover { size: A4 portrait; margin: 0; }';
+            }
+
+            document.head.appendChild(printPageStyle);
         }
 
         const handleAfterPrint = () => {
-            ledgerPageStyle?.remove();
+            printPageStyle?.remove();
             setPrintTarget(null);
             setIsLedgerPrinting(false);
             setLedgerPrintSiswas([]);
@@ -229,7 +228,7 @@ export default function GuruRaporWaliIndex({
 
         return () => {
             window.removeEventListener('afterprint', handleAfterPrint);
-            ledgerPageStyle?.remove();
+            printPageStyle?.remove();
         };
     }, [printTarget, isLedgerPrinting, ledgerOrientation]);
 
@@ -238,23 +237,6 @@ export default function GuruRaporWaliIndex({
             preserveScroll: true,
             replace: true,
         });
-    };
-
-    const handleCoverLogoChange = (event) => {
-        const file = event.target.files?.[0];
-
-        if (!file) {
-            return;
-        }
-
-        if (!file.type.startsWith('image/')) {
-            setCoverLogoError('Pilih file gambar untuk logo cover rapor.');
-            event.target.value = '';
-            return;
-        }
-
-        setCoverLogoError('');
-        setCoverLogoUrl(URL.createObjectURL(file));
     };
 
     const updateNote = (index, key, value) => {
@@ -732,26 +714,6 @@ export default function GuruRaporWaliIndex({
                                         >
                                             Cetak Identitas Murid
                                         </button>
-                                        <div className="w-full max-w-xs">
-                                            <label htmlFor="logo-cover-rapor" className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                                Logo Tut Wuri Handayani
-                                            </label>
-                                            <input
-                                                id="logo-cover-rapor"
-                                                type="file"
-                                                accept="image/*"
-                                                onChange={handleCoverLogoChange}
-                                                className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
-                                            />
-                                            <p className="mt-1 text-xs text-slate-500">
-                                                Jika dikosongkan, logo sekolah akan digunakan.
-                                            </p>
-                                            {coverLogoError && (
-                                                <p role="alert" className="mt-1 text-xs text-red-600">
-                                                    {coverLogoError}
-                                                </p>
-                                            )}
-                                        </div>
                                         <button
                                             type="button"
                                             onClick={() => setPrint('cover')}
@@ -918,7 +880,9 @@ export default function GuruRaporWaliIndex({
                 <StudentReportDocument
                     mode={printTarget.mode}
                     settings={pengaturanSekolah}
-                    logoUrl={printTarget.mode === 'cover' ? coverLogoUrl ?? logoSekolah : logoSekolah}
+                    logoUrl={printTarget.mode === 'cover'
+                        ? (pengaturanSekolah.logo_cover_rapor_url ?? logoSekolah)
+                        : logoSekolah}
                     documents={printTarget.documents}
                 />
             )}

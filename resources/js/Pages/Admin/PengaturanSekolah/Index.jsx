@@ -2,9 +2,11 @@ import InputError from '@/Components/InputError';
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 export default function PengaturanSekolahIndex() {
     const { pengaturanSekolah = {} } = usePage().props;
+    const [logoInputKey, setLogoInputKey] = useState(0);
     const form = useForm({
         nama_sekolah: pengaturanSekolah?.nama_sekolah ?? '',
         npsn: pengaturanSekolah?.npsn ?? '',
@@ -21,6 +23,7 @@ export default function PengaturanSekolahIndex() {
         email: pengaturanSekolah?.email ?? '',
         kepala_sekolah: pengaturanSekolah?.kepala_sekolah ?? '',
         niky_kepala_sekolah: pengaturanSekolah?.niky_kepala_sekolah ?? '',
+        logo_cover_rapor: null,
         tarif_spp_reguler: pengaturanSekolah?.tarif_spp_reguler ?? '0.00',
         tarif_praktikum: pengaturanSekolah?.tarif_praktikum ?? '0.00',
         nominal_daftar_ulang_reguler: pengaturanSekolah?.nominal_daftar_ulang_reguler ?? '0.00',
@@ -29,8 +32,12 @@ export default function PengaturanSekolahIndex() {
 
     const submit = (event) => {
         event.preventDefault();
-        form.put(route('admin.pengaturan.update'), {
+        form.transform((data) => ({ ...data, _method: 'put' })).post(route('admin.pengaturan.update'), {
             preserveScroll: true,
+            onSuccess: () => {
+                form.reset('logo_cover_rapor');
+                setLogoInputKey((key) => key + 1);
+            },
         });
     };
 
@@ -112,6 +119,35 @@ export default function PengaturanSekolahIndex() {
                                 className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
                             <InputError message={form.errors.alamat} className="mt-2" />
+                        </div>
+
+                        <div className="md:col-span-2">
+                            <label htmlFor="logo-cover-rapor" className="mb-2 block text-sm font-semibold text-slate-700">
+                                Logo Tut Wuri Handayani untuk Cover Rapor
+                            </label>
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                                {pengaturanSekolah?.logo_cover_rapor_url && (
+                                    <img
+                                        src={pengaturanSekolah.logo_cover_rapor_url}
+                                        alt="Logo cover rapor saat ini"
+                                        className="h-20 w-20 object-contain"
+                                    />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                    <input
+                                        key={logoInputKey}
+                                        id="logo-cover-rapor"
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp"
+                                        onChange={(event) => form.setData('logo_cover_rapor', event.target.files?.[0] ?? null)}
+                                        className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                                    />
+                                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                                        Diatur satu kali oleh admin dan otomatis digunakan semua wali kelas. Format PNG, JPG, atau WEBP; maksimal 2 MB.
+                                    </p>
+                                    <InputError message={form.errors.logo_cover_rapor} className="mt-2" />
+                                </div>
+                            </div>
                         </div>
 
                         <div>

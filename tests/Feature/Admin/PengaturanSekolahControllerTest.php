@@ -9,6 +9,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -167,6 +168,65 @@ class PengaturanSekolahControllerTest extends TestCase
             ->assertRedirectToRoute('admin.pengaturan.index');
 
         $this->assertSame('identitas-sekolah/logo-lama.png', $settings->fresh()->logo_path);
+    }
+
+    public function test_admin_can_upload_and_replace_the_global_cover_logo(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $settings = PengaturanSekolah::query()->findOrFail(1);
+        $oldPath = 'logo-cover-rapor/logo-lama.webp';
+        $staticLogoPath = 'identitas-sekolah/logo-lama.png';
+        Storage::fake('public');
+        Storage::disk('public')->put($oldPath, 'old logo');
+        $settings->update([
+            'logo_path' => $staticLogoPath,
+            'logo_cover_rapor_path' => $oldPath,
+        ]);
+        $upload = UploadedFile::fake()->image('tutwuri.png');
+
+        $this->actingAs($admin)
+            ->post(route('admin.pengaturan.update'), [
+                '_method' => 'put',
+                'nama_sekolah' => $settings->nama_sekolah,
+                'tarif_spp_reguler' => $settings->tarif_spp_reguler,
+                'tarif_praktikum' => $settings->tarif_praktikum,
+                'logo_cover_rapor' => $upload,
+            ])
+            ->assertRedirectToRoute('admin.pengaturan.index');
+
+        $newPath = $settings->fresh()->logo_cover_rapor_path;
+        $this->assertNotSame($oldPath, $newPath);
+        Storage::disk('public')->assertExists($newPath);
+        Storage::disk('public')->assertMissing($oldPath);
+        $this->assertSame($staticLogoPath, $settings->fresh()->logo_path);
+
+        $this->get(route('admin.pengaturan.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pengaturanSekolah.logo_cover_rapor_url', Storage::disk('public')->url($newPath)));
+    }
+
+    public function test_admin_cannot_replace_the_global_cover_logo_with_a_non_image(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $settings = PengaturanSekolah::query()->findOrFail(1);
+        $oldPath = 'logo-cover-rapor/logo-lama.webp';
+        Storage::fake('public');
+        Storage::disk('public')->put($oldPath, 'old logo');
+        $settings->update(['logo_cover_rapor_path' => $oldPath]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.pengaturan.update'), [
+                '_method' => 'put',
+                'nama_sekolah' => $settings->nama_sekolah,
+                'tarif_spp_reguler' => $settings->tarif_spp_reguler,
+                'tarif_praktikum' => $settings->tarif_praktikum,
+                'logo_cover_rapor' => UploadedFile::fake()->create('logo.pdf', 100, 'application/pdf'),
+            ])
+            ->assertSessionHasErrors('logo_cover_rapor');
+
+        $this->assertSame($oldPath, $settings->fresh()->logo_cover_rapor_path);
+        Storage::disk('public')->assertExists($oldPath);
     }
 
     public function test_admin_cannot_save_an_invalid_report_release_status(): void

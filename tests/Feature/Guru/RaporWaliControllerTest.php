@@ -16,12 +16,30 @@ use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class RaporWaliControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_wali_teacher_receives_the_globally_configured_cover_logo(): void
+    {
+        [$waliUser] = $this->createWaliClass();
+        $path = 'logo-cover-rapor/tutwuri.webp';
+        Storage::fake('public');
+        Storage::disk('public')->put($path, 'logo');
+        PengaturanSekolah::query()->findOrFail(1)->update([
+            'logo_cover_rapor_path' => $path,
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.rapor-wali.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pengaturanSekolah.logo_cover_rapor_url', Storage::disk('public')->url($path)));
+    }
 
     public function test_wali_teacher_uses_only_bk_attendance_for_report_totals(): void
     {

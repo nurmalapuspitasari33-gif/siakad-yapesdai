@@ -9,6 +9,7 @@ use App\Models\PenugasanPembinaEkstra;
 use App\Models\TahunAjaran;
 use App\Support\GuruInputNilaiDeadline;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -189,6 +190,9 @@ class HandleInertiaRequests extends Middleware
                     'email' => $settings->email,
                     'kepala_sekolah' => $settings->kepala_sekolah,
                     'niky_kepala_sekolah' => $settings->niky_kepala_sekolah,
+                    'logo_cover_rapor_url' => $settings->logo_cover_rapor_path
+                        ? Storage::disk('public')->url($settings->logo_cover_rapor_path)
+                        : null,
                     'tarif_spp_reguler' => $settings->tarif_spp_reguler,
                     'tarif_praktikum' => $settings->tarif_praktikum,
                     'nominal_daftar_ulang_reguler' => $settings->nominal_daftar_ulang_reguler,
