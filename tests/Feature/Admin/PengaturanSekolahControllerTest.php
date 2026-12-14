@@ -184,15 +184,18 @@ class PengaturanSekolahControllerTest extends TestCase
         ]);
         $upload = UploadedFile::fake()->image('tutwuri.png');
 
+        $this->withHeaders(['Sec-Fetch-Site' => 'same-origin']);
+
         $this->actingAs($admin)
-            ->post(route('admin.pengaturan.update'), [
-                '_method' => 'put',
-                'nama_sekolah' => $settings->nama_sekolah,
-                'tarif_spp_reguler' => $settings->tarif_spp_reguler,
-                'tarif_praktikum' => $settings->tarif_praktikum,
+            ->post(route('admin.pengaturan.logo-cover.update'), [
                 'logo_cover_rapor' => $upload,
             ])
             ->assertRedirectToRoute('admin.pengaturan.index');
+
+        $this->assertSame(
+            'Logo cover rapor berhasil disimpan dan akan digunakan semua wali kelas.',
+            session('success'),
+        );
 
         $newPath = $settings->fresh()->logo_cover_rapor_path;
         $this->assertNotSame($oldPath, $newPath);
@@ -215,18 +218,34 @@ class PengaturanSekolahControllerTest extends TestCase
         Storage::disk('public')->put($oldPath, 'old logo');
         $settings->update(['logo_cover_rapor_path' => $oldPath]);
 
+        $this->withHeaders(['Sec-Fetch-Site' => 'same-origin']);
+
         $this->actingAs($admin)
-            ->post(route('admin.pengaturan.update'), [
-                '_method' => 'put',
-                'nama_sekolah' => $settings->nama_sekolah,
-                'tarif_spp_reguler' => $settings->tarif_spp_reguler,
-                'tarif_praktikum' => $settings->tarif_praktikum,
+            ->post(route('admin.pengaturan.logo-cover.update'), [
                 'logo_cover_rapor' => UploadedFile::fake()->create('logo.pdf', 100, 'application/pdf'),
             ])
-            ->assertSessionHasErrors('logo_cover_rapor');
+            ->assertSessionHasErrors([
+                'logo_cover_rapor' => 'Logo cover rapor harus berupa gambar.',
+            ]);
 
         $this->assertSame($oldPath, $settings->fresh()->logo_cover_rapor_path);
         Storage::disk('public')->assertExists($oldPath);
+    }
+
+    public function test_non_admin_cannot_upload_the_global_cover_logo(): void
+    {
+        $guru = User::factory()->create(['role' => 'guru']);
+        Storage::fake('public');
+
+        $this->withHeaders(['Sec-Fetch-Site' => 'same-origin']);
+
+        $this->actingAs($guru)
+            ->post(route('admin.pengaturan.logo-cover.update'), [
+                'logo_cover_rapor' => UploadedFile::fake()->image('tutwuri.png'),
+            ])
+            ->assertForbidden();
+
+        Storage::disk('public')->assertEmpty();
     }
 
     public function test_admin_cannot_save_an_invalid_report_release_status(): void

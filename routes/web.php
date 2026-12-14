@@ -280,6 +280,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
 
         Route::get('pengaturan', [PengaturanSekolahController::class, 'index'])->name('pengaturan.index');
         Route::put('pengaturan', [PengaturanSekolahController::class, 'update'])->name('pengaturan.update');
+        Route::post('pengaturan/logo-cover', [PengaturanSekolahController::class, 'updateCoverLogo'])
+            ->name('pengaturan.logo-cover.update');
         Route::post('ekstrakurikuler', [EkstrakurikulerController::class, 'store'])
             ->name('ekstrakurikuler.store');
         Route::put('ekstrakurikuler/{ekstrakurikuler}', [EkstrakurikulerController::class, 'update'])

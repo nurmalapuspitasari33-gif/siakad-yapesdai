@@ -2,11 +2,15 @@ import InputError from '@/Components/InputError';
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function PengaturanSekolahIndex() {
     const { pengaturanSekolah = {} } = usePage().props;
     const [logoInputKey, setLogoInputKey] = useState(0);
+    const [logoPreview, setLogoPreview] = useState(pengaturanSekolah?.logo_cover_rapor_url ?? null);
+    const logoForm = useForm({
+        logo_cover_rapor: null,
+    });
     const form = useForm({
         nama_sekolah: pengaturanSekolah?.nama_sekolah ?? '',
         npsn: pengaturanSekolah?.npsn ?? '',
@@ -23,20 +27,41 @@ export default function PengaturanSekolahIndex() {
         email: pengaturanSekolah?.email ?? '',
         kepala_sekolah: pengaturanSekolah?.kepala_sekolah ?? '',
         niky_kepala_sekolah: pengaturanSekolah?.niky_kepala_sekolah ?? '',
-        logo_cover_rapor: null,
         tarif_spp_reguler: pengaturanSekolah?.tarif_spp_reguler ?? '0.00',
         tarif_praktikum: pengaturanSekolah?.tarif_praktikum ?? '0.00',
         nominal_daftar_ulang_reguler: pengaturanSekolah?.nominal_daftar_ulang_reguler ?? '0.00',
         nominal_daftar_ulang_pondok: pengaturanSekolah?.nominal_daftar_ulang_pondok ?? '0.00',
     });
 
-    const submit = (event) => {
+    useEffect(() => {
+        const file = logoForm.data.logo_cover_rapor;
+
+        if (!file) {
+            setLogoPreview(pengaturanSekolah?.logo_cover_rapor_url ?? null);
+
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(file);
+        setLogoPreview(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [logoForm.data.logo_cover_rapor, pengaturanSekolah?.logo_cover_rapor_url]);
+
+    const submitSettings = (event) => {
         event.preventDefault();
-        form.transform((data) => ({ ...data, _method: 'put' })).post(route('admin.pengaturan.update'), {
+        form.put(route('admin.pengaturan.update'), {
+            preserveScroll: true,
+        });
+    };
+
+    const submitCoverLogo = (event) => {
+        event.preventDefault();
+        logoForm.post(route('admin.pengaturan.logo-cover.update'), {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                form.reset('logo_cover_rapor');
+                logoForm.reset('logo_cover_rapor');
                 setLogoInputKey((key) => key + 1);
             },
         });
@@ -51,26 +76,27 @@ export default function PengaturanSekolahIndex() {
         >
             <Head title="Pengaturan Sekolah" />
 
-            <form onSubmit={submit} className="flex flex-col gap-6">
-                {form.hasErrors && (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
-                        <p className="font-semibold">Pengaturan belum tersimpan. Periksa kesalahan berikut:</p>
-                        <ul className="mt-2 list-inside list-disc">
-                            {Object.entries(form.errors).map(([field, message]) => (
-                                <li key={field}>{message}</li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                    <div className="mb-6">
-                        <h2 className="text-lg font-bold text-slate-900">Identitas sekolah</h2>
-                        <p className="mt-1 text-sm leading-6 text-slate-500">
-                            Informasi ini digunakan bersama pada landing page, dasbor, dan dokumen rapor.
-                        </p>
-                    </div>
+            <div className="flex flex-col gap-6">
+                <form onSubmit={submitSettings} className="flex flex-col gap-6">
+                    {form.hasErrors && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+                            <p className="font-semibold">Pengaturan belum tersimpan. Periksa kesalahan berikut:</p>
+                            <ul className="mt-2 list-inside list-disc">
+                                {Object.entries(form.errors).map(([field, message]) => (
+                                    <li key={field}>{message}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                        <div className="mb-6">
+                            <h2 className="text-lg font-bold text-slate-900">Identitas sekolah</h2>
+                            <p className="mt-1 text-sm leading-6 text-slate-500">
+                                Informasi ini digunakan bersama pada landing page, dasbor, dan dokumen rapor.
+                            </p>
+                        </div>
 
-                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div className="md:col-span-2">
                             <label htmlFor="nama-sekolah" className="mb-2 block text-sm font-semibold text-slate-700">
                                 Nama Sekolah
@@ -130,35 +156,6 @@ export default function PengaturanSekolahIndex() {
                                 className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             />
                             <InputError message={form.errors.alamat} className="mt-2" />
-                        </div>
-
-                        <div className="md:col-span-2">
-                            <label htmlFor="logo-cover-rapor" className="mb-2 block text-sm font-semibold text-slate-700">
-                                Logo Tut Wuri Handayani untuk Cover Rapor
-                            </label>
-                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                                {pengaturanSekolah?.logo_cover_rapor_url && (
-                                    <img
-                                        src={pengaturanSekolah.logo_cover_rapor_url}
-                                        alt="Logo cover rapor saat ini"
-                                        className="h-20 w-20 object-contain"
-                                    />
-                                )}
-                                <div className="min-w-0 flex-1">
-                                    <input
-                                        key={logoInputKey}
-                                        id="logo-cover-rapor"
-                                        type="file"
-                                        accept="image/png,image/jpeg,image/webp"
-                                        onChange={(event) => form.setData('logo_cover_rapor', event.target.files?.[0] ?? null)}
-                                        className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
-                                    />
-                                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                                        Diatur satu kali oleh admin dan otomatis digunakan semua wali kelas. Format PNG, JPG, atau WEBP; maksimal 2 MB.
-                                    </p>
-                                    <InputError message={form.errors.logo_cover_rapor} className="mt-2" />
-                                </div>
-                            </div>
                         </div>
 
                         <div>
@@ -423,16 +420,6 @@ export default function PengaturanSekolahIndex() {
                                 Pengaturan berhasil disimpan.
                             </p>
                         )}
-                        {form.progress && (
-                            <div className="flex items-center gap-2 text-xs text-indigo-700" role="status" aria-live="polite">
-                                <progress
-                                    className="h-2 w-24 accent-indigo-600"
-                                    value={form.progress.percentage}
-                                    max="100"
-                                />
-                                <span>Mengunggah logo {form.progress.percentage}%</span>
-                            </div>
-                        )}
                         <button
                             type="submit"
                             disabled={form.processing}
@@ -441,8 +428,78 @@ export default function PengaturanSekolahIndex() {
                             {form.processing ? 'Menyimpan...' : 'Simpan Pengaturan'}
                         </button>
                     </div>
-                </section>
-            </form>
+                    </section>
+                </form>
+
+                <form onSubmit={submitCoverLogo}>
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                        <div className="mb-6">
+                            <h2 className="text-lg font-bold text-slate-900">Logo cover rapor</h2>
+                            <p className="mt-1 text-sm leading-6 text-slate-500">
+                                Unggah logo Tut Wuri Handayani satu kali. Logo ini otomatis digunakan semua wali kelas saat mencetak cover.
+                            </p>
+                        </div>
+
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                            {logoPreview ? (
+                                <img
+                                    src={logoPreview}
+                                    alt="Pratinjau logo cover rapor"
+                                    className="h-28 w-28 rounded-lg border border-slate-200 bg-white object-contain p-2"
+                                />
+                            ) : (
+                                <div className="flex h-28 w-28 items-center justify-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                                    Belum ada logo
+                                </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                                <label htmlFor="logo-cover-rapor" className="mb-2 block text-sm font-semibold text-slate-700">
+                                    Pilih gambar logo
+                                </label>
+                                <input
+                                    key={logoInputKey}
+                                    id="logo-cover-rapor"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={(event) => logoForm.setData('logo_cover_rapor', event.target.files?.[0] ?? null)}
+                                    className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                                />
+                                <p className="mt-2 text-xs leading-5 text-slate-500">
+                                    Format PNG, JPG, atau WEBP; maksimal 2 MB.
+                                </p>
+                                <InputError message={logoForm.errors.logo_cover_rapor} className="mt-2" />
+                            </div>
+                        </div>
+
+                        <div className="mt-7 flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-col gap-2">
+                                {logoForm.recentlySuccessful && (
+                                    <p className="text-sm font-semibold text-emerald-700" role="status" aria-live="polite">
+                                        Logo cover rapor berhasil disimpan dan akan digunakan semua wali kelas.
+                                    </p>
+                                )}
+                                {logoForm.progress && (
+                                    <div className="flex items-center gap-2 text-xs text-indigo-700" role="status" aria-live="polite">
+                                        <progress
+                                            className="h-2 w-24 accent-indigo-600"
+                                            value={logoForm.progress.percentage}
+                                            max="100"
+                                        />
+                                        <span>Mengunggah logo {logoForm.progress.percentage}%</span>
+                                    </div>
+                                )}
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={logoForm.processing}
+                                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {logoForm.processing ? 'Menyimpan logo...' : 'Simpan Logo Cover Rapor'}
+                            </button>
+                        </div>
+                    </section>
+                </form>
+            </div>
 
         </DashboardLayout>
     );

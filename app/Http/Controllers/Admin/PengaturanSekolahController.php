@@ -29,10 +29,6 @@ class PengaturanSekolahController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
-        if ($request->hasFile('logo_cover_rapor') && ! Schema::hasColumn('pengaturan_sekolahs', 'logo_cover_rapor_path')) {
-            return back()->with('error', 'Kolom logo cover rapor belum tersedia. Jalankan php artisan migrate, lalu unggah kembali.');
-        }
-
         $settings = $this->settings();
         $validated = $request->validate([
             'nama_sekolah' => ['required', 'string', 'max:255'],
@@ -57,7 +53,6 @@ class PengaturanSekolahController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'kepala_sekolah' => ['nullable', 'string', 'max:255'],
             'niky_kepala_sekolah' => ['nullable', 'string', 'max:50'],
-            'logo_cover_rapor' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'tarif_spp_reguler' => ['required', 'numeric', 'gte:0', 'max:9999999999.99'],
             'tarif_praktikum' => ['required', 'numeric', 'gte:0', 'max:9999999999.99'],
             'nominal_daftar_ulang_reguler' => ['sometimes', 'required', 'numeric', 'gte:0', 'max:9999999999.99'],
@@ -66,24 +61,14 @@ class PengaturanSekolahController extends Controller
             'nama_sekolah.required' => 'Nama sekolah wajib diisi.',
             'email.email' => 'Format email sekolah tidak valid.',
             'status_rilis_rapor.in' => 'Pilihan kontrol rilis rapor tidak valid.',
-            'logo_cover_rapor.image' => 'Logo cover rapor harus berupa gambar.',
-            'logo_cover_rapor.mimes' => 'Logo cover rapor harus berformat PNG, JPG, JPEG, atau WEBP.',
-            'logo_cover_rapor.max' => 'Ukuran logo cover rapor maksimal 2 MB.',
             'tarif_spp_reguler.required' => 'Tarif SPP Reguler wajib diisi.',
             'tarif_praktikum.required' => 'Tarif praktikum wajib diisi.',
         ]);
 
-        $newCoverLogoPath = $request->file('logo_cover_rapor')?->store('logo-cover-rapor', 'public');
-
-        if ($request->hasFile('logo_cover_rapor') && ! is_string($newCoverLogoPath)) {
-            return back()->with('error', 'Logo cover rapor gagal disimpan. Silakan coba kembali.');
-        }
-
-        $oldCoverLogoPath = $settings->logo_cover_rapor_path;
         $updatedStudents = 0;
 
         try {
-            DB::transaction(function () use ($request, $settings, $validated, $newCoverLogoPath, &$updatedStudents): void {
+            DB::transaction(function () use ($request, $settings, $validated, &$updatedStudents): void {
                 $settings->update([
                     ...Arr::only($validated, [
                         'nama_sekolah',
@@ -103,7 +88,6 @@ class PengaturanSekolahController extends Controller
                         'nominal_daftar_ulang_reguler',
                         'nominal_daftar_ulang_pondok',
                     ]),
-                    ...(is_string($newCoverLogoPath) ? ['logo_cover_rapor_path' => $newCoverLogoPath] : []),
                 ]);
 
                 if (! $request->boolean('terapkan_tanggal_diterima')) {
@@ -127,34 +111,73 @@ class PengaturanSekolahController extends Controller
                 ]);
             });
         } catch (Throwable $exception) {
-            if (is_string($newCoverLogoPath)) {
-                $this->deleteStoredFile(
-                    $newCoverLogoPath,
-                    'Logo cover rapor baru gagal dibersihkan setelah penyimpanan pengaturan gagal.',
-                );
-            }
-
             throw $exception;
         }
 
-        if (is_string($newCoverLogoPath) && is_string($oldCoverLogoPath)) {
-            $this->deleteStoredFile(
-                $oldCoverLogoPath,
-                'Logo cover rapor lama gagal dihapus setelah penggantian.',
-            );
-        }
-
         $message = 'Identitas sekolah berhasil diperbarui.';
-
-        if (is_string($newCoverLogoPath)) {
-            $message .= ' Logo cover rapor berhasil diperbarui.';
-        }
 
         if ($request->boolean('terapkan_tanggal_diterima')) {
             $message .= " Tanggal diterapkan pada {$updatedStudents} siswa.";
         }
 
         return to_route('admin.pengaturan.index')->with('success', $message);
+    }
+
+    public function updateCoverLogo(Request $request): RedirectResponse
+    {
+        if (! Schema::hasColumn('pengaturan_sekolahs', 'logo_cover_rapor_path')) {
+            return back()->withErrors([
+                'logo_cover_rapor' => 'Kolom logo cover rapor belum tersedia. Jalankan migrasi terlebih dahulu.',
+            ]);
+        }
+
+        $request->validate([
+            'logo_cover_rapor' => [
+                'required',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'extensions:jpg,jpeg,png,webp',
+                'max:2048',
+            ],
+        ], [
+            'logo_cover_rapor.required' => 'Pilih logo cover rapor sebelum menyimpan.',
+            'logo_cover_rapor.image' => 'Logo cover rapor harus berupa gambar.',
+            'logo_cover_rapor.mimes' => 'Logo cover rapor harus berformat PNG, JPG, JPEG, atau WEBP.',
+            'logo_cover_rapor.extensions' => 'Ekstensi logo cover rapor harus PNG, JPG, JPEG, atau WEBP.',
+            'logo_cover_rapor.max' => 'Ukuran logo cover rapor maksimal 2 MB.',
+        ]);
+
+        $settings = $this->settings();
+        $newCoverLogoPath = $request->file('logo_cover_rapor')->store('logo-cover-rapor', 'public');
+
+        if (! is_string($newCoverLogoPath)) {
+            return back()->withErrors([
+                'logo_cover_rapor' => 'Logo cover rapor gagal disimpan. Silakan coba kembali.',
+            ]);
+        }
+
+        $oldCoverLogoPath = $settings->logo_cover_rapor_path;
+
+        try {
+            $settings->update(['logo_cover_rapor_path' => $newCoverLogoPath]);
+        } catch (Throwable $exception) {
+            $this->deleteStoredFile(
+                $newCoverLogoPath,
+                'Logo cover rapor baru gagal dibersihkan setelah penyimpanan pengaturan gagal.',
+            );
+
+            throw $exception;
+        }
+
+        if (is_string($oldCoverLogoPath)) {
+            $this->deleteStoredFile(
+                $oldCoverLogoPath,
+                'Logo cover rapor lama gagal dihapus setelah penggantian.',
+            );
+        }
+
+        return to_route('admin.pengaturan.index')
+            ->with('success', 'Logo cover rapor berhasil disimpan dan akan digunakan semua wali kelas.');
     }
 
     private function settings(): PengaturanSekolah
