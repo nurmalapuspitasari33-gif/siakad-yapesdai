@@ -28,11 +28,14 @@ export default function GuruNilaiIndex({
     tahunAjaranAktif = null,
     isWaliKelas = false,
     waliKelasName = '',
+    namaGuru = '',
 }) {
     const [ujianId, setUjianId] = useState('');
     const [selectedStudentIds, setSelectedStudentIds] = useState([]);
     const [isImporting, setIsImporting] = useState(false);
     const [importError, setImportError] = useState('');
+    const [isPrintingArchive, setIsPrintingArchive] = useState(false);
+    const [archiveDate, setArchiveDate] = useState('');
     const form = useForm({
         kelas_id: filters?.kelas_id ?? '',
         mapel_id: filters?.mapel_id ?? '',
@@ -56,6 +59,18 @@ export default function GuruNilaiIndex({
         setUjianId(ujians[0]?.id ? String(ujians[0].id) : '');
         setImportError('');
     }, [siswas, ujians, filters.kelas_id, filters.mapel_id]);
+
+    useEffect(() => {
+        if (!isPrintingArchive) {
+            return undefined;
+        }
+
+        const handleAfterPrint = () => setIsPrintingArchive(false);
+        window.addEventListener('afterprint', handleAfterPrint);
+        window.print();
+
+        return () => window.removeEventListener('afterprint', handleAfterPrint);
+    }, [isPrintingArchive]);
 
     const openAssignment = (assignment) => {
         router.get(route('guru.nilai.index'), {
@@ -94,6 +109,15 @@ export default function GuruNilaiIndex({
         form.post(route('guru.nilai.store'), {
             preserveScroll: true,
         });
+    };
+
+    const printGradeArchive = () => {
+        setArchiveDate(new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+        }).format(new Date()));
+        setIsPrintingArchive(true);
     };
 
     const importExamResults = () => {
@@ -291,19 +315,32 @@ export default function GuruNilaiIndex({
                                         {siswas.length} siswa · Nilai akhir bilangan bulat 0–100
                                     </p>
                                 </div>
-                                <button
-                                    type="submit"
-                                    disabled={form.processing || siswas.length === 0}
-                                    aria-busy={form.processing}
-                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {form.processing ? (
-                                        <>
-                                            <LoadingSpinner />
-                                            Menyimpan...
-                                        </>
-                                    ) : 'Simpan Nilai'}
-                                </button>
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                                    <div className="flex flex-col gap-1 sm:items-end">
+                                        <button
+                                            type="button"
+                                            onClick={printGradeArchive}
+                                            disabled={isPrintingArchive || siswas.length === 0}
+                                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            Cetak / Simpan PDF
+                                        </button>
+                                        <p className="text-xs text-slate-500">Pilih “Simpan sebagai PDF” pada dialog cetak.</p>
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={form.processing || siswas.length === 0}
+                                        aria-busy={form.processing}
+                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {form.processing ? (
+                                            <>
+                                                <LoadingSpinner />
+                                                Menyimpan...
+                                            </>
+                                        ) : 'Simpan Nilai'}
+                                    </button>
+                                </div>
                             </div>
                             <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
                                 <label htmlFor="capaian-kompetensi" className="mb-1.5 block text-sm font-semibold text-slate-700">
@@ -417,6 +454,58 @@ export default function GuruNilaiIndex({
                     </div>
                 )}
             </div>
+
+            {selectedAssignment && (
+                <section className="print-document nilai-arsip-document hidden" aria-hidden="true">
+                    <header className="nilai-arsip-heading">
+                        <h1>NILAI RAPOR SEMESTER</h1>
+                        <p>Kelas: {selectedAssignment.nama_kelas}</p>
+                        <p>
+                            Mata Pelajaran: {selectedAssignment.nama_mapel}
+                            {tahunAjaranAktif ? ` · ${tahunAjaranAktif}` : ''}
+                        </p>
+                    </header>
+                    <table className="nilai-arsip-table">
+                        <colgroup>
+                            <col className="nilai-arsip-number-column" />
+                            <col className="nilai-arsip-nisn-column" />
+                            <col className="nilai-arsip-name-column" />
+                            <col className="nilai-arsip-score-column" />
+                            <col />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>No.</th>
+                                <th>NISN</th>
+                                <th>Nama</th>
+                                <th>Nilai</th>
+                                <th>Deskripsi Capaian Kompetensi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {siswas.map((siswa, index) => {
+                                const row = form.data.nilai[index];
+                                const score = row?.nilai_akhir;
+
+                                return (
+                                    <tr key={siswa.id}>
+                                        <td className="nilai-arsip-center">{index + 1}</td>
+                                        <td>{siswa.nisn || '—'}</td>
+                                        <td>{siswa.nama_lengkap || '—'}</td>
+                                        <td className="nilai-arsip-center">{score === '' || score == null ? '—' : score}</td>
+                                        <td className="nilai-arsip-description">{row?.capaian_kompetensi?.trim() || '—'}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                    <footer className="nilai-arsip-signature">
+                        <p>Tanggal: {archiveDate}</p>
+                        <p>Guru Mata Pelajaran</p>
+                        <p className="nilai-arsip-teacher-name">{namaGuru || '—'}</p>
+                    </footer>
+                </section>
+            )}
         </DashboardLayout>
     );
 }

@@ -166,6 +166,7 @@ class NilaiController extends Controller
             'assignments' => $assignmentCards,
             'siswas' => $siswas,
             'ujians' => $ujians,
+            'namaGuru' => $guru->nama_lengkap,
             'isWaliKelas' => $kelasWalianAktif->isNotEmpty(),
             'waliKelasName' => $kelasWalianAktif->pluck('nama_kelas')->implode(', '),
             'filters' => [

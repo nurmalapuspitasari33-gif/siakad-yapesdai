@@ -35,6 +35,7 @@ class NilaiControllerTest extends TestCase
                 ->where('assignments.0.jumlah_siswa', 1)
                 ->where('assignments.0.jumlah_nilai', 0)
                 ->where('assignments.0.status_nilai', 'Belum Diisi')
+                ->where('namaGuru', $guru->nama_lengkap)
                 ->has('siswas', 1)
                 ->where('siswas.0.id', $student->id));
 

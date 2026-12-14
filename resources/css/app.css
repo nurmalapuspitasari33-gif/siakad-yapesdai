@@ -388,6 +388,11 @@
     margin: 10mm;
 }
 
+@page nilai-arsip {
+    size: A4 landscape;
+    margin: 10mm;
+}
+
 @media print {
     html,
     body,
@@ -520,7 +525,7 @@
     .cover-title {
         top: 53mm;
         width: 100%;
-        font-size: 14pt !important;
+        font-size: 17pt !important;
         font-weight: 700;
         line-height: 1.2 !important;
     }
@@ -533,7 +538,7 @@
     }
 
     .cover-logo {
-        top: 83mm;
+        top: 87mm;
         width: 48mm;
         height: 50mm;
         display: block;
@@ -546,17 +551,17 @@
     }
 
     .cover-student-name {
-        top: 145mm;
+        top: 154mm;
     }
 
     .cover-student-number {
-        top: 178mm;
+        top: 192mm;
     }
 
     .cover-student-name h2,
     .cover-student-number h2 {
         margin: 0 0 4mm;
-        font-size: 11pt !important;
+        font-size: 12pt !important;
         font-weight: 700;
         line-height: 1.2 !important;
     }
@@ -569,16 +574,17 @@
         justify-content: center;
         margin: 0;
         padding: 0 3mm;
-        font-size: 14pt !important;
+        border: 0.4mm solid #000;
+        font-size: 16pt !important;
         font-weight: 700;
         line-height: 1.2 !important;
         box-sizing: border-box;
     }
 
     .cover-ministry {
-        top: 225mm;
+        top: 244mm;
         width: 100%;
-        font-size: 13pt !important;
+        font-size: 15pt !important;
         font-weight: 700;
         line-height: 1.7 !important;
     }
@@ -1605,5 +1611,104 @@
 
     .schedule-print-signature-space {
         height: 16mm !important;
+    }
+}
+
+@media print {
+    .nilai-arsip-document {
+        page: nilai-arsip;
+        position: relative;
+        width: 100%;
+    }
+
+    .nilai-arsip-heading {
+        margin-bottom: 5mm;
+        text-align: center;
+    }
+
+    .nilai-arsip-heading h1 {
+        margin: 0 0 2mm;
+        font-size: 15pt !important;
+        font-weight: 700;
+    }
+
+    .nilai-arsip-heading p {
+        margin: 1mm 0;
+        font-size: 10pt !important;
+    }
+
+    .nilai-arsip-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .nilai-arsip-table thead {
+        display: table-header-group;
+    }
+
+    .nilai-arsip-table th,
+    .nilai-arsip-table td {
+        border: 0.3mm solid #000;
+        padding: 1.5mm 2mm !important;
+        font-size: 9pt !important;
+        line-height: 1.2 !important;
+        overflow-wrap: anywhere;
+        vertical-align: top;
+    }
+
+    .nilai-arsip-table th {
+        background: #e2e8f0 !important;
+        font-weight: 700;
+        text-align: center;
+    }
+
+    .nilai-arsip-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .nilai-arsip-number-column {
+        width: 8%;
+    }
+
+    .nilai-arsip-nisn-column {
+        width: 17%;
+    }
+
+    .nilai-arsip-name-column {
+        width: 23%;
+    }
+
+    .nilai-arsip-score-column {
+        width: 10%;
+    }
+
+    .nilai-arsip-center {
+        text-align: center;
+    }
+
+    .nilai-arsip-description {
+        white-space: pre-wrap;
+    }
+
+    .nilai-arsip-signature {
+        width: 55mm;
+        margin: 10mm 0 0 auto;
+        text-align: center;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .nilai-arsip-signature p {
+        margin: 1mm 0;
+        font-size: 10pt !important;
+        line-height: 1.3 !important;
+    }
+
+    .nilai-arsip-teacher-name {
+        margin-top: 15mm !important;
+        font-weight: 700;
+        text-decoration: underline;
     }
 }
