@@ -33,6 +33,7 @@ export default function PengaturanSekolahIndex() {
     const submit = (event) => {
         event.preventDefault();
         form.transform((data) => ({ ...data, _method: 'put' })).post(route('admin.pengaturan.update'), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 form.reset('logo_cover_rapor');
@@ -407,6 +408,16 @@ export default function PengaturanSekolahIndex() {
                         <p className="text-xs leading-5 text-slate-500">
                             Perubahan identitas akan langsung digunakan oleh halaman publik dan cetak rapor.
                         </p>
+                        {form.progress && (
+                            <div className="flex items-center gap-2 text-xs text-indigo-700" role="status" aria-live="polite">
+                                <progress
+                                    className="h-2 w-24 accent-indigo-600"
+                                    value={form.progress.percentage}
+                                    max="100"
+                                />
+                                <span>Mengunggah logo {form.progress.percentage}%</span>
+                            </div>
+                        )}
                         <button
                             type="submit"
                             disabled={form.processing}
