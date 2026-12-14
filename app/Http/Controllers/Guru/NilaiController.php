@@ -196,13 +196,12 @@ class NilaiController extends Controller
                     ->where('kelas_id', $request->input('kelas_id'))
                     ->where('status_siswa', 'aktif'),
             ],
-            'nilai.*.nilai_akhir' => ['required', 'integer', 'between:0,100'],
+            'nilai.*.nilai_akhir' => ['nullable', 'integer', 'between:0,100'],
             'nilai.*.capaian_kompetensi' => ['nullable', 'string', 'max:5000'],
         ], [
             'kelas_id.required' => 'Kelas wajib dipilih.',
             'mapel_id.required' => 'Mata pelajaran wajib dipilih.',
             'nilai.*.siswa_id.exists' => 'Daftar siswa berubah. Muat ulang halaman sebelum menyimpan nilai.',
-            'nilai.*.nilai_akhir.required' => 'Nilai akhir wajib diisi.',
             'nilai.*.nilai_akhir.integer' => 'Nilai akhir harus berupa bilangan bulat tanpa desimal.',
             'nilai.*.nilai_akhir.between' => 'Nilai akhir harus berada pada rentang 0 sampai 100.',
         ]);
@@ -222,8 +221,17 @@ class NilaiController extends Controller
             ]);
         }
 
+        $scoredStudents = collect($validated['nilai'])
+            ->filter(fn (array $row): bool => filled($row['nilai_akhir'] ?? null));
+
+        if ($scoredStudents->isEmpty()) {
+            throw ValidationException::withMessages([
+                'nilai' => 'Isi minimal satu nilai sebelum menyimpan.',
+            ]);
+        }
+
         $now = now();
-        $rows = collect($validated['nilai'])->map(fn (array $row): array => [
+        $rows = $scoredStudents->map(fn (array $row): array => [
             'tahun_ajaran_id' => $tahunAjaranAktif->id,
             'siswa_id' => $row['siswa_id'],
             'kelas_id' => $validated['kelas_id'],

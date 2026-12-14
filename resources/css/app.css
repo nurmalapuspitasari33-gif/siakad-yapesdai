@@ -389,8 +389,8 @@
 }
 
 @page nilai-arsip {
-    size: A4 landscape;
-    margin: 10mm;
+    size: A4 portrait;
+    margin: 8mm;
 }
 
 @media print {
@@ -1617,7 +1617,6 @@
 @media print {
     .nilai-arsip-document {
         page: nilai-arsip;
-        position: relative;
         width: 100%;
     }
 

@@ -95,6 +95,78 @@ class NilaiControllerTest extends TestCase
                 ->where('assignments.0.team_teaching', false));
     }
 
+    public function test_teacher_can_save_entered_scores_while_other_students_are_blank(): void
+    {
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        [$guru, $tahunAjaran, $kelas, $mapel, $student] = $this->createAssignment($teacherUser);
+        $secondStudent = Siswa::create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $kelas->id,
+            'nisn' => '0000000002',
+            'nama_lengkap' => 'Siswa Belum Dinilai',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($teacherUser)
+            ->post(route('guru.nilai.store'), [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+                'nilai' => [
+                    [
+                        'siswa_id' => $student->id,
+                        'nilai_akhir' => 80,
+                        'capaian_kompetensi' => 'Memahami konsep dengan baik.',
+                    ],
+                    [
+                        'siswa_id' => $secondStudent->id,
+                        'nilai_akhir' => '',
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('guru.nilai.index', [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+            ], absolute: false));
+
+        $this->assertDatabaseHas('nilai_gurus', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'nilai_akhir' => 80,
+        ]);
+        $this->assertDatabaseMissing('nilai_gurus', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $secondStudent->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+        ]);
+    }
+
+    public function test_teacher_cannot_save_when_all_scores_are_blank(): void
+    {
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        [, , $kelas, $mapel, $student] = $this->createAssignment($teacherUser);
+
+        $this->actingAs($teacherUser)
+            ->post(route('guru.nilai.store'), [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+                'nilai' => [[
+                    'siswa_id' => $student->id,
+                    'nilai_akhir' => '',
+                ]],
+            ])
+            ->assertSessionHasErrors([
+                'nilai' => 'Isi minimal satu nilai sebelum menyimpan.',
+            ]);
+
+        $this->assertDatabaseCount('nilai_gurus', 0);
+        $this->assertDatabaseCount('nilais', 0);
+    }
+
     public function test_teacher_cannot_save_decimal_scores(): void
     {
         $teacherUser = User::factory()->create(['role' => 'guru']);
