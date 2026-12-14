@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -28,6 +29,10 @@ class PengaturanSekolahController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        if ($request->hasFile('logo_cover_rapor') && ! Schema::hasColumn('pengaturan_sekolahs', 'logo_cover_rapor_path')) {
+            return back()->with('error', 'Kolom logo cover rapor belum tersedia. Jalankan php artisan migrate, lalu unggah kembali.');
+        }
+
         $settings = $this->settings();
         $validated = $request->validate([
             'nama_sekolah' => ['required', 'string', 'max:255'],

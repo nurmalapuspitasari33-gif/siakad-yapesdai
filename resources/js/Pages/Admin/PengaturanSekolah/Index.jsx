@@ -52,6 +52,16 @@ export default function PengaturanSekolahIndex() {
             <Head title="Pengaturan Sekolah" />
 
             <form onSubmit={submit} className="flex flex-col gap-6">
+                {form.hasErrors && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+                        <p className="font-semibold">Pengaturan belum tersimpan. Periksa kesalahan berikut:</p>
+                        <ul className="mt-2 list-inside list-disc">
+                            {Object.entries(form.errors).map(([field, message]) => (
+                                <li key={field}>{message}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                     <div className="mb-6">
                         <h2 className="text-lg font-bold text-slate-900">Identitas sekolah</h2>
@@ -408,6 +418,11 @@ export default function PengaturanSekolahIndex() {
                         <p className="text-xs leading-5 text-slate-500">
                             Perubahan identitas akan langsung digunakan oleh halaman publik dan cetak rapor.
                         </p>
+                        {form.wasSuccessful && (
+                            <p className="text-sm font-semibold text-emerald-700" role="status" aria-live="polite">
+                                Pengaturan berhasil disimpan.
+                            </p>
+                        )}
                         {form.progress && (
                             <div className="flex items-center gap-2 text-xs text-indigo-700" role="status" aria-live="polite">
                                 <progress
