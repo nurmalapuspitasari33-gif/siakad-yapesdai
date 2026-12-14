@@ -358,6 +358,11 @@
     margin: 10mm 14mm;
 }
 
+@page rapor-cover {
+    size: A4 portrait;
+    margin: 0;
+}
+
 @page spmb-report {
     size: A4 landscape;
     margin: 12mm;
@@ -488,6 +493,101 @@
         position: relative;
         min-height: 260mm;
         padding-bottom: 50mm;
+    }
+
+    .cover-print-document {
+        page: rapor-cover;
+        position: relative;
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, Helvetica, sans-serif !important;
+        text-align: center;
+        box-sizing: border-box;
+    }
+
+    .cover-print-document::before {
+        position: absolute;
+        inset: 1.2mm;
+        border: 0.5pt solid #000;
+        content: "";
+    }
+
+    .cover-title,
+    .cover-student-name,
+    .cover-student-number,
+    .cover-ministry,
+    .cover-logo {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .cover-title {
+        top: 51mm;
+        width: 100%;
+        font-size: 14pt !important;
+        font-weight: 700;
+        line-height: 1.2 !important;
+    }
+
+    .cover-title p,
+    .cover-ministry p {
+        margin: 0;
+        font-size: inherit !important;
+        line-height: inherit !important;
+    }
+
+    .cover-logo {
+        top: 85mm;
+        width: 48mm;
+        height: 50mm;
+        object-fit: contain;
+    }
+
+    .cover-student-name,
+    .cover-student-number {
+        width: 130mm;
+    }
+
+    .cover-student-name {
+        top: 153mm;
+    }
+
+    .cover-student-number {
+        top: 191mm;
+    }
+
+    .cover-student-name h2,
+    .cover-student-number h2 {
+        margin: 0 0 7mm;
+        font-size: 11pt !important;
+        font-weight: 700;
+        line-height: 1.2 !important;
+    }
+
+    .cover-student-name p,
+    .cover-student-number p {
+        display: flex;
+        height: 11mm;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
+        border: 3px double #000;
+        padding: 0 3mm;
+        font-size: 14pt !important;
+        font-weight: 700;
+        line-height: 1.2 !important;
+        box-sizing: border-box;
+    }
+
+    .cover-ministry {
+        top: 246mm;
+        width: 100%;
+        font-size: 13pt !important;
+        font-weight: 700;
+        line-height: 1.7 !important;
     }
 
     .identity-title {

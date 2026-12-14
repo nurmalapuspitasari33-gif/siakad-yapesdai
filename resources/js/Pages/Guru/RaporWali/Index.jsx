@@ -160,12 +160,15 @@ export default function GuruRaporWaliIndex({
 
     const pageProps = usePage().props ?? {};
     const pengaturanSekolah = asRecord(pageProps.pengaturanSekolah);
+    const logoSekolah = pageProps.assetUrls?.logoSekolah ?? '/logo.png';
     const [activeTab, setActiveTab] = useState('monitoring');
     const [printTarget, setPrintTarget] = useState(null);
     const [isLedgerPrinting, setIsLedgerPrinting] = useState(false);
     const [ledgerPrintSiswas, setLedgerPrintSiswas] = useState([]);
     const [ledgerOrientation, setLedgerOrientation] = useState('landscape');
     const [selectedPrintStudentId, setSelectedPrintStudentId] = useState('all');
+    const [coverLogoUrl, setCoverLogoUrl] = useState(null);
+    const [coverLogoError, setCoverLogoError] = useState('');
     const [isLedgerTableExpanded, setIsLedgerTableExpanded] = useState(true);
     const [expandedStudentIds, setExpandedStudentIds] = useState(() => new Set());
     const form = useForm({
@@ -194,6 +197,12 @@ export default function GuruRaporWaliIndex({
     useEffect(() => {
         setExpandedStudentIds(new Set());
     }, [selectedKelasId]);
+
+    useEffect(() => () => {
+        if (coverLogoUrl) {
+            URL.revokeObjectURL(coverLogoUrl);
+        }
+    }, [coverLogoUrl]);
 
     useEffect(() => {
         if (!printTarget && !isLedgerPrinting) {
@@ -229,6 +238,23 @@ export default function GuruRaporWaliIndex({
             preserveScroll: true,
             replace: true,
         });
+    };
+
+    const handleCoverLogoChange = (event) => {
+        const file = event.target.files?.[0];
+
+        if (!file) {
+            return;
+        }
+
+        if (!file.type.startsWith('image/')) {
+            setCoverLogoError('Pilih file gambar untuk logo cover rapor.');
+            event.target.value = '';
+            return;
+        }
+
+        setCoverLogoError('');
+        setCoverLogoUrl(URL.createObjectURL(file));
     };
 
     const updateNote = (index, key, value) => {
@@ -340,6 +366,11 @@ export default function GuruRaporWaliIndex({
                         {
                             label: 'Cetak Identitas',
                             onClick: () => setPrint('identity'),
+                            disabled: selectedPrintStudents.length === 0,
+                        },
+                        {
+                            label: 'Cetak Cover Rapor',
+                            onClick: () => setPrint('cover'),
                             disabled: selectedPrintStudents.length === 0,
                         },
                         {
@@ -701,6 +732,34 @@ export default function GuruRaporWaliIndex({
                                         >
                                             Cetak Identitas Murid
                                         </button>
+                                        <div className="w-full max-w-xs">
+                                            <label htmlFor="logo-cover-rapor" className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                                Logo Tut Wuri Handayani
+                                            </label>
+                                            <input
+                                                id="logo-cover-rapor"
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={handleCoverLogoChange}
+                                                className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                                            />
+                                            <p className="mt-1 text-xs text-slate-500">
+                                                Jika dikosongkan, logo sekolah akan digunakan.
+                                            </p>
+                                            {coverLogoError && (
+                                                <p role="alert" className="mt-1 text-xs text-red-600">
+                                                    {coverLogoError}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPrint('cover')}
+                                            disabled={selectedPrintStudents.length === 0}
+                                            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            Cetak Cover Rapor
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => setPrint('semester')}
@@ -859,6 +918,7 @@ export default function GuruRaporWaliIndex({
                 <StudentReportDocument
                     mode={printTarget.mode}
                     settings={pengaturanSekolah}
+                    logoUrl={printTarget.mode === 'cover' ? coverLogoUrl ?? logoSekolah : logoSekolah}
                     documents={printTarget.documents}
                 />
             )}

@@ -163,6 +163,36 @@ function IdentityDocument({ student, settings, isBatch = false, isLast = true })
     );
 }
 
+function CoverDocument({ student, logoUrl, isBatch = false, isLast = true }) {
+    const nomorInduk = [student.nis, student.nisn].filter(Boolean).join(' / ') || '—';
+
+    return (
+        <article
+            className="print-document cover-print-document hidden bg-white text-black"
+            style={isBatch && !isLast ? { breakAfter: 'page', pageBreakAfter: 'always' } : undefined}
+        >
+            <header className="cover-title">
+                <p>RAPOR PESERTA DIDIK</p>
+                <p>SEKOLAH MENENGAH KEJURUAN</p>
+                <p>(SMK)</p>
+            </header>
+            <img className="cover-logo" src={logoUrl} alt="Tut Wuri Handayani" />
+            <section className="cover-student-name">
+                <h2>Nama Peserta Didik</h2>
+                <p>{student.nama_lengkap || '—'}</p>
+            </section>
+            <section className="cover-student-number">
+                <h2>NIS / NISN :</h2>
+                <p>{nomorInduk}</p>
+            </section>
+            <footer className="cover-ministry">
+                <p>KEMENTERIAN PENDIDIKAN DAN KEBUDAYAAN</p>
+                <p>REPUBLIK INDONESIA</p>
+            </footer>
+        </article>
+    );
+}
+
 function ReportHeaderLine({ label, value, rightAligned = false }) {
     return (
         <>
@@ -534,11 +564,18 @@ export default function StudentReportDocument({
     student = {},
     settings = {},
     semester = {},
+    logoUrl = '/logo.png',
     documents = [],
 }) {
-    const renderDocument = (document) => mode === 'identity'
-        ? <IdentityDocument student={document.student} settings={settings} />
-        : <SemesterDocument student={document.student} settings={settings} semester={document.semester} />;
+    const renderDocument = (document) => {
+        if (mode === 'cover') {
+            return <CoverDocument student={document.student} logoUrl={logoUrl} />;
+        }
+
+        return mode === 'identity'
+            ? <IdentityDocument student={document.student} settings={settings} />
+            : <SemesterDocument student={document.student} settings={settings} semester={document.semester} />;
+    };
 
     if (documents.length === 0) {
         return renderDocument({ student, semester });
@@ -546,6 +583,22 @@ export default function StudentReportDocument({
 
     if (documents.length === 1) {
         return renderDocument(documents[0]);
+    }
+
+    if (mode === 'cover') {
+        return (
+            <div className="print-document hidden bg-white text-black">
+                {documents.map((document, index) => (
+                    <CoverDocument
+                        key={document.student.id ?? index}
+                        student={document.student}
+                        logoUrl={logoUrl}
+                        isBatch
+                        isLast={index === documents.length - 1}
+                    />
+                ))}
+            </div>
+        );
     }
 
     return (
