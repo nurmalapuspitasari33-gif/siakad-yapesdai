@@ -201,22 +201,19 @@ export default function GuruRaporWaliIndex({
             return undefined;
         }
 
-        const printPageStyle = isLedgerPrinting || printTarget?.mode === 'cover'
-            ? document.createElement('style')
-            : null;
+        const printPageStyle = document.createElement('style');
 
-        if (printPageStyle) {
-            if (isLedgerPrinting) {
-                const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
-                const margin = orientation === 'landscape' ? '8mm 10mm' : '8mm';
-                printPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
-            } else {
-                printPageStyle.textContent = '@page { size: A4 portrait; margin: 0; } @page rapor-cover { size: A4 portrait; margin: 0; }';
-            }
-
-            document.head.appendChild(printPageStyle);
+        if (isLedgerPrinting) {
+            const orientation = ledgerOrientation === 'portrait' ? 'portrait' : 'landscape';
+            const margin = orientation === 'landscape' ? '8mm 10mm' : '8mm';
+            printPageStyle.textContent = `@page { size: A4 ${orientation}; margin: ${margin}; }`;
+        } else if (printTarget?.mode === 'cover') {
+            printPageStyle.textContent = '@page { size: A4 portrait; margin: 0; } @page rapor-cover { size: A4 portrait; margin: 0; }';
+        } else {
+            printPageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; } @page student-report { size: A4 portrait; margin: 10mm; }';
         }
 
+        document.head.appendChild(printPageStyle);
         const handleAfterPrint = () => {
             printPageStyle?.remove();
             setPrintTarget(null);
