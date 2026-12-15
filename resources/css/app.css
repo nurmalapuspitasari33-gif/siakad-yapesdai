@@ -496,7 +496,7 @@
 
     .identity-print-document-batch {
         position: relative;
-        min-height: 260mm;
+        min-height: 277mm;
         padding-bottom: 50mm;
     }
 
@@ -590,7 +590,7 @@
     }
 
     .identity-title {
-        margin: 5mm 0;
+        margin: 0 0 5mm;
         text-align: center;
         font-weight: 700;
     }
@@ -606,7 +606,7 @@
     .identity-line td {
         height: 6.5mm;
         padding: 2px 0 !important;
-        font-size: 11.5pt !important;
+        font-size: 12pt !important;
         line-height: 1.25;
         vertical-align: top;
     }
