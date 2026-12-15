@@ -81,13 +81,14 @@ class KepesantrenanModuleTest extends TestCase
         $this->put(route('admin.kepesantrenan.tingkat.update'), [
             'tingkat' => 'X',
             'mapel_ids' => [$subject->id],
-        ])->assertRedirectToRoute('admin.kepesantrenan.index');
+        ])->assertRedirectToRoute('admin.tugas-mengajar.index');
 
         $this->post(route('admin.kepesantrenan.penugasan.store'), [
             'user_id' => $teacher->id,
             'mapel_pesantren_id' => $subject->id,
             'kelas_id' => $class->id,
-        ])->assertRedirectToRoute('admin.kepesantrenan.index');
+            'jp_per_minggu' => 2,
+        ])->assertRedirectToRoute('admin.tugas-mengajar.index');
 
         $this->assertDatabaseHas('mapel_pesantren_tingkat', [
             'mapel_pesantren_id' => $subject->id,
@@ -105,6 +106,7 @@ class KepesantrenanModuleTest extends TestCase
             'user_id' => $teacher->id,
             'mapel_pesantren_id' => $subject->id,
             'kelas_id' => $class->id,
+            'jp_per_minggu' => 2,
         ])->assertSessionHasErrors('mapel_pesantren_id');
     }
 

@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\MataPelajaran;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
+use App\Models\User;
 use App\Support\MataPelajaranMatcher;
 use App\Support\TugasMengajarSpreadsheet;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +45,52 @@ class TugasMengajarController extends Controller
         $generalMapelOptions = $allMapelOptions
             ->reject(fn (MataPelajaran $mapel): bool => in_array($mapel->id, $excludedMapelIds, true))
             ->values();
+        $pesantrenMapels = MapelPesantren::query()
+            ->with('tingkat:id,mapel_pesantren_id,tingkat')
+            ->orderBy('nama_mapel')
+            ->get();
+        $pesantrenLevels = collect([10 => 'X', 11 => 'XI', 12 => 'XII']);
+        $pesantrenLevelSubjects = $pesantrenLevels->mapWithKeys(fn (string $level): array => [
+            $level => $pesantrenMapels->filter(
+                fn (MapelPesantren $mapel): bool => $mapel->is_active
+                    && $mapel->tingkat->contains('tingkat', $level),
+            )->pluck('id')->values(),
+        ]);
+        $pesantrenAssignments = $tahunAjaranAktif
+            ? PenugasanGuruPesantren::query()
+                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('semester', $tahunAjaranAktif->semester)
+                ->with([
+                    'kelas:id,nama_kelas,tingkat',
+                    'mapelPesantren:id,nama_mapel,kode_mapel',
+                    'user:id,name',
+                    'user.guru:id,user_id,nama_lengkap',
+                ])
+                ->withSum('jadwals', 'jumlah_jp')
+                ->orderBy('kelas_id')
+                ->orderBy('mapel_pesantren_id')
+                ->get()
+                ->map(fn (PenugasanGuruPesantren $assignment): array => [
+                    'id' => $assignment->id,
+                    'guru' => [
+                        'id' => $assignment->user_id,
+                        'nama_lengkap' => $assignment->user?->guru?->nama_lengkap ?? $assignment->user?->name,
+                    ],
+                    'kelas' => [
+                        'id' => $assignment->kelas_id,
+                        'nama_kelas' => $assignment->kelas?->nama_kelas,
+                        'tingkat' => $pesantrenLevels[$assignment->kelas?->tingkat] ?? null,
+                    ],
+                    'mata_pelajaran' => [
+                        'id' => $assignment->mapel_pesantren_id,
+                        'nama_mapel' => $assignment->mapelPesantren?->nama_mapel,
+                        'kode_mapel' => $assignment->mapelPesantren?->kode_mapel,
+                    ],
+                    'jp_per_minggu' => (int) ($assignment->jp_per_minggu ?? 0),
+                    'jp_terjadwal' => (int) ($assignment->jadwals_sum_jumlah_jp ?? 0),
+                ])
+                ->values()
+            : collect();
 
         $tugasMengajars = TugasMengajar::query()
             ->when($tahunAjaranAktif, fn ($query) => $query
@@ -77,7 +127,7 @@ class TugasMengajarController extends Controller
                 ? Kelas::query()
                     ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
                     ->orderBy('nama_kelas')
-                    ->get(['id', 'nama_kelas'])
+                    ->get(['id', 'nama_kelas', 'tingkat'])
                 : [],
             'mapelOptions' => $generalMapelOptions,
             'tahunAjaranAktif' => $tahunAjaranAktif
@@ -92,6 +142,27 @@ class TugasMengajarController extends Controller
                 ->orderByDesc('nama_tahun')
                 ->orderBy('semester')
                 ->get(['id', 'nama_tahun', 'semester', 'is_aktif']),
+            'pesantrenMapels' => $pesantrenMapels->map(fn (MapelPesantren $mapel): array => [
+                'id' => $mapel->id,
+                'nama_mapel' => $mapel->nama_mapel,
+                'kode_mapel' => $mapel->kode_mapel,
+                'kkm' => $mapel->kkm,
+                'is_active' => $mapel->is_active,
+                'tingkat' => $mapel->tingkat->pluck('tingkat')->values(),
+            ]),
+            'pesantrenLevels' => $pesantrenLevels->values(),
+            'pesantrenLevelSubjects' => $pesantrenLevelSubjects,
+            'pesantrenTeacherOptions' => User::query()
+                ->where('role', 'guru')
+                ->with('guru:id,user_id,nama_lengkap')
+                ->whereHas('guru')
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (User $user): array => [
+                    'id' => $user->id,
+                    'nama_lengkap' => $user->guru?->nama_lengkap ?? $user->name,
+                ]),
+            'pesantrenAssignments' => $pesantrenAssignments,
             'filters' => [
                 'tahun_ajaran_id' => (string) ($tahunAjaranAktif?->id ?? ''),
                 'semester' => $tahunAjaranAktif?->semester ?? '',
@@ -321,6 +392,48 @@ class TugasMengajarController extends Controller
                     ]);
                     $copied++;
                 }
+            }
+
+            $sourcePesantrenAssignments = PenugasanGuruPesantren::query()
+                ->where('tahun_ajaran_id', $source->id)
+                ->where('semester', 'ganjil')
+                ->get();
+
+            foreach ($sourcePesantrenAssignments as $assignment) {
+                $sourceClass = Kelas::query()->find($assignment->kelas_id);
+                $targetClass = $sourceClass
+                    ? $targetClasses->get($sourceClass->nama_kelas)?->first()
+                    : null;
+
+                if (! $targetClass) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $alreadyExists = PenugasanGuruPesantren::query()
+                    ->where('tahun_ajaran_id', $target->id)
+                    ->where('semester', 'genap')
+                    ->where('user_id', $assignment->user_id)
+                    ->where('kelas_id', $targetClass->id)
+                    ->where('mapel_pesantren_id', $assignment->mapel_pesantren_id)
+                    ->exists();
+
+                if ($alreadyExists) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                PenugasanGuruPesantren::create([
+                    'tahun_ajaran_id' => $target->id,
+                    'semester' => 'genap',
+                    'user_id' => $assignment->user_id,
+                    'kelas_id' => $targetClass->id,
+                    'mapel_pesantren_id' => $assignment->mapel_pesantren_id,
+                    'jp_per_minggu' => $assignment->jp_per_minggu,
+                ]);
+                $copied++;
             }
 
             return ['copied' => $copied, 'skipped' => $skipped, 'target' => $target];

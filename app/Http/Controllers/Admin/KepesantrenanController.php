@@ -114,7 +114,7 @@ class KepesantrenanController extends Controller
             'is_active' => true,
         ]);
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Mata pelajaran kepesantrenan berhasil ditambahkan.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Mata pelajaran kepesantrenan berhasil ditambahkan.');
     }
 
     public function updateMapel(Request $request, MapelPesantren $mapelPesantren): RedirectResponse
@@ -134,7 +134,7 @@ class KepesantrenanController extends Controller
 
         $mapelPesantren->update($validated);
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Mata pelajaran kepesantrenan berhasil diperbarui.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Mata pelajaran kepesantrenan berhasil diperbarui.');
     }
 
     public function destroyMapel(MapelPesantren $mapelPesantren): RedirectResponse
@@ -151,7 +151,7 @@ class KepesantrenanController extends Controller
 
         $mapelPesantren->delete();
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Mata pelajaran kepesantrenan berhasil dihapus.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Mata pelajaran kepesantrenan berhasil dihapus.');
     }
 
     public function updateLevelSubjects(Request $request): RedirectResponse
@@ -187,7 +187,7 @@ class KepesantrenanController extends Controller
             }
         });
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Pengaturan mapel per tingkat berhasil disimpan.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Pengaturan mapel per tingkat berhasil disimpan.');
     }
 
     public function storeAssignment(Request $request): RedirectResponse
@@ -209,6 +209,7 @@ class KepesantrenanController extends Controller
                 ->where(fn ($query) => $query
                     ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
                     ->whereIn('tingkat', [10, 11, 12]))],
+            'jp_per_minggu' => ['required', 'integer', 'min:1', 'max:255'],
         ], [
             'mapel_pesantren_id.unique' => 'Mata pelajaran tersebut sudah memiliki guru pengampu di kelas ini.',
         ]);
@@ -234,14 +235,86 @@ class KepesantrenanController extends Controller
             'semester' => $activeYear->semester,
         ]);
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Guru pengampu kepesantrenan berhasil ditugaskan.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Guru pengampu kepesantrenan berhasil ditugaskan.');
+    }
+
+    public function updateAssignment(
+        Request $request,
+        PenugasanGuruPesantren $penugasanGuruPesantren,
+    ): RedirectResponse {
+        $activeYear = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
+        abort_unless(
+            (int) $penugasanGuruPesantren->tahun_ajaran_id === (int) $activeYear->id
+            && $penugasanGuruPesantren->semester === $activeYear->semester,
+            404,
+        );
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'guru')],
+            'mapel_pesantren_id' => [
+                'required',
+                'integer',
+                Rule::exists('mapel_pesantrens', 'id')->where('is_active', true),
+                Rule::unique('penugasan_guru_pesantrens', 'mapel_pesantren_id')
+                    ->ignore($penugasanGuruPesantren)
+                    ->where(fn ($query) => $query
+                        ->where('kelas_id', $request->integer('kelas_id'))
+                        ->where('tahun_ajaran_id', $activeYear->id)
+                        ->where('semester', $activeYear->semester)),
+            ],
+            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')
+                ->where(fn ($query) => $query
+                    ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
+                    ->whereIn('tingkat', [10, 11, 12]))],
+            'jp_per_minggu' => ['required', 'integer', 'min:1', 'max:255'],
+        ]);
+
+        $class = Kelas::query()->findOrFail($validated['kelas_id']);
+        $subject = MapelPesantren::query()->with('tingkat')->findOrFail($validated['mapel_pesantren_id']);
+
+        if (! $subject->tingkat->contains('tingkat', self::LEVELS[$class->tingkat] ?? '')) {
+            throw ValidationException::withMessages([
+                'mapel_pesantren_id' => 'Mata pelajaran tidak diatur untuk tingkat kelas yang dipilih.',
+            ]);
+        }
+
+        $scheduledJp = $penugasanGuruPesantren->jadwals()->sum('jumlah_jp');
+        if ($scheduledJp > (int) $validated['jp_per_minggu']) {
+            throw ValidationException::withMessages([
+                'jp_per_minggu' => 'Target JP tidak boleh lebih kecil dari JP yang sudah dijadwalkan.',
+            ]);
+        }
+
+        if (
+            $penugasanGuruPesantren->jadwals()->exists()
+            && (
+                (int) $penugasanGuruPesantren->user_id !== (int) $validated['user_id']
+                || (int) $penugasanGuruPesantren->kelas_id !== (int) $validated['kelas_id']
+                || (int) $penugasanGuruPesantren->mapel_pesantren_id !== (int) $validated['mapel_pesantren_id']
+            )
+        ) {
+            throw ValidationException::withMessages([
+                'kelas_id' => 'Guru, kelas, dan mata pelajaran tidak dapat diubah setelah penugasan dipakai pada jadwal.',
+            ]);
+        }
+
+        $penugasanGuruPesantren->update($validated);
+
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Penugasan guru kepesantrenan berhasil diperbarui.');
     }
 
     public function destroyAssignment(PenugasanGuruPesantren $penugasanGuruPesantren): RedirectResponse
     {
         abort_unless($penugasanGuruPesantren->tahunAjaran?->is_aktif, 404);
+
+        if ($penugasanGuruPesantren->jadwals()->exists()) {
+            throw ValidationException::withMessages([
+                'penugasan_guru_pesantren' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal.',
+            ]);
+        }
+
         $penugasanGuruPesantren->delete();
 
-        return to_route('admin.kepesantrenan.index')->with('success', 'Penugasan guru kepesantrenan berhasil dihapus.');
+        return to_route('admin.tugas-mengajar.index')->with('success', 'Penugasan guru kepesantrenan berhasil dihapus.');
     }
 }

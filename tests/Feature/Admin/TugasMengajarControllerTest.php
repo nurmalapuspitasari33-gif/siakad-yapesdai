@@ -6,7 +6,9 @@ use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\MataPelajaran;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
@@ -23,6 +25,58 @@ use Tests\TestCase;
 class TugasMengajarControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_pesantren_assignments_are_managed_with_teaching_assignments(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$year, $class, $guru] = $this->createAssignmentData();
+        $subject = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+            'kkm' => 75,
+            'is_active' => true,
+        ]);
+        MapelPesantrenTingkat::create([
+            'mapel_pesantren_id' => $subject->id,
+            'tingkat' => 'X',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/TugasMengajar/Index')
+                ->has('pesantrenMapels', 1)
+                ->has('pesantrenTeacherOptions', 1)
+                ->has('pesantrenAssignments', 0));
+
+        $this->actingAs($admin)
+            ->post(route('admin.kepesantrenan.penugasan.store'), [
+                'user_id' => $guru->user_id,
+                'kelas_id' => $class->id,
+                'mapel_pesantren_id' => $subject->id,
+                'jp_per_minggu' => 3,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $assignment = PenugasanGuruPesantren::query()->sole();
+        $this->assertSame(3, $assignment->jp_per_minggu);
+        $this->assertSame($year->id, $assignment->tahun_ajaran_id);
+
+        $this->actingAs($admin)
+            ->put(route('admin.kepesantrenan.penugasan.update', $assignment), [
+                'user_id' => $guru->user_id,
+                'kelas_id' => $class->id,
+                'mapel_pesantren_id' => $subject->id,
+                'jp_per_minggu' => 4,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $this->assertDatabaseHas('penugasan_guru_pesantrens', [
+            'id' => $assignment->id,
+            'jp_per_minggu' => 4,
+        ]);
+    }
 
     public function test_admin_can_create_update_and_delete_a_teaching_assignment(): void
     {

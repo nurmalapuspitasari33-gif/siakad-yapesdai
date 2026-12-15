@@ -143,6 +143,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('kepesantrenan.tingkat.update');
         Route::post('kepesantrenan/penugasan', [AdminKepesantrenanController::class, 'storeAssignment'])
             ->name('kepesantrenan.penugasan.store');
+        Route::put(
+            'kepesantrenan/penugasan/{penugasanGuruPesantren}',
+            [AdminKepesantrenanController::class, 'updateAssignment'],
+        )->name('kepesantrenan.penugasan.update');
         Route::delete(
             'kepesantrenan/penugasan/{penugasanGuruPesantren}',
             [AdminKepesantrenanController::class, 'destroyAssignment'],
