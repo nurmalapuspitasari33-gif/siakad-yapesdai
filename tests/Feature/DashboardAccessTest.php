@@ -176,6 +176,96 @@ class DashboardAccessTest extends TestCase
                 ->where('statistics.siswaTanpaKelas', 1));
     }
 
+    public function test_wali_kelas_can_edit_only_an_active_student_in_their_own_class(): void
+    {
+        $year = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $waliUser = User::factory()->create(['role' => 'guru']);
+        $wali = Guru::create([
+            'user_id' => $waliUser->id,
+            'nama_lengkap' => 'Wali Kelas',
+            'nip' => '19870001',
+            'is_wali_kelas' => true,
+        ]);
+        $class = Kelas::create([
+            'tahun_ajaran_id' => $year->id,
+            'wali_kelas_id' => $wali->id,
+            'nama_kelas' => 'X TKJ 1',
+            'tingkat' => 10,
+        ]);
+        $otherClass = Kelas::create([
+            'tahun_ajaran_id' => $year->id,
+            'nama_kelas' => 'X TKJ 2',
+            'tingkat' => 10,
+        ]);
+        $studentUser = User::factory()->create([
+            'role' => 'siswa',
+            'nik' => '0012345678901001',
+            'email' => 'siswa-lama@example.com',
+        ]);
+        $student = Siswa::create([
+            'user_id' => $studentUser->id,
+            'kelas_id' => $class->id,
+            'nis' => 'SMK-1001',
+            'nisn' => '1000000001',
+            'nama_lengkap' => 'Nama Lama',
+            'status_siswa' => 'aktif',
+            'tipe_program' => 'reguler',
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Guru')
+                ->has('kelasWalian.0.siswas', 1)
+                ->where('kelasWalian.0.siswas.0.nama_lengkap', 'Nama Lama'));
+
+        $this->actingAs($waliUser)
+            ->put(route('guru.wali-kelas.siswa.update', [
+                'kelas' => $class->id,
+                'siswa' => $student->id,
+            ]), [
+                'nis' => 'SMK-1002',
+                'nisn' => '1000000002',
+                'nama_lengkap' => 'Nama Baru',
+                'nik' => '0012345678901002',
+                'email' => 'siswa-baru@example.com',
+                'no_wa_wali' => '081234567890',
+                'tipe_program' => 'santri_internal',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('siswas', [
+            'id' => $student->id,
+            'kelas_id' => $class->id,
+            'nis' => 'SMK-1002',
+            'nisn' => '1000000002',
+            'nama_lengkap' => 'Nama Baru',
+            'no_wa_wali' => '081234567890',
+            'tipe_program' => 'santri_internal',
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $studentUser->id,
+            'name' => 'Nama Baru',
+            'nik' => '0012345678901002',
+            'email' => 'siswa-baru@example.com',
+        ]);
+
+        $this->actingAs($waliUser)
+            ->put(route('guru.wali-kelas.siswa.update', [
+                'kelas' => $otherClass->id,
+                'siswa' => $student->id,
+            ]), [
+                'nama_lengkap' => 'Tidak Boleh',
+                'tipe_program' => 'reguler',
+            ])
+            ->assertNotFound();
+    }
+
     public function test_teacher_dashboard_shows_own_schedule_and_class_advisory_menu(): void
     {
         $this->travelTo('2026-11-24 09:00:00');

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\KategoriBeasiswa;
 use App\Models\TahunAjaran;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -55,6 +56,15 @@ class GuruDashboardController extends Controller
         if ($kelasWalianAktif->isNotEmpty() && $tahunAjaranAktif) {
             $kelasWalianAktif
                 ->load('tahunAjaran:id,nama_tahun')
+                ->load([
+                    'siswas' => fn ($query) => $query
+                        ->where('status_siswa', 'aktif')
+                        ->with([
+                            'user:id,name,username,email,nik',
+                            'kategoriBeasiswa:id,nama_beasiswa',
+                        ])
+                        ->orderBy('nama_lengkap'),
+                ])
                 ->loadCount([
                     'siswas as siswa_aktif_count' => fn ($query) => $query
                         ->where('status_siswa', 'aktif'),
@@ -71,6 +81,40 @@ class GuruDashboardController extends Controller
             'tahun_ajaran' => $kelas->tahunAjaran?->nama_tahun,
             'jumlah_siswa' => $kelas->siswa_aktif_count ?? 0,
             'jumlah_catatan_rapor' => $kelas->siswa_dengan_catatan_count ?? 0,
+            'siswas' => $kelas->siswas->map(fn ($siswa): array => [
+                'id' => $siswa->id,
+                'nis' => $siswa->nis,
+                'nisn' => $siswa->nisn,
+                'nama_lengkap' => $siswa->nama_lengkap,
+                'no_wa_wali' => $siswa->no_wa_wali,
+                'nik' => $siswa->user?->nik,
+                'email' => $siswa->user?->email,
+                'tempat_lahir' => $siswa->tempat_lahir,
+                'tanggal_lahir' => $siswa->tanggal_lahir?->format('Y-m-d'),
+                'jenis_kelamin' => $siswa->jenis_kelamin,
+                'agama' => $siswa->agama,
+                'status_keluarga' => $siswa->status_keluarga,
+                'anak_ke' => $siswa->anak_ke,
+                'alamat_murid' => $siswa->alamat_murid,
+                'telepon_rumah' => $siswa->telepon_rumah,
+                'sekolah_asal' => $siswa->sekolah_asal,
+                'diterima_di_kelas' => $siswa->diterima_di_kelas,
+                'tanggal_diterima' => $siswa->tanggal_diterima?->format('Y-m-d'),
+                'nama_ayah' => $siswa->nama_ayah,
+                'nama_ibu' => $siswa->nama_ibu,
+                'alamat_ortu' => $siswa->alamat_ortu,
+                'telepon_ortu' => $siswa->telepon_ortu,
+                'pekerjaan_ayah' => $siswa->pekerjaan_ayah,
+                'pekerjaan_ibu' => $siswa->pekerjaan_ibu,
+                'nama_wali' => $siswa->nama_wali,
+                'alamat_wali' => $siswa->alamat_wali,
+                'telepon_wali' => $siswa->telepon_wali,
+                'pekerjaan_wali' => $siswa->pekerjaan_wali,
+                'ukuran_seragam' => $siswa->ukuran_seragam,
+                'tipe_program' => $siswa->tipe_program,
+                'kategori_beasiswa_id' => $siswa->kategori_beasiswa_id,
+                'kategori_beasiswa' => $siswa->kategoriBeasiswa?->nama_beasiswa,
+            ])->values(),
         ]);
         $hasRaporPkl = $tahunAjaranAktif?->semester === 'ganjil'
             && $kelasWalianAktif->contains(fn ($kelas): bool => $kelas->tingkat === 12);
@@ -112,6 +156,9 @@ class GuruDashboardController extends Controller
             'ujiansAktif' => $ujiansAktif->count(),
             'bankSoalAktif' => $ujiansAktif->sum('bank_soals_count'),
             'kelasWalian' => $kelasWalian,
+            'kategoriBeasiswas' => KategoriBeasiswa::query()
+                ->orderBy('nama_beasiswa')
+                ->get(['id', 'nama_beasiswa']),
             'hasRaporPkl' => $hasRaporPkl,
         ]);
     }

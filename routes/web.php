@@ -32,6 +32,7 @@ use App\Http\Controllers\Guru\RaporPklController;
 use App\Http\Controllers\Guru\RaporWaliController;
 use App\Http\Controllers\Guru\SertifikatPklController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
+use App\Http\Controllers\Guru\WaliKelasSiswaController;
 use App\Http\Controllers\GuruBk\RekapAbsensiController as GuruBkRekapAbsensiController;
 use App\Http\Controllers\Kepesantrenan\KaprogKepesantrenanController;
 use App\Http\Controllers\ProfileController;
@@ -341,6 +342,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('sertifikat-pkl.cetak');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
+        Route::put(
+            'wali-kelas/{kelas}/siswa/{siswa}',
+            [WaliKelasSiswaController::class, 'update'],
+        )->name('wali-kelas.siswa.update');
     });
 
 Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
