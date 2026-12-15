@@ -281,63 +281,6 @@ export default function GuruDashboard({
                                             )}
                                         </div>
 
-                                        {isWaliKelas && (
-                                            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                                                <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-                                                    <div>
-                                                        <h2 className="text-base font-bold text-slate-900">Data Siswa Perwalian</h2>
-                                                        <p className="mt-1 text-sm text-slate-600">Periksa dan perbaiki data siswa pada kelas yang Anda wali.</p>
-                                                    </div>
-                                                    {kelasWalian.length > 1 && (
-                                                        <select
-                                                            value={selectedClassId}
-                                                            onChange={(event) => setSelectedClassId(event.target.value)}
-                                                            className="rounded-xl border-slate-300 text-sm"
-                                                        >
-                                                            {kelasWalian.map((kelas) => (
-                                                                <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
-                                                            ))}
-                                                        </select>
-                                                    )}
-                                                </div>
-                                                <div className="w-full overflow-x-auto">
-                                                    <table className="min-w-full divide-y divide-slate-100 text-left">
-                                                        <thead className="bg-slate-50">
-                                                            <tr>
-                                                                {['Nama Siswa', 'NIS', 'NISN', 'Kontak Wali', 'Aksi'].map((label) => (
-                                                                    <th key={label} className="whitespace-nowrap px-5 py-3 text-xs font-semibold uppercase text-slate-500 sm:px-7">{label}</th>
-                                                                ))}
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody className="divide-y divide-slate-100">
-                                                            {(selectedClass?.siswas ?? []).length === 0 ? (
-                                                                <tr>
-                                                                    <td colSpan="5" className="px-5 py-10 text-center text-sm text-slate-500">
-                                                                        Belum ada siswa aktif pada kelas ini.
-                                                                    </td>
-                                                                </tr>
-                                                            ) : selectedClass.siswas.map((siswa) => (
-                                                                <tr key={siswa.id} className="hover:bg-slate-50/70">
-                                                                    <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900 sm:px-7">{siswa.nama_lengkap}</td>
-                                                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.nis || '—'}</td>
-                                                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.nisn || '—'}</td>
-                                                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.no_wa_wali || '—'}</td>
-                                                                    <td className="whitespace-nowrap px-5 py-4 sm:px-7">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => openStudentEditor(siswa)}
-                                                                            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
-                                                                        >
-                                                                            Edit
-                                                                        </button>
-                                                                    </td>
-                                                                </tr>
-                                                            ))}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            </section>
-                                        )}
                                     </div>
 
                                     <AdminResourceModal
@@ -443,6 +386,71 @@ export default function GuruDashboard({
                         </div>
                     </DashboardWorkPanel>
                 </div>
+
+                {isWaliKelas && (
+                    <section className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                            <div>
+                                <h2 className="text-base font-bold text-slate-900">Data Siswa Perwalian</h2>
+                                <p className="mt-1 text-sm text-slate-600">Periksa dan perbaiki data siswa pada kelas yang Anda wali.</p>
+                            </div>
+                            {kelasWalian.length > 1 && (
+                                <select
+                                    value={selectedClassId}
+                                    onChange={(event) => setSelectedClassId(event.target.value)}
+                                    className="rounded-xl border-slate-300 text-sm"
+                                >
+                                    {kelasWalian.map((kelas) => (
+                                        <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+                        <div className="w-full overflow-x-auto">
+                            <table className="min-w-full divide-y divide-slate-100 text-left">
+                                <thead className="bg-slate-50">
+                                    <tr>
+                                        {['Nama Siswa', 'NIS', 'NISN', 'Kontak Wali', 'Aksi'].map((label) => (
+                                            <th
+                                                key={label}
+                                                className="whitespace-nowrap px-5 py-3 text-xs font-semibold uppercase text-slate-500 sm:px-7"
+                                            >
+                                                {label}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {(selectedClass?.siswas ?? []).length === 0 ? (
+                                        <tr>
+                                            <td colSpan="5" className="px-5 py-10 text-center text-sm text-slate-500">
+                                                Belum ada siswa aktif pada kelas ini.
+                                            </td>
+                                        </tr>
+                                    ) : selectedClass.siswas.map((siswa) => (
+                                        <tr key={siswa.id} className="hover:bg-slate-50/70">
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900 sm:px-7">
+                                                {siswa.nama_lengkap}
+                                            </td>
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.nis || '—'}</td>
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.nisn || '—'}</td>
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{siswa.no_wa_wali || '—'}</td>
+                                            <td className="whitespace-nowrap px-5 py-4 sm:px-7">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openStudentEditor(siswa)}
+                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                >
+                                                    Edit
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
             </div>
         </DashboardLayout>
     );
