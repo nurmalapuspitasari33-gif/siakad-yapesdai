@@ -788,19 +788,19 @@
 
     .report-subject-table .report-col-number,
     .extracurricular-table .report-col-number {
-        width: 7%;
+        width: 5%;
     }
 
     .report-subject-table .report-col-name {
-        width: 34%;
+        width: 28%;
     }
 
     .report-subject-table .report-col-score {
-        width: 15%;
+        width: 10%;
     }
 
     .report-subject-table .report-col-outcome {
-        width: 44%;
+        width: 57%;
     }
 
     .extracurricular-table .report-col-name,
@@ -815,7 +815,7 @@
         border: 0.3mm solid #000 !important;
         padding: 3px 6px !important;
         vertical-align: top;
-        font-size: 11pt !important;
+        font-size: 12pt !important;
         line-height: 1.12 !important;
     }
 
@@ -889,7 +889,7 @@
     }
 
     .kokurikuler-table tbody td {
-        min-height: 12mm;
+        height: 18mm;
         padding: 2mm !important;
         text-align: center;
         vertical-align: middle;
