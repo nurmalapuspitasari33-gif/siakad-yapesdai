@@ -12,6 +12,8 @@ class StudentReportData
      */
     public static function identity(Siswa $siswa): array
     {
+        $guardianName = self::displayGuardianName($siswa);
+
         return [
             'nama_lengkap' => $siswa->nama_lengkap,
             'nis' => $siswa->nis,
@@ -38,14 +40,16 @@ class StudentReportData
             'sekolah_asal' => $siswa->sekolah_asal,
             'diterima_di_kelas' => $siswa->diterima_di_kelas,
             'tanggal_diterima' => $siswa->tanggal_diterima?->toDateString(),
-            'nama_ayah' => $siswa->nama_ayah,
+            'nama_ayah' => self::isDeceased($siswa->pekerjaan_ayah) ? '-' : $siswa->nama_ayah,
             'pekerjaan_ayah' => self::displayEmployment($siswa->pekerjaan_ayah),
             'nama_ibu' => $siswa->nama_ibu,
             'pekerjaan_ibu' => self::displayEmployment($siswa->pekerjaan_ibu),
             'alamat_ortu' => $siswa->alamat_ortu,
             'telepon_ortu' => $siswa->telepon_ortu,
-            'nama_wali' => self::displayGuardianName($siswa),
-            'pekerjaan_wali' => self::displayEmployment($siswa->pekerjaan_wali),
+            'nama_wali' => $guardianName,
+            'pekerjaan_wali' => $guardianName === null
+                ? null
+                : self::displayEmployment($siswa->pekerjaan_wali),
             'alamat_wali' => $siswa->alamat_wali,
             'telepon_wali' => $siswa->telepon_wali,
             'ukuran_seragam' => $siswa->ukuran_seragam,
@@ -56,23 +60,29 @@ class StudentReportData
 
     private static function displayGuardianName(Siswa $siswa): ?string
     {
-        $guardianName = self::normalizeName($siswa->nama_wali);
+        $guardianName = trim($siswa->nama_wali ?? '');
+        $normalizedGuardianName = self::normalizeName($guardianName);
 
-        if ($guardianName !== '' && in_array($guardianName, [
+        if ($normalizedGuardianName === '' || in_array($normalizedGuardianName, [
             self::normalizeName($siswa->nama_ayah),
             self::normalizeName($siswa->nama_ibu),
         ], true)) {
             return null;
         }
 
-        return $siswa->nama_wali;
+        return $guardianName;
     }
 
     private static function displayEmployment(?string $employment): ?string
     {
-        return $employment !== null && mb_stripos($employment, 'meninggal') !== false
+        return self::isDeceased($employment)
             ? 'Tidak bekerja'
             : $employment;
+    }
+
+    private static function isDeceased(?string $employment): bool
+    {
+        return $employment !== null && mb_stripos($employment, 'meninggal') !== false;
     }
 
     private static function normalizeName(?string $name): string

@@ -139,7 +139,7 @@ class RaporWaliControllerTest extends TestCase
                 ->where('siswas.0.id', $student->id));
     }
 
-    public function test_identity_print_hides_parent_names_as_guardians_and_displays_deceased_occupations_as_not_working(): void
+    public function test_identity_print_hides_duplicate_guardian_data_and_masks_deceased_father(): void
     {
         [$waliUser, , , $kelas, $student] = $this->createWaliClass();
         $student->update([
@@ -157,6 +157,14 @@ class RaporWaliControllerTest extends TestCase
             'nama_lengkap' => 'Siswa B',
             'nama_ibu' => 'Ibu Siswa B',
             'nama_wali' => 'Ibu Siswa B',
+            'pekerjaan_wali' => 'Guru',
+            'status_siswa' => 'aktif',
+        ]);
+        $missingGuardian = Siswa::create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $kelas->id,
+            'nama_lengkap' => 'Siswa Y',
+            'pekerjaan_wali' => 'Tidak diketahui',
             'status_siswa' => 'aktif',
         ]);
         $otherGuardian = Siswa::create([
@@ -166,6 +174,7 @@ class RaporWaliControllerTest extends TestCase
             'nama_ayah' => 'Ayah Siswa Z',
             'nama_ibu' => 'Ibu Siswa Z',
             'nama_wali' => 'Wali Berbeda',
+            'pekerjaan_wali' => 'Wiraswasta',
             'status_siswa' => 'aktif',
         ]);
 
@@ -174,13 +183,22 @@ class RaporWaliControllerTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('siswas.0.nama_wali', null)
+                ->where('siswas.0.nama_ayah', '-')
                 ->where('siswas.0.pekerjaan_ayah', 'Tidak bekerja')
                 ->where('siswas.0.pekerjaan_ibu', 'Tidak bekerja')
-                ->where('siswas.0.pekerjaan_wali', 'Tidak bekerja')
+                ->where('siswas.0.pekerjaan_wali', null)
                 ->where('siswas.1.id', $motherGuardian->id)
                 ->where('siswas.1.nama_wali', null)
-                ->where('siswas.2.id', $otherGuardian->id)
-                ->where('siswas.2.nama_wali', 'Wali Berbeda'));
+                ->where('siswas.1.pekerjaan_wali', null)
+                ->where('siswas.2.id', $missingGuardian->id)
+                ->where('siswas.2.nama_wali', null)
+                ->where('siswas.2.pekerjaan_wali', null)
+                ->where('siswas.3.id', $otherGuardian->id)
+                ->where('siswas.3.nama_wali', 'Wali Berbeda')
+                ->where('siswas.3.pekerjaan_wali', 'Wiraswasta'));
+
+        $this->assertSame('Bapak Siswa Aktif', $student->refresh()->nama_ayah);
+        $this->assertSame('Meninggal', $student->pekerjaan_ayah);
     }
 
     public function test_admin_cannot_save_wali_report_notes(): void
