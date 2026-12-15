@@ -745,6 +745,11 @@
         margin: 0 0 6px;
     }
 
+    .report-print-page:not(.report-print-page-continuation) .report-student-header {
+        margin-top: 0;
+        margin-bottom: 4mm;
+    }
+
     .report-student-header td {
         padding: 1px 0 !important;
         text-align: left;
@@ -842,7 +847,7 @@
     }
 
     .report-subject-table tbody tr:not(.report-group-row):not(.report-empty-row) td {
-        padding: 9px 6px !important;
+        padding: 7px 6px !important;
     }
 
     .report-group-row td {
