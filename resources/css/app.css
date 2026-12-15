@@ -457,6 +457,21 @@
         page-break-after: auto;
     }
 
+    .report-print-page:not(.report-print-page-continuation) {
+        display: flex;
+        flex-direction: column;
+        min-height: 277mm;
+        box-sizing: border-box;
+    }
+
+    .report-print-page:not(.report-print-page-continuation) .report-student-header {
+        flex: 0 0 auto;
+    }
+
+    .report-print-page:not(.report-print-page-continuation) .report-subject-table {
+        flex: 1 0 auto;
+    }
+
     .report-page-break {
         width: 100%;
         height: 0;
@@ -872,13 +887,21 @@
         line-height: 1.375 !important;
     }
 
-    .report-subject-table .competency-medium,
+    .report-subject-table .competency-medium {
+        font-size: 10.5pt !important;
+        line-height: 1.3 !important;
+    }
+
     .report-data-table .competency-medium {
         font-size: 9.5pt !important;
         line-height: 1.25 !important;
     }
 
-    .report-subject-table .competency-long,
+    .report-subject-table .competency-long {
+        font-size: 9.5pt !important;
+        line-height: 1.3 !important;
+    }
+
     .report-data-table .competency-long {
         font-size: 8.5pt !important;
         line-height: 1.25 !important;
