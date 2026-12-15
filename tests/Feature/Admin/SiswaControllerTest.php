@@ -3,6 +3,8 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Kelas;
+use App\Models\MataPelajaran;
+use App\Models\Nilai;
 use App\Models\ProgramKeahlian;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
@@ -12,6 +14,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -127,12 +131,92 @@ class SiswaControllerTest extends TestCase
         $this->assertNotNull($siswa->foto_siswa_path);
         Storage::disk('public')->assertExists($siswa->foto_siswa_path);
 
+        $tagihan = $siswa->tagihans()->create([
+            'judul_tagihan' => 'Tagihan SPP',
+            'nominal' => 100000,
+            'jatuh_tempo' => '2026-12-31',
+        ]);
+        $mapel = MataPelajaran::create([
+            'kode_mapel' => 'MAT-DELETE',
+            'nama_mapel' => 'Matematika',
+        ]);
+        $nilai = Nilai::create([
+            'tahun_ajaran_id' => $kelasLain->tahun_ajaran_id,
+            'siswa_id' => $siswa->id,
+            'mapel_id' => $mapel->id,
+            'nilai_tugas' => 80,
+            'nilai_uts' => 80,
+            'nilai_uas' => 80,
+            'nilai_akhir' => 80,
+        ]);
+
         $this->actingAs($admin)
             ->delete(route('admin.siswa.destroy', $siswa))
             ->assertRedirect(route('admin.siswa.index', absolute: false));
 
         $this->assertDatabaseMissing('siswas', ['id' => $siswa->id]);
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        $this->assertDatabaseMissing('tagihans', ['id' => $tagihan->id]);
+        $this->assertDatabaseMissing('nilais', ['id' => $nilai->id]);
+        Storage::disk('public')->assertMissing($siswa->foto_siswa_path);
+    }
+
+    public function test_admin_can_download_an_excel_export_for_all_students_matching_current_filters(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $selectedClass = $this->createKelas('X IPA Export');
+        $otherClass = $this->createKelas('X IPA Other');
+
+        foreach (range(1, 11) as $index) {
+            $user = User::factory()->create([
+                'role' => 'siswa',
+                'nik' => $index === 1 ? '0012345678901001' : null,
+            ]);
+            Siswa::create([
+                'user_id' => $user->id,
+                'kelas_id' => $selectedClass->id,
+                'nisn' => sprintf('%010d', $index),
+                'nis' => sprintf('NIS-%04d', $index),
+                'nama_lengkap' => $index === 1 ? '=2+2' : sprintf('Siswa %02d', $index),
+                'status_siswa' => 'aktif',
+            ]);
+        }
+
+        $otherUser = User::factory()->create(['role' => 'siswa']);
+        Siswa::create([
+            'user_id' => $otherUser->id,
+            'kelas_id' => $otherClass->id,
+            'nisn' => '9999999999',
+            'nama_lengkap' => 'Siswa Di Luar Filter',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.siswa.export', ['kelas_id' => $selectedClass->id]))
+            ->assertOk()
+            ->assertDownload('data-siswa.xlsx')
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->assertStreamed();
+
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'siswa-export-');
+        file_put_contents($temporaryFile, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($temporaryFile);
+            $sheet = $spreadsheet->getActiveSheet();
+
+            $this->assertSame('NISN', $sheet->getCell('A1')->getValue());
+            $this->assertSame('0000000001', $sheet->getCell('A2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('A2')->getDataType());
+            $this->assertSame('=2+2', $sheet->getCell('C2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
+            $this->assertSame('Siswa 11', $sheet->getCell('C12')->getValue());
+            $this->assertNull($sheet->getCell('A13')->getValue());
+
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unlink($temporaryFile);
+        }
     }
 
     public function test_admin_can_import_students_with_generated_temporary_credentials(): void
@@ -213,6 +297,10 @@ class SiswaControllerTest extends TestCase
 
         $this->actingAs($siswa)
             ->get(route('admin.siswa.index'))
+            ->assertForbidden();
+
+        $this->actingAs($siswa)
+            ->get(route('admin.siswa.export'))
             ->assertForbidden();
 
         $this->actingAs($siswa)

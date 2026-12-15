@@ -39,18 +39,44 @@ class StudentReportData
             'diterima_di_kelas' => $siswa->diterima_di_kelas,
             'tanggal_diterima' => $siswa->tanggal_diterima?->toDateString(),
             'nama_ayah' => $siswa->nama_ayah,
-            'pekerjaan_ayah' => $siswa->pekerjaan_ayah,
+            'pekerjaan_ayah' => self::displayEmployment($siswa->pekerjaan_ayah),
             'nama_ibu' => $siswa->nama_ibu,
-            'pekerjaan_ibu' => $siswa->pekerjaan_ibu,
+            'pekerjaan_ibu' => self::displayEmployment($siswa->pekerjaan_ibu),
             'alamat_ortu' => $siswa->alamat_ortu,
             'telepon_ortu' => $siswa->telepon_ortu,
-            'nama_wali' => $siswa->nama_wali,
-            'pekerjaan_wali' => $siswa->pekerjaan_wali,
+            'nama_wali' => self::displayGuardianName($siswa),
+            'pekerjaan_wali' => self::displayEmployment($siswa->pekerjaan_wali),
             'alamat_wali' => $siswa->alamat_wali,
             'telepon_wali' => $siswa->telepon_wali,
             'ukuran_seragam' => $siswa->ukuran_seragam,
             'tipe_program' => $siswa->tipe_program,
             'kategori_beasiswa' => $siswa->kategoriBeasiswa?->nama_beasiswa,
         ];
+    }
+
+    private static function displayGuardianName(Siswa $siswa): ?string
+    {
+        $guardianName = self::normalizeName($siswa->nama_wali);
+
+        if ($guardianName !== '' && in_array($guardianName, [
+            self::normalizeName($siswa->nama_ayah),
+            self::normalizeName($siswa->nama_ibu),
+        ], true)) {
+            return null;
+        }
+
+        return $siswa->nama_wali;
+    }
+
+    private static function displayEmployment(?string $employment): ?string
+    {
+        return $employment !== null && mb_stripos($employment, 'meninggal') !== false
+            ? 'Tidak bekerja'
+            : $employment;
+    }
+
+    private static function normalizeName(?string $name): string
+    {
+        return mb_strtolower(preg_replace('/\s+/u', ' ', trim($name ?? '')) ?? '');
     }
 }

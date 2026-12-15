@@ -206,6 +206,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('siswa.reset-password');
         Route::patch('siswa/generate-usernames', [AdminSiswaController::class, 'generateUsernames'])
             ->name('siswa.generate-usernames');
+        Route::get('siswa/export', [AdminSiswaController::class, 'export'])
+            ->name('siswa.export');
         Route::get('siswa/template', [AdminSiswaController::class, 'template'])->name('siswa.template');
         Route::post('siswa/import', [AdminSiswaController::class, 'import'])->name('siswa.import');
         Route::resource('siswa', AdminSiswaController::class)

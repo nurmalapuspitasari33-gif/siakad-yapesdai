@@ -139,6 +139,50 @@ class RaporWaliControllerTest extends TestCase
                 ->where('siswas.0.id', $student->id));
     }
 
+    public function test_identity_print_hides_parent_names_as_guardians_and_displays_deceased_occupations_as_not_working(): void
+    {
+        [$waliUser, , , $kelas, $student] = $this->createWaliClass();
+        $student->update([
+            'nama_ayah' => 'Bapak Siswa Aktif',
+            'nama_ibu' => 'Ibu Siswa Aktif',
+            'nama_wali' => '  BAPAK   SISWA AKTIF ',
+            'pekerjaan_ayah' => 'Meninggal',
+            'pekerjaan_ibu' => 'Meninggal Dunia',
+            'pekerjaan_wali' => 'Sudah meninggal',
+        ]);
+
+        $motherGuardian = Siswa::create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $kelas->id,
+            'nama_lengkap' => 'Siswa B',
+            'nama_ibu' => 'Ibu Siswa B',
+            'nama_wali' => 'Ibu Siswa B',
+            'status_siswa' => 'aktif',
+        ]);
+        $otherGuardian = Siswa::create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $kelas->id,
+            'nama_lengkap' => 'Siswa Z',
+            'nama_ayah' => 'Ayah Siswa Z',
+            'nama_ibu' => 'Ibu Siswa Z',
+            'nama_wali' => 'Wali Berbeda',
+            'status_siswa' => 'aktif',
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.rapor-wali.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('siswas.0.nama_wali', null)
+                ->where('siswas.0.pekerjaan_ayah', 'Tidak bekerja')
+                ->where('siswas.0.pekerjaan_ibu', 'Tidak bekerja')
+                ->where('siswas.0.pekerjaan_wali', 'Tidak bekerja')
+                ->where('siswas.1.id', $motherGuardian->id)
+                ->where('siswas.1.nama_wali', null)
+                ->where('siswas.2.id', $otherGuardian->id)
+                ->where('siswas.2.nama_wali', 'Wali Berbeda'));
+    }
+
     public function test_admin_cannot_save_wali_report_notes(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

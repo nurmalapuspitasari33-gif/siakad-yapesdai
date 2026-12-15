@@ -12,6 +12,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\SpreadsheetFile;
 use App\Support\StudentIdentity;
+use App\Support\StudentSpreadsheet;
 use App\Support\TemporaryPasswordGenerator;
 use App\Support\UsernameGenerator;
 use Illuminate\Database\Eloquent\Builder;
@@ -103,8 +104,7 @@ class SiswaController extends Controller
         $programFilter = $filters['program_keahlian_id'] ?? null;
         $concentrationFilter = $filters['konsentrasi_keahlian_id'] ?? null;
 
-        $siswas = Siswa::query()
-            ->where('status_siswa', 'aktif')
+        $siswas = $this->studentListQuery($filters)
             ->with([
                 'user:id,name,username,email,nik',
                 'kelas:id,nama_kelas,tahun_ajaran_id',
@@ -113,10 +113,6 @@ class SiswaController extends Controller
                 'konsentrasiKeahlian:id,program_keahlian_id,kode_konsentrasi,nama_konsentrasi',
                 'kategoriBeasiswa:id,nama_beasiswa',
             ])
-            ->when($kelasFilter === 'tanpa_kelas', fn ($query) => $query->whereNull('kelas_id'))
-            ->when($kelasFilter && $kelasFilter !== 'tanpa_kelas' && is_numeric($kelasFilter), fn ($query) => $query->where('kelas_id', (int) $kelasFilter))
-            ->when($programFilter, fn ($query) => $query->where('program_keahlian_id', $programFilter))
-            ->when($concentrationFilter, fn ($query) => $query->where('konsentrasi_keahlian_id', $concentrationFilter))
             ->orderBy('nama_lengkap')
             ->paginate(10)
             ->withQueryString();
@@ -157,6 +153,33 @@ class SiswaController extends Controller
         ]);
     }
 
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $request->validate([
+            'kelas_id' => ['nullable', 'string'],
+            'program_keahlian_id' => ['nullable', 'integer', Rule::exists('program_keahlians', 'id')],
+            'konsentrasi_keahlian_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('konsentrasi_keahlians', 'id')
+                    ->where('program_keahlian_id', $request->input('program_keahlian_id')),
+            ],
+        ]);
+
+        $siswas = $this->studentListQuery($filters)
+            ->with([
+                'user:id,email,nik',
+                'kelas:id,nama_kelas',
+                'programKeahlian:id,nama_jurusan',
+                'konsentrasiKeahlian:id,nama_konsentrasi',
+                'kategoriBeasiswa:id,nama_beasiswa',
+            ])
+            ->orderBy('nama_lengkap')
+            ->get();
+
+        return StudentSpreadsheet::download($siswas);
+    }
+
     public function template(): StreamedResponse
     {
         return SpreadsheetFile::downloadTemplate('template-siswa.xlsx', self::IMPORT_HEADERS);
@@ -166,8 +189,7 @@ class SiswaController extends Controller
         Request $request,
         UsernameGenerator $usernames,
         TemporaryPasswordGenerator $passwords,
-    ): RedirectResponse
-    {
+    ): RedirectResponse {
         set_time_limit(300);
 
         $validated = $request->validate([
@@ -910,8 +932,7 @@ class SiswaController extends Controller
         Request $request,
         UsernameGenerator $usernames,
         TemporaryPasswordGenerator $passwords,
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $validated = $request->validate([
             'token' => ['required', 'uuid'],
         ]);
@@ -1107,12 +1128,35 @@ class SiswaController extends Controller
             );
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function studentListQuery(array $filters): Builder
+    {
+        $kelasFilter = $filters['kelas_id'] ?? null;
+
+        return Siswa::query()
+            ->where('status_siswa', 'aktif')
+            ->when($kelasFilter === 'tanpa_kelas', fn (Builder $query): Builder => $query->whereNull('kelas_id'))
+            ->when(
+                $kelasFilter && $kelasFilter !== 'tanpa_kelas' && is_numeric($kelasFilter),
+                fn (Builder $query): Builder => $query->where('kelas_id', (int) $kelasFilter),
+            )
+            ->when(
+                $filters['program_keahlian_id'] ?? null,
+                fn (Builder $query): Builder => $query->where('program_keahlian_id', $filters['program_keahlian_id']),
+            )
+            ->when(
+                $filters['konsentrasi_keahlian_id'] ?? null,
+                fn (Builder $query): Builder => $query->where('konsentrasi_keahlian_id', $filters['konsentrasi_keahlian_id']),
+            );
+    }
+
     public function store(
         Request $request,
         UsernameGenerator $usernames,
         TemporaryPasswordGenerator $passwords,
-    ): RedirectResponse
-    {
+    ): RedirectResponse {
         $request->merge([
             'nisn' => blank($request->input('nisn')) ? null : $request->input('nisn'),
         ]);
@@ -1317,23 +1361,52 @@ class SiswaController extends Controller
     {
         abort_unless($siswa->status_siswa === 'aktif', 404);
 
-        if (
-            $siswa->tagihans()->exists()
-            || $siswa->hasilUjians()->exists()
-            || $siswa->nilais()->exists()
-            || PendaftaranSpmb::query()->where('user_id', $siswa->user_id)->exists()
-        ) {
-            return back()->with('error', 'Siswa tidak dapat dihapus karena masih memiliki tagihan, hasil ujian, nilai, atau riwayat SPMB.');
-        }
+        $filePaths = DB::transaction(function () use ($siswa): array {
+            $siswa->loadMissing('user.pendaftaranSpmbs.berkas');
+            $user = $siswa->user;
+            $pendaftaranSpmbs = $user?->pendaftaranSpmbs ?? collect();
+            $filePaths = collect([$siswa->foto_siswa_path])
+                ->merge($pendaftaranSpmbs->flatMap(static function (PendaftaranSpmb $pendaftaran): array {
+                    return [
+                        $pendaftaran->berkas_path,
+                        $pendaftaran->foto_siswa_path,
+                        ...$pendaftaran->berkas->pluck('path')->all(),
+                    ];
+                }))
+                ->filter(static fn (mixed $path): bool => is_string($path) && $path !== '')
+                ->unique()
+                ->values()
+                ->all();
 
-        $photoPath = $siswa->foto_siswa_path;
-        $siswa->user()->delete();
+            $siswa->tagihans()->delete();
+            $siswa->hasilUjians()->delete();
+            $siswa->nilais()->delete();
+            $siswa->nilaiGurus()->delete();
+            $siswa->nilaiPesantrens()->delete();
+            $siswa->nilaiPkls()->delete();
+            $siswa->presensiKelas()->delete();
+            $siswa->rekapSholatBulanans()->delete();
+            $siswa->catatanRapors()->delete();
 
-        if ($photoPath && ! Storage::disk('public')->delete($photoPath)) {
-            Log::warning('Pas foto gagal dihapus setelah akun siswa dihapus.', [
-                'siswa_id' => $siswa->id,
-                'path' => $photoPath,
-            ]);
+            if ($user) {
+                $user->delete();
+            } else {
+                $siswa->delete();
+            }
+
+            return $filePaths;
+        });
+
+        foreach ($filePaths as $filePath) {
+            if (
+                Storage::disk('public')->exists($filePath)
+                && ! Storage::disk('public')->delete($filePath)
+            ) {
+                Log::warning('Berkas siswa gagal dihapus setelah akun siswa dihapus.', [
+                    'siswa_id' => $siswa->id,
+                    'path' => $filePath,
+                ]);
+            }
         }
 
         return to_route('admin.siswa.index')->with('success', 'Data siswa berhasil dihapus.');
