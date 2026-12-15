@@ -847,7 +847,7 @@
     }
 
     .report-subject-table tbody tr:not(.report-group-row):not(.report-empty-row) td {
-        padding: 7px 6px !important;
+        padding: 4px 6px !important;
     }
 
     .report-group-row td {
