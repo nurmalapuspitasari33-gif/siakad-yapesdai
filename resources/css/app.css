@@ -853,7 +853,7 @@
     .report-print-page .report-subject-table th,
     .report-print-page .report-subject-table td {
         padding: 2px 4px !important;
-        font-size: 11pt !important;
+        font-size: 12pt !important;
         line-height: 1.08 !important;
     }
 
@@ -1067,7 +1067,7 @@
     .report-print-page-continuation .report-data-table th,
     .report-print-page-continuation .report-data-table tbody td {
         padding: 2px 4px !important;
-        font-size: 11pt !important;
+        font-size: 12pt !important;
         line-height: 1.08 !important;
     }
 
