@@ -239,6 +239,9 @@ export default function RaporPklPrint({
                         page-break-after: auto !important;
                         break-after: auto !important;
                     }
+                    .rapor-pkl-signatures {
+                        margin-top: 12px !important;
+                    }
                     .rapor-pkl-print-control,
                     .dashboard-theme > header,
                     #dashboard-sidebar {
