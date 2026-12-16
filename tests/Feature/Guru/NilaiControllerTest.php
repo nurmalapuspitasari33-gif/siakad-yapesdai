@@ -332,7 +332,7 @@ class NilaiControllerTest extends TestCase
                 'nilai' => [[
                     'siswa_id' => $student->id,
                     'nilai_akhir' => 80,
-                    'capaian_kompetensi' => 'Menguasai dasar materi.',
+                    'capaian_kompetensi' => 'Menguasai dasar materi. Mampu menerapkan konsep secara mandiri.',
                 ]],
             ])
             ->assertRedirect();
@@ -344,7 +344,7 @@ class NilaiControllerTest extends TestCase
                 'nilai' => [[
                     'siswa_id' => $student->id,
                     'nilai_akhir' => 90,
-                    'capaian_kompetensi' => 'Menerapkan materi.',
+                    'capaian_kompetensi' => "menguasai   dasar materi\nMampu menganalisis contoh soal.",
                 ]],
             ])
             ->assertRedirect();
@@ -371,7 +371,7 @@ class NilaiControllerTest extends TestCase
             'siswa_id' => $student->id,
             'mapel_id' => $mapel->id,
             'nilai_akhir' => 85,
-            'capaian_kompetensi' => "Menguasai dasar materi.\nMenerapkan materi.",
+            'capaian_kompetensi' => 'Menguasai dasar materi. Mampu menerapkan konsep secara mandiri. Mampu menganalisis contoh soal.',
         ]);
 
         $this->actingAs($firstTeacherUser)
@@ -401,7 +401,7 @@ class NilaiControllerTest extends TestCase
             'siswa_id' => $student->id,
             'mapel_id' => $mapel->id,
             'nilai_akhir' => 90,
-            'capaian_kompetensi' => 'Menguasai dasar materi.',
+            'capaian_kompetensi' => 'Menguasai dasar materi. Mampu menerapkan konsep secara mandiri.',
         ]);
     }
 

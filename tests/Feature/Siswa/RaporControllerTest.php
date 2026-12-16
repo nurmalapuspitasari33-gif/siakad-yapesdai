@@ -123,6 +123,20 @@ class RaporControllerTest extends TestCase
             'nilai_akhir' => 80,
             'capaian_kompetensi' => 'Menerapkan konsep secara mandiri.',
         ]);
+        $secondTeacher = Guru::create([
+            'user_id' => User::factory()->create(['role' => 'guru'])->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Pengampu Kedua',
+        ]);
+        NilaiGuru::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $secondTeacher->id,
+            'nilai_akhir' => 80,
+            'capaian_kompetensi' => "menerapkan   konsep secara mandiri\nMengembangkan kemampuan analisis.",
+        ]);
         foreach ([$pesantrenSubject, $bkSubject] as $subject) {
             Nilai::create([
                 'tahun_ajaran_id' => $tahunAjaran->id,
@@ -171,7 +185,7 @@ class RaporControllerTest extends TestCase
                 ->has('rapor', 1)
                 ->has('rapor.0.mata_pelajaran', 1)
                 ->where('rapor.0.mata_pelajaran.0.nilai_akhir', '80.00')
-                ->where('rapor.0.mata_pelajaran.0.capaian_kompetensi', 'Menerapkan konsep secara mandiri.')
+                ->where('rapor.0.mata_pelajaran.0.capaian_kompetensi', 'Menerapkan konsep secara mandiri. Mengembangkan kemampuan analisis.')
                 ->where('isCandidate', false));
 
         CatatanRapor::create([
