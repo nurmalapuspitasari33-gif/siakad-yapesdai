@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\BeasiswaController;
 use App\Http\Controllers\Admin\EkstrakurikulerController;
+use App\Http\Controllers\Admin\EkstrakurikulerReportController;
 use App\Http\Controllers\Admin\GuruController as AdminGuruController;
 use App\Http\Controllers\Admin\HasilUjianController as AdminHasilUjianController;
 use App\Http\Controllers\Admin\JadwalController as AdminJadwalController;
@@ -289,6 +290,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::put('pengaturan', [PengaturanSekolahController::class, 'update'])->name('pengaturan.update');
         Route::post('pengaturan/logo-cover', [PengaturanSekolahController::class, 'updateCoverLogo'])
             ->name('pengaturan.logo-cover.update');
+        Route::get('ekstrakurikuler/rekap', [EkstrakurikulerReportController::class, 'index'])
+            ->name('ekstrakurikuler.rekap');
         Route::post('ekstrakurikuler', [EkstrakurikulerController::class, 'store'])
             ->name('ekstrakurikuler.store');
         Route::put('ekstrakurikuler/{ekstrakurikuler}', [EkstrakurikulerController::class, 'update'])

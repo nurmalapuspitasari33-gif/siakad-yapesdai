@@ -17,6 +17,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'beasiswa', label: 'Kategori Beasiswa', href: route('admin.beasiswa.index') },
         { id: 'tagihan', label: 'Tagihan', href: route('admin.tagihan.index') },
         { id: 'laporan', label: 'Laporan', sectionTitle: 'Laporan & Pengaturan', href: route('admin.laporan.index') },
+        { id: 'rekap-ekstrakurikuler', label: 'Rekap Ekstrakurikuler', href: route('admin.ekstrakurikuler.rekap') },
         { id: 'pengaturan', label: 'Pengaturan Sekolah', href: route('admin.pengaturan.index') },
         { id: 'rapor-wali', label: 'Cetak Rapor Kelas', sectionTitle: 'Cetak Rapor & Sertifikat', href: route('admin.rapor-wali.index') },
         { id: 'rapor-pkl', label: 'Cetak Rapor PKL', href: route('admin.rapor-pkl.index') },

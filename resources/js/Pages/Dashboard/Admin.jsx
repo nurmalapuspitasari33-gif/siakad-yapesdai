@@ -216,6 +216,21 @@ export default function AdminDashboard({
                         </ul>
                     </DashboardWorkPanel>
                 </div>
+
+                <Link
+                    href={route('admin.ekstrakurikuler.rekap')}
+                    className="flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-5 transition hover:border-blue-200 hover:bg-blue-50 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div>
+                        <h2 className="text-sm font-bold text-slate-900">Rekap Ekstrakurikuler</h2>
+                        <p className="mt-1 text-sm text-slate-600">
+                            Lihat daftar siswa yang mengikuti setiap kegiatan pada tahun ajaran aktif.
+                        </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-brand-blue">
+                        Buka rekap <span aria-hidden="true">→</span>
+                    </span>
+                </Link>
             </div>
         </DashboardLayout>
     );
