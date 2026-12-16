@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CatatanRapor;
 use App\Models\Ekstrakurikuler;
 use App\Models\Guru;
 use App\Models\Kelas;
@@ -60,6 +61,34 @@ class PenugasanRaporTest extends TestCase
             'user_id' => $teacherUser->id,
             'ekstrakurikuler_id' => $ekstrakurikuler->id,
             'tahun_ajaran_id' => $tahunAjaran->id,
+        ]);
+    }
+
+    public function test_combined_japanese_and_korean_report_entry_migrates_to_japanese(): void
+    {
+        $tahunAjaran = $this->createActiveYear();
+        $kelas = $this->createClass($tahunAjaran);
+        $student = $this->createStudent($kelas, '0000000001', 'Siswa Bahasa');
+        $catatan = CatatanRapor::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'ekstra_2_nama' => 'Bahasa Korea',
+            'ekstra_2_ket' => 'Cukup',
+            'ekstra_4_nama' => 'Bahasa Jepang dan Korea',
+            'ekstra_4_ket' => 'Baik',
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_12_16_065832_rename_combined_japanese_korean_extracurricular_report_entries.php',
+        );
+        $migration->up();
+
+        $this->assertDatabaseHas('catatan_rapors', [
+            'id' => $catatan->id,
+            'ekstra_2_nama' => 'Bahasa Korea',
+            'ekstra_2_ket' => 'Cukup',
+            'ekstra_4_nama' => 'Bahasa Jepang',
+            'ekstra_4_ket' => 'Baik',
         ]);
     }
 
