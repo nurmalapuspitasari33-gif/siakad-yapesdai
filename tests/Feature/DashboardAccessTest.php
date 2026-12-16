@@ -10,7 +10,9 @@ use App\Models\TahunAjaran;
 use App\Models\Ujian;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -224,11 +226,15 @@ class DashboardAccessTest extends TestCase
                 ->has('kelasWalian.0.siswas', 1)
                 ->where('kelasWalian.0.siswas.0.nama_lengkap', 'Nama Lama'));
 
+        Storage::fake('public');
+        $photo = UploadedFile::fake()->image('foto-siswa.jpg', 300, 400);
+
         $this->actingAs($waliUser)
-            ->put(route('guru.wali-kelas.siswa.update', [
+            ->post(route('guru.wali-kelas.siswa.update', [
                 'kelas' => $class->id,
                 'siswa' => $student->id,
             ]), [
+                '_method' => 'put',
                 'nis' => 'SMK-1002',
                 'nisn' => '1000000002',
                 'nama_lengkap' => 'Nama Baru',
@@ -236,9 +242,11 @@ class DashboardAccessTest extends TestCase
                 'email' => 'siswa-baru@example.com',
                 'no_wa_wali' => '081234567890',
                 'tipe_program' => 'santri_internal',
+                'foto_siswa' => $photo,
             ])
             ->assertRedirect();
 
+        Storage::disk('public')->assertExists($student->fresh()->foto_siswa_path);
         $this->assertDatabaseHas('siswas', [
             'id' => $student->id,
             'kelas_id' => $class->id,
