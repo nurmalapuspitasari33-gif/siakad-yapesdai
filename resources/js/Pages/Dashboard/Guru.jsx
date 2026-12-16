@@ -227,6 +227,16 @@ export default function GuruDashboard({
                                 <span className="text-brand-blue" aria-hidden="true">→</span>
                             </Link>
                             <Link
+                                href={route('guru.nilai-pesantren.index')}
+                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
+                            >
+                                <span>
+                                    <span className="block text-sm font-semibold text-slate-900">Input Nilai Kepesantrenan</span>
+                                    <span className="mt-0.5 block text-xs text-slate-600">Masukkan nilai akhir mapel kepesantrenan yang ditugaskan.</span>
+                                </span>
+                                <span className="text-brand-blue" aria-hidden="true">→</span>
+                            </Link>
+                            <Link
                                 href={route('guru.hasil-ujian.index')}
                                 className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
                             >

@@ -209,15 +209,21 @@ export default function GuruNilaiIndex({
                         </section>
                     ) : (
                         <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center shadow-sm">
-                            <h2 className="text-lg font-bold text-slate-900">Belum ada pembagian tugas mengajar</h2>
+                            <h2 className="text-lg font-bold text-slate-900">Belum ada pembagian tugas Rapor Umum</h2>
                             <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
                                 {tahunAjaranAktif
-                                    ? 'Belum ada jadwal mata pelajaran yang ditetapkan untuk Anda pada semester aktif.'
+                                    ? 'Tugas kepesantrenan tidak tampil di daftar nilai Rapor Umum. Buka halaman khusus untuk menginput nilai kepesantrenan.'
                                     : 'Tahun ajaran dan semester aktif belum ditetapkan. Periksa jadwal mengajar Anda setelah semester diaktifkan.'}
                             </p>
                             <Link
-                                href={route('guru.jadwal.index')}
+                                href={route('guru.nilai-pesantren.index')}
                                 className="mt-5 inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                            >
+                                Input Nilai Kepesantrenan
+                            </Link>
+                            <Link
+                                href={route('guru.jadwal.index')}
+                                className="ml-3 mt-5 inline-flex rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                             >
                                 Buka Jadwal Mengajar
                             </Link>

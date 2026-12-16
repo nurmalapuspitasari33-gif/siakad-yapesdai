@@ -87,7 +87,7 @@ export default function GuruInputNilaiDeadlineBadge() {
                 Batas Input: {deadlineDate} • Cetak Rapor: {reportDate}
             </p>
             <p className="mt-1 text-xs">
-                Progres kelengkapan nilai: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
+                Progres nilai Rapor Umum &amp; Kepesantrenan: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
             </p>
         </div>
     );
