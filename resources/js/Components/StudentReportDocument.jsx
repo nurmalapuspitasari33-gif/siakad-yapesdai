@@ -332,7 +332,7 @@ function KokurikulerTable({ notes }) {
             </thead>
             <tbody>
                 <tr>
-                    <td className={competencyFontClass(notes.kokurikuler_deskripsi)}>
+                    <td className="kokurikuler-description">
                         {printValue(notes.kokurikuler_deskripsi)}
                     </td>
                 </tr>

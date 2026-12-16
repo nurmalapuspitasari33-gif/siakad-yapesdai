@@ -927,15 +927,8 @@
         line-height: 1.25 !important;
     }
 
-    .kokurikuler-table .competency-normal,
-    .kokurikuler-table .competency-medium,
-    .kokurikuler-table .competency-long {
+    .kokurikuler-table .kokurikuler-description {
         font-size: 12pt !important;
-    }
-
-    .kokurikuler-table .competency-medium,
-    .kokurikuler-table .competency-long {
-        line-height: 1.3 !important;
     }
 
     .kokurikuler-table {
