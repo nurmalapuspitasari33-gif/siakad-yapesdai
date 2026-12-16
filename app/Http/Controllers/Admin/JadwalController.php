@@ -686,7 +686,7 @@ class JadwalController extends Controller
             'tugas_mengajar_id' => [
                 'nullable',
                 'required_without:penugasan_guru_pesantren_id',
-                'prohibited_with:penugasan_guru_pesantren_id',
+                'prohibits:penugasan_guru_pesantren_id',
                 'integer',
                 Rule::exists('tugas_mengajars', 'id')
                     ->where('tahun_ajaran_id', $tahunAjaran->id)
@@ -695,7 +695,7 @@ class JadwalController extends Controller
             'penugasan_guru_pesantren_id' => [
                 'nullable',
                 'required_without:tugas_mengajar_id',
-                'prohibited_with:tugas_mengajar_id',
+                'prohibits:tugas_mengajar_id',
                 'integer',
                 Rule::exists('penugasan_guru_pesantrens', 'id')
                     ->where('tahun_ajaran_id', $tahunAjaran->id)
@@ -707,7 +707,9 @@ class JadwalController extends Controller
             'jam_ke_mulai' => ['required', 'integer', Rule::in(range(1, $maksimalJamKe))],
         ], [
             'tugas_mengajar_id.exists' => 'Pilih penugasan Rapor Umum pada tahun ajaran aktif.',
+            'tugas_mengajar_id.prohibits' => 'Pilih satu jenis penugasan saja.',
             'penugasan_guru_pesantren_id.exists' => 'Pilih penugasan kepesantrenan pada tahun ajaran aktif.',
+            'penugasan_guru_pesantren_id.prohibits' => 'Pilih satu jenis penugasan saja.',
             'jumlah_jp.required' => 'Jumlah JP pada jadwal wajib diisi.',
             'jumlah_jp.integer' => 'Jumlah JP harus berupa bilangan bulat.',
             'jumlah_jp.min' => 'Jumlah JP minimal satu.',
@@ -839,8 +841,7 @@ class JadwalController extends Controller
         int $tahunAjaranId,
         string $semester,
         ?Jadwal $jadwal = null,
-    ): void
-    {
+    ): void {
         $hasConflict = Jadwal::query()
             ->where('tahun_ajaran_id', $tahunAjaranId)
             ->where('semester', $semester)

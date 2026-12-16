@@ -98,6 +98,40 @@ class JadwalControllerTest extends TestCase
         ]);
     }
 
+    public function test_schedule_rejects_multiple_assignment_types(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $tugasMengajar = $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 2);
+        $pesantrenSubject = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+        ]);
+        $pesantrenAssignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.jadwal.store'), [
+                'tugas_mengajar_id' => $tugasMengajar->id,
+                'penugasan_guru_pesantren_id' => $pesantrenAssignment->id,
+                'jumlah_jp' => 1,
+                'hari' => 'senin',
+                'jam_ke_mulai' => 1,
+            ])
+            ->assertSessionHasErrors([
+                'tugas_mengajar_id' => 'Pilih satu jenis penugasan saja.',
+                'penugasan_guru_pesantren_id' => 'Pilih satu jenis penugasan saja.',
+            ]);
+
+        $this->assertDatabaseCount('jadwals', 0);
+    }
+
     public static function sessionTimingAcrossBreaks(): array
     {
         return [
