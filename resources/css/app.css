@@ -850,25 +850,25 @@
         padding: 4px 6px !important;
     }
 
-    .report-print-page:not(.report-print-page-continuation) .report-subject-table th,
-    .report-print-page:not(.report-print-page-continuation) .report-subject-table td {
-        padding: 1px 3px !important;
+    .report-print-page .report-subject-table th,
+    .report-print-page .report-subject-table td {
+        padding: 2px 4px !important;
+        font-size: 11pt !important;
+        line-height: 1.08 !important;
+    }
+
+    .report-print-page .report-subject-table .competency-normal {
+        font-size: 10.5pt !important;
+        line-height: 1.12 !important;
+    }
+
+    .report-print-page .report-subject-table .competency-medium {
         font-size: 10pt !important;
-        line-height: 1.05 !important;
+        line-height: 1.08 !important;
     }
 
-    .report-print-page:not(.report-print-page-continuation) .report-subject-table .competency-normal {
+    .report-print-page .report-subject-table .competency-long {
         font-size: 9.5pt !important;
-        line-height: 1.1 !important;
-    }
-
-    .report-print-page:not(.report-print-page-continuation) .report-subject-table .competency-medium {
-        font-size: 9pt !important;
-        line-height: 1.05 !important;
-    }
-
-    .report-print-page:not(.report-print-page-continuation) .report-subject-table .competency-long {
-        font-size: 8.5pt !important;
         line-height: 1.05 !important;
     }
 
@@ -1062,6 +1062,28 @@
     .report-signature-principal {
         width: 100%;
         padding-top: 8px !important;
+    }
+
+    .report-print-page-continuation .report-data-table th,
+    .report-print-page-continuation .report-data-table tbody td {
+        padding: 2px 4px !important;
+        font-size: 11pt !important;
+        line-height: 1.08 !important;
+    }
+
+    .report-print-page-continuation .report-data-table .competency-normal {
+        font-size: 10.5pt !important;
+        line-height: 1.12 !important;
+    }
+
+    .report-print-page-continuation .report-data-table .competency-medium {
+        font-size: 10pt !important;
+        line-height: 1.08 !important;
+    }
+
+    .report-print-page-continuation .report-data-table .competency-long {
+        font-size: 9.5pt !important;
+        line-height: 1.05 !important;
     }
 
     .spmb-print-document {
