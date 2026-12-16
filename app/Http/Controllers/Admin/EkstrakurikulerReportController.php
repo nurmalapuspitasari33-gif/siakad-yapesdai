@@ -76,10 +76,16 @@ class EkstrakurikulerReportController extends Controller
             ->map(function (array $peserta, string $namaEkstrakurikuler): array {
                 $peserta = collect($peserta)
                     ->unique('id')
-                    ->sortBy(fn (array $siswa): array => [
-                        $siswa['nama_kelas'] ?? '',
-                        $siswa['nama_lengkap'],
-                    ], SORT_NATURAL | SORT_FLAG_CASE)
+                    ->sort(function (array $siswaPertama, array $siswaKedua): int {
+                        $perbandinganKelas = strnatcasecmp(
+                            $siswaPertama['nama_kelas'] ?? '',
+                            $siswaKedua['nama_kelas'] ?? '',
+                        );
+
+                        return $perbandinganKelas !== 0
+                            ? $perbandinganKelas
+                            : strnatcasecmp($siswaPertama['nama_lengkap'], $siswaKedua['nama_lengkap']);
+                    })
                     ->values()
                     ->all();
 

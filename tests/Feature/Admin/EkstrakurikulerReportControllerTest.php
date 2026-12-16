@@ -31,6 +31,7 @@ class EkstrakurikulerReportControllerTest extends TestCase
         $activeClass = $this->createClass($activeYear, 'X RPL 1');
         $previousClass = $this->createClass($previousYear, 'IX RPL 1');
         $student = $this->createStudent($activeClass, '1000000001', 'Siswa Aktif');
+        $anotherStudent = $this->createStudent($activeClass, '1000000003', 'Siswa Aktif Kedua');
         $previousStudent = $this->createStudent($previousClass, '1000000002', 'Siswa Tahun Lalu');
 
         foreach (['Bahasa Jepang', 'Bahasa Korea', 'Futsal'] as $name) {
@@ -49,6 +50,12 @@ class EkstrakurikulerReportControllerTest extends TestCase
             'ekstra_2_ket' => 'Cukup',
         ]);
         CatatanRapor::create([
+            'tahun_ajaran_id' => $activeYear->id,
+            'siswa_id' => $anotherStudent->id,
+            'ekstra_1_nama' => 'Bahasa Jepang',
+            'ekstra_1_ket' => 'Sangat Baik',
+        ]);
+        CatatanRapor::create([
             'tahun_ajaran_id' => $previousYear->id,
             'siswa_id' => $previousStudent->id,
             'ekstra_1_nama' => 'Pramuka',
@@ -62,15 +69,17 @@ class EkstrakurikulerReportControllerTest extends TestCase
                 ->component('Admin/Ekstrakurikuler/Index')
                 ->where('tahunAjaranAktif.nama_tahun', '2026/2027')
                 ->where('summary.jumlah_kegiatan', 3)
-                ->where('summary.jumlah_siswa', 1)
-                ->where('summary.total_keikutsertaan', 2)
+                ->where('summary.jumlah_siswa', 2)
+                ->where('summary.total_keikutsertaan', 3)
                 ->has('activities', 3)
                 ->where('activities.0.nama_ekstra', 'Bahasa Jepang')
-                ->where('activities.0.jumlah_peserta', 1)
+                ->where('activities.0.jumlah_peserta', 2)
                 ->where('activities.0.peserta.0.nama_lengkap', 'Siswa Aktif')
                 ->where('activities.0.peserta.0.nisn', '1000000001')
                 ->where('activities.0.peserta.0.nama_kelas', 'X RPL 1')
                 ->where('activities.0.peserta.0.predikat', 'Baik')
+                ->where('activities.0.peserta.1.nama_lengkap', 'Siswa Aktif Kedua')
+                ->where('activities.0.peserta.1.predikat', 'Sangat Baik')
                 ->where('activities.1.nama_ekstra', 'Bahasa Korea')
                 ->where('activities.1.peserta.0.predikat', 'Cukup')
                 ->where('activities.2.nama_ekstra', 'Futsal')
