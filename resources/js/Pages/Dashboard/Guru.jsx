@@ -134,22 +134,17 @@ export default function GuruDashboard({
             return;
         }
 
-        studentForm
-            .transform((data) => ({
-                ...data,
-                _method: 'put',
-            }))
-            .post(
-                route('guru.wali-kelas.siswa.update', {
-                    kelas: selectedClass.id,
-                    siswa: editingStudent.id,
-                }),
-                {
-                    preserveScroll: true,
-                    forceFormData: true,
-                    onSuccess: closeStudentEditor,
-                },
-            );
+        studentForm.post(
+            route('guru.wali-kelas.siswa.update', {
+                kelas: selectedClass.id,
+                siswa: editingStudent.id,
+            }),
+            {
+                preserveScroll: true,
+                forceFormData: true,
+                onSuccess: closeStudentEditor,
+            },
+        );
     };
 
     return (

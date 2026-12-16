@@ -342,7 +342,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('sertifikat-pkl.cetak');
         Route::get('rapor-wali', [RaporWaliController::class, 'index'])->name('rapor-wali.index');
         Route::post('rapor-wali', [RaporWaliController::class, 'store'])->name('rapor-wali.store');
-        Route::put(
+        Route::match(['put', 'post'],
             'wali-kelas/{kelas}/siswa/{siswa}',
             [WaliKelasSiswaController::class, 'update'],
         )->name('wali-kelas.siswa.update');

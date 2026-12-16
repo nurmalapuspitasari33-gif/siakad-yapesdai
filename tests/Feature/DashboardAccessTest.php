@@ -234,10 +234,10 @@ class DashboardAccessTest extends TestCase
                 'kelas' => $class->id,
                 'siswa' => $student->id,
             ]), [
-                '_method' => 'put',
                 'nis' => 'SMK-1002',
                 'nisn' => '1000000002',
                 'nama_lengkap' => 'Nama Baru',
+                'tempat_lahir' => 'Jakarta',
                 'nik' => '0012345678901002',
                 'email' => 'siswa-baru@example.com',
                 'no_wa_wali' => '081234567890',
@@ -253,6 +253,7 @@ class DashboardAccessTest extends TestCase
             'nis' => 'SMK-1002',
             'nisn' => '1000000002',
             'nama_lengkap' => 'Nama Baru',
+            'tempat_lahir' => 'Jakarta',
             'no_wa_wali' => '081234567890',
             'tipe_program' => 'santri_internal',
         ]);
