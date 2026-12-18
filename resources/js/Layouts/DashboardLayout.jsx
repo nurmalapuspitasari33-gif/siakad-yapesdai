@@ -84,6 +84,7 @@ function DashboardFrame({
     const isKurikulumAdminPage = route().current('admin.tugas-mengajar.*')
         || route().current('admin.jadwal.*')
         || route().current('admin.timetable.master.*')
+        || route().current('admin.timetable.constraints.*')
         || route().current('admin.mapel.*')
         || route().current('admin.kepesantrenan.*');
     const curriculumActiveItem = route().current('admin.tugas-mengajar.*')
@@ -92,7 +93,9 @@ function DashboardFrame({
             ? 'jadwal'
             : route().current('admin.timetable.master.*')
                 ? 'timetable-masters'
-                : 'susunan-mapel-rapor';
+                : route().current('admin.timetable.constraints.*')
+                    ? 'timetable-constraints'
+                    : 'susunan-mapel-rapor';
     const curriculumNavigationItems = isKurikulumManager
         ? [
             {
@@ -117,6 +120,13 @@ function DashboardFrame({
                 href: route('admin.timetable.master.index'),
                 isRoute: true,
                 active: route().current('admin.timetable.master.*'),
+            },
+            {
+                id: 'timetable-constraints',
+                label: 'Matriks & Aturan Jadwal',
+                href: route('admin.timetable.constraints.index'),
+                isRoute: true,
+                active: route().current('admin.timetable.constraints.*'),
             },
             {
                 id: 'susunan-mapel-rapor',

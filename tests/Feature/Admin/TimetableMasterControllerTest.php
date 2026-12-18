@@ -9,6 +9,7 @@ use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableLesson;
+use App\Models\TimetableConstraint;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Models\TugasMengajar;
@@ -410,6 +411,46 @@ class TimetableMasterControllerTest extends TestCase
             ->assertSessionHasErrors([
                 'period' => 'Slot yang digunakan pada jadwal terbit atau terkunci tidak dapat diubah.',
             ]);
+    }
+
+    public function test_period_with_availability_constraints_cannot_be_deactivated_or_deleted(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [, $guru] = $this->createPeople($term);
+        $period = $this->createPeriod($term, 'senin', 1, 1, '07:00', '07:40');
+        TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'teacher',
+            'entity_id' => $guru->id,
+            'timetable_period_id' => $period->id,
+            'constraint_type' => 'forbidden',
+        ]);
+        $termPayload = ['tahun_ajaran_id' => $term->id, 'semester' => $term->semester];
+
+        $this->actingAs($admin)
+            ->put(route('admin.timetable.master.periods.update', $period), [
+                ...$termPayload,
+                'day_of_week' => 'senin',
+                'slot_order' => 1,
+                'period_number' => 1,
+                'period_type' => 'prayer',
+                'start_time' => '07:00',
+                'end_time' => '07:40',
+                'is_active' => false,
+            ])
+            ->assertSessionHasErrors([
+                'period_type' => 'Slot yang memiliki aturan ketersediaan tidak dapat dinonaktifkan atau diubah menjadi non-pelajaran. Reset matriks terkait terlebih dahulu.',
+            ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.timetable.master.periods.destroy', $period), $termPayload)
+            ->assertSessionHasErrors([
+                'period' => 'Slot yang memiliki aturan ketersediaan tidak dapat dihapus. Reset matriks terkait terlebih dahulu.',
+            ]);
+
+        $this->assertModelExists($period);
     }
 
     private function createTerm(

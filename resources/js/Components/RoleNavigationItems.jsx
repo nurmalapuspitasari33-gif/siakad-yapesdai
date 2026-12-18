@@ -9,6 +9,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'tugas-mengajar', label: 'Pembagian Tugas Guru (Pengampu)', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.tugas-mengajar.index') },
         { id: 'jadwal', label: 'Penyusunan & Generate Jadwal', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.jadwal.index') },
         { id: 'timetable-masters', label: 'Master Penjadwalan', href: route('admin.timetable.master.index') },
+        { id: 'timetable-constraints', label: 'Matriks & Aturan Jadwal', href: route('admin.timetable.constraints.index') },
         { id: 'susunan-mapel-rapor', label: 'Mapel, Rapor & Kokurikuler', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.mapel.index', { tab: 'urutan-rapor' }) },
         { id: 'siswa', label: 'Data Siswa', sectionTitle: 'Data Siswa', href: route('admin.siswa.index') },
         { id: 'ujian', label: 'Monitoring Ujian', href: route('admin.ujian.index') },

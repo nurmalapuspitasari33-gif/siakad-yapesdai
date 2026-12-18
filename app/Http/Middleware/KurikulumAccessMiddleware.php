@@ -46,6 +46,13 @@ class KurikulumAccessMiddleware
         'admin.timetable.master.room-groups.destroy',
         'admin.timetable.master.lessons.sync',
         'admin.timetable.master.lessons.update',
+        'admin.timetable.constraints.index',
+        'admin.timetable.constraints.update',
+        'admin.timetable.constraints.destroy',
+        'admin.timetable.constraints.copy',
+        'admin.timetable.constraints.rules.update',
+        'admin.timetable.constraints.rules.destroy',
+        'admin.timetable.constraints.rules.copy',
     ];
 
     private const ASISTEN_ROUTE_NAMES = [
@@ -60,6 +67,10 @@ class KurikulumAccessMiddleware
         'admin.timetable.master.index',
         'admin.timetable.master.lessons.sync',
         'admin.timetable.master.lessons.update',
+        'admin.timetable.constraints.index',
+        'admin.timetable.constraints.update',
+        'admin.timetable.constraints.destroy',
+        'admin.timetable.constraints.copy',
     ];
 
     /**

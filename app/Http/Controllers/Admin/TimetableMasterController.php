@@ -156,6 +156,7 @@ class TimetableMasterController extends Controller
         $this->ensurePeriodBelongsToTerm($timetablePeriod, $term);
         $this->ensurePeriodIsNotPublished($timetablePeriod);
         $data = $this->validatedPeriod($request);
+        $this->ensurePeriodCanBeChangedForConstraints($timetablePeriod, $data);
         $this->ensureUniquePeriodOrder(
             $term,
             $data['day_of_week'],
@@ -185,6 +186,12 @@ class TimetableMasterController extends Controller
         if ($timetablePeriod->scheduleEntries()->exists()) {
             throw ValidationException::withMessages([
                 'period' => 'Slot bel yang sudah dipakai pada hasil jadwal tidak dapat dihapus.',
+            ]);
+        }
+
+        if ($timetablePeriod->constraints()->exists()) {
+            throw ValidationException::withMessages([
+                'period' => 'Slot yang memiliki aturan ketersediaan tidak dapat dihapus. Reset matriks terkait terlebih dahulu.',
             ]);
         }
 
@@ -476,6 +483,21 @@ class TimetableMasterController extends Controller
         if ($hasPublishedEntries) {
             throw ValidationException::withMessages([
                 'period' => 'Slot yang digunakan pada jadwal terbit atau terkunci tidak dapat diubah.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function ensurePeriodCanBeChangedForConstraints(TimetablePeriod $period, array $data): void
+    {
+        if (
+            ($data['period_type'] !== 'lesson' || ! $data['is_active'])
+            && $period->constraints()->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'period_type' => 'Slot yang memiliki aturan ketersediaan tidak dapat dinonaktifkan atau diubah menjadi non-pelajaran. Reset matriks terkait terlebih dahulu.',
             ]);
         }
     }

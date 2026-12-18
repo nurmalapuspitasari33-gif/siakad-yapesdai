@@ -18,7 +18,9 @@ use App\Http\Controllers\Admin\SpmbCmsController;
 use App\Http\Controllers\Admin\SpmbController as AdminSpmbController;
 use App\Http\Controllers\Admin\TagihanController as AdminTagihanController;
 use App\Http\Controllers\Admin\TahunAjaranController;
+use App\Http\Controllers\Admin\TimetableConstraintController;
 use App\Http\Controllers\Admin\TimetableMasterController;
+use App\Http\Controllers\Admin\TimetableRuleSettingController;
 use App\Http\Controllers\Admin\TugasMengajarController as AdminTugasMengajarController;
 use App\Http\Controllers\Admin\UjianController as AdminUjianController;
 use App\Http\Controllers\Dashboard\AdminDashboardController;
@@ -295,6 +297,20 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             'timetable/master/lessons/{timetableLesson}',
             [TimetableMasterController::class, 'updateLesson'],
         )->name('timetable.master.lessons.update');
+        Route::get('timetable/constraints', [TimetableConstraintController::class, 'index'])
+            ->name('timetable.constraints.index');
+        Route::put('timetable/constraints', [TimetableConstraintController::class, 'update'])
+            ->name('timetable.constraints.update');
+        Route::delete('timetable/constraints', [TimetableConstraintController::class, 'destroy'])
+            ->name('timetable.constraints.destroy');
+        Route::post('timetable/constraints/copy', [TimetableConstraintController::class, 'copy'])
+            ->name('timetable.constraints.copy');
+        Route::put('timetable/constraints/rules', [TimetableRuleSettingController::class, 'update'])
+            ->name('timetable.constraints.rules.update');
+        Route::delete('timetable/constraints/rules', [TimetableRuleSettingController::class, 'destroy'])
+            ->name('timetable.constraints.rules.destroy');
+        Route::post('timetable/constraints/rules/copy', [TimetableRuleSettingController::class, 'copy'])
+            ->name('timetable.constraints.rules.copy');
 
         Route::get('tagihan', [AdminTagihanController::class, 'index'])->name('tagihan.index');
         Route::delete('tagihan/bulk', [AdminTagihanController::class, 'destroyMany'])
