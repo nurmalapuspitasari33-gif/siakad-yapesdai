@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Kelas;
+use App\Models\PenugasanGuruPesantren;
+use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
+use App\Models\TugasMengajar;
 use App\Services\Timetable\AscSchedulerService;
 use App\Support\TimetableTermGuard;
 use Illuminate\Http\JsonResponse;
@@ -78,6 +82,10 @@ class TimetableScheduleRunController extends Controller
     {
         Gate::authorize('view', $scheduleRun);
 
+        $term = TahunAjaran::query()
+            ->where('academic_year_id', $scheduleRun->academic_year_id)
+            ->where('semester', $scheduleRun->semester)
+            ->firstOrFail();
         $termScope = [
             'academic_year_id' => (int) $scheduleRun->academic_year_id,
             'semester' => (string) $scheduleRun->semester,
@@ -119,6 +127,7 @@ class TimetableScheduleRunController extends Controller
                 'start_time' => substr((string) $period->start_time, 0, 5),
                 'end_time' => substr((string) $period->end_time, 0, 5),
             ]);
+        $classLoadSummary = $this->classLoadSummary($term, $scheduleRun);
 
         return response()->json([
             'run' => [
@@ -167,6 +176,80 @@ class TimetableScheduleRunController extends Controller
                 'joint_group_type' => $lesson->joint_group_type,
             ]),
             'period_options' => $periodOptions,
+            'class_load_summary' => $classLoadSummary,
+        ]);
+    }
+
+    public function regenerateDraft(
+        Request $request,
+        ScheduleRun $scheduleRun,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
+        Gate::authorize('updateDraft', $scheduleRun);
+        $data = $request->validate([
+            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'max_iterations' => ['nullable', 'integer', 'min:1', 'max:5000'],
+        ]);
+        $term = TahunAjaran::query()
+            ->where('academic_year_id', $scheduleRun->academic_year_id)
+            ->where('semester', $scheduleRun->semester)
+            ->firstOrFail();
+        $run = $scheduler->generate(
+            $term,
+            (int) $request->user()->id,
+            (int) ($data['max_seconds'] ?? 3),
+            (int) ($data['max_iterations'] ?? 1000),
+            $scheduleRun,
+        );
+
+        return response()->json([
+            'run' => $this->runData($run),
+            'message' => 'Draft baru berhasil dibuat dengan mempertahankan kartu terkunci.',
+        ], 201);
+    }
+
+    public function updateCardLock(
+        Request $request,
+        ScheduleRun $scheduleRun,
+        TimetableLesson $timetableLesson,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
+        Gate::authorize('updateDraft', $scheduleRun);
+        $data = $request->validate([
+            'is_locked' => ['required', 'boolean'],
+        ]);
+
+        $updatedRun = DB::transaction(function () use (
+            $data,
+            $scheduleRun,
+            $timetableLesson,
+            $scheduler,
+        ): ScheduleRun {
+            $term = TahunAjaran::query()
+                ->where('academic_year_id', $scheduleRun->academic_year_id)
+                ->where('semester', $scheduleRun->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->termGuard->lockForMutation($term);
+            $run = ScheduleRun::query()
+                ->whereKey($scheduleRun->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::authorize('updateDraft', $run);
+            $lesson = TimetableLesson::query()
+                ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+                ->whereKey($timetableLesson->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            return $scheduler->setDraftCardLock($run, $lesson, (bool) $data['is_locked']);
+        });
+
+        return response()->json([
+            'run' => $this->runData($updatedRun),
+            'message' => $data['is_locked']
+                ? 'Seluruh blok kartu berhasil dikunci.'
+                : 'Seluruh blok kartu berhasil dilepas dari kunci.',
         ]);
     }
 
@@ -339,6 +422,88 @@ class TimetableScheduleRunController extends Controller
             'diagnostics' => $run->diagnostics,
             'entries_count' => $run->entries_count ?? $run->entries()->count(),
             'created_at' => $run->created_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array{available_slots_per_week: int, scheduled_run_id: int, classes: array<int, array<string, int|string>>}
+     */
+    private function classLoadSummary(TahunAjaran $term, ScheduleRun $run): array
+    {
+        $scope = [
+            'academic_year_id' => (int) $term->academic_year_id,
+            'semester' => (string) $term->semester,
+        ];
+        $assignedJpByClass = [];
+        $assignmentTotals = [
+            TugasMengajar::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->where('tahun_ajaran_id', $term->id)
+                ->select('kelas_id')
+                ->selectRaw('SUM(jp_per_minggu) as total_jp')
+                ->groupBy('kelas_id')
+                ->get(),
+            PenugasanGuruPesantren::query()
+                ->where('tahun_ajaran_id', $term->id)
+                ->where('semester', $term->semester)
+                ->select('kelas_id')
+                ->selectRaw('SUM(jp_per_minggu) as total_jp')
+                ->groupBy('kelas_id')
+                ->get(),
+        ];
+
+        foreach ($assignmentTotals as $classTotals) {
+            foreach ($classTotals as $classTotal) {
+                $classId = (int) $classTotal->kelas_id;
+                $assignedJpByClass[$classId] = ($assignedJpByClass[$classId] ?? 0)
+                    + (int) $classTotal->total_jp;
+            }
+        }
+
+        $scheduledJpByClass = ScheduleEntry::query()
+            ->join('timetable_lessons', 'schedule_entries.timetable_lesson_id', '=', 'timetable_lessons.id')
+            ->where('schedule_entries.schedule_run_id', $run->id)
+            ->select('timetable_lessons.kelas_id')
+            ->selectRaw('SUM(schedule_entries.duration_jp) as total_jp')
+            ->groupBy('timetable_lessons.kelas_id')
+            ->pluck('total_jp', 'timetable_lessons.kelas_id');
+        $availableSlots = TimetablePeriod::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->where('is_active', true)
+            ->where('slot_type', 'lesson')
+            ->where('period_type', 'lesson')
+            ->count();
+        $classes = Kelas::query()
+            ->whereIn('tahun_ajaran_id', $term->kelasTahunAjaranIds())
+            ->orderBy('nama_kelas')
+            ->get(['id', 'nama_kelas'])
+            ->map(function (Kelas $class) use (
+                $assignedJpByClass,
+                $scheduledJpByClass,
+                $availableSlots,
+            ): array {
+                $assignedJp = (int) ($assignedJpByClass[$class->id] ?? 0);
+                $difference = $assignedJp - $availableSlots;
+
+                return [
+                    'class_id' => (int) $class->id,
+                    'class_name' => $class->nama_kelas,
+                    'assigned_jp' => $assignedJp,
+                    'scheduled_jp' => (int) ($scheduledJpByClass[$class->id] ?? 0),
+                    'available_slots' => $availableSlots,
+                    'difference' => $difference,
+                    'status' => $difference > 0
+                        ? 'kelebihan'
+                        : ($difference < 0 ? 'kurang' : 'pas'),
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'available_slots_per_week' => $availableSlots,
+            'scheduled_run_id' => (int) $run->id,
+            'classes' => $classes,
         ];
     }
 }

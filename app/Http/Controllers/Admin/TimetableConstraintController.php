@@ -8,6 +8,7 @@ use App\Models\Kelas;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableConstraint;
+use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Models\TimetableRuleSetting;
@@ -112,6 +113,31 @@ class TimetableConstraintController extends Controller
                 ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
                 ->first()
             : null;
+        $assignedTeacherIds = $termScope
+            ? TimetableLesson::query()
+                ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
+                ->distinct()
+                ->pluck('guru_id')
+            : collect();
+        $assignedTeachers = $assignedTeacherIds->isNotEmpty()
+            ? Guru::query()
+                ->whereIn('id', $assignedTeacherIds)
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap'])
+                ->map(fn (Guru $teacher): array => [
+                    'id' => $teacher->id,
+                    'name' => $teacher->nama_lengkap,
+                ])
+            : collect();
+        $teacherOverride = $selectedEntityId !== null && $entityType === 'teacher'
+            ? collect($ruleSettings?->teacher_overrides ?? [])
+                ->first(fn (array $override): bool => (
+                    (int) ($override['guru_id'] ?? 0) === $selectedEntityId
+                ))
+            : null;
+        $selectedTeacher = $assignedTeachers->first(
+            fn (array $teacher): bool => (int) $teacher['id'] === $selectedEntityId,
+        );
         $terms = TahunAjaran::query()
             ->orderByDesc('nama_tahun')
             ->orderBy('semester')
@@ -128,6 +154,7 @@ class TimetableConstraintController extends Controller
             'days' => self::DAYS,
             'entityTypes' => self::ENTITY_TYPES,
             'entities' => $entities,
+            'selectedTeacherName' => $selectedTeacher['name'] ?? null,
             'entityType' => $entityType,
             'selectedEntityId' => $selectedEntityId,
             'periods' => $periods,
@@ -152,6 +179,11 @@ class TimetableConstraintController extends Controller
                 'max_teacher_teaching_days' => $ruleSettings?->max_teacher_teaching_days,
                 'break_cutting_weight' => $ruleSettings?->break_cutting_weight ?? 50,
                 'productive_block_weight' => $ruleSettings?->productive_block_weight ?? 50,
+                'teacher_override' => $selectedTeacher === null ? null : [
+                    'guru_id' => (int) $selectedTeacher['id'],
+                    'max_teacher_jp_per_day' => $teacherOverride['max_teacher_jp_per_day'] ?? null,
+                    'max_teacher_teaching_days' => $teacherOverride['max_teacher_teaching_days'] ?? null,
+                ],
             ],
             'isLocked' => $term ? $this->termGuard->isLocked($term) : false,
             'permissions' => [

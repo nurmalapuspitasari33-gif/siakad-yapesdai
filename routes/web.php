@@ -318,9 +318,15 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('timetable.runs.index');
         Route::post('timetable/runs/generate', [TimetableScheduleRunController::class, 'generate'])
             ->name('timetable.runs.generate');
+        Route::post('timetable/runs/{scheduleRun}/regenerate', [TimetableScheduleRunController::class, 'regenerateDraft'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.regenerate');
         Route::get('timetable/runs/{scheduleRun}', [TimetableScheduleRunController::class, 'show'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.show');
+        Route::patch('timetable/runs/{scheduleRun}/cards/{timetableLesson}/lock', [TimetableScheduleRunController::class, 'updateCardLock'])
+            ->whereNumber(['scheduleRun', 'timetableLesson'])
+            ->name('timetable.runs.cards.lock');
         Route::patch('timetable/runs/{scheduleRun}/blocks', [TimetableScheduleRunController::class, 'moveBlock'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.blocks.move');

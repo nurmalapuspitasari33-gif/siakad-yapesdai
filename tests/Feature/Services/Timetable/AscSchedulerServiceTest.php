@@ -4,6 +4,7 @@ namespace Tests\Feature\Services\Timetable;
 
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\MataPelajaran;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
@@ -36,10 +37,9 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame('draft', $run->status);
         $this->assertSame(2, $entries->count());
         $this->assertSame(4, $entries->sum('duration_jp'));
-        $this->assertSame(
+        $this->assertEqualsCanonicalizing(
             ['senin', 'selasa'],
             $entries->map(fn (ScheduleEntry $entry): string => $entry->timetablePeriod->day_of_week)
-                ->sort()
                 ->values()
                 ->all(),
         );
@@ -146,6 +146,114 @@ class AscSchedulerServiceTest extends TestCase
         ]);
         $this->assertSame(25, $run->diagnostics['summary']['penalties']['teacher_gaps']);
         $this->assertSame(25, $run->diagnostics['summary']['penalties']['teacher_gap_limit']);
+    }
+
+    public function test_subject_blocks_prefer_nonconsecutive_days_when_an_alternative_exists(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'subject-first', [1]);
+        $secondLesson = $this->createLesson($term, 'subject-second', [1]);
+        $subject = MataPelajaran::query()->create([
+            'kode_mapel' => 'SUBJECT-DISTRIBUTION',
+            'nama_mapel' => 'Matematika',
+            'kelompok_mapel' => 'umum',
+        ]);
+        $firstLesson->update(['mapel_id' => $subject->id]);
+        $secondLesson->update([
+            'kelas_id' => $firstLesson->kelas_id,
+            'mapel_id' => $subject->id,
+        ]);
+        $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'selasa', 1);
+        $this->createPeriod($term, 'rabu', 1);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+        $days = $run->entries()
+            ->with('timetablePeriod:id,day_of_week')
+            ->get()
+            ->pluck('timetablePeriod.day_of_week');
+
+        $this->assertSame(2, $days->unique()->count());
+        $this->assertNotContains('selasa', $days->all());
+        $this->assertSame(0, $run->diagnostics['summary']['penalties']['consecutive_subject_days']);
+    }
+
+    public function test_daily_jp_override_spreads_a_teacher_schedule_ahead_of_the_global_limit(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'override-daily-first', [1]);
+        $secondLesson = $this->createLesson($term, 'override-daily-second', [1]);
+        $secondLesson->update(['guru_id' => $firstLesson->guru_id]);
+        $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'senin', 2);
+        $this->createPeriod($term, 'selasa', 1);
+        TimetableRuleSetting::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'max_teacher_jp_per_day' => 8,
+            'productive_block_weight' => 100,
+        ]);
+
+        $globalRun = app(AscSchedulerService::class)->generate($term, null);
+        $globalDays = $globalRun->entries()
+            ->with('timetablePeriod:id,day_of_week')
+            ->get()
+            ->pluck('timetablePeriod.day_of_week');
+        $settings = TimetableRuleSetting::query()
+            ->forAcademicTerm((int) $term->academic_year_id, $term->semester)
+            ->firstOrFail();
+        $settings->update([
+            'teacher_overrides' => [[
+                'guru_id' => $firstLesson->guru_id,
+                'max_teacher_jp_per_day' => 1,
+                'max_teacher_teaching_days' => null,
+            ]],
+        ]);
+
+        $overrideRun = app(AscSchedulerService::class)->generate($term, null);
+        $overrideDays = $overrideRun->entries()
+            ->with('timetablePeriod:id,day_of_week')
+            ->get()
+            ->pluck('timetablePeriod.day_of_week');
+
+        $this->assertSame(1, $globalDays->unique()->count());
+        $this->assertSame(2, $overrideDays->unique()->count());
+        $this->assertSame(0, $overrideRun->diagnostics['summary']['penalties']['teacher_daily_jp_limit']);
+    }
+
+    public function test_teaching_days_override_is_included_in_the_solver_penalty(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'override-days-first', [1]);
+        $secondLesson = $this->createLesson($term, 'override-days-second', [1]);
+        $secondLesson->update([
+            'kelas_id' => $firstLesson->kelas_id,
+            'guru_id' => $firstLesson->guru_id,
+        ]);
+        $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'selasa', 1);
+        TimetableRuleSetting::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'max_teacher_teaching_days' => 2,
+            'productive_block_weight' => 50,
+            'teacher_overrides' => [[
+                'guru_id' => $firstLesson->guru_id,
+                'max_teacher_jp_per_day' => null,
+                'max_teacher_teaching_days' => 1,
+            ]],
+        ]);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame(2, $run->entries()->count());
+        $this->assertSame(2, $run->entries()
+            ->with('timetablePeriod:id,day_of_week')
+            ->get()
+            ->pluck('timetablePeriod.day_of_week')
+            ->unique()
+            ->count());
+        $this->assertSame(50, $run->diagnostics['summary']['penalties']['teacher_teaching_days_limit']);
     }
 
     public function test_room_group_conflict_leaves_one_card_unplaced_with_a_specific_reason(): void

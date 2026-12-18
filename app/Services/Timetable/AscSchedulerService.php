@@ -38,6 +38,8 @@ class AscSchedulerService
 
     private const MAX_PLANS_PER_BRANCH = 4;
 
+    private const CONSECUTIVE_SUBJECT_DAYS_PENALTY = 25;
+
     public function __construct(private TimetableTermGuard $termGuard) {}
 
     public function generate(
@@ -45,6 +47,7 @@ class AscSchedulerService
         ?int $createdBy,
         int $maxSeconds = self::DEFAULT_MAX_SECONDS,
         int $maxIterations = self::DEFAULT_MAX_ITERATIONS,
+        ?ScheduleRun $sourceRun = null,
     ): ScheduleRun {
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
@@ -59,12 +62,34 @@ class AscSchedulerService
             'best_score' => PHP_INT_MAX,
         ];
 
-        return DB::transaction(function () use ($term, $createdBy, $maxSeconds, &$state): ScheduleRun {
+        return DB::transaction(function () use (
+            $term,
+            $createdBy,
+            $maxSeconds,
+            $sourceRun,
+            &$state,
+        ): ScheduleRun {
             $term = $this->termGuard->lockForMutation($term);
             $scope = [
                 'academic_year_id' => (int) $term->academic_year_id,
                 'semester' => (string) $term->semester,
             ];
+            if ($sourceRun !== null) {
+                $sourceRun = ScheduleRun::query()
+                    ->whereKey($sourceRun->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (
+                    (int) $sourceRun->academic_year_id !== $scope['academic_year_id']
+                    || $sourceRun->semester !== $scope['semester']
+                    || $sourceRun->status !== 'draft'
+                ) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Generate ulang hanya dapat memakai draft pada semester yang sama.',
+                    ]);
+                }
+            }
             $periods = TimetablePeriod::query()
                 ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
                 ->orderBy('day_of_week')
@@ -98,9 +123,14 @@ class AscSchedulerService
                 $constraints,
                 $state,
             );
-            $state['best_assignments'] = [];
+            $fixedAssignments = $sourceRun === null
+                ? []
+                : $this->lockedAssignments($sourceRun, $unitData['units'], $domains);
+            $fixedUnitIds = array_fill_keys(array_keys($fixedAssignments), true);
+            $fixedOccupancy = $this->occupancyFor($fixedAssignments, $unitData['units']);
+            $state['best_assignments'] = $fixedAssignments;
             $this->recordBest(
-                [],
+                $fixedAssignments,
                 $unitData['units'],
                 $periods,
                 $periodsByDay,
@@ -108,9 +138,9 @@ class AscSchedulerService
                 $state,
             );
             $this->search(
-                array_keys($unitData['units']),
-                [],
-                [],
+                array_values(array_diff(array_keys($unitData['units']), array_keys($fixedUnitIds))),
+                $fixedAssignments,
+                $fixedOccupancy,
                 $unitData['units'],
                 $domains,
                 $periods,
@@ -125,6 +155,7 @@ class AscSchedulerService
                 $periodsByDay,
                 $settings,
                 $state,
+                $fixedUnitIds,
             );
             $score = $this->scoreAssignments($assignments, $unitData['units'], $periods, $periodsByDay, $settings);
             $unplacedCards = $this->unplacedCards(
@@ -164,6 +195,7 @@ class AscSchedulerService
                     'placed_jp' => $placedJp,
                     'unplaced_jp' => $totalJp - $placedJp,
                     'placed_blocks' => $placedBlocks,
+                    'locked_blocks' => collect($fixedAssignments)->sum(fn (array $plan): int => count($plan)),
                     'penalty_score' => $score['total'],
                     'score_direction' => 'lower_is_better',
                     'penalties' => $score['penalties'],
@@ -196,7 +228,7 @@ class AscSchedulerService
                             'segment_number' => $blockIndex + 1,
                             'duration_jp' => $placement['duration_jp'],
                             'room_name_snapshot' => $placement['room_name'],
-                            'is_locked' => false,
+                            'is_locked' => isset($fixedUnitIds[$unitId]),
                         ]);
                     }
                 }
@@ -204,6 +236,87 @@ class AscSchedulerService
 
             return $run->loadCount('entries');
         });
+    }
+
+    public function setDraftCardLock(
+        ScheduleRun $run,
+        TimetableLesson $lesson,
+        bool $isLocked,
+    ): ScheduleRun {
+        if ($run->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'schedule_run' => 'Kartu hanya dapat dikunci pada draft.',
+            ]);
+        }
+
+        $scope = [
+            'academic_year_id' => (int) $run->academic_year_id,
+            'semester' => (string) $run->semester,
+        ];
+        $lessons = TimetableLesson::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->orderBy('id')
+            ->get();
+        $unitData = $this->buildUnits($lessons);
+        $unitIdByLessonId = [];
+
+        foreach ($unitData['units'] as $unitId => $unit) {
+            foreach ($unit['members'] as $member) {
+                $unitIdByLessonId[$member['id']] = $unitId;
+            }
+        }
+
+        $unitId = $unitIdByLessonId[(int) $lesson->id] ?? null;
+
+        if ($unitId === null) {
+            throw ValidationException::withMessages([
+                'timetable_lesson_id' => 'Kartu yang tidak valid atau tidak terhubung ke grup joint tidak dapat dikunci.',
+            ]);
+        }
+
+        $unit = $unitData['units'][$unitId];
+        $lessonIds = array_column($unit['members'], 'id');
+        $entries = $run->entries()
+            ->whereIn('timetable_lesson_id', $lessonIds)
+            ->lockForUpdate()
+            ->get();
+
+        if ($isLocked) {
+            if ($entries->count() !== count($lessonIds) * count($unit['blocks'])) {
+                throw ValidationException::withMessages([
+                    'schedule_run' => 'Kartu harus terpasang lengkap sebelum dapat dikunci.',
+                ]);
+            }
+
+            foreach ($lessonIds as $lessonId) {
+                $segmentNumbers = $entries
+                    ->where('timetable_lesson_id', $lessonId)
+                    ->pluck('segment_number')
+                    ->map(fn (int $segmentNumber): int => $segmentNumber)
+                    ->sort()
+                    ->values()
+                    ->all();
+
+                if ($segmentNumbers !== range(1, count($unit['blocks']))) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Semua blok kartu harus terpasang tepat satu kali sebelum dikunci.',
+                    ]);
+                }
+            }
+        }
+
+        $run->entries()
+            ->whereIn('timetable_lesson_id', $lessonIds)
+            ->update(['is_locked' => $isLocked]);
+
+        return $run->loadCount('entries');
     }
 
     public function moveDraftBlock(
@@ -576,6 +689,7 @@ class AscSchedulerService
                 'class_name' => $lesson->kelas?->nama_kelas,
                 'subject_name' => $lesson->mataPelajaran?->nama_mapel
                     ?? $lesson->mapelPesantren?->nama_mapel,
+                'subject_key' => $this->subjectKeyFor($lesson),
                 'joint_group_key' => $lesson->joint_group_key,
             ])->values()->all();
             $failureReason = null;
@@ -1240,6 +1354,7 @@ class AscSchedulerService
                 'class_name' => $lesson->kelas?->nama_kelas,
                 'subject_name' => $lesson->mataPelajaran?->nama_mapel
                     ?? $lesson->mapelPesantren?->nama_mapel,
+                'subject_key' => $this->subjectKeyFor($lesson),
                 'joint_group_key' => $lesson->joint_group_key,
             ]],
             'blocks' => [],
@@ -1249,6 +1364,24 @@ class AscSchedulerService
             'room_names' => [],
             'joint_group_key' => $lesson->joint_group_key,
         ];
+    }
+
+    private function subjectKeyFor(TimetableLesson $lesson): string
+    {
+        if ($lesson->mapel_id !== null) {
+            return 'mapel:'.$lesson->mapel_id;
+        }
+
+        if ($lesson->mapel_pesantren_id !== null) {
+            return 'pesantren:'.$lesson->mapel_pesantren_id;
+        }
+
+        $subjectName = $lesson->mataPelajaran?->nama_mapel
+            ?? $lesson->mapelPesantren?->nama_mapel;
+
+        return $subjectName === null
+            ? 'lesson:'.$lesson->id
+            : 'name:'.Str::lower(trim($subjectName));
     }
 
     private function unplacedReasonMessage(string $reason): string
@@ -1338,6 +1471,123 @@ class AscSchedulerService
     }
 
     /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function lockedAssignments(ScheduleRun $sourceRun, array $units, array $domains): array
+    {
+        $entries = $sourceRun->entries()
+            ->with('timetablePeriod')
+            ->get();
+        $entriesByLessonId = $entries->groupBy('timetable_lesson_id');
+        $unitIdByLessonId = [];
+
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['members'] as $member) {
+                $unitIdByLessonId[$member['id']] = $unitId;
+            }
+        }
+
+        foreach ($entries->where('is_locked', true) as $entry) {
+            if (! isset($unitIdByLessonId[(int) $entry->timetable_lesson_id])) {
+                throw ValidationException::withMessages([
+                    'schedule_run' => 'Draft memiliki kartu terkunci yang tidak lagi tersedia pada semester ini.',
+                ]);
+            }
+        }
+
+        $assignments = [];
+        $occupancy = [];
+
+        foreach ($units as $unitId => $unit) {
+            $lessonIds = array_column($unit['members'], 'id');
+            $unitEntries = collect($lessonIds)
+                ->flatMap(fn (int $lessonId) => $entriesByLessonId->get($lessonId, collect()));
+
+            if (! $unitEntries->contains(fn (ScheduleEntry $entry): bool => (bool) $entry->is_locked)) {
+                continue;
+            }
+
+            if (
+                $unitEntries->count() !== count($lessonIds) * count($unit['blocks'])
+                || $unitEntries->contains(fn (ScheduleEntry $entry): bool => ! $entry->is_locked)
+            ) {
+                throw ValidationException::withMessages([
+                    'schedule_run' => 'Semua blok kartu dan anggota grup joint harus dikunci bersama dan terpasang lengkap.',
+                ]);
+            }
+
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                $blockEntries = collect($lessonIds)->map(function (int $lessonId) use (
+                    $entriesByLessonId,
+                    $blockIndex,
+                ): ScheduleEntry {
+                    $matches = $entriesByLessonId
+                        ->get($lessonId, collect())
+                        ->where('segment_number', $blockIndex + 1);
+
+                    if ($matches->count() !== 1) {
+                        throw ValidationException::withMessages([
+                            'schedule_run' => 'Setiap blok kartu terkunci harus memiliki satu penempatan yang konsisten.',
+                        ]);
+                    }
+
+                    return $matches->first();
+                });
+                $reference = $blockEntries->first();
+
+                if ($blockEntries->contains(fn (ScheduleEntry $entry): bool => (
+                    (int) $entry->timetable_period_id !== (int) $reference->timetable_period_id
+                    || (int) $entry->duration_jp !== (int) $reference->duration_jp
+                    || (int) $entry->room_group_id !== (int) $reference->room_group_id
+                    || $entry->room_name_snapshot !== $reference->room_name_snapshot
+                ))) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Penempatan anggota grup joint yang terkunci tidak konsisten.',
+                    ]);
+                }
+
+                if ((int) $reference->duration_jp !== (int) $duration) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Durasi kartu terkunci tidak lagi sesuai dengan pola blok terbaru.',
+                    ]);
+                }
+
+                $candidate = collect($domains[$unitId][$blockIndex] ?? [])
+                    ->first(fn (array $placement): bool => (
+                        (int) $placement['start_period_id'] === (int) $reference->timetable_period_id
+                        && $placement['room_name'] === $reference->room_name_snapshot
+                        && (int) $placement['room_group_id'] === (int) $reference->room_group_id
+                    ));
+
+                if ($candidate === null) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Posisi kartu terkunci tidak lagi sesuai dengan slot, batasan, atau kebutuhan ruang saat ini.',
+                    ]);
+                }
+
+                $conflict = $this->placementConflict($unit, $candidate, $occupancy);
+
+                if ($conflict !== null) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => match ($conflict) {
+                            'teacher_conflict' => 'Kartu terkunci berbenturan dengan jadwal guru lain.',
+                            'class_conflict' => 'Kartu terkunci berbenturan dengan jadwal kelas lain.',
+                            'room_conflict' => 'Kartu terkunci berbenturan dengan penggunaan ruang lain.',
+                        },
+                    ]);
+                }
+
+                $assignments[$unitId][$blockIndex] = $candidate;
+                $this->applyPlacement($unit, $candidate, $occupancy);
+            }
+        }
+
+        return $assignments;
+    }
+
+    /**
      * @param  array<string, array<int, array<string, mixed>>>  $assignments
      * @param  array<string, array<string, mixed>>  $units
      * @param  Collection<int, TimetablePeriod>  $periods
@@ -1354,6 +1604,9 @@ class AscSchedulerService
         $avoidPenalty = 0;
         $teacherPeriods = [];
         $teacherDailyJp = [];
+        $subjectDays = [];
+        $teacherOverrides = collect($settings?->teacher_overrides ?? [])
+            ->keyBy(fn (array $override): int => (int) ($override['guru_id'] ?? 0));
         $periodOrderById = $periods->mapWithKeys(fn (TimetablePeriod $period): array => [
             (int) $period->id => (int) $period->slot_order,
         ]);
@@ -1384,6 +1637,10 @@ class AscSchedulerService
                     }
                 }
 
+                foreach ($units[$unitId]['members'] as $member) {
+                    $subjectDays[$member['class_id'].'|'.$member['subject_key']][$candidate['day']] = true;
+                }
+
                 foreach ($previousBlocks as $previous) {
                     if ($previous['day'] !== $candidate['day']) {
                         continue;
@@ -1409,8 +1666,11 @@ class AscSchedulerService
         $dailyJpLimitPenalty = 0;
         $teachingDaysPenalty = 0;
         $balancePenalty = 0;
+        $consecutiveSubjectDaysPenalty = 0;
 
         foreach ($teacherPeriods as $teacherId => $days) {
+            $teacherOverride = $teacherOverrides->get((int) $teacherId, []);
+
             foreach ($days as $day => $occupiedPeriods) {
                 $occupiedOrders = collect($occupiedPeriods)
                     ->keys()
@@ -1440,7 +1700,8 @@ class AscSchedulerService
                     }
                 }
 
-                $maxJp = $settings?->max_teacher_jp_per_day;
+                $maxJp = $teacherOverride['max_teacher_jp_per_day']
+                    ?? $settings?->max_teacher_jp_per_day;
                 $dailyJp = (int) ($teacherDailyJp[$teacherId][$day] ?? 0);
 
                 if ($maxJp !== null) {
@@ -1449,7 +1710,8 @@ class AscSchedulerService
             }
 
             $loads = array_values($teacherDailyJp[$teacherId] ?? []);
-            $maxDays = $settings?->max_teacher_teaching_days;
+            $maxDays = $teacherOverride['max_teacher_teaching_days']
+                ?? $settings?->max_teacher_teaching_days;
 
             if ($maxDays !== null) {
                 $teachingDaysPenalty += max(0, count($loads) - (int) $maxDays) * $productiveWeight;
@@ -1466,6 +1728,20 @@ class AscSchedulerService
             }
         }
 
+        foreach ($subjectDays as $days) {
+            $dayOrders = collect(array_keys($days))
+                ->map(fn (string $day): int => self::DAY_ORDER[$day] ?? 99)
+                ->unique()
+                ->sort()
+                ->values();
+
+            for ($index = 1; $index < $dayOrders->count(); $index++) {
+                if ($dayOrders[$index] === $dayOrders[$index - 1] + 1) {
+                    $consecutiveSubjectDaysPenalty += self::CONSECUTIVE_SUBJECT_DAYS_PENALTY;
+                }
+            }
+        }
+
         $penalties = [
             'avoid' => $avoidPenalty,
             'teacher_gaps' => $gapPenalty,
@@ -1474,6 +1750,7 @@ class AscSchedulerService
             'teacher_teaching_days_limit' => $teachingDaysPenalty,
             'daily_load_balance' => $balancePenalty,
             'break_cutting' => $breakCuttingPenalty,
+            'consecutive_subject_days' => $consecutiveSubjectDaysPenalty,
         ];
 
         return [
@@ -1537,6 +1814,7 @@ class AscSchedulerService
         array $periodsByDay,
         ?TimetableRuleSetting $settings,
         array &$state,
+        array $fixedUnitIds = [],
     ): array {
         $assignments = $state['best_assignments'];
 
@@ -1566,6 +1844,10 @@ class AscSchedulerService
         }
 
         foreach (array_keys($assignments) as $unitId) {
+            if (isset($fixedUnitIds[$unitId])) {
+                continue;
+            }
+
             if (! $this->consumeIteration($state)) {
                 break;
             }

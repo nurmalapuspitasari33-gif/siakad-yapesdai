@@ -7,6 +7,7 @@ use App\Models\Kelas;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableConstraint;
+use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Models\TimetableRuleSetting;
@@ -334,6 +335,85 @@ class TimetableConstraintControllerTest extends TestCase
             'semester' => $otherTerm->semester,
             'max_teacher_jp_per_day' => 6,
         ]);
+    }
+
+    public function test_teacher_rule_overrides_are_saved_only_for_teachers_with_term_cards(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        $teacher = $this->createTeacher();
+        $class = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'Kelas Override',
+            'tingkat' => 10,
+        ]);
+        TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $class->id,
+            'guru_id' => $teacher->id,
+            'jp_per_week' => 8,
+            'min_block' => 1,
+            'max_block' => 3,
+            'split_pattern' => [3, 3, 2],
+        ]);
+        $payload = [
+            ...$this->termPayload($term),
+            'max_teacher_jp_per_day' => 8,
+            'max_teacher_gaps_per_day' => null,
+            'max_teacher_teaching_days' => 5,
+            'break_cutting_weight' => 50,
+            'productive_block_weight' => 50,
+            'teacher_override' => [
+                'guru_id' => $teacher->id,
+                'max_teacher_jp_per_day' => 6,
+                'max_teacher_teaching_days' => 4,
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->put(route('admin.timetable.constraints.rules.update'), $payload)
+            ->assertRedirect();
+
+        $settings = TimetableRuleSetting::query()
+            ->forAcademicTerm((int) $term->academic_year_id, $term->semester)
+            ->firstOrFail();
+        $this->assertSame([[
+            'guru_id' => $teacher->id,
+            'max_teacher_jp_per_day' => 6,
+            'max_teacher_teaching_days' => 4,
+        ]], $settings->teacher_overrides);
+
+        $this->actingAs($admin)
+            ->get(route('admin.timetable.constraints.index', [
+                ...$this->termPayload($term),
+                'entity_type' => 'teacher',
+                'entity_id' => $teacher->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('selectedTeacherName', $teacher->nama_lengkap)
+                ->where('rules.teacher_override.guru_id', $teacher->id)
+                ->where('rules.teacher_override.max_teacher_jp_per_day', 6)
+                ->where('rules.teacher_override.max_teacher_teaching_days', 4));
+
+        $unassignedTeacher = $this->createTeacher();
+        $this->actingAs($admin)
+            ->put(route('admin.timetable.constraints.rules.update'), [
+                ...$payload,
+                'teacher_override' => [
+                    'guru_id' => $unassignedTeacher->id,
+                    'max_teacher_jp_per_day' => 5,
+                    'max_teacher_teaching_days' => null,
+                ],
+            ])
+            ->assertSessionHasErrors('teacher_override.guru_id');
+
+        $this->assertSame([[
+            'guru_id' => $teacher->id,
+            'max_teacher_jp_per_day' => 6,
+            'max_teacher_teaching_days' => 4,
+        ]], $settings->fresh()->teacher_overrides);
     }
 
     public function test_matrix_and_rule_settings_copy_between_semesters_without_reusing_period_ids(): void

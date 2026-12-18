@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'max_teacher_teaching_days',
     'break_cutting_weight',
     'productive_block_weight',
+    'teacher_overrides',
 ])]
 class TimetableRuleSetting extends Model
 {
@@ -26,6 +27,7 @@ class TimetableRuleSetting extends Model
             'max_teacher_teaching_days' => 'integer',
             'break_cutting_weight' => 'integer',
             'productive_block_weight' => 'integer',
+            'teacher_overrides' => 'array',
         ];
     }
 

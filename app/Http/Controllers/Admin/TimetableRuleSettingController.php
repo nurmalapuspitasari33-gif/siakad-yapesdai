@@ -31,7 +31,51 @@ class TimetableRuleSettingController extends Controller
                 'max_teacher_teaching_days' => ['nullable', 'integer', 'min:1', 'max:7'],
                 'break_cutting_weight' => ['required', 'integer', 'min:0', 'max:100'],
                 'productive_block_weight' => ['required', 'integer', 'min:0', 'max:100'],
+                'teacher_override' => [
+                    'nullable',
+                    'array:guru_id,max_teacher_jp_per_day,max_teacher_teaching_days',
+                ],
+                'teacher_override.guru_id' => [
+                    'required_with:teacher_override',
+                    'integer',
+                    Rule::exists('timetable_lessons', 'guru_id')
+                        ->where('academic_year_id', $term->academic_year_id)
+                        ->where('semester', $term->semester),
+                ],
+                'teacher_override.max_teacher_jp_per_day' => ['nullable', 'integer', 'min:1', 'max:24'],
+                'teacher_override.max_teacher_teaching_days' => ['nullable', 'integer', 'min:1', 'max:7'],
             ]);
+            $settings = TimetableRuleSetting::query()
+                ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+                ->first();
+            $teacherOverrides = collect($settings?->teacher_overrides ?? []);
+
+            if (is_array($data['teacher_override'] ?? null)) {
+                $teacherOverride = $data['teacher_override'];
+                $teacherOverrides = $teacherOverrides
+                    ->reject(fn (array $override): bool => (
+                        (int) ($override['guru_id'] ?? 0) === (int) $teacherOverride['guru_id']
+                    ))
+                    ->values();
+
+                if (
+                    ($teacherOverride['max_teacher_jp_per_day'] ?? null) !== null
+                    || ($teacherOverride['max_teacher_teaching_days'] ?? null) !== null
+                ) {
+                    $teacherOverrides->push([
+                        'guru_id' => (int) $teacherOverride['guru_id'],
+                        'max_teacher_jp_per_day' => isset($teacherOverride['max_teacher_jp_per_day'])
+                            ? (int) $teacherOverride['max_teacher_jp_per_day']
+                            : null,
+                        'max_teacher_teaching_days' => isset($teacherOverride['max_teacher_teaching_days'])
+                            ? (int) $teacherOverride['max_teacher_teaching_days']
+                            : null,
+                    ]);
+                }
+            }
+
+            unset($data['teacher_override']);
+            $data['teacher_overrides'] = $teacherOverrides->all();
 
             TimetableRuleSetting::query()->updateOrCreate([
                 'academic_year_id' => $term->academic_year_id,
@@ -102,6 +146,7 @@ class TimetableRuleSettingController extends Controller
                 'max_teacher_teaching_days' => $sourceSettings->max_teacher_teaching_days,
                 'break_cutting_weight' => $sourceSettings->break_cutting_weight,
                 'productive_block_weight' => $sourceSettings->productive_block_weight,
+                'teacher_overrides' => $sourceSettings->teacher_overrides ?? [],
             ]);
         });
 

@@ -211,6 +211,26 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
+    const regenerateDraft = (runId) => {
+        runMutation(
+            `regenerate-${runId}`,
+            route('admin.timetable.runs.regenerate', runId),
+            'POST',
+        );
+    };
+
+    const toggleCardLock = (entry) => {
+        runMutation(
+            `lock-${entry.timetable_lesson_id}`,
+            route('admin.timetable.runs.cards.lock', {
+                scheduleRun: review.run.id,
+                timetableLesson: entry.timetable_lesson_id,
+            }),
+            'PATCH',
+            { is_locked: !entry.is_locked },
+        );
+    };
+
     const openPlacement = (card, segmentNumber, entry = null) => {
         if (!card || !review) {
             return;
@@ -263,6 +283,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const reviewedRun = review?.run;
     const summary = reviewedRun?.diagnostics?.summary ?? {};
     const unplacedCards = reviewedRun?.diagnostics?.unplaced_cards ?? [];
+    const classLoadSummary = review?.class_load_summary;
     const cardsById = new Map((review?.cards ?? []).map((card) => [cardIdentity(card), card]));
     const periodLabel = (period) => (
         `${dayLabels[period.day_of_week] ?? period.day_of_week}, jam ${period.period_number} · ${period.start_time}–${period.end_time}`
@@ -425,18 +446,79 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         Skor penalti {Number(reviewedRun.score ?? 0).toLocaleString('id-ID')} · {summary.placed_blocks ?? reviewedRun.entries.length} blok terpasang · {unplacedCards.length} kartu belum lengkap
                                     </p>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedRunId(null);
-                                        setReview(null);
-                                        setPlacementTarget(null);
-                                    }}
-                                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white"
-                                >
-                                    Tutup Review
-                                </button>
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => regenerateDraft(reviewedRun.id)}
+                                        disabled={!canMutate || busyAction !== ''}
+                                        className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {busyAction === `regenerate-${reviewedRun.id}` ? 'Generate ulang...' : 'Generate Ulang · Pertahankan Kunci'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedRunId(null);
+                                            setReview(null);
+                                            setPlacementTarget(null);
+                                        }}
+                                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white"
+                                    >
+                                        Tutup Review
+                                    </button>
+                                </div>
                             </div>
+
+                            {classLoadSummary ? (
+                                <details className="rounded-xl border border-slate-200 bg-white">
+                                    <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-900">
+                                        Rekap beban JP per kelas · {classLoadSummary.available_slots_per_week} slot tersedia/minggu
+                                    </summary>
+                                    <div className="overflow-x-auto border-t border-slate-100">
+                                        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                                            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                <tr>
+                                                    <th className="px-4 py-3">Kelas</th>
+                                                    <th className="px-4 py-3">JP ditugaskan</th>
+                                                    <th className="px-4 py-3">JP terjadwal</th>
+                                                    <th className="px-4 py-3">Slot tersedia/minggu</th>
+                                                    <th className="px-4 py-3">Selisih target - slot</th>
+                                                    <th className="px-4 py-3">Indikator</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {classLoadSummary.classes.map((classLoad) => (
+                                                    <tr key={classLoad.class_id}>
+                                                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">{classLoad.class_name}</td>
+                                                        <td className="px-4 py-3 text-slate-700">{classLoad.assigned_jp}</td>
+                                                        <td className="px-4 py-3 text-slate-700">{classLoad.scheduled_jp}</td>
+                                                        <td className="px-4 py-3 text-slate-700">{classLoad.available_slots}</td>
+                                                        <td className="px-4 py-3 text-slate-700">{classLoad.difference > 0 ? '+' : ''}{classLoad.difference}</td>
+                                                        <td className="px-4 py-3">
+                                                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                                                classLoad.status === 'pas'
+                                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                                    : classLoad.status === 'kelebihan'
+                                                                        ? 'bg-rose-100 text-rose-800'
+                                                                        : 'bg-amber-100 text-amber-900'
+                                                            }`}>
+                                                                {classLoad.status}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                                {!classLoadSummary.classes.length ? (
+                                                    <tr>
+                                                        <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                                                            Belum ada kelas pada semester ini.
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            ) : null}
 
                             <section className="space-y-3">
                                 <h4 className="font-semibold text-slate-900">Unplaced Cards Report</h4>
@@ -513,14 +595,30 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                         {entry.room_name ? ` · ${entry.room_name}` : ''}
                                                     </p>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openPlacement(cardsById.get(Number(entry.timetable_lesson_id)), entry.segment_number, entry)}
-                                                    disabled={!canMutate || busyAction !== ''}
-                                                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                                >
-                                                    Pindahkan
-                                                </button>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {entry.segment_number === 1 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleCardLock(entry)}
+                                                            disabled={!canMutate || busyAction !== ''}
+                                                            className={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                                                                entry.is_locked
+                                                                    ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                                                                    : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                                                            }`}
+                                                        >
+                                                            {entry.is_locked ? 'Lepas kunci kartu' : 'Kunci kartu'}
+                                                        </button>
+                                                    ) : null}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openPlacement(cardsById.get(Number(entry.timetable_lesson_id)), entry.segment_number, entry)}
+                                                        disabled={!canMutate || busyAction !== '' || entry.is_locked}
+                                                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                    >
+                                                        {entry.is_locked ? 'Terkunci' : 'Pindahkan'}
+                                                    </button>
+                                                </div>
                                             </article>
                                         ))}
                                     </div>

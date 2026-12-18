@@ -30,6 +30,7 @@ export default function TimetableConstraintsIndex({
     entities,
     entityType,
     selectedEntityId,
+    selectedTeacherName,
     periods,
     constraints,
     terms,
@@ -195,6 +196,13 @@ export default function TimetableConstraintsIndex({
 
     function updateNumber(field, value) {
         rulesForm.setData(field, value === '' ? null : Number(value));
+    }
+
+    function updateTeacherOverride(field, value) {
+        rulesForm.setData('teacher_override', {
+            ...rulesForm.data.teacher_override,
+            [field]: value === '' ? null : Number(value),
+        });
     }
 
     return (
@@ -491,6 +499,59 @@ export default function TimetableConstraintsIndex({
                                 {rulesForm.errors.productive_block_weight ? <span className="mt-1 block text-xs text-red-700">{rulesForm.errors.productive_block_weight}</span> : null}
                             </label>
                         </div>
+
+                        {entityType === 'teacher' && rulesForm.data.teacher_override ? (
+                            <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+                                <div>
+                                    <h3 className="font-semibold text-slate-900">
+                                        Override batas · {selectedTeacherName}
+                                    </h3>
+                                    <p className="mt-1 text-xs text-slate-600">
+                                        Kosongkan untuk mengikuti batas global. Override hanya berlaku pada kartu guru di semester ini.
+                                    </p>
+                                </div>
+                                <div className="grid gap-4 md:grid-cols-2">
+                                    <label className="text-sm font-medium text-slate-700">
+                                        Maksimal JP per hari untuk guru ini
+                                        <input
+                                            className={inputClass}
+                                            type="number"
+                                            min="1"
+                                            max="24"
+                                            value={rulesForm.data.teacher_override.max_teacher_jp_per_day ?? ''}
+                                            onChange={(event) => updateTeacherOverride('max_teacher_jp_per_day', event.target.value)}
+                                            disabled={!canEditRules}
+                                        />
+                                        {rulesForm.errors['teacher_override.max_teacher_jp_per_day'] ? (
+                                            <span className="mt-1 block text-xs text-red-700">
+                                                {rulesForm.errors['teacher_override.max_teacher_jp_per_day']}
+                                            </span>
+                                        ) : null}
+                                    </label>
+                                    <label className="text-sm font-medium text-slate-700">
+                                        Maksimal hari mengajar untuk guru ini
+                                        <input
+                                            className={inputClass}
+                                            type="number"
+                                            min="1"
+                                            max="7"
+                                            value={rulesForm.data.teacher_override.max_teacher_teaching_days ?? ''}
+                                            onChange={(event) => updateTeacherOverride('max_teacher_teaching_days', event.target.value)}
+                                            disabled={!canEditRules}
+                                        />
+                                        {rulesForm.errors['teacher_override.max_teacher_teaching_days'] ? (
+                                            <span className="mt-1 block text-xs text-red-700">
+                                                {rulesForm.errors['teacher_override.max_teacher_teaching_days']}
+                                            </span>
+                                        ) : null}
+                                    </label>
+                                </div>
+                            </div>
+                        ) : entityType === 'teacher' ? (
+                            <p className="text-sm text-slate-500">
+                                Override per guru tersedia setelah kartu guru disinkronkan pada Master Penjadwalan.
+                            </p>
+                        ) : null}
 
                         {rulesForm.errors.term ? (
                             <p className="text-sm text-red-700">{rulesForm.errors.term}</p>

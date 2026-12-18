@@ -4,12 +4,16 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Guru;
 use App\Models\Kelas;
+use App\Models\MapelPesantren;
+use App\Models\MataPelajaran;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableConstraint;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
+use App\Models\TugasMengajar;
 use App\Models\User;
 use App\Services\Timetable\AscSchedulerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,6 +71,7 @@ class TimetableScheduleRunControllerTest extends TestCase
     {
         $assistant = User::factory()->create(['role' => 'asisten_kurikulum']);
         $term = $this->createTerm();
+        [$lesson] = $this->createLessonAndPeriod($term);
         $run = $this->createRun($term, 1, 'draft');
 
         $this->actingAs($assistant)
@@ -84,6 +89,12 @@ class TimetableScheduleRunControllerTest extends TestCase
         $this->deleteJson(route('admin.timetable.runs.destroy', $run))
             ->assertForbidden();
         $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [])
+            ->assertForbidden();
+        $this->patchJson(route('admin.timetable.runs.cards.lock', [
+            $run->id,
+            TimetableLesson::query()->first()->id,
+        ]), ['is_locked' => true])->assertForbidden();
+        $this->postJson(route('admin.timetable.runs.regenerate', $run))
             ->assertForbidden();
 
         $this->assertModelExists($run);
@@ -124,6 +135,12 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertUnprocessable();
         $this->postJson(route('admin.timetable.runs.clone', $draftRun))
             ->assertUnprocessable();
+        $this->postJson(route('admin.timetable.runs.regenerate', $draftRun))
+            ->assertUnprocessable();
+        $this->patchJson(route('admin.timetable.runs.cards.lock', [
+            $draftRun->id,
+            $lesson->id,
+        ]), ['is_locked' => true])->assertUnprocessable();
         $this->deleteJson(route('admin.timetable.runs.destroy', $draftRun))
             ->assertUnprocessable();
 
@@ -134,6 +151,121 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
         $this->assertModelExists($draftRun);
         $this->assertDatabaseCount('schedule_runs', 2);
+    }
+
+    public function test_admin_can_lock_a_card_and_regenerate_without_moving_it_or_colliding(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lockedLesson] = $this->createLessonAndPeriod($term);
+        $otherLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $lockedLesson->kelas_id,
+            'guru_id' => $lockedLesson->guru_id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $secondPeriod = $this->createAdditionalPeriod($term, 'senin', 2);
+        $fixedPeriod = $this->createAdditionalPeriod($term, 'senin', 3);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $lockedLesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $fixedPeriod->id,
+            ])
+            ->assertOk();
+
+        $this->patchJson(route('admin.timetable.runs.cards.lock', [
+            $run->id,
+            $lockedLesson->id,
+        ]), ['is_locked' => true])
+            ->assertOk()
+            ->assertJsonPath('message', 'Seluruh blok kartu berhasil dikunci.');
+
+        $regenerated = $this->postJson(route('admin.timetable.runs.regenerate', $run))
+            ->assertCreated()
+            ->assertJsonPath('run.status', 'draft')
+            ->assertJsonPath('run.version', 2);
+        $regeneratedRunId = (int) $regenerated->json('run.id');
+        $entries = ScheduleEntry::query()
+            ->where('schedule_run_id', $regeneratedRunId)
+            ->get();
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $regeneratedRunId,
+            'timetable_lesson_id' => $lockedLesson->id,
+            'timetable_period_id' => $fixedPeriod->id,
+            'is_locked' => true,
+        ]);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $regeneratedRunId,
+            'timetable_lesson_id' => $otherLesson->id,
+            'is_locked' => false,
+        ]);
+        $this->assertSame(2, $entries->count());
+        $this->assertSame(2, $entries->pluck('timetable_period_id')->unique()->count());
+        $this->assertNotSame(
+            $fixedPeriod->id,
+            $entries->firstWhere('timetable_lesson_id', $otherLesson->id)->timetable_period_id,
+        );
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lockedLesson->id,
+            'timetable_period_id' => $fixedPeriod->id,
+            'is_locked' => true,
+        ]);
+        $this->assertSame($secondPeriod->id, $run->fresh()->entries()
+            ->where('timetable_lesson_id', $otherLesson->id)
+            ->value('timetable_period_id'));
+    }
+
+    public function test_draft_review_reports_assignment_and_scheduled_class_loads(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson] = $this->createLessonAndPeriod($term);
+        $generalSubject = MataPelajaran::query()->create([
+            'kode_mapel' => 'MAT-LOAD',
+            'nama_mapel' => 'Matematika',
+            'kelompok_mapel' => 'umum',
+        ]);
+        $pesantrenSubject = MapelPesantren::query()->create([
+            'nama_mapel' => 'Fiqih',
+            'kode_mapel' => 'FIQ-LOAD',
+        ]);
+        TugasMengajar::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'guru_id' => $lesson->guru_id,
+            'kelas_id' => $lesson->kelas_id,
+            'mapel_id' => $generalSubject->id,
+            'jp_per_minggu' => 3,
+        ]);
+        PenugasanGuruPesantren::query()->create([
+            'user_id' => $lesson->guru()->value('user_id'),
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'kelas_id' => $lesson->kelas_id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'jp_per_minggu' => 2,
+        ]);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.show', $run))
+            ->assertOk()
+            ->assertJsonPath('class_load_summary.available_slots_per_week', 1)
+            ->assertJsonPath('class_load_summary.classes.0.class_id', $lesson->kelas_id)
+            ->assertJsonPath('class_load_summary.classes.0.assigned_jp', 5)
+            ->assertJsonPath('class_load_summary.classes.0.scheduled_jp', 1)
+            ->assertJsonPath('class_load_summary.classes.0.difference', 4)
+            ->assertJsonPath('class_load_summary.classes.0.status', 'kelebihan');
     }
 
     public function test_admin_can_place_an_unplaced_draft_block_after_conflict_and_constraint_checks(): void
@@ -280,6 +412,27 @@ class TimetableScheduleRunControllerTest extends TestCase
             'status' => $status,
             'published_at' => $status === 'published' ? now() : null,
             'locked_at' => $status === 'published' ? now() : null,
+        ]);
+    }
+
+    private function createAdditionalPeriod(
+        TahunAjaran $term,
+        string $day,
+        int $slotOrder,
+    ): TimetablePeriod {
+        $startMinutes = (7 * 60) + (($slotOrder - 1) * 40);
+
+        return TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => $day,
+            'slot_order' => $slotOrder,
+            'period_number' => $slotOrder,
+            'slot_type' => 'lesson',
+            'period_type' => 'lesson',
+            'start_time' => sprintf('%02d:%02d', intdiv($startMinutes, 60), $startMinutes % 60),
+            'end_time' => sprintf('%02d:%02d', intdiv($startMinutes + 40, 60), ($startMinutes + 40) % 60),
+            'is_active' => true,
         ]);
     }
 
