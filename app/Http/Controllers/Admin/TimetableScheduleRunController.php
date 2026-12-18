@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
+use App\Models\TimetableLesson;
+use App\Models\TimetablePeriod;
 use App\Services\Timetable\AscSchedulerService;
 use App\Support\TimetableTermGuard;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +44,9 @@ class TimetableScheduleRunController extends Controller
                 'academic_year_id' => $term->academic_year_id,
                 'nama_tahun' => $term->nama_tahun,
                 'semester' => $term->semester,
+                'is_locked' => $this->termGuard->isLocked($term),
             ],
+            'can_manage' => Gate::allows('generate', ScheduleRun::class),
             'runs' => $runs,
         ]);
     }
@@ -74,6 +78,10 @@ class TimetableScheduleRunController extends Controller
     {
         Gate::authorize('view', $scheduleRun);
 
+        $termScope = [
+            'academic_year_id' => (int) $scheduleRun->academic_year_id,
+            'semester' => (string) $scheduleRun->semester,
+        ];
         $scheduleRun->load([
             'entries.timetableLesson.kelas:id,nama_kelas',
             'entries.timetableLesson.guru:id,nama_lengkap',
@@ -82,6 +90,35 @@ class TimetableScheduleRunController extends Controller
             'entries.timetablePeriod:id,day_of_week,period_number,slot_order,start_time,end_time',
             'entries.roomGroup:id,name',
         ]);
+        $lessons = TimetableLesson::query()
+            ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->orderBy('kelas_id')
+            ->orderBy('guru_id')
+            ->orderBy('id')
+            ->get();
+        $periodOptions = TimetablePeriod::query()
+            ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
+            ->where('is_active', true)
+            ->where('slot_type', 'lesson')
+            ->where('period_type', 'lesson')
+            ->orderByRaw("CASE day_of_week WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
+            ->orderBy('slot_order')
+            ->get(['id', 'day_of_week', 'period_number', 'slot_order', 'start_time', 'end_time'])
+            ->map(fn (TimetablePeriod $period): array => [
+                'id' => $period->id,
+                'day_of_week' => $period->day_of_week,
+                'period_number' => $period->period_number ?? $period->slot_order,
+                'slot_order' => $period->slot_order,
+                'start_time' => substr((string) $period->start_time, 0, 5),
+                'end_time' => substr((string) $period->end_time, 0, 5),
+            ]);
 
         return response()->json([
             'run' => [
@@ -96,6 +133,8 @@ class TimetableScheduleRunController extends Controller
                     ->map(fn ($entry): array => [
                         'id' => $entry->id,
                         'timetable_lesson_id' => $entry->timetable_lesson_id,
+                        'timetable_period_id' => $entry->timetable_period_id,
+                        'segment_number' => $entry->segment_number,
                         'kelas' => $entry->timetableLesson?->kelas?->nama_kelas,
                         'guru' => $entry->timetableLesson?->guru?->nama_lengkap,
                         'mata_pelajaran' => $entry->timetableLesson?->mataPelajaran?->nama_mapel
@@ -112,6 +151,88 @@ class TimetableScheduleRunController extends Controller
                         'is_locked' => $entry->is_locked,
                     ]),
             ],
+            'cards' => $lessons->map(fn (TimetableLesson $lesson): array => [
+                'timetable_lesson_id' => $lesson->id,
+                'kelas' => $lesson->kelas?->nama_kelas,
+                'guru' => $lesson->guru?->nama_lengkap,
+                'mata_pelajaran' => $lesson->mataPelajaran?->nama_mapel
+                    ?? $lesson->mapelPesantren?->nama_mapel,
+                'jp_per_week' => $lesson->jp_per_week,
+                'required_room_group_id' => $lesson->required_room_group_id,
+                'required_room_group' => $lesson->requiredRoomGroup?->name,
+                'room_names' => $lesson->requiredRoomGroup?->is_active
+                    ? array_values($lesson->requiredRoomGroup->room_names ?? [])
+                    : [],
+                'joint_group_key' => $lesson->joint_group_key,
+                'joint_group_type' => $lesson->joint_group_type,
+            ]),
+            'period_options' => $periodOptions,
+        ]);
+    }
+
+    public function moveBlock(
+        Request $request,
+        ScheduleRun $scheduleRun,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
+        Gate::authorize('updateDraft', $scheduleRun);
+
+        $data = $request->validate([
+            'timetable_lesson_id' => [
+                'required',
+                'integer',
+                Rule::exists('timetable_lessons', 'id')->where(fn ($query) => $query
+                    ->where('academic_year_id', $scheduleRun->academic_year_id)
+                    ->where('semester', $scheduleRun->semester)),
+            ],
+            'segment_number' => ['required', 'integer', 'min:1', 'max:255'],
+            'timetable_period_id' => [
+                'required',
+                'integer',
+                Rule::exists('timetable_periods', 'id')->where(fn ($query) => $query
+                    ->where('academic_year_id', $scheduleRun->academic_year_id)
+                    ->where('semester', $scheduleRun->semester)),
+            ],
+            'room_name_snapshot' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $updatedRun = DB::transaction(function () use ($data, $scheduleRun, $scheduler): ScheduleRun {
+            $term = TahunAjaran::query()
+                ->where('academic_year_id', $scheduleRun->academic_year_id)
+                ->where('semester', $scheduleRun->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->termGuard->lockForMutation($term);
+            $run = ScheduleRun::query()
+                ->whereKey($scheduleRun->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::authorize('updateDraft', $run);
+            $lesson = TimetableLesson::query()
+                ->whereKey($data['timetable_lesson_id'])
+                ->where('academic_year_id', $term->academic_year_id)
+                ->where('semester', $term->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $period = TimetablePeriod::query()
+                ->whereKey($data['timetable_period_id'])
+                ->where('academic_year_id', $term->academic_year_id)
+                ->where('semester', $term->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            return $scheduler->moveDraftBlock(
+                $run,
+                $lesson,
+                (int) $data['segment_number'],
+                $period,
+                $data['room_name_snapshot'] ?? null,
+            );
+        });
+
+        return response()->json([
+            'run' => $this->runData($updatedRun),
+            'message' => 'Penempatan draft berhasil diperbarui.',
         ]);
     }
 

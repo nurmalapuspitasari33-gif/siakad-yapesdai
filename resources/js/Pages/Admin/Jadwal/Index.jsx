@@ -1,5 +1,6 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import AdminPagination from '@/Components/AdminPagination';
+import TimetableDraftRunsPanel from '@/Components/Admin/TimetableDraftRunsPanel';
 import {
     AdminDeleteModal,
     AdminResourceModal,
@@ -416,6 +417,11 @@ export default function JadwalIndex({
             navigation={AdminNavigationItems('jadwal')}
         >
             <Head title="Jadwal Pelajaran" />
+
+            <TimetableDraftRunsPanel
+                term={tahunAjaranAktif}
+                isTermFilterPending={isTermFilterPending}
+            />
 
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex flex-col gap-5 border-b border-slate-100 px-5 py-5 sm:px-7">

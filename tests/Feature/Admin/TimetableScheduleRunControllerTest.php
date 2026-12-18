@@ -7,9 +7,11 @@ use App\Models\Kelas;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
+use App\Models\TimetableConstraint;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\User;
+use App\Services\Timetable\AscSchedulerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -81,6 +83,8 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertForbidden();
         $this->deleteJson(route('admin.timetable.runs.destroy', $run))
             ->assertForbidden();
+        $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [])
+            ->assertForbidden();
 
         $this->assertModelExists($run);
         $this->assertDatabaseCount('schedule_runs', 1);
@@ -105,7 +109,18 @@ class TimetableScheduleRunControllerTest extends TestCase
         $draftRun = $this->createRun($term, 2, 'draft');
 
         $this->actingAs($waka)
-            ->postJson(route('admin.timetable.runs.generate'), $this->termPayload($term))
+            ->getJson(route('admin.timetable.runs.index', $this->termPayload($term)))
+            ->assertOk()
+            ->assertJsonCount(1, 'runs')
+            ->assertJsonPath('runs.0.id', $draftRun->id)
+            ->assertJsonPath('term.is_locked', true);
+        $this->patchJson(route('admin.timetable.runs.blocks.move', $draftRun), [
+            'timetable_lesson_id' => $lesson->id,
+            'segment_number' => 1,
+            'timetable_period_id' => $period->id,
+        ])->assertUnprocessable();
+
+        $this->postJson(route('admin.timetable.runs.generate'), $this->termPayload($term))
             ->assertUnprocessable();
         $this->postJson(route('admin.timetable.runs.clone', $draftRun))
             ->assertUnprocessable();
@@ -119,6 +134,90 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
         $this->assertModelExists($draftRun);
         $this->assertDatabaseCount('schedule_runs', 2);
+    }
+
+    public function test_admin_can_place_an_unplaced_draft_block_after_conflict_and_constraint_checks(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$firstLesson, $firstPeriod] = $this->createLessonAndPeriod($term);
+        TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $firstLesson->kelas_id,
+            'guru_id' => $firstLesson->guru_id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+        $unplacedLessonId = (int) $run->diagnostics['unplaced_cards'][0]['timetable_lesson_id'];
+        $secondPeriod = TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 2,
+            'period_number' => 2,
+            'slot_type' => 'lesson',
+            'period_type' => 'lesson',
+            'start_time' => '07:40:00',
+            'end_time' => '08:20:00',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.show', $run))
+            ->assertOk()
+            ->assertJsonPath('run.diagnostics.unplaced_cards.0.timetable_lesson_id', $unplacedLessonId)
+            ->assertJsonPath('run.diagnostics.unplaced_cards.0.reason', 'teacher_conflict')
+            ->assertJsonCount(2, 'period_options');
+
+        $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+            'timetable_lesson_id' => $unplacedLessonId,
+            'segment_number' => 1,
+            'timetable_period_id' => $firstPeriod->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('timetable_period_id');
+
+        $constraint = TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'class',
+            'entity_id' => $firstLesson->kelas_id,
+            'timetable_period_id' => $secondPeriod->id,
+            'constraint_type' => 'forbidden',
+        ]);
+
+        $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+            'timetable_lesson_id' => $unplacedLessonId,
+            'segment_number' => 1,
+            'timetable_period_id' => $secondPeriod->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('timetable_period_id');
+
+        $constraint->delete();
+
+        $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+            'timetable_lesson_id' => $unplacedLessonId,
+            'segment_number' => 1,
+            'timetable_period_id' => $secondPeriod->id,
+        ])->assertOk()
+            ->assertJsonPath('run.diagnostics.summary.placed_blocks', 2)
+            ->assertJsonPath('run.diagnostics.summary.unplaced_cards', 0);
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $unplacedLessonId,
+            'timetable_period_id' => $secondPeriod->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+        ]);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $firstLesson->id,
+            'timetable_period_id' => $firstPeriod->id,
+        ]);
     }
 
     private function createTerm(string $semester = 'ganjil'): TahunAjaran

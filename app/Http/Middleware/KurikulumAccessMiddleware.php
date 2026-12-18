@@ -57,6 +57,7 @@ class KurikulumAccessMiddleware
         'admin.timetable.runs.index',
         'admin.timetable.runs.generate',
         'admin.timetable.runs.show',
+        'admin.timetable.runs.blocks.move',
         'admin.timetable.runs.clone',
         'admin.timetable.runs.destroy',
     ];

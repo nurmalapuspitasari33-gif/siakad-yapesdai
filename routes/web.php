@@ -321,6 +321,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::get('timetable/runs/{scheduleRun}', [TimetableScheduleRunController::class, 'show'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.show');
+        Route::patch('timetable/runs/{scheduleRun}/blocks', [TimetableScheduleRunController::class, 'moveBlock'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.blocks.move');
         Route::post('timetable/runs/{scheduleRun}/clone', [TimetableScheduleRunController::class, 'cloneDraft'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.clone');

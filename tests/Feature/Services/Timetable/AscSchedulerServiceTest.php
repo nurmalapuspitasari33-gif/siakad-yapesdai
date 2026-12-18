@@ -170,7 +170,7 @@ class AscSchedulerServiceTest extends TestCase
             $run->diagnostics['unplaced_cards'][0]['timetable_lesson_id'],
             [$firstLesson->id, $secondLesson->id],
         );
-        $this->assertSame('resource_conflict', $run->diagnostics['unplaced_cards'][0]['reason']);
+        $this->assertSame('room_conflict', $run->diagnostics['unplaced_cards'][0]['reason']);
     }
 
     public function test_joint_class_with_different_room_requirements_is_unplaced(): void

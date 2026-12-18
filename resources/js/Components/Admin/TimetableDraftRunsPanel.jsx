@@ -1,0 +1,608 @@
+import { useCallback, useEffect, useState } from 'react';
+
+const dayLabels = {
+    senin: 'Senin',
+    selasa: 'Selasa',
+    rabu: 'Rabu',
+    kamis: 'Kamis',
+    jumat: 'Jumat',
+    sabtu: 'Sabtu',
+    minggu: 'Minggu',
+};
+
+const reasonLabels = {
+    invalid_split_pattern: 'Pola pembagian JP tidak valid.',
+    joint_group_split_mismatch: 'Pola blok kelompok joint tidak sama.',
+    joint_group_members_are_incompatible: 'Anggota kelompok joint tidak kompatibel.',
+    joint_group_room_requirements_are_incompatible: 'Kebutuhan ruang kelompok joint tidak kompatibel.',
+    required_room_group_unavailable: 'Kelompok ruang yang diwajibkan tidak aktif atau tidak tersedia.',
+    required_room_group_has_no_rooms: 'Kelompok ruang yang diwajibkan belum memiliki nama ruang.',
+    no_contiguous_lesson_slot: 'Tidak ada rentang slot pelajaran berurutan yang cukup.',
+    forbidden_or_unavailable_slot: 'Slot dilarang atau tidak termasuk waktu tersedia.',
+    no_room_candidate: 'Tidak ada ruang yang sesuai.',
+    search_limit_reached: 'Batas pencarian tercapai; kartu dapat dicoba ditempatkan manual.',
+    teacher_conflict: 'Bentrok dengan jadwal guru.',
+    class_conflict: 'Bentrok dengan jadwal kelas.',
+    room_conflict: 'Ruang sudah digunakan pada slot tersebut.',
+    multiple_resource_conflicts: 'Semua kandidat slot berbenturan dengan guru, kelas, atau ruang.',
+    resource_conflict: 'Bentrok dengan guru, kelas, atau ruang lain.',
+};
+
+async function requestJson(url, method = 'GET', body = null, signal) {
+    const headers = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+
+    if (method !== 'GET' && method !== 'HEAD') {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+        if (!csrfToken) {
+            throw new Error('Token keamanan tidak tersedia. Muat ulang halaman sebelum mencoba lagi.');
+        }
+
+        headers['X-CSRF-TOKEN'] = csrfToken;
+    }
+
+    if (body !== null) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    const response = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers,
+        body: body === null ? undefined : JSON.stringify(body),
+        signal,
+    });
+
+    if (response.status === 204) {
+        return {};
+    }
+
+    const payload = await response.json();
+
+    if (!response.ok) {
+        const validationMessage = Object.values(payload.errors ?? {})
+            .flat()
+            .find((message) => typeof message === 'string');
+
+        throw new Error(validationMessage ?? payload.message ?? 'Permintaan draft gagal diproses.');
+    }
+
+    return payload;
+}
+
+function termUrlParameters(term) {
+    return {
+        tahun_ajaran_id: term.id,
+        semester: term.semester,
+    };
+}
+
+function cardIdentity(card) {
+    return Number(card.timetable_lesson_id ?? card.id);
+}
+
+export default function TimetableDraftRunsPanel({ term, isTermFilterPending = false }) {
+    const [runList, setRunList] = useState(null);
+    const [review, setReview] = useState(null);
+    const [selectedRunId, setSelectedRunId] = useState(null);
+    const [placementTarget, setPlacementTarget] = useState(null);
+    const [placementData, setPlacementData] = useState({
+        timetable_period_id: '',
+        room_name_snapshot: '',
+    });
+    const [isLoadingRuns, setIsLoadingRuns] = useState(false);
+    const [isLoadingReview, setIsLoadingReview] = useState(false);
+    const [busyAction, setBusyAction] = useState('');
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+
+    const loadRuns = useCallback(async (signal) => {
+        if (!term?.id || !term?.semester) {
+            setRunList(null);
+            return;
+        }
+
+        setIsLoadingRuns(true);
+
+        try {
+            const payload = await requestJson(
+                route('admin.timetable.runs.index', termUrlParameters(term)),
+                'GET',
+                null,
+                signal,
+            );
+            setRunList(payload);
+        } catch (requestError) {
+            if (requestError.name !== 'AbortError') {
+                setError(requestError.message);
+            }
+        } finally {
+            setIsLoadingRuns(false);
+        }
+    }, [term?.id, term?.semester]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setRunList(null);
+        setReview(null);
+        setSelectedRunId(null);
+        setPlacementTarget(null);
+        setError('');
+        setNotice('');
+        loadRuns(controller.signal);
+
+        return () => controller.abort();
+    }, [loadRuns]);
+
+    const openReview = async (runId) => {
+        setSelectedRunId(runId);
+        setReview(null);
+        setPlacementTarget(null);
+        setIsLoadingReview(true);
+        setError('');
+
+        try {
+            const payload = await requestJson(route('admin.timetable.runs.show', runId));
+            setReview(payload);
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setIsLoadingReview(false);
+        }
+    };
+
+    const runMutation = async (action, url, method, body = null) => {
+        setBusyAction(action);
+        setError('');
+        setNotice('');
+
+        try {
+            const payload = await requestJson(url, method, body);
+            setNotice(payload.message ?? 'Draft berhasil diperbarui.');
+            await loadRuns();
+
+            if (payload.run?.id) {
+                await openReview(payload.run.id);
+            } else if (method === 'DELETE') {
+                setSelectedRunId(null);
+                setReview(null);
+                setPlacementTarget(null);
+            }
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setBusyAction('');
+        }
+    };
+
+    const generateDraft = () => {
+        if (!term) {
+            return;
+        }
+
+        runMutation(
+            'generate',
+            route('admin.timetable.runs.generate'),
+            'POST',
+            termUrlParameters(term),
+        );
+    };
+
+    const cloneDraft = (runId) => {
+        runMutation(
+            `clone-${runId}`,
+            route('admin.timetable.runs.clone', runId),
+            'POST',
+        );
+    };
+
+    const deleteDraft = (runId) => {
+        if (!window.confirm('Hapus draft ini beserta seluruh penempatannya?')) {
+            return;
+        }
+
+        runMutation(
+            `delete-${runId}`,
+            route('admin.timetable.runs.destroy', runId),
+            'DELETE',
+        );
+    };
+
+    const openPlacement = (card, segmentNumber, entry = null) => {
+        if (!card || !review) {
+            return;
+        }
+
+        setPlacementTarget({ card, segmentNumber, entry });
+        setPlacementData({
+            timetable_period_id: String(entry?.timetable_period_id ?? review.period_options?.[0]?.id ?? ''),
+            room_name_snapshot: entry?.room_name ?? card.room_names?.[0] ?? '',
+        });
+        setError('');
+    };
+
+    const submitPlacement = async (event) => {
+        event.preventDefault();
+
+        if (!review || !placementTarget) {
+            return;
+        }
+
+        const runId = review.run.id;
+        setBusyAction('move-block');
+        setError('');
+        setNotice('');
+
+        try {
+            const payload = await requestJson(
+                route('admin.timetable.runs.blocks.move', runId),
+                'PATCH',
+                {
+                    timetable_lesson_id: cardIdentity(placementTarget.card),
+                    segment_number: placementTarget.segmentNumber,
+                    timetable_period_id: Number(placementData.timetable_period_id),
+                    room_name_snapshot: placementData.room_name_snapshot || null,
+                },
+            );
+            setNotice(payload.message ?? 'Penempatan draft berhasil diperbarui.');
+            setPlacementTarget(null);
+            await loadRuns();
+            await openReview(runId);
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setBusyAction('');
+        }
+    };
+
+    const isLocked = Boolean(runList?.term?.is_locked);
+    const canMutate = Boolean(runList?.can_manage) && !isLocked && !isTermFilterPending;
+    const reviewedRun = review?.run;
+    const summary = reviewedRun?.diagnostics?.summary ?? {};
+    const unplacedCards = reviewedRun?.diagnostics?.unplaced_cards ?? [];
+    const cardsById = new Map((review?.cards ?? []).map((card) => [cardIdentity(card), card]));
+    const periodLabel = (period) => (
+        `${dayLabels[period.day_of_week] ?? period.day_of_week}, jam ${period.period_number} · ${period.start_time}–${period.end_time}`
+    );
+
+    return (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <div>
+                    <h2 className="font-bold text-slate-900">Draft Runs · aSc Timetables</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                        Kandidat jadwal terisolasi per tahun ajaran dan semester; jadwal Terbit tidak diubah.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={generateDraft}
+                    disabled={!canMutate || isLoadingRuns || busyAction !== ''}
+                    className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {busyAction === 'generate' ? 'Membuat draft...' : 'Generate Draft Baru'}
+                </button>
+            </div>
+
+            {isLocked && (
+                <p className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-7" role="status">
+                    Semester sudah Terbit atau terkunci. Generate, clone, hapus, dan penyesuaian draft dinonaktifkan.
+                </p>
+            )}
+            {isTermFilterPending && (
+                <p className="border-b border-slate-100 bg-slate-50 px-5 py-3 text-sm text-slate-600 sm:px-7" role="status">
+                    Terapkan pilihan tahun ajaran dan semester terlebih dahulu.
+                </p>
+            )}
+            {error && (
+                <p className="border-b border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700 sm:px-7" role="alert">
+                    {error}
+                </p>
+            )}
+            {notice && (
+                <p className="border-b border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800 sm:px-7" role="status">
+                    {notice}
+                </p>
+            )}
+
+            <div className="space-y-4 p-5 sm:p-7">
+                {!term ? (
+                    <p className="text-sm text-slate-600">Pilih tahun ajaran dan semester untuk melihat draft.</p>
+                ) : isLoadingRuns && !runList ? (
+                    <p className="animate-pulse text-sm text-slate-500">Memuat daftar draft...</p>
+                ) : runList?.runs?.length ? (
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                        {runList.runs.map((run) => {
+                            const runSummary = run.diagnostics?.summary ?? {};
+                            const isSelected = selectedRunId === run.id;
+
+                            return (
+                                <article
+                                    key={run.id}
+                                    className={`rounded-xl border p-4 ${isSelected ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-200 bg-white'}`}
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <h3 className="font-semibold text-slate-900">
+                                                Draft v{run.version}
+                                            </h3>
+                                            <p className="mt-1 text-xs text-slate-500">
+                                                {run.created_at ? new Date(run.created_at).toLocaleString('id-ID') : 'Waktu tidak tersedia'}
+                                            </p>
+                                        </div>
+                                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                                            Draft
+                                        </span>
+                                    </div>
+                                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Skor</dt>
+                                            <dd className="font-semibold text-slate-800">
+                                                {run.score === null ? '—' : Number(run.score).toLocaleString('id-ID')}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Blok terpasang</dt>
+                                            <dd className="font-semibold text-slate-800">
+                                                {runSummary.placed_blocks ?? run.entries_count}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Kartu gagal</dt>
+                                            <dd className="font-semibold text-slate-800">
+                                                {runSummary.unplaced_cards ?? run.diagnostics?.unplaced_cards?.length ?? 0}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Arah skor</dt>
+                                            <dd className="font-semibold text-slate-800">Lebih rendah lebih baik</dd>
+                                        </div>
+                                    </dl>
+                                    {Object.keys(runSummary.penalties ?? {}).length > 0 && (
+                                        <details className="mt-3 text-xs text-slate-600">
+                                            <summary className="cursor-pointer font-semibold">Rincian penalti</summary>
+                                            <div className="mt-2 flex flex-wrap gap-2">
+                                                {Object.entries(runSummary.penalties).map(([name, value]) => (
+                                                    <span key={name} className="rounded-lg bg-slate-100 px-2 py-1">
+                                                        {name.replaceAll('_', ' ')}: {value}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </details>
+                                    )}
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => openReview(run.id)}
+                                            disabled={busyAction !== ''}
+                                            className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                        >
+                                            Buka / Review Draft
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => cloneDraft(run.id)}
+                                            disabled={!canMutate || busyAction !== ''}
+                                            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === `clone-${run.id}` ? 'Meng-clone...' : 'Clone Draft'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => deleteDraft(run.id)}
+                                            disabled={!canMutate || busyAction !== ''}
+                                            className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === `delete-${run.id}` ? 'Menghapus...' : 'Hapus Draft'}
+                                        </button>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+                        Belum ada draft untuk {runList?.term?.nama_tahun ?? term?.nama_tahun} Semester {term?.semester}.
+                    </p>
+                )}
+            </div>
+
+            {selectedRunId !== null && (
+                <div className="border-t border-slate-200 bg-slate-50/70 p-5 sm:p-7">
+                    {isLoadingReview ? (
+                        <p className="animate-pulse text-sm text-slate-500">Memuat detail draft...</p>
+                    ) : reviewedRun ? (
+                        <div className="space-y-6">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="text-lg font-bold text-slate-900">
+                                        Review Draft v{reviewedRun.version}
+                                    </h3>
+                                    <p className="mt-1 text-sm text-slate-600">
+                                        Skor penalti {Number(reviewedRun.score ?? 0).toLocaleString('id-ID')} · {summary.placed_blocks ?? reviewedRun.entries.length} blok terpasang · {unplacedCards.length} kartu belum lengkap
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedRunId(null);
+                                        setReview(null);
+                                        setPlacementTarget(null);
+                                    }}
+                                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white"
+                                >
+                                    Tutup Review
+                                </button>
+                            </div>
+
+                            <section className="space-y-3">
+                                <h4 className="font-semibold text-slate-900">Unplaced Cards Report</h4>
+                                {unplacedCards.length ? (
+                                    <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                                        {unplacedCards.map((report) => {
+                                            const lessonId = Number(report.timetable_lesson_id ?? report.id);
+                                            const card = cardsById.get(lessonId);
+
+                                            return (
+                                                <article key={lessonId} className="rounded-xl border border-rose-200 bg-white p-4">
+                                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                                        <div>
+                                                            <h5 className="font-semibold text-slate-900">
+                                                                {report.class_name} · {report.subject_name}
+                                                            </h5>
+                                                            <p className="text-xs text-slate-500">{report.teacher_name}</p>
+                                                        </div>
+                                                        <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-800">
+                                                            Belum lengkap
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-3 text-sm text-rose-800">
+                                                        {reasonLabels[report.reason] ?? 'Kartu belum dapat ditempatkan.'}
+                                                    </p>
+                                                    <div className="mt-3 flex flex-col gap-2">
+                                                        {(report.blocks ?? []).map((block) => (
+                                                            <div key={block.block_number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2">
+                                                                <span className="text-xs text-slate-700">
+                                                                    Blok {block.block_number} · {block.duration_jp} JP — {reasonLabels[block.reason] ?? reasonLabels[report.reason]}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openPlacement(card, block.block_number)}
+                                                                    disabled={!canMutate || busyAction !== '' || !card}
+                                                                    className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                >
+                                                                    Tempatkan
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                        {!report.blocks?.length && (
+                                                            <p className="text-xs text-slate-500">
+                                                                Perbaiki konfigurasi kartu pada Master Penjadwalan sebelum menempatkannya.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </article>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                                        Semua kartu pada draft ini sudah terpasang.
+                                    </p>
+                                )}
+                            </section>
+
+                            <section className="space-y-3">
+                                <h4 className="font-semibold text-slate-900">Kartu Terpasang</h4>
+                                {reviewedRun.entries.length ? (
+                                    <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                                        {reviewedRun.entries.map((entry) => (
+                                            <article key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                                                <div>
+                                                    <p className="font-semibold text-slate-900">
+                                                        {entry.kelas} · {entry.mata_pelajaran}
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-slate-600">
+                                                        {entry.guru} · Blok {entry.segment_number} ({entry.duration_jp} JP)
+                                                    </p>
+                                                    <p className="text-xs text-slate-500">
+                                                        {dayLabels[entry.hari] ?? entry.hari}, jam {entry.period_number} · {entry.jam_mulai?.slice(0, 5)}–{entry.jam_selesai?.slice(0, 5)}
+                                                        {entry.room_name ? ` · ${entry.room_name}` : ''}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openPlacement(cardsById.get(Number(entry.timetable_lesson_id)), entry.segment_number, entry)}
+                                                    disabled={!canMutate || busyAction !== ''}
+                                                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                    Pindahkan
+                                                </button>
+                                            </article>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-sm text-slate-500">Belum ada blok yang terpasang.</p>
+                                )}
+                            </section>
+
+                            {placementTarget && (
+                                <form onSubmit={submitPlacement} className="space-y-4 rounded-xl border border-indigo-200 bg-white p-4 sm:p-5">
+                                    <div>
+                                        <h4 className="font-semibold text-slate-900">
+                                            {placementTarget.entry ? 'Pindahkan' : 'Tempatkan'} Blok {placementTarget.segmentNumber}
+                                        </h4>
+                                        <p className="mt-1 text-sm text-slate-600">
+                                            {placementTarget.card.kelas} · {placementTarget.card.mata_pelajaran} · {placementTarget.card.guru}
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                                            Slot mulai
+                                            <select
+                                                required
+                                                value={placementData.timetable_period_id}
+                                                onChange={(event) => setPlacementData((current) => ({
+                                                    ...current,
+                                                    timetable_period_id: event.target.value,
+                                                }))}
+                                                className="rounded-xl border-slate-300 text-sm"
+                                            >
+                                                <option value="">Pilih slot</option>
+                                                {review.period_options.map((period) => (
+                                                    <option key={period.id} value={period.id}>{periodLabel(period)}</option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                                            Ruang
+                                            <select
+                                                value={placementData.room_name_snapshot}
+                                                onChange={(event) => setPlacementData((current) => ({
+                                                    ...current,
+                                                    room_name_snapshot: event.target.value,
+                                                }))}
+                                                disabled={!placementTarget.card.required_room_group_id}
+                                                className="rounded-xl border-slate-300 text-sm disabled:bg-slate-100"
+                                            >
+                                                {!placementTarget.card.required_room_group_id ? (
+                                                    <option value="">Tidak perlu ruang khusus</option>
+                                                ) : placementTarget.card.room_names.map((roomName) => (
+                                                    <option key={roomName} value={roomName}>{roomName}</option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </div>
+                                    {placementTarget.card.required_room_group_id && !placementTarget.card.room_names.length && (
+                                        <p className="text-sm text-rose-700" role="alert">
+                                            Grup ruang tidak memiliki ruang aktif. Perbaiki melalui Master Penjadwalan.
+                                        </p>
+                                    )}
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            type="submit"
+                                            disabled={!canMutate || busyAction !== '' || !placementData.timetable_period_id}
+                                            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === 'move-block' ? 'Menyimpan...' : 'Simpan Penempatan'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPlacementTarget(null)}
+                                            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                        >
+                                            Batal
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
+                        </div>
+                    ) : null}
+                </div>
+            )}
+        </section>
+    );
+}
