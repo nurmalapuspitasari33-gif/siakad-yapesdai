@@ -90,6 +90,10 @@ class TugasMengajarSpreadsheet
             ->groupBy(fn (MataPelajaran $mapel): string => MataPelajaranMatcher::normalize(
                 (string) $mapel->nama_mapel,
             ));
+        $pesantrenMapels = MapelPesantren::query()->get(['id', 'nama_mapel', 'kode_mapel', 'is_active']);
+        $pesantrenMataPelajarans = MataPelajaran::query()
+            ->where('kelompok_mapel', 'kepesantrenan')
+            ->get(['id', 'nama_mapel', 'kode_mapel']);
         $imported = 0;
         $skipped = [];
 
@@ -171,14 +175,28 @@ class TugasMengajarSpreadsheet
             /** @var Guru $guru */
             $pesantrenSubject = MataPelajaranMatcher::pesantrenSubject($subjectName);
 
-            if ($pesantrenSubject !== null) {
+            if (
+                $pesantrenSubject !== null
+                || $pesantrenMapels->contains(
+                    fn (MapelPesantren $mapel): bool => MataPelajaranMatcher::matches(
+                        (string) $mapel->nama_mapel,
+                        $subjectName,
+                    ),
+                )
+                || $pesantrenMataPelajarans->contains(
+                    fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::matches(
+                        (string) $mapel->nama_mapel,
+                        $subjectName,
+                    ),
+                )
+            ) {
                 $skipReason = DB::transaction(fn (): ?string => self::savePesantrenAssignment(
                     $tahunAjaran,
                     $kelas,
                     $guru,
                     $teacherCode,
                     $subjectName,
-                    $pesantrenSubject,
+                    $pesantrenSubject ?? $subjectName,
                     $targetJp,
                 ));
 
@@ -294,7 +312,10 @@ class TugasMengajarSpreadsheet
             ->filter(fn (MapelPesantren $mapel): bool => MataPelajaranMatcher::pesantrenSubject(
                 (string) $mapel->nama_mapel,
                 (string) $mapel->kode_mapel,
-            ) === $canonicalSubjectName);
+            ) === $canonicalSubjectName || MataPelajaranMatcher::matches(
+                (string) $mapel->nama_mapel,
+                $subjectName,
+            ));
 
         if ($matchingSubjects->count() > 1) {
             return "Nama mata pelajaran {$subjectName} cocok dengan beberapa mapel kepesantrenan.";

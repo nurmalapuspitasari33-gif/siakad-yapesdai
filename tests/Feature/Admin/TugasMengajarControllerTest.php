@@ -16,10 +16,10 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class TugasMengajarControllerTest extends TestCase
@@ -46,9 +46,7 @@ class TugasMengajarControllerTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/TugasMengajar/Index')
-                ->has('pesantrenMapels', 1)
-                ->has('pesantrenTeacherOptions', 1)
-                ->has('pesantrenAssignments', 0));
+                ->has('tugasMengajars.data', 0));
 
         $this->actingAs($admin)
             ->post(route('admin.kepesantrenan.penugasan.store'), [
@@ -76,6 +74,75 @@ class TugasMengajarControllerTest extends TestCase
             'id' => $assignment->id,
             'jp_per_minggu' => 4,
         ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('tugasMengajars.data', 1)
+                ->where('tugasMengajars.total', 1)
+                ->where('tugasMengajars.data.0.type', 'kepesantrenan')
+                ->where('tugasMengajars.data.0.mata_pelajaran.nama_mapel', 'BTQ'));
+    }
+
+    public function test_general_and_pesantren_assignments_share_one_paginated_list(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createAssignmentData();
+        TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        for ($index = 1; $index <= 14; $index++) {
+            $additionalMapel = MataPelajaran::create([
+                'kode_mapel' => 'TEST-'.$index,
+                'nama_mapel' => 'A Mapel '.$index,
+            ]);
+            TugasMengajar::create([
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $additionalMapel->id,
+                'jp_per_minggu' => 1,
+            ]);
+        }
+        $pesantrenMapel = MapelPesantren::create([
+            'nama_mapel' => 'Nahwu',
+            'kode_mapel' => 'NAHWU',
+            'is_active' => true,
+        ]);
+        MapelPesantrenTingkat::create([
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'tingkat' => 'X',
+        ]);
+        PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'kelas_id' => $kelas->id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 3,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('tugasMengajars.data', 15)
+                ->where('tugasMengajars.total', 16)
+                ->where('tugasMengajars.data.0.type', 'umum'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.tugas-mengajar.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('tugasMengajars.data', 1)
+                ->where('tugasMengajars.total', 16)
+                ->where('tugasMengajars.data.0.type', 'kepesantrenan')
+                ->where('tugasMengajars.data.0.status', 'published'));
     }
 
     public function test_admin_can_create_update_and_delete_a_teaching_assignment(): void
@@ -198,6 +265,23 @@ class TugasMengajarControllerTest extends TestCase
             'mapel_id' => $mapelTambahan->id,
             'jp_per_minggu' => 3,
         ]);
+        $pesantrenMapel = MapelPesantren::create([
+            'nama_mapel' => 'Akhlak',
+            'kode_mapel' => 'AKHLAK',
+            'is_active' => true,
+        ]);
+        MapelPesantrenTingkat::create([
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'tingkat' => 'X',
+        ]);
+        PenugasanGuruPesantren::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'semester' => 'ganjil',
+            'user_id' => $guru->user_id,
+            'kelas_id' => $kelasGanjil->id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'jp_per_minggu' => 2,
+        ]);
 
         $tahunAjaranGenap = TahunAjaran::create([
             'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
@@ -247,6 +331,14 @@ class TugasMengajarControllerTest extends TestCase
             'kelas_id' => $kelasGanjil->id,
             'mapel_id' => $mapelTambahan->id,
             'jp_per_minggu' => 3,
+        ]);
+        $this->assertDatabaseHas('penugasan_guru_pesantrens', [
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'user_id' => $guru->user_id,
+            'kelas_id' => $kelasGenap->id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'jp_per_minggu' => 2,
         ]);
     }
 
@@ -342,7 +434,7 @@ class TugasMengajarControllerTest extends TestCase
         ]);
     }
 
-    public function test_general_teaching_assignments_hide_pesantren_and_bk_subjects(): void
+    public function test_general_teaching_assignments_show_pesantren_legacy_rows_but_hide_bk(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         [$tahunAjaran, $kelas, $guru, $generalSubject] = $this->createAssignmentData();
@@ -369,14 +461,39 @@ class TugasMengajarControllerTest extends TestCase
             ->get(route('admin.tugas-mengajar.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('tugasMengajars.data', 1)
-                ->where('tugasMengajars.data.0.mata_pelajaran.nama_mapel', 'Matematika')
+                ->has('tugasMengajars.data', 2)
+                ->where('tugasMengajars.data.0.mata_pelajaran.nama_mapel', 'BTQ')
+                ->where('tugasMengajars.data.1.mata_pelajaran.nama_mapel', 'Matematika')
                 ->has('mapelOptions', 1));
+
+        $legacyPesantrenAssignment = TugasMengajar::query()
+            ->where('mapel_id', $pesantrenSubject->id)
+            ->firstOrFail();
+
+        $this->actingAs($admin)
+            ->put(route('admin.tugas-mengajar.update', $legacyPesantrenAssignment), [
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $pesantrenSubject->id,
+                'jp_per_minggu' => 3,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $this->assertDatabaseHas('tugas_mengajars', [
+            'id' => $legacyPesantrenAssignment->id,
+            'jp_per_minggu' => 3,
+        ]);
+
+        $otherClass = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X IPA 2',
+            'tingkat' => 10,
+        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.tugas-mengajar.store'), [
                 'guru_id' => $guru->id,
-                'kelas_id' => $kelas->id,
+                'kelas_id' => $otherClass->id,
                 'mapel_id' => $pesantrenSubject->id,
                 'jp_per_minggu' => 2,
             ])
@@ -573,6 +690,11 @@ class TugasMengajarControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         [$tahunAjaran, $kelas, $guru] = $this->createAssignmentData();
+        $akhlak = MataPelajaran::create([
+            'nama_mapel' => 'Akhlak',
+            'kode_mapel' => 'AKHLAK',
+            'kelompok_mapel' => 'kepesantrenan',
+        ]);
         $file = $this->xlsxUpload([
             'Kelas',
             'Kode Guru',
@@ -580,22 +702,33 @@ class TugasMengajarControllerTest extends TestCase
             'Username Website',
             'Mata Pelajaran',
             'Target JP / Minggu',
-        ], [[
-            $kelas->nama_kelas,
-            'G-10',
-            $guru->nama_lengkap,
-            $guru->user->username,
-            "Baca Tulis Al-Qur'an",
-            '2',
-        ]]);
+        ], [
+            [
+                $kelas->nama_kelas,
+                'G-10',
+                $guru->nama_lengkap,
+                $guru->user->username,
+                "Baca Tulis Al-Qur'an",
+                '2',
+            ],
+            [
+                $kelas->nama_kelas,
+                'G-10',
+                $guru->nama_lengkap,
+                $guru->user->username,
+                'Akhlak',
+                '1',
+            ],
+        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.tugas-mengajar.import'), ['file' => $file])
             ->assertRedirectToRoute('admin.tugas-mengajar.index')
-            ->assertSessionHas('importSummary', ['imported' => 1, 'skipped' => []]);
+            ->assertSessionHas('importSummary', ['imported' => 2, 'skipped' => []]);
 
         $subject = MapelPesantren::query()->where('nama_mapel', 'BTQ')->firstOrFail();
-        $this->assertDatabaseCount('mata_pelajarans', 1);
+        $akhlakSubject = MapelPesantren::query()->where('nama_mapel', 'Akhlak')->firstOrFail();
+        $this->assertDatabaseCount('mata_pelajarans', 2);
         $this->assertDatabaseCount('tugas_mengajars', 0);
         $this->assertDatabaseHas('penugasan_guru_pesantrens', [
             'mapel_pesantren_id' => $subject->id,
@@ -604,6 +737,14 @@ class TugasMengajarControllerTest extends TestCase
             'semester' => $tahunAjaran->semester,
             'user_id' => $guru->user_id,
             'jp_per_minggu' => 2,
+        ]);
+        $this->assertDatabaseHas('penugasan_guru_pesantrens', [
+            'mapel_pesantren_id' => $akhlakSubject->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'user_id' => $guru->user_id,
+            'jp_per_minggu' => 1,
         ]);
         $this->assertDatabaseHas('gurus', ['id' => $guru->id, 'kode_guru' => 'G-10']);
     }

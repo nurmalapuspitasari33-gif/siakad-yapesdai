@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
-use App\Models\MapelPesantrenTingkat;
 use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
@@ -43,6 +42,13 @@ class TugasMengajarController extends Controller
             ))
             ->pluck('id')
             ->all();
+        $counselingMapelIds = $allMapelOptions
+            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isCounselingSubject(
+                (string) $mapel->nama_mapel,
+                (string) $mapel->kode_mapel,
+            ))
+            ->pluck('id')
+            ->all();
         $generalMapelOptions = $allMapelOptions
             ->reject(fn (MataPelajaran $mapel): bool => in_array($mapel->id, $excludedMapelIds, true))
             ->values();
@@ -50,75 +56,100 @@ class TugasMengajarController extends Controller
             ->with('tingkat:id,mapel_pesantren_id,tingkat')
             ->orderBy('nama_mapel')
             ->get();
-        $pesantrenLevels = collect([10 => 'X', 11 => 'XI', 12 => 'XII']);
-        $pesantrenLevelSubjects = $pesantrenLevels->mapWithKeys(fn (string $level): array => [
-            $level => $pesantrenMapels->filter(
-                fn (MapelPesantren $mapel): bool => $mapel->is_active
-                    && $mapel->tingkat->contains('tingkat', $level),
-            )->pluck('id')->values(),
-        ]);
-        $pesantrenAssignments = $tahunAjaranAktif
-            ? PenugasanGuruPesantren::query()
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                ->where('semester', $tahunAjaranAktif->semester)
-                ->with([
-                    'kelas:id,nama_kelas,tingkat',
-                    'mapelPesantren:id,nama_mapel,kode_mapel',
-                    'user:id,name',
-                    'user.guru:id,user_id,nama_lengkap',
-                ])
-                ->withSum('jadwals', 'jumlah_jp')
-                ->orderBy('kelas_id')
-                ->orderBy('mapel_pesantren_id')
-                ->get()
-                ->map(fn (PenugasanGuruPesantren $assignment): array => [
-                    'id' => $assignment->id,
-                    'guru' => [
-                        'id' => $assignment->user_id,
-                        'nama_lengkap' => $assignment->user?->guru?->nama_lengkap ?? $assignment->user?->name,
-                    ],
-                    'kelas' => [
-                        'id' => $assignment->kelas_id,
-                        'nama_kelas' => $assignment->kelas?->nama_kelas,
-                        'tingkat' => $pesantrenLevels[$assignment->kelas?->tingkat] ?? null,
-                    ],
-                    'mata_pelajaran' => [
-                        'id' => $assignment->mapel_pesantren_id,
-                        'nama_mapel' => $assignment->mapelPesantren?->nama_mapel,
-                        'kode_mapel' => $assignment->mapelPesantren?->kode_mapel,
-                    ],
-                    'jp_per_minggu' => (int) ($assignment->jp_per_minggu ?? 0),
-                    'jp_terjadwal' => (int) ($assignment->jadwals_sum_jumlah_jp ?? 0),
-                ])
-                ->values()
-            : collect();
+        $scheduledGeneralJp = DB::table('jadwals')
+            ->select('tugas_mengajar_id')
+            ->selectRaw('SUM(jumlah_jp) as jp_terjadwal')
+            ->whereNotNull('tugas_mengajar_id')
+            ->groupBy('tugas_mengajar_id');
+        $scheduledPesantrenJp = DB::table('jadwals')
+            ->select('penugasan_guru_pesantren_id')
+            ->selectRaw('SUM(jumlah_jp) as jp_terjadwal')
+            ->whereNotNull('penugasan_guru_pesantren_id')
+            ->groupBy('penugasan_guru_pesantren_id');
 
-        $tugasMengajars = TugasMengajar::query()
+        $generalAssignments = DB::table('tugas_mengajars')
+            ->join('gurus', 'gurus.id', '=', 'tugas_mengajars.guru_id')
+            ->join('kelas', 'kelas.id', '=', 'tugas_mengajars.kelas_id')
+            ->join('mata_pelajarans', 'mata_pelajarans.id', '=', 'tugas_mengajars.mapel_id')
+            ->leftJoinSub($scheduledGeneralJp, 'scheduled', fn ($join) => $join
+                ->on('scheduled.tugas_mengajar_id', '=', 'tugas_mengajars.id'))
             ->when($tahunAjaranAktif, fn ($query) => $query
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                ->where('semester', $tahunAjaranAktif->semester))
+                ->where('tugas_mengajars.tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('tugas_mengajars.semester', $tahunAjaranAktif->semester))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
-            ->whereNotIn('mapel_id', $excludedMapelIds)
-            ->with([
-                'guru:id,nama_lengkap',
-                'kelas:id,nama_kelas',
-                'mataPelajaran:id,kode_mapel,nama_mapel',
+            ->whereNotIn('tugas_mengajars.mapel_id', $counselingMapelIds)
+            ->select([
+                'tugas_mengajars.id',
+                'gurus.id as guru_id',
+                'gurus.nama_lengkap as guru_nama',
+                'kelas.id as kelas_id',
+                'kelas.nama_kelas as kelas_nama',
+                'mata_pelajarans.id as mata_pelajaran_id',
+                'mata_pelajarans.nama_mapel as mata_pelajaran_nama',
+                'mata_pelajarans.kode_mapel as mata_pelajaran_kode',
+                'mata_pelajarans.kelompok_mapel',
+                'tugas_mengajars.jp_per_minggu',
+                'scheduled.jp_terjadwal',
+                'tugas_mengajars.status',
             ])
-            ->withSum('jadwals', 'jumlah_jp')
-            ->orderBy('kelas_id')
-            ->orderBy('mapel_id')
-            ->orderBy('guru_id')
+            ->selectRaw("'umum' as assignment_type");
+
+        $pesantrenAssignments = DB::table('penugasan_guru_pesantrens')
+            ->join('users', 'users.id', '=', 'penugasan_guru_pesantrens.user_id')
+            ->leftJoin('gurus', 'gurus.user_id', '=', 'users.id')
+            ->join('kelas', 'kelas.id', '=', 'penugasan_guru_pesantrens.kelas_id')
+            ->join('mapel_pesantrens', 'mapel_pesantrens.id', '=', 'penugasan_guru_pesantrens.mapel_pesantren_id')
+            ->leftJoinSub($scheduledPesantrenJp, 'scheduled', fn ($join) => $join
+                ->on('scheduled.penugasan_guru_pesantren_id', '=', 'penugasan_guru_pesantrens.id'))
+            ->when($tahunAjaranAktif, fn ($query) => $query
+                ->where('penugasan_guru_pesantrens.tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('penugasan_guru_pesantrens.semester', $tahunAjaranAktif->semester))
+            ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
+            ->select([
+                'penugasan_guru_pesantrens.id',
+                'users.id as guru_id',
+                DB::raw('COALESCE(gurus.nama_lengkap, users.name) as guru_nama'),
+                'kelas.id as kelas_id',
+                'kelas.nama_kelas as kelas_nama',
+                'mapel_pesantrens.id as mata_pelajaran_id',
+                'mapel_pesantrens.nama_mapel as mata_pelajaran_nama',
+                'mapel_pesantrens.kode_mapel as mata_pelajaran_kode',
+                DB::raw("'kepesantrenan' as kelompok_mapel"),
+                'penugasan_guru_pesantrens.jp_per_minggu',
+                'scheduled.jp_terjadwal',
+                DB::raw("'published' as status"),
+                DB::raw("'kepesantrenan' as assignment_type"),
+            ]);
+
+        $tugasMengajars = DB::query()
+            ->fromSub($generalAssignments->unionAll($pesantrenAssignments), 'assignments')
+            ->orderBy('kelas_nama')
+            ->orderBy('mata_pelajaran_nama')
+            ->orderBy('guru_nama')
+            ->orderBy('assignment_type')
             ->paginate(15)
             ->withQueryString()
-            ->through(fn (TugasMengajar $tugasMengajar): array => [
-                'id' => $tugasMengajar->id,
-                'guru' => $tugasMengajar->guru,
-                'kelas' => $tugasMengajar->kelas,
-                'mata_pelajaran' => $tugasMengajar->mataPelajaran,
-                'jp_per_minggu' => $tugasMengajar->jp_per_minggu,
-                'jp_terjadwal' => (int) ($tugasMengajar->jadwals_sum_jumlah_jp ?? 0),
-                'semester' => $tugasMengajar->semester,
-                'status' => $tugasMengajar->status,
+            ->through(fn (object $assignment): array => [
+                'id' => (int) $assignment->id,
+                'type' => $assignment->assignment_type,
+                'guru' => [
+                    'id' => (int) $assignment->guru_id,
+                    'nama_lengkap' => $assignment->guru_nama,
+                ],
+                'kelas' => [
+                    'id' => (int) $assignment->kelas_id,
+                    'nama_kelas' => $assignment->kelas_nama,
+                ],
+                'mata_pelajaran' => [
+                    'id' => (int) $assignment->mata_pelajaran_id,
+                    'nama_mapel' => $assignment->mata_pelajaran_nama,
+                    'kode_mapel' => $assignment->mata_pelajaran_kode,
+                ],
+                'jp_per_minggu' => (int) $assignment->jp_per_minggu,
+                'jp_terjadwal' => (int) ($assignment->jp_terjadwal ?? 0),
+                'semester' => $tahunAjaranAktif?->semester,
+                'status' => $assignment->status,
+                'kelompok_mapel' => $assignment->kelompok_mapel,
             ]);
 
         return Inertia::render('Admin/TugasMengajar/Index', [
@@ -151,8 +182,6 @@ class TugasMengajarController extends Controller
                 'is_active' => $mapel->is_active,
                 'tingkat' => $mapel->tingkat->pluck('tingkat')->values(),
             ]),
-            'pesantrenLevels' => $pesantrenLevels->values(),
-            'pesantrenLevelSubjects' => $pesantrenLevelSubjects,
             'pesantrenTeacherOptions' => User::query()
                 ->where('role', 'guru')
                 ->with('guru:id,user_id,nama_lengkap')
@@ -163,7 +192,6 @@ class TugasMengajarController extends Controller
                     'id' => $user->id,
                     'nama_lengkap' => $user->guru?->nama_lengkap ?? $user->name,
                 ]),
-            'pesantrenAssignments' => $pesantrenAssignments,
             'filters' => [
                 'tahun_ajaran_id' => (string) ($tahunAjaranAktif?->id ?? ''),
                 'semester' => $tahunAjaranAktif?->semester ?? '',
@@ -484,7 +512,14 @@ class TugasMengajarController extends Controller
             'jp_per_minggu.max' => 'Target JP maksimal 255.',
         ]);
 
-        if ($this->isExcludedMapel((int) $validated['mapel_id'])) {
+        if (
+            $this->isExcludedMapel((int) $validated['mapel_id'])
+            && (
+                ! $tugasMengajar
+                || (int) $tugasMengajar->mapel_id !== (int) $validated['mapel_id']
+                || ! $this->isExcludedMapel((int) $tugasMengajar->mapel_id)
+            )
+        ) {
             throw ValidationException::withMessages([
                 'mapel_id' => 'Mapel kepesantrenan dan BK tidak dikelola sebagai penugasan Rapor Umum.',
             ]);
