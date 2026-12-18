@@ -1,0 +1,1366 @@
+<?php
+
+namespace App\Services\Timetable;
+
+use App\Models\ScheduleEntry;
+use App\Models\ScheduleRun;
+use App\Models\TahunAjaran;
+use App\Models\TimetableConstraint;
+use App\Models\TimetableLesson;
+use App\Models\TimetablePeriod;
+use App\Models\TimetableRuleSetting;
+use App\Support\TimetableTermGuard;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class AscSchedulerService
+{
+    private const DAY_ORDER = [
+        'senin' => 1,
+        'selasa' => 2,
+        'rabu' => 3,
+        'kamis' => 4,
+        'jumat' => 5,
+        'sabtu' => 6,
+        'minggu' => 7,
+    ];
+
+    private const DEFAULT_MAX_SECONDS = 3;
+
+    private const MAX_SECONDS = 8;
+
+    private const DEFAULT_MAX_ITERATIONS = 1000;
+
+    private const MAX_ITERATIONS = 5000;
+
+    private const MAX_PLANS_PER_BRANCH = 4;
+
+    public function __construct(private TimetableTermGuard $termGuard) {}
+
+    public function generate(
+        TahunAjaran $term,
+        ?int $createdBy,
+        int $maxSeconds = self::DEFAULT_MAX_SECONDS,
+        int $maxIterations = self::DEFAULT_MAX_ITERATIONS,
+    ): ScheduleRun {
+        $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
+        $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
+        $state = [
+            'deadline' => hrtime(true) + ($maxSeconds * 1_000_000_000),
+            'iterations' => 0,
+            'max_iterations' => $maxIterations,
+            'timed_out' => false,
+            'iteration_limit_reached' => false,
+            'best_assignments' => [],
+            'best_card_count' => -1,
+            'best_score' => PHP_INT_MAX,
+        ];
+
+        return DB::transaction(function () use ($term, $createdBy, &$state): ScheduleRun {
+            $term = $this->termGuard->lockForMutation($term);
+            $scope = [
+                'academic_year_id' => (int) $term->academic_year_id,
+                'semester' => (string) $term->semester,
+            ];
+            $periods = TimetablePeriod::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->orderBy('day_of_week')
+                ->orderBy('slot_order')
+                ->get();
+            $lessons = TimetableLesson::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->with([
+                    'kelas:id,nama_kelas',
+                    'guru:id,nama_lengkap',
+                    'mataPelajaran:id,nama_mapel',
+                    'mapelPesantren:id,nama_mapel',
+                    'requiredRoomGroup:id,name,room_names,is_active',
+                ])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $constraints = $this->constraintIndex(
+                TimetableConstraint::query()
+                    ->where($scope)
+                    ->get(['entity_type', 'entity_id', 'timetable_period_id', 'constraint_type']),
+            );
+            $settings = TimetableRuleSetting::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->first();
+            $periodsByDay = $this->periodsByDay($periods);
+            $unitData = $this->buildUnits($lessons);
+            [$domains, $domainReasons] = $this->buildDomains(
+                $unitData['units'],
+                $periodsByDay,
+                $constraints,
+                $state,
+            );
+            $state['best_assignments'] = [];
+            $this->recordBest(
+                [],
+                $unitData['units'],
+                $periods,
+                $periodsByDay,
+                $settings,
+                $state,
+            );
+            $this->search(
+                array_keys($unitData['units']),
+                [],
+                [],
+                $unitData['units'],
+                $domains,
+                $periods,
+                $periodsByDay,
+                $settings,
+                $state,
+            );
+            $assignments = $this->improveAssignments(
+                $unitData['units'],
+                $domains,
+                $periods,
+                $periodsByDay,
+                $settings,
+                $state,
+            );
+            $score = $this->scoreAssignments($assignments, $unitData['units'], $periods, $periodsByDay, $settings);
+            $unplacedCards = $this->unplacedCards(
+                $lessons,
+                $unitData,
+                $assignments,
+                $domainReasons,
+                $state,
+            );
+            $placedLessonIds = collect($assignments)
+                ->keys()
+                ->flatMap(fn (string $unitId): array => array_column($unitData['units'][$unitId]['members'], 'id'))
+                ->all();
+            $totalJp = (int) $lessons->sum('jp_per_week');
+            $placedJp = (int) $lessons
+                ->whereIn('id', $placedLessonIds)
+                ->sum('jp_per_week');
+            $placedBlocks = 0;
+
+            foreach ($assignments as $unitId => $plan) {
+                $placedBlocks += count($plan) * count($unitData['units'][$unitId]['members']);
+            }
+            $diagnostics = [
+                'solver' => 'asc-mrv-forward-check-local-search',
+                'termination' => $this->terminationReason($state),
+                'limits' => [
+                    'max_seconds' => $this->requestedMaxSeconds($maxSeconds),
+                    'max_iterations' => $state['max_iterations'],
+                ],
+                'iterations' => $state['iterations'],
+                'summary' => [
+                    'total_cards' => $lessons->count(),
+                    'placed_cards' => count($placedLessonIds),
+                    'unplaced_cards' => count($unplacedCards),
+                    'total_jp' => $totalJp,
+                    'placed_jp' => $placedJp,
+                    'unplaced_jp' => $totalJp - $placedJp,
+                    'placed_blocks' => $placedBlocks,
+                    'penalty_score' => $score['total'],
+                    'score_direction' => 'lower_is_better',
+                    'penalties' => $score['penalties'],
+                ],
+                'unplaced_cards' => $unplacedCards,
+            ];
+            $version = ((int) ScheduleRun::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->lockForUpdate()
+                ->max('version')) + 1;
+            $run = ScheduleRun::query()->create([
+                ...$scope,
+                'version' => $version,
+                'status' => 'draft',
+                'score' => $score['total'],
+                'diagnostics' => $diagnostics,
+                'created_by' => $createdBy,
+            ]);
+
+            foreach ($assignments as $unitId => $plan) {
+                foreach ($plan as $blockIndex => $placement) {
+                    foreach ($unitData['units'][$unitId]['members'] as $member) {
+                        ScheduleEntry::query()->create([
+                            ...$scope,
+                            'schedule_run_id' => $run->id,
+                            'timetable_lesson_id' => $member['id'],
+                            'timetable_period_id' => $placement['start_period_id'],
+                            'room_group_id' => $placement['room_group_id'],
+                            'legacy_jadwal_id' => null,
+                            'segment_number' => $blockIndex + 1,
+                            'duration_jp' => $placement['duration_jp'],
+                            'room_name_snapshot' => $placement['room_name'],
+                            'is_locked' => false,
+                        ]);
+                    }
+                }
+            }
+
+            return $run->loadCount('entries');
+        });
+    }
+
+    /**
+     * @return array<string, array<int, array<string, array<int, true>>>>
+     */
+    private function constraintIndex(EloquentCollection $constraints): array
+    {
+        $index = [];
+
+        foreach ($constraints as $constraint) {
+            $index[$constraint->entity_type][(int) $constraint->entity_id][$constraint->constraint_type][
+                (int) $constraint->timetable_period_id
+            ] = true;
+        }
+
+        return $index;
+    }
+
+    /**
+     * @return array<string, Collection<int, TimetablePeriod>>
+     */
+    private function periodsByDay(Collection $periods): array
+    {
+        $periodsByDay = [];
+
+        foreach ($periods->groupBy('day_of_week') as $day => $dayPeriods) {
+            $periodsByDay[$day] = $dayPeriods->values();
+        }
+
+        return $periodsByDay;
+    }
+
+    /**
+     * @return array{
+     *     units: array<string, array<string, mixed>>,
+     *     unplaced: array<int, array<string, mixed>>
+     * }
+     */
+    private function buildUnits(EloquentCollection $lessons): array
+    {
+        $groups = $lessons->groupBy(fn (TimetableLesson $lesson): string => (
+            $lesson->joint_group_key !== null && $lesson->joint_group_type !== null
+                ? $lesson->joint_group_type.':'.$lesson->joint_group_key
+                : 'lesson:'.$lesson->id
+        ));
+        $units = [];
+        $unplaced = [];
+
+        foreach ($groups as $groupKey => $groupLessons) {
+            $members = $groupLessons->map(fn (TimetableLesson $lesson): array => [
+                'id' => (int) $lesson->id,
+                'teacher_id' => (int) $lesson->guru_id,
+                'class_id' => (int) $lesson->kelas_id,
+                'jp_per_week' => (int) $lesson->jp_per_week,
+                'teacher_name' => $lesson->guru?->nama_lengkap,
+                'class_name' => $lesson->kelas?->nama_kelas,
+                'subject_name' => $lesson->mataPelajaran?->nama_mapel
+                    ?? $lesson->mapelPesantren?->nama_mapel,
+                'joint_group_key' => $lesson->joint_group_key,
+            ])->values()->all();
+            $failureReason = null;
+            $blocksByLesson = $groupLessons
+                ->mapWithKeys(fn (TimetableLesson $lesson): array => [
+                    $lesson->id => $this->lessonBlocks($lesson),
+                ]);
+            $invalidLesson = $blocksByLesson->contains(fn (?array $blocks): bool => $blocks === null);
+
+            if ($invalidLesson) {
+                $failureReason = 'invalid_split_pattern';
+            }
+
+            $blockPatterns = $blocksByLesson->filter()->values();
+
+            if ($failureReason === null && $blockPatterns->unique(fn (array $blocks): string => implode('+', $blocks))->count() > 1) {
+                $failureReason = 'joint_group_split_mismatch';
+            }
+
+            $jointType = $groupLessons->first()->joint_group_type;
+
+            if ($failureReason === null && $groupLessons->count() > 1) {
+                $teacherIds = $groupLessons->pluck('guru_id')->unique();
+                $classIds = $groupLessons->pluck('kelas_id')->unique();
+
+                if (
+                    ($jointType === 'team_teaching' && $classIds->count() !== 1)
+                    || ($jointType === 'joint_class' && $teacherIds->count() !== 1)
+                ) {
+                    $failureReason = 'joint_group_members_are_incompatible';
+                }
+            }
+
+            $roomGroupIds = $groupLessons->pluck('required_room_group_id')
+                ->map(fn ($id): string => $id === null ? 'none' : (string) $id)
+                ->unique()
+                ->values();
+
+            if ($failureReason === null && $roomGroupIds->count() > 1) {
+                $failureReason = 'joint_group_room_requirements_are_incompatible';
+            }
+
+            $roomGroup = $groupLessons->first()->requiredRoomGroup;
+            $roomNames = $roomGroup?->room_names;
+            $requiredRoomGroupId = $groupLessons->first()->required_room_group_id;
+
+            if ($failureReason === null && $requiredRoomGroupId !== null) {
+                if ($roomGroup === null || ! $roomGroup->is_active) {
+                    $failureReason = 'required_room_group_unavailable';
+                } elseif (! is_array($roomNames) || $roomNames === []) {
+                    $failureReason = 'required_room_group_has_no_rooms';
+                }
+            }
+
+            if ($failureReason !== null) {
+                foreach ($members as $member) {
+                    $unplaced[$member['id']] = [
+                        ...$member,
+                        'reason' => $failureReason,
+                        'blocks' => [],
+                    ];
+                }
+
+                continue;
+            }
+
+            $normalizedRoomNames = collect($roomNames ?? [])
+                ->filter(fn ($name): bool => is_string($name) && trim($name) !== '')
+                ->map(fn (string $name): string => trim($name))
+                ->unique(fn (string $name): string => Str::lower($name))
+                ->values()
+                ->all();
+
+            if ($requiredRoomGroupId !== null && $normalizedRoomNames === []) {
+                foreach ($members as $member) {
+                    $unplaced[$member['id']] = [
+                        ...$member,
+                        'reason' => 'required_room_group_has_no_rooms',
+                        'blocks' => [],
+                    ];
+                }
+
+                continue;
+            }
+
+            $unitId = (string) $groupKey;
+            $units[$unitId] = [
+                'id' => $unitId,
+                'members' => $members,
+                'blocks' => $blockPatterns->first() ?? [],
+                'room_group_id' => $requiredRoomGroupId === null ? null : (int) $requiredRoomGroupId,
+                'room_names' => $requiredRoomGroupId === null ? [null] : $normalizedRoomNames,
+                'joint_group_key' => $groupLessons->first()->joint_group_key,
+            ];
+        }
+
+        return [
+            'units' => $units,
+            'unplaced' => $unplaced,
+        ];
+    }
+
+    /**
+     * @return array<int, int>|null
+     */
+    private function lessonBlocks(TimetableLesson $lesson): ?array
+    {
+        $totalJp = (int) $lesson->jp_per_week;
+        $minBlock = (int) $lesson->min_block;
+        $maxBlock = (int) $lesson->max_block;
+        $pattern = $lesson->split_pattern;
+
+        if ($totalJp < 1 || $minBlock < 1 || $maxBlock < $minBlock) {
+            return null;
+        }
+
+        if ($pattern === null) {
+            $pattern = $this->defaultSplitPattern($totalJp, $minBlock, $maxBlock);
+        }
+
+        if (
+            ! is_array($pattern)
+            || $pattern === []
+            || array_sum($pattern) !== $totalJp
+            || collect($pattern)->contains(
+                fn ($block): bool => ! is_numeric($block)
+                    || (int) $block < $minBlock
+                    || (int) $block > $maxBlock,
+            )
+        ) {
+            return null;
+        }
+
+        return array_map('intval', array_values($pattern));
+    }
+
+    /**
+     * @return array<int, int>|null
+     */
+    private function defaultSplitPattern(int $totalJp, int $minBlock, int $maxBlock): ?array
+    {
+        $blocks = [];
+        $remaining = $totalJp;
+
+        while ($remaining > 0) {
+            $block = min($maxBlock, $remaining);
+            $remainder = $remaining - $block;
+
+            if ($remainder > 0 && $remainder < $minBlock) {
+                $block -= $minBlock - $remainder;
+                $remainder = $remaining - $block;
+            }
+
+            if ($block < $minBlock) {
+                return null;
+            }
+
+            $blocks[] = $block;
+            $remaining = $remainder;
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @param  array<string, array<int, array<string, array<int, true>>>>  $constraints
+     * @param  array<string, mixed>  $state
+     * @return array{array<string, array<int, array<string, mixed>>>, array<string, array<int, string>>}
+     */
+    private function buildDomains(
+        array $units,
+        array $periodsByDay,
+        array $constraints,
+        array &$state,
+    ): array {
+        $domains = [];
+        $reasons = [];
+        $lessonPeriodsByDay = [];
+
+        foreach ($periodsByDay as $day => $periods) {
+            $lessonPeriodsByDay[$day] = $periods
+                ->filter(fn (TimetablePeriod $period): bool => (
+                    $period->is_active
+                    && $period->slot_type === 'lesson'
+                    && $period->period_type === 'lesson'
+                ))
+                ->values();
+        }
+
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                $candidates = [];
+                $foundWindow = false;
+                $foundAllowedWindow = false;
+
+                foreach ($lessonPeriodsByDay as $day => $dayPeriods) {
+                    for ($startIndex = 0; $startIndex <= $dayPeriods->count() - $duration; $startIndex++) {
+                        if (! $this->hasTimeRemaining($state)) {
+                            break 2;
+                        }
+
+                        $span = $dayPeriods->slice($startIndex, $duration)->values();
+
+                        if (! $this->isContiguous($span, $duration)) {
+                            continue;
+                        }
+
+                        $foundWindow = true;
+                        $periodIds = $span->map(fn (TimetablePeriod $period): int => (int) $period->id)->all();
+                        $avoidCount = 0;
+
+                        if (! $this->constraintsPermit($unit, $periodIds, $constraints, $avoidCount)) {
+                            continue;
+                        }
+
+                        $foundAllowedWindow = true;
+
+                        foreach ($unit['room_names'] as $roomName) {
+                            $candidates[] = [
+                                'day' => $day,
+                                'start_period_id' => $periodIds[0],
+                                'period_ids' => $periodIds,
+                                'start_order' => (int) $span->first()->slot_order,
+                                'end_order' => (int) $span->last()->slot_order,
+                                'duration_jp' => (int) $duration,
+                                'room_group_id' => $unit['room_group_id'],
+                                'room_name' => $roomName,
+                                'avoid_count' => $avoidCount,
+                            ];
+                        }
+                    }
+                }
+
+                usort($candidates, fn (array $left, array $right): int => (
+                    [$left['avoid_count'], self::DAY_ORDER[$left['day']] ?? 99, $left['start_order'], $left['room_name'] ?? '']
+                    <=>
+                    [$right['avoid_count'], self::DAY_ORDER[$right['day']] ?? 99, $right['start_order'], $right['room_name'] ?? '']
+                ));
+                $domains[$unitId][$blockIndex] = $candidates;
+
+                if ($candidates === []) {
+                    $reasons[$unitId][$blockIndex] = ! $foundWindow
+                        ? 'no_contiguous_lesson_slot'
+                        : (! $foundAllowedWindow ? 'forbidden_or_unavailable_slot' : 'no_room_candidate');
+                }
+            }
+        }
+
+        return [$domains, $reasons];
+    }
+
+    /**
+     * @param  Collection<int, TimetablePeriod>  $span
+     */
+    private function isContiguous(Collection $span, int $duration): bool
+    {
+        if ($span->count() !== $duration) {
+            return false;
+        }
+
+        for ($index = 1; $index < $span->count(); $index++) {
+            if ((int) $span[$index]->slot_order !== (int) $span[$index - 1]->slot_order + 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, array<int, true>>>>  $constraints
+     */
+    private function constraintsPermit(
+        array $unit,
+        array $periodIds,
+        array $constraints,
+        int &$avoidCount,
+    ): bool {
+        $entities = [
+            'teacher' => array_unique(array_column($unit['members'], 'teacher_id')),
+            'class' => array_unique(array_column($unit['members'], 'class_id')),
+            'room' => $unit['room_group_id'] === null ? [] : [(int) $unit['room_group_id']],
+        ];
+
+        foreach ($entities as $type => $entityIds) {
+            foreach ($entityIds as $entityId) {
+                $entityConstraints = $constraints[$type][(int) $entityId] ?? [];
+                $availablePeriods = $entityConstraints['available'] ?? [];
+                $forbiddenPeriods = $entityConstraints['forbidden'] ?? [];
+                $avoidPeriods = $entityConstraints['avoid'] ?? [];
+
+                // Explicit available cells form a whitelist; no available cells leaves the entity unrestricted.
+                foreach ($periodIds as $periodId) {
+                    if (
+                        isset($forbiddenPeriods[$periodId])
+                        || ($availablePeriods !== [] && ! isset($availablePeriods[$periodId]))
+                    ) {
+                        return false;
+                    }
+
+                    if (isset($avoidPeriods[$periodId])) {
+                        $avoidCount++;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<string, mixed>>>  $domains
+     * @param  Collection<int, TimetablePeriod>  $periods
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @param  array<string, mixed>  $state
+     */
+    private function search(
+        array $remaining,
+        array $assignments,
+        array $occupancy,
+        array $units,
+        array $domains,
+        Collection $periods,
+        array $periodsByDay,
+        ?TimetableRuleSetting $settings,
+        array &$state,
+    ): void {
+        $this->recordBest($assignments, $units, $periods, $periodsByDay, $settings, $state);
+
+        if ($remaining === [] || ! $this->hasSearchBudget($state)) {
+            return;
+        }
+
+        $remainingCardCount = collect($remaining)
+            ->sum(fn (string $unitId): int => count($units[$unitId]['members']));
+
+        if ($this->placedCardCount($assignments, $units) + $remainingCardCount < $state['best_card_count']) {
+            return;
+        }
+
+        $unitId = $this->selectMostConstrainedUnit($remaining, $units, $domains, $occupancy, $state);
+        $nextRemaining = array_values(array_filter(
+            $remaining,
+            fn (string $remainingUnitId): bool => $remainingUnitId !== $unitId,
+        ));
+        $plans = $this->enumerateUnitPlans(
+            $units[$unitId],
+            $domains[$unitId] ?? [],
+            $occupancy,
+            $state,
+            self::MAX_PLANS_PER_BRANCH,
+        );
+
+        foreach ($plans as $plan) {
+            if (! $this->consumeIteration($state)) {
+                break;
+            }
+
+            $nextAssignments = $assignments;
+            $nextAssignments[$unitId] = $plan;
+            $nextOccupancy = $occupancy;
+
+            foreach ($plan as $placement) {
+                $this->applyPlacement($units[$unitId], $placement, $nextOccupancy);
+            }
+
+            $this->recordBest($nextAssignments, $units, $periods, $periodsByDay, $settings, $state);
+            $this->search(
+                $nextRemaining,
+                $nextAssignments,
+                $nextOccupancy,
+                $units,
+                $domains,
+                $periods,
+                $periodsByDay,
+                $settings,
+                $state,
+            );
+        }
+
+        if ($this->consumeIteration($state)) {
+            $this->search(
+                $nextRemaining,
+                $assignments,
+                $occupancy,
+                $units,
+                $domains,
+                $periods,
+                $periodsByDay,
+                $settings,
+                $state,
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $remaining
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<string, mixed>>>  $domains
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     * @param  array<string, mixed>  $state
+     */
+    private function selectMostConstrainedUnit(
+        array $remaining,
+        array $units,
+        array $domains,
+        array $occupancy,
+        array &$state,
+    ): string {
+        $selected = $remaining[0];
+        $smallestDomain = PHP_INT_MAX;
+        $longestUnit = -1;
+
+        foreach ($remaining as $unitId) {
+            $domainSize = 1;
+
+            foreach (array_keys($units[$unitId]['blocks']) as $blockIndex) {
+                $availableCount = 0;
+
+                foreach ($domains[$unitId][$blockIndex] ?? [] as $candidate) {
+                    if (! $this->hasTimeRemaining($state)) {
+                        return $selected;
+                    }
+
+                    if ($this->isCompatible($units[$unitId], $candidate, $occupancy)) {
+                        $availableCount++;
+                    }
+                }
+
+                if ($availableCount === 0) {
+                    $domainSize = 0;
+
+                    break;
+                }
+
+                $domainSize = $domainSize > intdiv(PHP_INT_MAX, $availableCount)
+                    ? PHP_INT_MAX
+                    : $domainSize * $availableCount;
+            }
+
+            $totalJp = array_sum($units[$unitId]['blocks']);
+
+            if ($domainSize < $smallestDomain || ($domainSize === $smallestDomain && $totalJp > $longestUnit)) {
+                $selected = $unitId;
+                $smallestDomain = $domainSize;
+                $longestUnit = $totalJp;
+            }
+        }
+
+        return $selected;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $blockDomains
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     * @param  array<string, mixed>  $state
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    private function enumerateUnitPlans(
+        array $unit,
+        array $blockDomains,
+        array $occupancy,
+        array &$state,
+        int $maxPlans,
+    ): array {
+        $plans = [];
+        $plan = [];
+        $search = function (array $remainingBlocks) use (
+            &$search,
+            &$plans,
+            &$plan,
+            $unit,
+            $blockDomains,
+            &$occupancy,
+            &$state,
+            $maxPlans,
+        ): void {
+            if (count($plans) >= $maxPlans || ! $this->hasSearchBudget($state)) {
+                return;
+            }
+
+            if ($remainingBlocks === []) {
+                ksort($plan);
+                $plans[] = $plan;
+
+                return;
+            }
+
+            $selectedBlock = null;
+            $selectedCandidates = [];
+            $smallestDomain = PHP_INT_MAX;
+
+            foreach ($remainingBlocks as $blockIndex) {
+                $feasibleCandidates = [];
+
+                foreach ($blockDomains[$blockIndex] ?? [] as $candidate) {
+                    if (! $this->hasTimeRemaining($state)) {
+                        return;
+                    }
+
+                    if ($this->isCompatible($unit, $candidate, $occupancy)) {
+                        $feasibleCandidates[] = $candidate;
+
+                        if (count($feasibleCandidates) >= $smallestDomain) {
+                            break;
+                        }
+                    }
+                }
+
+                if (count($feasibleCandidates) < $smallestDomain) {
+                    $selectedBlock = $blockIndex;
+                    $selectedCandidates = $feasibleCandidates;
+                    $smallestDomain = count($feasibleCandidates);
+                }
+
+                if ($smallestDomain === 0) {
+                    break;
+                }
+            }
+
+            if ($selectedBlock === null || $selectedCandidates === []) {
+                return;
+            }
+
+            $nextRemaining = array_values(array_filter(
+                $remainingBlocks,
+                fn (int $blockIndex): bool => $blockIndex !== $selectedBlock,
+            ));
+
+            foreach ($selectedCandidates as $candidate) {
+                if (! $this->hasTimeRemaining($state)) {
+                    return;
+                }
+
+                $plan[$selectedBlock] = $candidate;
+                $this->applyPlacement($unit, $candidate, $occupancy);
+                $search($nextRemaining);
+                $this->removePlacement($unit, $candidate, $occupancy);
+                unset($plan[$selectedBlock]);
+
+                if (count($plans) >= $maxPlans || ! $this->hasSearchBudget($state)) {
+                    return;
+                }
+            }
+        };
+
+        $search(array_keys($unit['blocks']));
+
+        return $plans;
+    }
+
+    /**
+     * @param  array<string, array<int, true>>  $occupancy
+     */
+    private function isCompatible(array $unit, array $candidate, array $occupancy): bool
+    {
+        foreach ($this->resourceIds($unit, 'teacher') as $teacherId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                if (isset($occupancy['teacher'][$teacherId][$periodId])) {
+                    return false;
+                }
+            }
+        }
+
+        foreach ($this->resourceIds($unit, 'class') as $classId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                if (isset($occupancy['class'][$classId][$periodId])) {
+                    return false;
+                }
+            }
+        }
+
+        $roomKey = $this->roomKey($candidate['room_name']);
+
+        if ($roomKey !== null) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                if (isset($occupancy['room'][$roomKey][$periodId])) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function resourceIds(array $unit, string $type): array
+    {
+        return array_values(array_unique(array_map(
+            fn (array $member): int => (int) $member[$type.'_id'],
+            $unit['members'],
+        )));
+    }
+
+    /**
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     */
+    private function applyPlacement(array $unit, array $candidate, array &$occupancy): void
+    {
+        foreach ($this->resourceIds($unit, 'teacher') as $teacherId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                $occupancy['teacher'][$teacherId][$periodId] = true;
+            }
+        }
+
+        foreach ($this->resourceIds($unit, 'class') as $classId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                $occupancy['class'][$classId][$periodId] = true;
+            }
+        }
+
+        $roomKey = $this->roomKey($candidate['room_name']);
+
+        if ($roomKey !== null) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                $occupancy['room'][$roomKey][$periodId] = true;
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     */
+    private function removePlacement(array $unit, array $candidate, array &$occupancy): void
+    {
+        foreach ($this->resourceIds($unit, 'teacher') as $teacherId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                unset($occupancy['teacher'][$teacherId][$periodId]);
+            }
+        }
+
+        foreach ($this->resourceIds($unit, 'class') as $classId) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                unset($occupancy['class'][$classId][$periodId]);
+            }
+        }
+
+        $roomKey = $this->roomKey($candidate['room_name']);
+
+        if ($roomKey !== null) {
+            foreach ($candidate['period_ids'] as $periodId) {
+                unset($occupancy['room'][$roomKey][$periodId]);
+            }
+        }
+    }
+
+    private function roomKey(?string $roomName): ?string
+    {
+        return $roomName === null ? null : Str::lower(trim($roomName));
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  Collection<int, TimetablePeriod>  $periods
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @return array{total: int, penalties: array<string, int>}
+     */
+    private function scoreAssignments(
+        array $assignments,
+        array $units,
+        Collection $periods,
+        array $periodsByDay,
+        ?TimetableRuleSetting $settings,
+    ): array {
+        $avoidPenalty = 0;
+        $teacherPeriods = [];
+        $teacherDailyJp = [];
+        $periodOrderById = $periods->mapWithKeys(fn (TimetablePeriod $period): array => [
+            (int) $period->id => (int) $period->slot_order,
+        ]);
+        $breakOrders = $periods
+            ->filter(fn (TimetablePeriod $period): bool => (
+                ! $period->is_active
+                || $period->slot_type !== 'lesson'
+                || $period->period_type !== 'lesson'
+            ))
+            ->groupBy('day_of_week')
+            ->map(fn (Collection $dayPeriods): array => $dayPeriods->pluck('slot_order')->map(
+                fn ($order): int => (int) $order,
+            )->all());
+        $breakCuttingPenalty = 0;
+
+        foreach ($assignments as $unitId => $plan) {
+            $previousBlocks = [];
+
+            foreach ($plan as $candidate) {
+                $avoidPenalty += (int) $candidate['avoid_count'] * 100;
+
+                foreach ($this->resourceIds($units[$unitId], 'teacher') as $teacherId) {
+                    $teacherDailyJp[$teacherId][$candidate['day']] =
+                        ($teacherDailyJp[$teacherId][$candidate['day']] ?? 0) + $candidate['duration_jp'];
+
+                    foreach ($candidate['period_ids'] as $periodId) {
+                        $teacherPeriods[$teacherId][$candidate['day']][$periodId] = true;
+                    }
+                }
+
+                foreach ($previousBlocks as $previous) {
+                    if ($previous['day'] !== $candidate['day']) {
+                        continue;
+                    }
+
+                    $earlierEnd = min($previous['end_order'], $candidate['end_order']);
+                    $laterStart = max($previous['start_order'], $candidate['start_order']);
+                    $hasBreakBetween = collect($breakOrders[$candidate['day']] ?? [])
+                        ->contains(fn (int $order): bool => $order > $earlierEnd && $order < $laterStart);
+
+                    if ($hasBreakBetween) {
+                        $breakCuttingPenalty += (int) ($settings?->break_cutting_weight ?? 50);
+                    }
+                }
+
+                $previousBlocks[] = $candidate;
+            }
+        }
+
+        $productiveWeight = (int) ($settings?->productive_block_weight ?? 50);
+        $gapPenalty = 0;
+        $gapLimitPenalty = 0;
+        $dailyJpLimitPenalty = 0;
+        $teachingDaysPenalty = 0;
+        $balancePenalty = 0;
+
+        foreach ($teacherPeriods as $teacherId => $days) {
+            foreach ($days as $day => $occupiedPeriods) {
+                $occupiedOrders = collect($occupiedPeriods)
+                    ->keys()
+                    ->map(fn (int $periodId): int => $periodOrderById[$periodId] ?? 0)
+                    ->sort()
+                    ->values();
+
+                if ($occupiedOrders->isNotEmpty()) {
+                    $firstOrder = $occupiedOrders->first();
+                    $lastOrder = $occupiedOrders->last();
+                    $gaps = $periodsByDay[$day]
+                        ->filter(fn (TimetablePeriod $period): bool => (
+                            $period->is_active
+                            && $period->slot_type === 'lesson'
+                            && $period->period_type === 'lesson'
+                            && (int) $period->slot_order > $firstOrder
+                            && (int) $period->slot_order < $lastOrder
+                            && ! isset($occupiedPeriods[$period->id])
+                        ))
+                        ->count();
+
+                    $gapPenalty += $gaps * $productiveWeight;
+                    $maxGaps = $settings?->max_teacher_gaps_per_day;
+
+                    if ($maxGaps !== null) {
+                        $gapLimitPenalty += max(0, $gaps - (int) $maxGaps) * $productiveWeight;
+                    }
+                }
+
+                $maxJp = $settings?->max_teacher_jp_per_day;
+                $dailyJp = (int) ($teacherDailyJp[$teacherId][$day] ?? 0);
+
+                if ($maxJp !== null) {
+                    $dailyJpLimitPenalty += max(0, $dailyJp - (int) $maxJp) * $productiveWeight;
+                }
+            }
+
+            $loads = array_values($teacherDailyJp[$teacherId] ?? []);
+            $maxDays = $settings?->max_teacher_teaching_days;
+
+            if ($maxDays !== null) {
+                $teachingDaysPenalty += max(0, count($loads) - (int) $maxDays) * $productiveWeight;
+            }
+
+            if (count($loads) > 1) {
+                $totalLoad = array_sum($loads);
+                $dayCount = count($loads);
+                $imbalance = array_sum(array_map(
+                    fn (int $load): int => abs(($load * $dayCount) - $totalLoad),
+                    $loads,
+                ));
+                $balancePenalty += intdiv($imbalance * $productiveWeight, 100 * $dayCount);
+            }
+        }
+
+        $penalties = [
+            'avoid' => $avoidPenalty,
+            'teacher_gaps' => $gapPenalty,
+            'teacher_gap_limit' => $gapLimitPenalty,
+            'teacher_daily_jp_limit' => $dailyJpLimitPenalty,
+            'teacher_teaching_days_limit' => $teachingDaysPenalty,
+            'daily_load_balance' => $balancePenalty,
+            'break_cutting' => $breakCuttingPenalty,
+        ];
+
+        return [
+            'total' => array_sum($penalties),
+            'penalties' => $penalties,
+        ];
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  Collection<int, TimetablePeriod>  $periods
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @param  array<string, mixed>  $state
+     */
+    private function recordBest(
+        array $assignments,
+        array $units,
+        Collection $periods,
+        array $periodsByDay,
+        ?TimetableRuleSetting $settings,
+        array &$state,
+    ): void {
+        $placedCards = $this->placedCardCount($assignments, $units);
+
+        if ($placedCards < $state['best_card_count']) {
+            return;
+        }
+
+        $score = $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings)['total'];
+
+        if ($placedCards > $state['best_card_count'] || $score < $state['best_score']) {
+            $state['best_card_count'] = $placedCards;
+            $state['best_score'] = $score;
+            $state['best_assignments'] = $assignments;
+        }
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     */
+    private function placedCardCount(array $assignments, array $units): int
+    {
+        return collect(array_keys($assignments))
+            ->sum(fn (string $unitId): int => count($units[$unitId]['members']));
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<string, mixed>>>  $domains
+     * @param  Collection<int, TimetablePeriod>  $periods
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @param  array<string, mixed>  $state
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function improveAssignments(
+        array $units,
+        array $domains,
+        Collection $periods,
+        array $periodsByDay,
+        ?TimetableRuleSetting $settings,
+        array &$state,
+    ): array {
+        $assignments = $state['best_assignments'];
+
+        foreach (array_keys($units) as $unitId) {
+            if (isset($assignments[$unitId]) || ! $this->hasSearchBudget($state)) {
+                continue;
+            }
+
+            if (! $this->consumeIteration($state)) {
+                break;
+            }
+
+            $occupancy = $this->occupancyFor($assignments, $units);
+            $plans = $this->enumerateUnitPlans(
+                $units[$unitId],
+                $domains[$unitId] ?? [],
+                $occupancy,
+                $state,
+                1,
+            );
+
+            if ($plans !== []) {
+                $assignments[$unitId] = $plans[0];
+                $this->recordBest($assignments, $units, $periods, $periodsByDay, $settings, $state);
+                $assignments = $state['best_assignments'];
+            }
+        }
+
+        foreach (array_keys($assignments) as $unitId) {
+            if (! $this->consumeIteration($state)) {
+                break;
+            }
+
+            $currentScore = $this->scoreAssignments(
+                $assignments,
+                $units,
+                $periods,
+                $periodsByDay,
+                $settings,
+            )['total'];
+            $withoutCurrent = $assignments;
+            unset($withoutCurrent[$unitId]);
+            $occupancy = $this->occupancyFor($withoutCurrent, $units);
+            $plans = $this->enumerateUnitPlans(
+                $units[$unitId],
+                $domains[$unitId] ?? [],
+                $occupancy,
+                $state,
+                self::MAX_PLANS_PER_BRANCH,
+            );
+
+            foreach ($plans as $plan) {
+                if ($this->planSignature($plan) === $this->planSignature($assignments[$unitId])) {
+                    continue;
+                }
+
+                $candidateAssignments = $withoutCurrent;
+                $candidateAssignments[$unitId] = $plan;
+                $candidateScore = $this->scoreAssignments(
+                    $candidateAssignments,
+                    $units,
+                    $periods,
+                    $periodsByDay,
+                    $settings,
+                )['total'];
+
+                if ($candidateScore < $currentScore) {
+                    $assignments = $candidateAssignments;
+                    $this->recordBest($assignments, $units, $periods, $periodsByDay, $settings, $state);
+                    $assignments = $state['best_assignments'];
+
+                    break;
+                }
+            }
+        }
+
+        return $state['best_assignments'];
+    }
+
+    /**
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     * @return array<string, array<string, array<int, true>>>
+     */
+    private function occupancyFor(array $assignments, array $units): array
+    {
+        $occupancy = [];
+
+        foreach ($assignments as $unitId => $plan) {
+            foreach ($plan as $placement) {
+                $this->applyPlacement($units[$unitId], $placement, $occupancy);
+            }
+        }
+
+        return $occupancy;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $plan
+     */
+    private function planSignature(array $plan): string
+    {
+        return json_encode(array_map(
+            fn (array $candidate): array => [
+                $candidate['start_period_id'],
+                $candidate['room_name'],
+            ],
+            $plan,
+        ), JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param  EloquentCollection<int, TimetableLesson>  $lessons
+     * @param  array{units: array<string, array<string, mixed>>, unplaced: array<int, array<string, mixed>>}  $unitData
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<int, string>>  $domainReasons
+     * @param  array<string, mixed>  $state
+     * @return array<int, array<string, mixed>>
+     */
+    private function unplacedCards(
+        EloquentCollection $lessons,
+        array $unitData,
+        array $assignments,
+        array $domainReasons,
+        array $state,
+    ): array {
+        $reports = $unitData['unplaced'];
+
+        foreach ($unitData['units'] as $unitId => $unit) {
+            if (isset($assignments[$unitId])) {
+                continue;
+            }
+
+            foreach ($unit['members'] as $member) {
+                $blockReports = [];
+
+                foreach ($unit['blocks'] as $blockIndex => $duration) {
+                    $reason = $domainReasons[$unitId][$blockIndex]
+                        ?? (($state['timed_out'] || $state['iteration_limit_reached'])
+                            ? 'search_limit_reached'
+                            : 'resource_conflict');
+                    $blockReports[] = [
+                        'block_number' => $blockIndex + 1,
+                        'duration_jp' => $duration,
+                        'reason' => $reason,
+                    ];
+                }
+
+                $reports[$member['id']] = [
+                    ...$member,
+                    'reason' => $this->cardFailureReason($blockReports),
+                    'blocks' => $blockReports,
+                ];
+            }
+        }
+
+        return collect($lessons)
+            ->map(fn (TimetableLesson $lesson): ?array => $reports[$lesson->id] ?? null)
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $blockReports
+     */
+    private function cardFailureReason(array $blockReports): string
+    {
+        foreach ($blockReports as $blockReport) {
+            if ($blockReport['reason'] !== 'resource_conflict') {
+                return $blockReport['reason'];
+            }
+        }
+
+        return $blockReports[0]['reason'] ?? 'resource_conflict';
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function hasTimeRemaining(array &$state): bool
+    {
+        if ($state['timed_out']) {
+            return false;
+        }
+
+        if (hrtime(true) >= $state['deadline']) {
+            $state['timed_out'] = true;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function hasSearchBudget(array &$state): bool
+    {
+        if (! $this->hasTimeRemaining($state)) {
+            return false;
+        }
+
+        if ($state['iterations'] >= $state['max_iterations']) {
+            $state['iteration_limit_reached'] = true;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function consumeIteration(array &$state): bool
+    {
+        if (! $this->hasSearchBudget($state)) {
+            return false;
+        }
+
+        $state['iterations']++;
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private function terminationReason(array $state): string
+    {
+        if ($state['timed_out']) {
+            return 'time_limit';
+        }
+
+        if ($state['iteration_limit_reached']) {
+            return 'iteration_limit';
+        }
+
+        return 'search_exhausted';
+    }
+
+    private function requestedMaxSeconds(int $maxSeconds): int
+    {
+        return max(1, min(self::MAX_SECONDS, $maxSeconds));
+    }
+}

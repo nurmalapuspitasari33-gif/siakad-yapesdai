@@ -42,6 +42,16 @@ class TimetablePolicy
         return $this->canManageSchedule($user);
     }
 
+    public function cloneDraft(User $user, ScheduleRun $scheduleRun): bool
+    {
+        return $this->canManageSchedule($user) && $scheduleRun->status === 'draft';
+    }
+
+    public function deleteDraft(User $user, ScheduleRun $scheduleRun): bool
+    {
+        return $this->canManageSchedule($user) && $scheduleRun->status === 'draft';
+    }
+
     public function test(User $user, ScheduleRun $scheduleRun): bool
     {
         return $this->isTimetableUser($user) && $scheduleRun->status === 'draft';

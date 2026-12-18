@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\TahunAjaranController;
 use App\Http\Controllers\Admin\TimetableConstraintController;
 use App\Http\Controllers\Admin\TimetableMasterController;
 use App\Http\Controllers\Admin\TimetableRuleSettingController;
+use App\Http\Controllers\Admin\TimetableScheduleRunController;
 use App\Http\Controllers\Admin\TugasMengajarController as AdminTugasMengajarController;
 use App\Http\Controllers\Admin\UjianController as AdminUjianController;
 use App\Http\Controllers\Dashboard\AdminDashboardController;
@@ -311,6 +312,19 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('timetable.constraints.rules.destroy');
         Route::post('timetable/constraints/rules/copy', [TimetableRuleSettingController::class, 'copy'])
             ->name('timetable.constraints.rules.copy');
+        Route::get('timetable/runs', [TimetableScheduleRunController::class, 'index'])
+            ->name('timetable.runs.index');
+        Route::post('timetable/runs/generate', [TimetableScheduleRunController::class, 'generate'])
+            ->name('timetable.runs.generate');
+        Route::get('timetable/runs/{scheduleRun}', [TimetableScheduleRunController::class, 'show'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.show');
+        Route::post('timetable/runs/{scheduleRun}/clone', [TimetableScheduleRunController::class, 'cloneDraft'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.clone');
+        Route::delete('timetable/runs/{scheduleRun}', [TimetableScheduleRunController::class, 'destroy'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.destroy');
 
         Route::get('tagihan', [AdminTagihanController::class, 'index'])->name('tagihan.index');
         Route::delete('tagihan/bulk', [AdminTagihanController::class, 'destroyMany'])

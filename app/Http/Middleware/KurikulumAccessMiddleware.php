@@ -53,6 +53,11 @@ class KurikulumAccessMiddleware
         'admin.timetable.constraints.rules.update',
         'admin.timetable.constraints.rules.destroy',
         'admin.timetable.constraints.rules.copy',
+        'admin.timetable.runs.index',
+        'admin.timetable.runs.generate',
+        'admin.timetable.runs.show',
+        'admin.timetable.runs.clone',
+        'admin.timetable.runs.destroy',
     ];
 
     private const ASISTEN_ROUTE_NAMES = [
@@ -71,6 +76,8 @@ class KurikulumAccessMiddleware
         'admin.timetable.constraints.update',
         'admin.timetable.constraints.destroy',
         'admin.timetable.constraints.copy',
+        'admin.timetable.runs.index',
+        'admin.timetable.runs.show',
     ];
 
     /**
