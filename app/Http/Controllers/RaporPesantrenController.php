@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\NilaiPesantren;
 use App\Models\PengaturanBulanSholat;
 use App\Models\PengaturanKepesantrenan;
@@ -205,11 +206,25 @@ class RaporPesantrenController extends Controller
             ->get(['id', 'user_id', 'kelas_id', 'nisn', 'nama_lengkap']);
         $level = self::LEVELS[$kelas->tingkat] ?? null;
         abort_unless($level, 404);
-        $subjects = MapelPesantren::query()
-            ->where('is_active', true)
-            ->whereHas('tingkat', fn ($query) => $query->where('tingkat', $level))
-            ->orderBy('nama_mapel')
-            ->get(['id', 'nama_mapel', 'kkm'])
+        $subjects = MapelPesantrenTingkat::query()
+            ->where('tingkat', $level)
+            ->whereHas('mapelPesantren', fn ($query) => $query->where('is_active', true))
+            ->with('mapelPesantren:id,nama_mapel,kkm,is_active')
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get()
+            ->map(function (MapelPesantrenTingkat $levelSubject): ?MapelPesantren {
+                $subject = $levelSubject->mapelPesantren;
+
+                if ($subject === null) {
+                    return null;
+                }
+
+                $subject->setAttribute('kkm', (int) $levelSubject->kkm);
+
+                return $subject;
+            })
+            ->filter()
             ->keyBy('id');
         $activeMonths = PengaturanBulanSholat::query()
             ->where('tahun_ajaran_id', $activeYear->id)

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
 use App\Models\MapelPesantrenTingkat;
+use App\Models\NilaiPesantren;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\User;
@@ -159,35 +160,79 @@ class KepesantrenanController extends Controller
         $validated = $request->validate([
             'tingkat' => ['required', Rule::in(array_values(self::LEVELS))],
             'mapel_ids' => ['present', 'array'],
-            'mapel_ids.*' => ['required', 'integer', 'distinct', Rule::exists('mapel_pesantrens', 'id')->where('is_active', true)],
+            'mapel_ids.*' => ['required', 'integer', 'distinct', Rule::exists('mapel_pesantrens', 'id')],
+            'mapel_kkm' => ['sometimes', 'array'],
+            'mapel_kkm.*' => ['required', 'integer', 'between:0,100'],
         ]);
         $mapelIds = array_map('intval', $validated['mapel_ids']);
+        $kkmBySubject = collect($validated['mapel_kkm'] ?? [])
+            ->mapWithKeys(fn (int|string $kkm, int|string $mapelId): array => [(int) $mapelId => (int) $kkm]);
+
+        if ($kkmBySubject->keys()->diff($mapelIds)->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'mapel_kkm' => 'KKM hanya dapat diatur untuk mata pelajaran yang dipilih.',
+            ]);
+        }
+
         $removedSubjectIds = MapelPesantrenTingkat::query()
             ->where('tingkat', $validated['tingkat'])
             ->whereNotIn('mapel_pesantren_id', $mapelIds ?: [0])
             ->pluck('mapel_pesantren_id');
+        $classLevels = array_keys(self::LEVELS, $validated['tingkat'], true);
 
-        if ($removedSubjectIds->isNotEmpty() && PenugasanGuruPesantren::query()
-            ->whereIn('mapel_pesantren_id', $removedSubjectIds)
-            ->whereHas('kelas', fn ($query) => $query->whereIn('tingkat', array_keys(self::LEVELS, $validated['tingkat'])))
-            ->exists()) {
+        if (
+            $removedSubjectIds->isNotEmpty()
+            && (
+                PenugasanGuruPesantren::query()
+                    ->whereIn('mapel_pesantren_id', $removedSubjectIds)
+                    ->whereHas('kelas', fn ($query) => $query->whereIn('tingkat', $classLevels))
+                    ->exists()
+                || NilaiPesantren::query()
+                    ->whereIn('mapel_pesantren_id', $removedSubjectIds)
+                    ->whereHas('kelas', fn ($query) => $query->whereIn('tingkat', $classLevels))
+                    ->exists()
+            )
+        ) {
             throw ValidationException::withMessages([
-                'mapel_ids' => 'Mata pelajaran dengan penugasan aktif tidak dapat dilepas dari tingkatnya.',
+                'mapel_ids' => 'Mata pelajaran dengan penugasan atau nilai historis tidak dapat dilepas dari tingkatnya.',
             ]);
         }
 
-        DB::transaction(function () use ($validated, $mapelIds): void {
-            MapelPesantrenTingkat::query()->where('tingkat', $validated['tingkat'])->delete();
+        DB::transaction(function () use ($validated, $mapelIds, $kkmBySubject): void {
+            $existingPivots = MapelPesantrenTingkat::query()
+                ->where('tingkat', $validated['tingkat'])
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('mapel_pesantren_id');
+            $defaultKkmBySubject = MapelPesantren::query()
+                ->whereIn('id', $mapelIds)
+                ->pluck('kkm', 'id');
 
-            foreach ($mapelIds as $mapelId) {
-                MapelPesantrenTingkat::query()->create([
+            foreach ($mapelIds as $index => $mapelId) {
+                $pivot = $existingPivots->get($mapelId) ?? new MapelPesantrenTingkat([
                     'mapel_pesantren_id' => $mapelId,
                     'tingkat' => $validated['tingkat'],
                 ]);
+                $pivot->fill([
+                    'urutan' => $index + 1,
+                    'kkm' => $kkmBySubject->get(
+                        $mapelId,
+                        $pivot->exists ? $pivot->kkm : (int) $defaultKkmBySubject->get($mapelId, 75),
+                    ),
+                ])->save();
             }
+
+            MapelPesantrenTingkat::query()
+                ->where('tingkat', $validated['tingkat'])
+                ->whereNotIn('mapel_pesantren_id', $mapelIds ?: [0])
+                ->delete();
         });
 
-        return to_route('admin.tugas-mengajar.index')->with('success', 'Pengaturan mapel per tingkat berhasil disimpan.');
+        return $request->routeIs('admin.kepesantrenan.rapor-urutan.update')
+            ? to_route('admin.mapel.index', ['tab' => 'urutan-rapor'])
+                ->with('success', 'Urutan dan KKM rapor kepesantrenan berhasil disimpan.')
+            : to_route('admin.tugas-mengajar.index')
+                ->with('success', 'Pengaturan mapel per tingkat berhasil disimpan.');
     }
 
     public function storeAssignment(Request $request): RedirectResponse
@@ -286,7 +331,10 @@ class KepesantrenanController extends Controller
         }
 
         if (
-            $penugasanGuruPesantren->jadwals()->exists()
+            (
+                $penugasanGuruPesantren->jadwals()->exists()
+                || $penugasanGuruPesantren->timetableLesson()->exists()
+            )
             && (
                 (int) $penugasanGuruPesantren->user_id !== (int) $validated['user_id']
                 || (int) $penugasanGuruPesantren->kelas_id !== (int) $validated['kelas_id']
@@ -294,7 +342,7 @@ class KepesantrenanController extends Controller
             )
         ) {
             throw ValidationException::withMessages([
-                'kelas_id' => 'Guru, kelas, dan mata pelajaran tidak dapat diubah setelah penugasan dipakai pada jadwal.',
+                'kelas_id' => 'Guru, kelas, dan mata pelajaran tidak dapat diubah setelah penugasan dipakai pada jadwal atau kartu.',
             ]);
         }
 
@@ -307,9 +355,12 @@ class KepesantrenanController extends Controller
     {
         abort_unless($penugasanGuruPesantren->tahunAjaran?->is_aktif, 404);
 
-        if ($penugasanGuruPesantren->jadwals()->exists()) {
+        if (
+            $penugasanGuruPesantren->jadwals()->exists()
+            || $penugasanGuruPesantren->timetableLesson()->exists()
+        ) {
             throw ValidationException::withMessages([
-                'penugasan_guru_pesantren' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal.',
+                'penugasan_guru_pesantren' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal atau kartu jadwal.',
             ]);
         }
 

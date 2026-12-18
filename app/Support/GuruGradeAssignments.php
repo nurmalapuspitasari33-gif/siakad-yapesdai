@@ -32,13 +32,14 @@ class GuruGradeAssignments
                 ->where('guru_id', $guru->id)
                 ->with([
                     'kelas:id,nama_kelas',
-                    'mataPelajaran:id,nama_mapel,kode_mapel',
+                    'mataPelajaran:id,nama_mapel,kode_mapel,kelompok_mapel',
                 ])
                 ->get(['kelas_id', 'mapel_id'])
                 ->filter(fn (Jadwal $schedule): bool => $schedule->mapel_id !== null
                     && ! MataPelajaranMatcher::isExcludedFromGeneralReport(
                         (string) $schedule->mataPelajaran?->nama_mapel,
                         (string) $schedule->mataPelajaran?->kode_mapel,
+                        (string) $schedule->mataPelajaran?->kelompok_mapel,
                     ))
                 ->unique(fn (Jadwal $schedule): string => "{$schedule->kelas_id}:{$schedule->mapel_id}")
                 ->values()

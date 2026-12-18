@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\KelompokMapel;
 use App\Models\MataPelajaran;
 use App\Models\TugasMengajar;
 use App\Support\MataPelajaranMatcher;
@@ -67,16 +68,14 @@ class MergeImportedMataPelajaran extends Command
     {
         $subjects = MataPelajaran::query()
             ->orderBy('id')
-            ->get(['id', 'kode_mapel', 'nama_mapel']);
+            ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']);
         $importedSubjects = $subjects->filter(
-            fn (MataPelajaran $subject): bool => MataPelajaranMatcher::isImportedCode(
-                (string) $subject->kode_mapel,
-            ),
+            fn (MataPelajaran $subject): bool => $subject->kelompok_mapel !== KelompokMapel::Kepesantrenan->value
+                && MataPelajaranMatcher::isImportedCode((string) $subject->kode_mapel),
         );
         $curriculumSubjects = $subjects->reject(
-            fn (MataPelajaran $subject): bool => MataPelajaranMatcher::isImportedCode(
-                (string) $subject->kode_mapel,
-            ),
+            fn (MataPelajaran $subject): bool => $subject->kelompok_mapel === KelompokMapel::Kepesantrenan->value
+                || MataPelajaranMatcher::isImportedCode((string) $subject->kode_mapel),
         )->values();
         $summary = [
             'merged' => 0,

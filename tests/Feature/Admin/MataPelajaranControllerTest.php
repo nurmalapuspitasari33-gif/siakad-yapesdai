@@ -6,6 +6,8 @@ use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
+use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\PengaturanSekolah;
 use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
@@ -122,6 +124,101 @@ class MataPelajaranControllerTest extends TestCase
             'kode_mapel' => 'MUL-001',
             'nama_mapel' => 'Muatan Lokal',
         ])->assertSessionHasErrors('kelompok_mapel');
+    }
+
+    public function test_kepesantrenan_group_can_be_created_and_filtered(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        MataPelajaran::create([
+        'kode_mapel' => 'BTQ',
+        'nama_mapel' => 'BTQ',
+        'kelompok_mapel' => 'kepesantrenan',
+        ]);
+        MataPelajaran::create([
+        'kode_mapel' => 'MAT',
+        'nama_mapel' => 'Matematika',
+        'kelompok_mapel' => 'umum',
+        ]);
+
+        $this->actingAs($admin)
+        ->get(route('admin.mapel.index', ['kelompok_mapel' => 'kepesantrenan']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.kelompok_mapel', 'kepesantrenan')
+            ->has('mataPelajarans.data', 1)
+            ->where('mataPelajarans.data.0.nama_mapel', 'BTQ')
+            ->has('mapelOptions', 1)
+            ->where('mapelOptions.0.nama_mapel', 'Matematika'));
+
+        $this->post(route('admin.mapel.store'), [
+        'kode_mapel' => 'FIQ',
+        'nama_mapel' => 'Fiqih',
+        'kelompok_mapel' => 'kepesantrenan',
+        ])->assertRedirectToRoute('admin.mapel.index');
+
+        $this->assertDatabaseHas('mata_pelajarans', [
+        'kode_mapel' => 'FIQ',
+        'kelompok_mapel' => 'kepesantrenan',
+        ]);
+    }
+
+    public function test_pesantren_report_order_and_kkm_are_saved_per_grade(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $nahwu = MapelPesantren::create([
+        'kode_mapel' => 'NAH',
+        'nama_mapel' => 'Nahwu',
+        'kkm' => 72,
+        ]);
+        $btq = MapelPesantren::create([
+        'kode_mapel' => 'BTQ',
+        'nama_mapel' => 'BTQ',
+        'kkm' => 75,
+        ]);
+        MapelPesantrenTingkat::create([
+        'mapel_pesantren_id' => $nahwu->id,
+        'tingkat' => 'X',
+        ]);
+        MapelPesantrenTingkat::create([
+        'mapel_pesantren_id' => $btq->id,
+        'tingkat' => 'X',
+        ]);
+
+        $this->actingAs($admin)
+        ->put(route('admin.kepesantrenan.rapor-urutan.update'), [
+            'tingkat' => 'X',
+            'mapel_ids' => [$btq->id, $nahwu->id],
+            'mapel_kkm' => [
+                $btq->id => 80,
+                $nahwu->id => 68,
+            ],
+        ])
+        ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor']);
+
+        $this->assertDatabaseHas('mapel_pesantren_tingkat', [
+        'mapel_pesantren_id' => $btq->id,
+        'tingkat' => 'X',
+        'urutan' => 1,
+        'kkm' => 80,
+        ]);
+        $this->assertDatabaseHas('mapel_pesantren_tingkat', [
+        'mapel_pesantren_id' => $nahwu->id,
+        'tingkat' => 'X',
+        'urutan' => 2,
+        'kkm' => 68,
+        ]);
+
+        $this->get(route('admin.mapel.index', ['tab' => 'urutan-rapor']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pesantrenLevels.0.mata_pelajaran_ids', [
+                'pesantren-'.$btq->id,
+                'pesantren-'.$nahwu->id,
+            ])
+            ->where('pesantrenLevels.0.mata_pelajaran_kkm', [
+                'pesantren-'.$nahwu->id => 68,
+                'pesantren-'.$btq->id => 80,
+            ]));
     }
 
     public function test_admin_can_update_the_kokurikuler_template_from_subject_management(): void

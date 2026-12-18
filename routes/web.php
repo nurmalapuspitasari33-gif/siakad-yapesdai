@@ -147,6 +147,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('kepesantrenan.mapel.destroy');
         Route::put('kepesantrenan/tingkat', [AdminKepesantrenanController::class, 'updateLevelSubjects'])
             ->name('kepesantrenan.tingkat.update');
+        Route::put('kepesantrenan/rapor-urutan', [AdminKepesantrenanController::class, 'updateLevelSubjects'])
+            ->name('kepesantrenan.rapor-urutan.update');
         Route::post('kepesantrenan/penugasan', [AdminKepesantrenanController::class, 'storeAssignment'])
             ->name('kepesantrenan.penugasan.store');
         Route::put(

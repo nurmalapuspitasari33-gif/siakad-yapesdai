@@ -145,6 +145,7 @@ class RaporController extends Controller
                         ->reject(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                             (string) $mapel->nama_mapel,
                             (string) $mapel->kode_mapel,
+                            (string) $mapel->kelompok_mapel,
                         ))
                         ->map(
                         function (MataPelajaran $mapel) use (
@@ -172,6 +173,7 @@ class RaporController extends Controller
                         ->reject(fn (Nilai $nilai): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                             (string) $nilai->mataPelajaran?->nama_mapel,
                             (string) $nilai->mataPelajaran?->kode_mapel,
+                            (string) $nilai->mataPelajaran?->kelompok_mapel,
                         ))
                         ->map(function (Nilai $nilai) use ($tahunAjaranId, $nilaiGurusByYearAndSubject): array {
                             $contributions = $nilaiGurusByYearAndSubject

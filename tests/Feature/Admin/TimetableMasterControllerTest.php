@@ -5,6 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
+use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
+use App\Models\PenugasanGuruPesantren;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
@@ -271,6 +274,132 @@ class TimetableMasterControllerTest extends TestCase
         ]);
         $this->assertDatabaseMissing('timetable_lessons', [
             'tugas_mengajar_id' => $ganjilAssignment->id,
+        ]);
+    }
+
+    public function test_lesson_sync_creates_pesantren_cards_in_the_same_semester_scope(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$class, $teacher, $subject] = $this->createPeople($term);
+        $generalAssignment = $this->createAssignment($term, $class, $teacher, $subject, 4);
+        $pesantrenSubject = MapelPesantren::create([
+            'kode_mapel' => 'BTQ',
+            'nama_mapel' => 'BTQ',
+        ]);
+        MapelPesantrenTingkat::create([
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'tingkat' => 'X',
+        ]);
+        $pesantrenAssignment = PenugasanGuruPesantren::create([
+            'user_id' => $teacher->user_id,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'jp_per_minggu' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.lessons.sync'), [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+            ])
+            ->assertRedirect(route('admin.timetable.master.index', [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+                'tab' => 'lessons',
+            ], absolute: false));
+
+        $this->assertDatabaseCount('timetable_lessons', 2);
+        $this->assertDatabaseHas('timetable_lessons', [
+            'tugas_mengajar_id' => $generalAssignment->id,
+            'penugasan_guru_pesantren_id' => null,
+            'mapel_id' => $subject->id,
+            'mapel_pesantren_id' => null,
+        ]);
+        $this->assertDatabaseHas('timetable_lessons', [
+            'tugas_mengajar_id' => null,
+            'penugasan_guru_pesantren_id' => $pesantrenAssignment->id,
+            'guru_id' => $teacher->id,
+            'mapel_id' => null,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'jp_per_week' => 2,
+        ]);
+
+        $this->get(route('admin.timetable.master.index', [
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'tab' => 'lessons',
+        ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('lessons.1.mata_pelajaran', 'BTQ')
+                ->where('lessons.1.expected_jp', 2)
+                ->where('lessons.1.validation_status', 'valid'));
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.lessons.sync'), [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+            ]);
+
+        $this->assertDatabaseCount('timetable_lessons', 2);
+    }
+
+    public function test_lesson_sync_reuses_an_unlinked_legacy_pesantren_card(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$class, $teacher] = $this->createPeople($term);
+        $legacySubject = MataPelajaran::create([
+            'kode_mapel' => 'IMP-BTQ',
+            'nama_mapel' => 'BTQ',
+            'kelompok_mapel' => 'kepesantrenan',
+        ]);
+        $pesantrenSubject = MapelPesantren::create([
+            'kode_mapel' => 'BTQ',
+            'nama_mapel' => 'BTQ',
+        ]);
+        $assignment = PenugasanGuruPesantren::create([
+            'user_id' => $teacher->user_id,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'jp_per_minggu' => 2,
+        ]);
+        $legacyLesson = TimetableLesson::create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'tugas_mengajar_id' => null,
+            'kelas_id' => $class->id,
+            'guru_id' => $teacher->id,
+            'mapel_id' => $legacySubject->id,
+            'jp_per_week' => 2,
+            'min_block' => 1,
+            'max_block' => 2,
+            'split_pattern' => [2],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.lessons.sync'), [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+            ])
+            ->assertRedirect(route('admin.timetable.master.index', [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+                'tab' => 'lessons',
+            ], absolute: false));
+
+        $this->assertDatabaseCount('timetable_lessons', 1);
+        $this->assertDatabaseHas('timetable_lessons', [
+            'id' => $legacyLesson->id,
+            'tugas_mengajar_id' => null,
+            'penugasan_guru_pesantren_id' => $assignment->id,
+            'mapel_id' => null,
+            'mapel_pesantren_id' => $pesantrenSubject->id,
         ]);
     }
 

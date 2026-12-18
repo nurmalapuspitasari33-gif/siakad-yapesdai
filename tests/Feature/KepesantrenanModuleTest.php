@@ -110,6 +110,46 @@ class KepesantrenanModuleTest extends TestCase
         ])->assertSessionHasErrors('mapel_pesantren_id');
     }
 
+    public function test_level_subject_cannot_be_removed_while_historical_scores_reference_it(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$year, $class] = $this->createAcademicClass();
+        $student = Siswa::query()->create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $class->id,
+            'nisn' => '0000000004',
+            'nama_lengkap' => 'Siswa Historis',
+            'status_siswa' => 'aktif',
+        ]);
+        $subject = MapelPesantren::query()->create([
+            'nama_mapel' => 'Nahwu',
+            'kkm' => 75,
+            'is_active' => true,
+        ]);
+        $levelSubject = MapelPesantrenTingkat::query()->create([
+            'mapel_pesantren_id' => $subject->id,
+            'tingkat' => 'X',
+        ]);
+        $score = NilaiPesantren::query()->create([
+            'siswa_id' => $student->id,
+            'mapel_pesantren_id' => $subject->id,
+            'kelas_id' => $class->id,
+            'tahun_ajaran_id' => $year->id,
+            'semester' => $year->semester,
+            'nilai_akhir' => 88,
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.kepesantrenan.tingkat.update'), [
+                'tingkat' => 'X',
+                'mapel_ids' => [],
+            ])
+            ->assertSessionHasErrors('mapel_ids');
+
+        $this->assertModelExists($levelSubject);
+        $this->assertModelExists($score);
+    }
+
     public function test_assigned_teacher_can_save_final_pesantren_scores_but_cannot_grade_other_assignments(): void
     {
         [, $class, $teacher, $student, $subject] = $this->createAssignedClass();

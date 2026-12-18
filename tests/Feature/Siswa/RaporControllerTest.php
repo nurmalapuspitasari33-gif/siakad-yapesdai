@@ -355,12 +355,30 @@ class RaporControllerTest extends TestCase
             'nama_mapel' => 'Mapel Tidak Dipilih Kelas XI',
             'kelompok_mapel' => 'kejuruan',
         ]);
+        $pesantrenGroupSubject = MataPelajaran::create([
+            'kode_mapel' => 'PES-001',
+            'nama_mapel' => 'Materi Pesantren Tambahan',
+            'kelompok_mapel' => 'kepesantrenan',
+        ]);
         $program->mataPelajaranRaporKelasX()->attach($classXSubject->id, ['urutan' => 1]);
-        $concentration->mataPelajarans()->attach($classXISubject->id, ['urutan' => 1]);
+        $concentration->mataPelajarans()->attach([
+            $classXISubject->id => ['urutan' => 1],
+            $pesantrenGroupSubject->id => ['urutan' => 2],
+        ]);
         $teacher = Guru::create([
             'user_id' => User::factory()->create(['role' => 'guru'])->id,
             'nip' => '19870003',
             'nama_lengkap' => 'Guru Pengampu',
+        ]);
+
+        Nilai::create([
+            'tahun_ajaran_id' => $activeYear->id,
+            'siswa_id' => $student->id,
+            'mapel_id' => $pesantrenGroupSubject->id,
+            'nilai_tugas' => 70,
+            'nilai_uts' => 80,
+            'nilai_uas' => 90,
+            'nilai_akhir' => 95,
         ]);
 
         foreach ([

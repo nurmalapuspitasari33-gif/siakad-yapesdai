@@ -22,6 +22,10 @@ const subjectGroups = {
         label: 'C. Muatan Lokal',
         className: 'bg-violet-50 text-violet-700 ring-violet-200',
     },
+    kepesantrenan: {
+        label: 'D. Kepesantrenan',
+        className: 'bg-amber-50 text-amber-700 ring-amber-200',
+    },
 };
 
 export default function MataPelajaranIndex({
@@ -32,6 +36,8 @@ export default function MataPelajaranIndex({
     programKeahlians = [],
     konsentrasiKeahlians = [],
     mapelOptions = [],
+    pesantrenMapelOptions = [],
+    pesantrenLevels = [],
     activeTab: initialTab = 'mapel',
     isKurikulumManager = false,
 }) {
@@ -61,6 +67,7 @@ export default function MataPelajaranIndex({
         umum: '',
         kejuruan: '',
         muatan_lokal: '',
+        kepesantrenan: '',
     });
     const urutanRaporForm = useForm({
         mapel_ids: konsentrasiKeahlians[0]?.mata_pelajaran_ids ?? [],
@@ -68,6 +75,7 @@ export default function MataPelajaranIndex({
     });
     const searchForm = useForm({
         search: filters.search ?? '',
+        kelompok_mapel: filters.kelompok_mapel ?? '',
     });
     const deleteForm = useForm({});
 
@@ -77,11 +85,19 @@ export default function MataPelajaranIndex({
 
     const targetRaporOptions = selectedRaporScope === 'kelas-x'
         ? programKeahlians
-        : konsentrasiKeahlians;
+        : selectedRaporScope === 'pesantren'
+            ? pesantrenLevels
+            : konsentrasiKeahlians;
     const selectedRaporTarget = targetRaporOptions.find(
         (target) => String(target.id) === selectedRaporTargetId,
     );
-    const mapelById = new Map(mapelOptions.map((mapel) => [Number(mapel.id), mapel]));
+    const mapelById = new Map(mapelOptions.map((mapel) => [String(mapel.id), mapel]));
+    const pesantrenMapelById = new Map(pesantrenMapelOptions.map((mapel) => [String(mapel.id), mapel]));
+    const getRaporMapel = (id) => (
+        String(id).startsWith('pesantren-')
+            ? pesantrenMapelById.get(String(id))
+            : mapelById.get(String(id))
+    );
     const mapelIdsError = urutanRaporForm.errors.mapel_ids
         ?? Object.entries(urutanRaporForm.errors)
             .find(([key]) => key.startsWith('mapel_ids.'))?.[1];
@@ -136,7 +152,7 @@ export default function MataPelajaranIndex({
     };
 
     const clearSearch = () => {
-        searchForm.setData('search', '');
+        searchForm.setData({ search: '', kelompok_mapel: '' });
         router.get(route('admin.mapel.index'), {}, {
             preserveState: true,
             preserveScroll: true,
@@ -206,6 +222,26 @@ export default function MataPelajaranIndex({
             return;
         }
 
+        if (selectedRaporScope === 'pesantren') {
+            urutanRaporForm.transform((data) => {
+                const subjectIds = data.mapel_ids.map((id) => Number(String(id).replace('pesantren-', '')));
+
+                return {
+                    tingkat: selectedRaporTarget.id,
+                    mapel_ids: subjectIds,
+                    mapel_kkm: Object.fromEntries(subjectIds.map((id) => [
+                        id,
+                        data.mapel_kkm[`pesantren-${id}`] ?? 75,
+                    ])),
+                };
+            }).put(route('admin.kepesantrenan.rapor-urutan.update'), {
+                preserveScroll: true,
+                onFinish: () => urutanRaporForm.transform((data) => data),
+            });
+
+            return;
+        }
+
         const routeName = selectedRaporScope === 'kelas-x'
             ? 'admin.mapel.urutan-rapor.program-kelas-x.update'
             : 'admin.mapel.urutan-rapor.update';
@@ -217,7 +253,11 @@ export default function MataPelajaranIndex({
     };
 
     const changeRaporScope = (scope) => {
-        const targets = scope === 'kelas-x' ? programKeahlians : konsentrasiKeahlians;
+        const targets = scope === 'kelas-x'
+            ? programKeahlians
+            : scope === 'pesantren'
+                ? pesantrenLevels
+                : konsentrasiKeahlians;
         const firstTarget = targets[0];
 
         setSelectedRaporScope(scope);
@@ -225,7 +265,7 @@ export default function MataPelajaranIndex({
         urutanRaporForm.setData('mapel_ids', firstTarget?.mata_pelajaran_ids ?? []);
         urutanRaporForm.setData('mapel_kkm', firstTarget?.mata_pelajaran_kkm ?? {});
         urutanRaporForm.clearErrors();
-        setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '' });
+        setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '', kepesantrenan: '' });
     };
 
     const changeRaporTarget = (targetId) => {
@@ -237,26 +277,27 @@ export default function MataPelajaranIndex({
         urutanRaporForm.setData('mapel_ids', target?.mata_pelajaran_ids ?? []);
         urutanRaporForm.setData('mapel_kkm', target?.mata_pelajaran_kkm ?? {});
         urutanRaporForm.clearErrors();
-        setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '' });
+        setMapelToAdd({ umum: '', kejuruan: '', muatan_lokal: '', kepesantrenan: '' });
     };
 
     const addMapelToRapor = (kelompok) => {
-        const mapelId = Number(mapelToAdd[kelompok]);
+        const mapelId = mapelToAdd[kelompok];
+        const mapel = getRaporMapel(mapelId);
 
         if (
-            !mapelId
-            || urutanRaporForm.data.mapel_ids.some((id) => Number(id) === mapelId)
+            !mapel
+            || urutanRaporForm.data.mapel_ids.some((id) => String(id) === String(mapelId))
         ) {
             return;
         }
 
         urutanRaporForm.setData('mapel_ids', [
-            ...urutanRaporForm.data.mapel_ids.map(Number),
+            ...urutanRaporForm.data.mapel_ids,
             mapelId,
         ]);
         urutanRaporForm.setData('mapel_kkm', {
             ...urutanRaporForm.data.mapel_kkm,
-            [mapelId]: '75',
+            [mapelId]: String(mapel.kkm ?? 75),
         });
         setMapelToAdd((current) => ({ ...current, [kelompok]: '' }));
     };
@@ -264,17 +305,17 @@ export default function MataPelajaranIndex({
     const removeMapelFromRapor = (mapelId) => {
         urutanRaporForm.setData(
             'mapel_ids',
-            urutanRaporForm.data.mapel_ids.filter((id) => Number(id) !== mapelId),
+            urutanRaporForm.data.mapel_ids.filter((id) => String(id) !== String(mapelId)),
         );
         const remainingKkm = { ...urutanRaporForm.data.mapel_kkm };
-        delete remainingKkm[mapelId];
+        delete remainingKkm[String(mapelId)];
         urutanRaporForm.setData('mapel_kkm', remainingKkm);
     };
 
     const moveMapelInRapor = (kelompok, index, direction) => {
-        const mapelIds = urutanRaporForm.data.mapel_ids.map(Number);
+        const mapelIds = urutanRaporForm.data.mapel_ids;
         const groupIds = mapelIds.filter(
-            (id) => mapelById.get(id)?.kelompok_mapel === kelompok,
+            (id) => getRaporMapel(id)?.kelompok_mapel === kelompok,
         );
         const targetIndex = index + direction;
 
@@ -288,7 +329,7 @@ export default function MataPelajaranIndex({
         urutanRaporForm.setData(
             'mapel_ids',
             mapelIds.map((id) => (
-                mapelById.get(id)?.kelompok_mapel === kelompok
+                getRaporMapel(id)?.kelompok_mapel === kelompok
                     ? groupIds[groupIndex++]
                     : id
             )),
@@ -403,6 +444,20 @@ export default function MataPelajaranIndex({
                             placeholder="Cari kode atau nama mata pelajaran..."
                             className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:max-w-md"
                         />
+                        <label htmlFor="filter-kelompok-mapel" className="sr-only">
+                            Filter kelompok mata pelajaran
+                        </label>
+                        <select
+                            id="filter-kelompok-mapel"
+                            value={searchForm.data.kelompok_mapel}
+                            onChange={(event) => searchForm.setData('kelompok_mapel', event.target.value)}
+                            className="block rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        >
+                            <option value="">Semua kelompok</option>
+                            {Object.entries(subjectGroups).map(([group, option]) => (
+                                <option key={group} value={group}>{option.label}</option>
+                            ))}
+                        </select>
                         <div className="flex gap-2">
                             <button
                                 type="submit"
@@ -411,7 +466,7 @@ export default function MataPelajaranIndex({
                             >
                                 Cari
                             </button>
-                            {filters.search && (
+                            {(filters.search || filters.kelompok_mapel) && (
                                 <button
                                     type="button"
                                     onClick={clearSearch}
@@ -451,7 +506,9 @@ export default function MataPelajaranIndex({
                                     >
                                         {filters.search
                                             ? 'Tidak ada mata pelajaran yang cocok dengan pencarian.'
-                                            : 'Belum ada data mata pelajaran.'}
+                                            : filters.kelompok_mapel
+                                                ? 'Belum ada mata pelajaran pada kelompok ini.'
+                                                : 'Belum ada data mata pelajaran.'}
                                     </td>
                                 </tr>
                             ) : (
@@ -553,6 +610,7 @@ export default function MataPelajaranIndex({
                                 <option value="umum">A. Mata Pelajaran Umum</option>
                                 <option value="kejuruan">B. Mata Pelajaran Kejuruan</option>
                                 <option value="muatan_lokal">C. Muatan Lokal</option>
+                                <option value="kepesantrenan">D. Kepesantrenan</option>
                             </select>
                             <InputError message={form.errors.kelompok_mapel} className="mt-2" />
                         </div>
@@ -748,7 +806,7 @@ export default function MataPelajaranIndex({
                                 href={route('admin.kepesantrenan.index')}
                                 className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100"
                             >
-                                Kelola Mapel Kepesantrenan & KKM
+                                Buka Master Kepesantrenan
                             </Link>
                         )}
                     </div>
@@ -769,6 +827,7 @@ export default function MataPelajaranIndex({
                             >
                                 <option value="kelas-x">Kelas X - Program Keahlian</option>
                                 <option value="konsentrasi">Kelas XI/XII - Konsentrasi Keahlian</option>
+                                <option value="pesantren">Kepesantrenan - Per Tingkat</option>
                             </select>
                         </div>
                         {targetRaporOptions.length > 0 ? (
@@ -779,7 +838,9 @@ export default function MataPelajaranIndex({
                                 >
                                     {selectedRaporScope === 'kelas-x'
                                         ? 'Program Keahlian'
-                                        : 'Konsentrasi Keahlian'}
+                                        : selectedRaporScope === 'pesantren'
+                                            ? 'Tingkat Kelas'
+                                            : 'Konsentrasi Keahlian'}
                                 </label>
                                 <select
                                     id="target-urutan-rapor"
@@ -791,9 +852,11 @@ export default function MataPelajaranIndex({
                                         <option key={target.id} value={target.id}>
                                             {selectedRaporScope === 'kelas-x'
                                                 ? target.nama_jurusan
-                                                : `${target.nama_konsentrasi}${target.program_keahlian
-                                                    ? ` - ${target.program_keahlian}`
-                                                    : ''}`}
+                                                : selectedRaporScope === 'pesantren'
+                                                    ? target.label
+                                                    : `${target.nama_konsentrasi}${target.program_keahlian
+                                                        ? ` - ${target.program_keahlian}`
+                                                        : ''}`}
                                         </option>
                                     ))}
                                 </select>
@@ -826,15 +889,23 @@ export default function MataPelajaranIndex({
                             </p>
 
                             <form onSubmit={submitUrutanRapor} className="space-y-5 px-5 py-5 sm:px-7">
-                                {Object.entries(subjectGroups).map(([kelompok, group]) => {
+                                {Object.entries(subjectGroups)
+                                    .filter(([kelompok]) => (
+                                        selectedRaporScope === 'pesantren'
+                                            ? kelompok === 'kepesantrenan'
+                                            : kelompok !== 'kepesantrenan'
+                                    ))
+                                    .map(([kelompok, group]) => {
                                     const groupMapels = urutanRaporForm.data.mapel_ids
-                                        .map((id) => mapelById.get(Number(id)))
+                                        .map((id) => getRaporMapel(id))
                                         .filter((mapel) => mapel?.kelompok_mapel === kelompok);
-                                    const availableMapels = mapelOptions.filter(
+                                    const groupOptions = kelompok === 'kepesantrenan'
+                                        ? pesantrenMapelOptions.filter((mapel) => mapel.is_active)
+                                        : mapelOptions;
+                                    const availableMapels = groupOptions.filter(
                                         (mapel) => mapel.kelompok_mapel === kelompok
                                             && !urutanRaporForm.data.mapel_ids
-                                                .map(Number)
-                                                .includes(Number(mapel.id)),
+                                                .some((id) => String(id) === String(mapel.id)),
                                     );
 
                                     return (
@@ -886,7 +957,7 @@ export default function MataPelajaranIndex({
                                                                 onChange={(event) => urutanRaporForm.setData('mapel_kkm', {
                                                                     ...urutanRaporForm.data.mapel_kkm,
                                                                     [mapel.id]: event.target.value,
-                                                                })}
+                                                                    })}
                                                                 className="w-20 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                             />
                                                         </label>
@@ -911,7 +982,7 @@ export default function MataPelajaranIndex({
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => removeMapelFromRapor(Number(mapel.id))}
+                                                                onClick={() => removeMapelFromRapor(mapel.id)}
                                                                 className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
                                                             >
                                                                 Hapus

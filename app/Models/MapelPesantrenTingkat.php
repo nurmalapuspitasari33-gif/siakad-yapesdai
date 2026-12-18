@@ -9,7 +9,15 @@ class MapelPesantrenTingkat extends Model
 {
     protected $table = 'mapel_pesantren_tingkat';
 
-    protected $fillable = ['mapel_pesantren_id', 'tingkat'];
+    protected $fillable = ['mapel_pesantren_id', 'tingkat', 'urutan', 'kkm'];
+
+    protected function casts(): array
+    {
+        return [
+            'urutan' => 'integer',
+            'kkm' => 'integer',
+        ];
+    }
 
     public function mapelPesantren(): BelongsTo
     {

@@ -415,13 +415,14 @@ class NilaiController extends Controller
                 'kelas:id,nama_kelas,program_keahlian_id,konsentrasi_keahlian_id',
                 'kelas.programKeahlian:id,nama_jurusan',
                 'kelas.konsentrasiKeahlian:id,nama_konsentrasi',
-                'mataPelajaran:id,kode_mapel,nama_mapel',
+                'mataPelajaran:id,kode_mapel,nama_mapel,kelompok_mapel',
             ])
             ->get()
             ->filter(fn (Jadwal $jadwal): bool => $jadwal->mapel_id !== null
                 && ! MataPelajaranMatcher::isExcludedFromGeneralReport(
                     (string) $jadwal->mataPelajaran?->nama_mapel,
                     (string) $jadwal->mataPelajaran?->kode_mapel,
+                    (string) $jadwal->mataPelajaran?->kelompok_mapel,
                 ))
             ->unique(fn (Jadwal $jadwal): string => "{$jadwal->kelas_id}:{$jadwal->mapel_id}")
             ->values();
@@ -434,6 +435,7 @@ class NilaiController extends Controller
         return ! MataPelajaranMatcher::isExcludedFromGeneralReport(
             (string) $mapel->nama_mapel,
             (string) $mapel->kode_mapel,
+            (string) $mapel->kelompok_mapel,
         );
     }
 

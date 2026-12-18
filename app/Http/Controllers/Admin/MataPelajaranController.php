@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Enums\KelompokMapel;
 use App\Models\Ekstrakurikuler;
 use App\Models\KonsentrasiKeahlian;
+use App\Models\MapelPesantren;
+use App\Models\MapelPesantrenTingkat;
 use App\Models\MataPelajaran;
 use App\Models\PengaturanSekolah;
 use App\Models\ProgramKeahlian;
@@ -22,8 +25,10 @@ class MataPelajaranController extends Controller
     {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'kelompok_mapel' => ['nullable', Rule::enum(KelompokMapel::class)],
         ]);
         $search = trim($filters['search'] ?? '');
+        $group = $filters['kelompok_mapel'] ?? null;
         $requestedTab = $request->query('tab');
         $isKurikulumManager = $request->user()?->role === 'guru'
             && in_array(
@@ -39,19 +44,22 @@ class MataPelajaranController extends Controller
                         ->orWhere('nama_mapel', 'like', "%{$search}%");
                 });
             })
+            ->when($group, fn ($query) => $query->where('kelompok_mapel', $group))
             ->orderBy('nama_mapel')
             ->paginate(10)
             ->withQueryString();
 
         return Inertia::render('Admin/Mapel/Index', [
             'mataPelajarans' => $mataPelajarans,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, 'kelompok_mapel' => $group],
             'ekstrakurikulers' => Ekstrakurikuler::query()
                 ->orderBy('nama_ekstra')
                 ->get(['id', 'nama_ekstra', 'is_aktif']),
             'templateKokurikuler' => PengaturanSekolah::query()->value('template_kokurikuler'),
             'programKeahlians' => ProgramKeahlian::query()
-                ->with('mataPelajaranRaporKelasX:id,kode_mapel,nama_mapel,kelompok_mapel')
+                ->with(['mataPelajaranRaporKelasX' => fn ($query) => $query
+                    ->where('kelompok_mapel', '!=', KelompokMapel::Kepesantrenan->value)
+                    ->select('mata_pelajarans.id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel')])
                 ->orderBy('nama_jurusan')
                 ->get(['id', 'kode_jurusan', 'nama_jurusan'])
                 ->map(fn (ProgramKeahlian $program): array => [
@@ -68,7 +76,9 @@ class MataPelajaranController extends Controller
             'konsentrasiKeahlians' => KonsentrasiKeahlian::query()
                 ->with([
                     'programKeahlian:id,nama_jurusan',
-                    'mataPelajarans:id,kode_mapel,nama_mapel,kelompok_mapel',
+                    'mataPelajarans' => fn ($query) => $query
+                        ->where('kelompok_mapel', '!=', KelompokMapel::Kepesantrenan->value)
+                        ->select('mata_pelajarans.id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel'),
                 ])
                 ->orderBy('nama_konsentrasi')
                 ->get(['id', 'program_keahlian_id', 'kode_konsentrasi', 'nama_konsentrasi'])
@@ -85,8 +95,40 @@ class MataPelajaranController extends Controller
                         ->all(),
                 ]),
             'mapelOptions' => MataPelajaran::query()
+                ->where('kelompok_mapel', '!=', KelompokMapel::Kepesantrenan->value)
                 ->orderBy('nama_mapel')
                 ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']),
+            'pesantrenMapelOptions' => MapelPesantren::query()
+                ->orderBy('nama_mapel')
+                ->get(['id', 'kode_mapel', 'nama_mapel', 'is_active'])
+                ->map(fn (MapelPesantren $mapel): array => [
+                    'id' => 'pesantren-'.$mapel->id,
+                    'mapel_pesantren_id' => $mapel->id,
+                    'kode_mapel' => $mapel->kode_mapel,
+                    'nama_mapel' => $mapel->nama_mapel,
+                    'is_active' => $mapel->is_active,
+                    'kkm' => (int) $mapel->kkm,
+                    'kelompok_mapel' => KelompokMapel::Kepesantrenan->value,
+                ]),
+            'pesantrenLevels' => collect(['X', 'XI', 'XII'])
+                ->map(fn (string $level): array => [
+                    'id' => $level,
+                    'label' => 'Kelas '.$level,
+                    'mata_pelajaran_ids' => MapelPesantrenTingkat::query()
+                        ->where('tingkat', $level)
+                        ->orderBy('urutan')
+                        ->orderBy('id')
+                        ->pluck('mapel_pesantren_id')
+                        ->map(fn (int $id): string => 'pesantren-'.$id)
+                        ->all(),
+                    'mata_pelajaran_kkm' => MapelPesantrenTingkat::query()
+                        ->where('tingkat', $level)
+                        ->get(['mapel_pesantren_id', 'kkm'])
+                        ->mapWithKeys(fn (MapelPesantrenTingkat $pivot): array => [
+                            'pesantren-'.$pivot->mapel_pesantren_id => (int) $pivot->kkm,
+                        ])
+                        ->all(),
+                ]),
             'activeTab' => $isKurikulumManager
                 ? (in_array($requestedTab, ['mapel', 'kokurikuler', 'urutan-rapor'], true) ? $requestedTab : 'urutan-rapor')
                 : (in_array($requestedTab, ['ekstrakurikuler', 'kokurikuler', 'urutan-rapor'], true)
@@ -131,7 +173,12 @@ class MataPelajaranController extends Controller
                 'required',
                 'integer',
                 'distinct',
-                Rule::exists('mata_pelajarans', 'id'),
+                Rule::exists('mata_pelajarans', 'id')
+                    ->where(fn ($query) => $query->where(
+                        'kelompok_mapel',
+                        '!=',
+                        KelompokMapel::Kepesantrenan->value,
+                    )),
             ],
         ], [
             'mapel_ids.required' => 'Pilih setidaknya satu mata pelajaran untuk rapor.',
@@ -177,7 +224,7 @@ class MataPelajaranController extends Controller
         $validated = $request->validate([
             'kode_mapel' => ['required', 'string', 'max:255', Rule::unique('mata_pelajarans', 'kode_mapel')],
             'nama_mapel' => ['required', 'string', 'max:255'],
-            'kelompok_mapel' => ['required', Rule::in(['umum', 'kejuruan', 'muatan_lokal'])],
+            'kelompok_mapel' => ['required', Rule::enum(KelompokMapel::class)],
         ], [
             'kode_mapel.required' => 'Kode mata pelajaran wajib diisi.',
             'kode_mapel.unique' => 'Kode mata pelajaran sudah digunakan.',
@@ -200,7 +247,7 @@ class MataPelajaranController extends Controller
                 Rule::unique('mata_pelajarans', 'kode_mapel')->ignore($mapel),
             ],
             'nama_mapel' => ['required', 'string', 'max:255'],
-            'kelompok_mapel' => ['required', Rule::in(['umum', 'kejuruan', 'muatan_lokal'])],
+            'kelompok_mapel' => ['required', Rule::enum(KelompokMapel::class)],
         ], [
             'kode_mapel.required' => 'Kode mata pelajaran wajib diisi.',
             'kode_mapel.unique' => 'Kode mata pelajaran sudah digunakan.',

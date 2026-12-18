@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Enums\KelompokMapel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['nama_mapel', 'kode_mapel', 'kkm', 'is_active'])]
+#[Fillable(['nama_mapel', 'kode_mapel', 'kkm', 'is_active', 'kelompok_mapel'])]
 class MapelPesantren extends Model
 {
+    protected $attributes = [
+        'kelompok_mapel' => KelompokMapel::Kepesantrenan->value,
+    ];
+
     protected function casts(): array
     {
         return [

@@ -37,6 +37,7 @@ class KurikulumAccessMiddleware
         'admin.kepesantrenan.mapel.update',
         'admin.kepesantrenan.mapel.destroy',
         'admin.kepesantrenan.tingkat.update',
+        'admin.kepesantrenan.rapor-urutan.update',
         'admin.timetable.master.index',
         'admin.timetable.master.periods.store',
         'admin.timetable.master.periods.update',

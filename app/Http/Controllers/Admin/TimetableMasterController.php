@@ -88,8 +88,10 @@ class TimetableMasterController extends Controller
                     'kelas:id,nama_kelas',
                     'guru:id,nama_lengkap',
                     'mataPelajaran:id,nama_mapel',
+                    'mapelPesantren:id,nama_mapel',
                     'requiredRoomGroup:id,name',
                     'tugasMengajar:id,jp_per_minggu',
+                    'penugasanGuruPesantren:id,jp_per_minggu',
                 ])
                 ->orderBy('kelas_id')
                 ->orderBy('guru_id')
@@ -554,14 +556,16 @@ class TimetableMasterController extends Controller
      */
     private function lessonData(TimetableLesson $lesson): array
     {
-        $expectedJp = $lesson->tugasMengajar?->jp_per_minggu;
+        $expectedJp = $lesson->tugasMengajar?->jp_per_minggu
+            ?? $lesson->penugasanGuruPesantren?->jp_per_minggu;
         $currentJp = (int) $lesson->jp_per_week;
 
         return [
             'id' => $lesson->id,
             'kelas' => $lesson->kelas?->nama_kelas,
             'guru' => $lesson->guru?->nama_lengkap,
-            'mata_pelajaran' => $lesson->mataPelajaran?->nama_mapel,
+            'mata_pelajaran' => $lesson->mataPelajaran?->nama_mapel
+                ?? $lesson->mapelPesantren?->nama_mapel,
             'total_jp' => $currentJp,
             'expected_jp' => $expectedJp === null ? null : (int) $expectedJp,
             'validation_status' => $expectedJp === null

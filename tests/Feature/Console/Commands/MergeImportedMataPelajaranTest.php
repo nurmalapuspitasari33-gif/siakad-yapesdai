@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Enums\KelompokMapel;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
@@ -23,6 +24,25 @@ use Tests\TestCase;
 class MergeImportedMataPelajaranTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_command_does_not_merge_kepesantrenan_subjects_into_general_curriculum_subjects(): void
+    {
+        $curriculumSubject = MataPelajaran::create([
+            'kode_mapel' => 'KJ05.b',
+            'nama_mapel' => 'Nahwu',
+            'kelompok_mapel' => KelompokMapel::Umum->value,
+        ]);
+        $pesantrenSubject = MataPelajaran::create([
+            'kode_mapel' => 'IMP-NAHWU',
+            'nama_mapel' => 'Nahwu',
+            'kelompok_mapel' => KelompokMapel::Kepesantrenan->value,
+        ]);
+
+        $this->artisan('mapel:merge-imported')->assertExitCode(0);
+
+        $this->assertModelExists($curriculumSubject);
+        $this->assertModelExists($pesantrenSubject);
+    }
 
     public function test_command_moves_all_subject_relations_and_keeps_unmatched_imported_subjects(): void
     {

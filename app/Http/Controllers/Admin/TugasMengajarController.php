@@ -34,11 +34,12 @@ class TugasMengajarController extends Controller
         $tahunAjaranAktif = $this->resolveTahunAjaran($filters);
         $allMapelOptions = MataPelajaran::query()
             ->orderBy('nama_mapel')
-            ->get(['id', 'kode_mapel', 'nama_mapel']);
+            ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']);
         $excludedMapelIds = $allMapelOptions
             ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                 (string) $mapel->nama_mapel,
                 (string) $mapel->kode_mapel,
+                (string) $mapel->kelompok_mapel,
             ))
             ->pluck('id')
             ->all();
@@ -535,6 +536,7 @@ class TugasMengajarController extends Controller
         return MataPelajaranMatcher::isExcludedFromGeneralReport(
             (string) $mapel->nama_mapel,
             (string) $mapel->kode_mapel,
+            (string) $mapel->kelompok_mapel,
         );
     }
 }

@@ -136,9 +136,14 @@ class MataPelajaranMatcher
             || str_contains($normalizedName, 'bimbingan');
     }
 
-    public static function isExcludedFromGeneralReport(string $name, ?string $code = null): bool
+    public static function isExcludedFromGeneralReport(
+        string $name,
+        ?string $code = null,
+        ?string $group = null,
+    ): bool
     {
-        return self::pesantrenSubject($name, $code) !== null
+        return $group === 'kepesantrenan'
+            || self::pesantrenSubject($name, $code) !== null
             || self::isCounselingSubject($name, $code);
     }
 }

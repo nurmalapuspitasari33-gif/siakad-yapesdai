@@ -94,4 +94,18 @@ class MataPelajaranMatcherTest extends TestCase
         $this->assertTrue(MataPelajaranMatcher::isExcludedFromGeneralReport('BK', 'BK'));
         $this->assertFalse(MataPelajaranMatcher::isExcludedFromGeneralReport('Bahasa Indonesia'));
     }
+
+    public function test_group_d_is_excluded_even_when_the_subject_name_is_unrecognized(): void
+    {
+        $this->assertTrue(MataPelajaranMatcher::isExcludedFromGeneralReport(
+            'Materi Pesantren Baru',
+            'MPB-01',
+            'kepesantrenan',
+        ));
+        $this->assertFalse(MataPelajaranMatcher::isExcludedFromGeneralReport(
+            'Materi Pesantren Baru',
+            'MPB-01',
+            'umum',
+        ));
+    }
 }

@@ -103,6 +103,7 @@ class RaporWaliController extends Controller
             ->reject(fn ($mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                 (string) $mapel->nama_mapel,
                 (string) $mapel->kode_mapel,
+                (string) $mapel->kelompok_mapel,
             ))
             ->map(fn ($mapel): array => [
                 'id' => $mapel->id,
@@ -124,7 +125,7 @@ class RaporWaliController extends Controller
                     'konsentrasiKeahlian:id,program_keahlian_id,nama_konsentrasi',
                     'nilais' => fn ($query) => $query
                         ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                        ->with('mataPelajaran:id,kode_mapel,nama_mapel'),
+                        ->with('mataPelajaran:id,kode_mapel,nama_mapel,kelompok_mapel'),
                     'nilaiGurus' => fn ($query) => $query
                         ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
                         ->where('kelas_id', $selectedKelasId)
@@ -142,6 +143,7 @@ class RaporWaliController extends Controller
             $generalNilais = $siswa->nilais->reject(fn (Nilai $nilai): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
                 (string) $nilai->mataPelajaran?->nama_mapel,
                 (string) $nilai->mataPelajaran?->kode_mapel,
+                (string) $nilai->mataPelajaran?->kelompok_mapel,
             ));
             $reportNilais = $requiredMapelIds->isNotEmpty()
                 ? $generalNilais->whereIn('mapel_id', $requiredMapelIds)

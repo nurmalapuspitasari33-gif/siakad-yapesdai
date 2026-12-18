@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'academic_year_id',
     'semester',
     'tugas_mengajar_id',
+    'penugasan_guru_pesantren_id',
     'source_jadwal_id',
     'kelas_id',
     'guru_id',
@@ -52,6 +53,11 @@ class TimetableLesson extends Model
     public function tugasMengajar(): BelongsTo
     {
         return $this->belongsTo(TugasMengajar::class);
+    }
+
+    public function penugasanGuruPesantren(): BelongsTo
+    {
+        return $this->belongsTo(PenugasanGuruPesantren::class);
     }
 
     public function kelas(): BelongsTo

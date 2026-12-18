@@ -85,7 +85,8 @@ class TugasMengajarSpreadsheet
         );
         $subjectsByName = MataPelajaran::query()
             ->with(['programKeahliansKelasX:id', 'konsentrasiKeahlians:id'])
-            ->get(['id', 'kode_mapel', 'nama_mapel'])
+            ->where('kelompok_mapel', '!=', 'kepesantrenan')
+            ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel'])
             ->groupBy(fn (MataPelajaran $mapel): string => MataPelajaranMatcher::normalize(
                 (string) $mapel->nama_mapel,
             ));
