@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use App\Enums\KelompokMapel;
+use App\Http\Controllers\Controller;
 use App\Models\Ekstrakurikuler;
 use App\Models\KonsentrasiKeahlian;
 use App\Models\MapelPesantren;
@@ -47,7 +47,8 @@ class MataPelajaranController extends Controller
             ->when($group, fn ($query) => $query->where('kelompok_mapel', $group))
             ->orderBy('nama_mapel')
             ->paginate(10)
-            ->withQueryString();
+            ->withQueryString()
+            ->appends(['tab' => 'mapel']);
 
         return Inertia::render('Admin/Mapel/Index', [
             'mataPelajarans' => $mataPelajarans,

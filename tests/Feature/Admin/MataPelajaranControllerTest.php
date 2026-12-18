@@ -5,9 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
-use App\Models\MataPelajaran;
 use App\Models\MapelPesantren;
 use App\Models\MapelPesantrenTingkat;
+use App\Models\MataPelajaran;
 use App\Models\PengaturanSekolah;
 use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
@@ -86,6 +86,42 @@ class MataPelajaranControllerTest extends TestCase
         $this->assertDatabaseHas('mata_pelajarans', ['kode_mapel' => 'MAT-001']);
     }
 
+    public function test_subject_pagination_keeps_the_mapel_tab_active_for_curriculum_managers(): void
+    {
+        $user = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $user->id,
+            'nip' => '19870031',
+            'nama_lengkap' => 'Waka Kurikulum',
+            'jabatan_kurikulum' => 'waka_kurikulum',
+        ]);
+
+        for ($index = 1; $index <= 11; $index++) {
+            MataPelajaran::create([
+                'kode_mapel' => 'MAP-'.$index,
+                'nama_mapel' => 'Mapel '.$index,
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('admin.mapel.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('isKurikulumManager', true)
+                ->where('activeTab', 'urutan-rapor')
+                ->where('mataPelajarans.links.2.url', route('admin.mapel.index', [
+                    'tab' => 'mapel',
+                    'page' => 2,
+                ])));
+
+        $this->actingAs($user)
+            ->get(route('admin.mapel.index', ['page' => 2, 'tab' => 'mapel']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('activeTab', 'mapel')
+                ->has('mataPelajarans.data', 1));
+    }
+
     public function test_duplicate_subject_code_is_rejected_with_a_message(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -130,35 +166,35 @@ class MataPelajaranControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         MataPelajaran::create([
-        'kode_mapel' => 'BTQ',
-        'nama_mapel' => 'BTQ',
-        'kelompok_mapel' => 'kepesantrenan',
+            'kode_mapel' => 'BTQ',
+            'nama_mapel' => 'BTQ',
+            'kelompok_mapel' => 'kepesantrenan',
         ]);
         MataPelajaran::create([
-        'kode_mapel' => 'MAT',
-        'nama_mapel' => 'Matematika',
-        'kelompok_mapel' => 'umum',
+            'kode_mapel' => 'MAT',
+            'nama_mapel' => 'Matematika',
+            'kelompok_mapel' => 'umum',
         ]);
 
         $this->actingAs($admin)
-        ->get(route('admin.mapel.index', ['kelompok_mapel' => 'kepesantrenan']))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('filters.kelompok_mapel', 'kepesantrenan')
-            ->has('mataPelajarans.data', 1)
-            ->where('mataPelajarans.data.0.nama_mapel', 'BTQ')
-            ->has('mapelOptions', 1)
-            ->where('mapelOptions.0.nama_mapel', 'Matematika'));
+            ->get(route('admin.mapel.index', ['kelompok_mapel' => 'kepesantrenan']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.kelompok_mapel', 'kepesantrenan')
+                ->has('mataPelajarans.data', 1)
+                ->where('mataPelajarans.data.0.nama_mapel', 'BTQ')
+                ->has('mapelOptions', 1)
+                ->where('mapelOptions.0.nama_mapel', 'Matematika'));
 
         $this->post(route('admin.mapel.store'), [
-        'kode_mapel' => 'FIQ',
-        'nama_mapel' => 'Fiqih',
-        'kelompok_mapel' => 'kepesantrenan',
+            'kode_mapel' => 'FIQ',
+            'nama_mapel' => 'Fiqih',
+            'kelompok_mapel' => 'kepesantrenan',
         ])->assertRedirectToRoute('admin.mapel.index');
 
         $this->assertDatabaseHas('mata_pelajarans', [
-        'kode_mapel' => 'FIQ',
-        'kelompok_mapel' => 'kepesantrenan',
+            'kode_mapel' => 'FIQ',
+            'kelompok_mapel' => 'kepesantrenan',
         ]);
     }
 
@@ -166,59 +202,59 @@ class MataPelajaranControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $nahwu = MapelPesantren::create([
-        'kode_mapel' => 'NAH',
-        'nama_mapel' => 'Nahwu',
-        'kkm' => 72,
+            'kode_mapel' => 'NAH',
+            'nama_mapel' => 'Nahwu',
+            'kkm' => 72,
         ]);
         $btq = MapelPesantren::create([
-        'kode_mapel' => 'BTQ',
-        'nama_mapel' => 'BTQ',
-        'kkm' => 75,
+            'kode_mapel' => 'BTQ',
+            'nama_mapel' => 'BTQ',
+            'kkm' => 75,
         ]);
         MapelPesantrenTingkat::create([
-        'mapel_pesantren_id' => $nahwu->id,
-        'tingkat' => 'X',
+            'mapel_pesantren_id' => $nahwu->id,
+            'tingkat' => 'X',
         ]);
         MapelPesantrenTingkat::create([
-        'mapel_pesantren_id' => $btq->id,
-        'tingkat' => 'X',
+            'mapel_pesantren_id' => $btq->id,
+            'tingkat' => 'X',
         ]);
 
         $this->actingAs($admin)
-        ->put(route('admin.kepesantrenan.rapor-urutan.update'), [
-            'tingkat' => 'X',
-            'mapel_ids' => [$btq->id, $nahwu->id],
-            'mapel_kkm' => [
-                $btq->id => 80,
-                $nahwu->id => 68,
-            ],
-        ])
-        ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor']);
+            ->put(route('admin.kepesantrenan.rapor-urutan.update'), [
+                'tingkat' => 'X',
+                'mapel_ids' => [$btq->id, $nahwu->id],
+                'mapel_kkm' => [
+                    $btq->id => 80,
+                    $nahwu->id => 68,
+                ],
+            ])
+            ->assertRedirectToRoute('admin.mapel.index', ['tab' => 'urutan-rapor']);
 
         $this->assertDatabaseHas('mapel_pesantren_tingkat', [
-        'mapel_pesantren_id' => $btq->id,
-        'tingkat' => 'X',
-        'urutan' => 1,
-        'kkm' => 80,
+            'mapel_pesantren_id' => $btq->id,
+            'tingkat' => 'X',
+            'urutan' => 1,
+            'kkm' => 80,
         ]);
         $this->assertDatabaseHas('mapel_pesantren_tingkat', [
-        'mapel_pesantren_id' => $nahwu->id,
-        'tingkat' => 'X',
-        'urutan' => 2,
-        'kkm' => 68,
+            'mapel_pesantren_id' => $nahwu->id,
+            'tingkat' => 'X',
+            'urutan' => 2,
+            'kkm' => 68,
         ]);
 
         $this->get(route('admin.mapel.index', ['tab' => 'urutan-rapor']))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('pesantrenLevels.0.mata_pelajaran_ids', [
-                'pesantren-'.$btq->id,
-                'pesantren-'.$nahwu->id,
-            ])
-            ->where('pesantrenLevels.0.mata_pelajaran_kkm', [
-                'pesantren-'.$nahwu->id => 68,
-                'pesantren-'.$btq->id => 80,
-            ]));
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pesantrenLevels.0.mata_pelajaran_ids', [
+                    'pesantren-'.$btq->id,
+                    'pesantren-'.$nahwu->id,
+                ])
+                ->where('pesantrenLevels.0.mata_pelajaran_kkm', [
+                    'pesantren-'.$nahwu->id => 68,
+                    'pesantren-'.$btq->id => 80,
+                ]));
     }
 
     public function test_admin_can_update_the_kokurikuler_template_from_subject_management(): void
