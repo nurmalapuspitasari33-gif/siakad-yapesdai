@@ -4,11 +4,55 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
-#[Fillable(['nama_tahun', 'semester', 'is_aktif'])]
+#[Fillable(['academic_year_id', 'nama_tahun', 'semester', 'is_aktif'])]
 class TahunAjaran extends Model
 {
+    protected static function booted(): void
+    {
+        static::saving(function (self $tahunAjaran): void {
+            if (! $tahunAjaran->nama_tahun) {
+                return;
+            }
+
+            if (
+                $tahunAjaran->exists
+                && $tahunAjaran->isDirty(['nama_tahun', 'semester'])
+                && (
+                    $tahunAjaran->tugasMengajars()->exists()
+                    || $tahunAjaran->jadwals()->exists()
+                    || ScheduleRun::query()
+                        ->forAcademicTerm(
+                            (int) $tahunAjaran->getOriginal('academic_year_id'),
+                            (string) $tahunAjaran->getOriginal('semester'),
+                        )
+                        ->exists()
+                    || TimetablePeriod::query()
+                        ->where('academic_year_id', $tahunAjaran->getOriginal('academic_year_id'))
+                        ->where('semester', $tahunAjaran->getOriginal('semester'))
+                        ->exists()
+                    || TimetableLesson::query()
+                        ->where('academic_year_id', $tahunAjaran->getOriginal('academic_year_id'))
+                        ->where('semester', $tahunAjaran->getOriginal('semester'))
+                        ->exists()
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'nama_tahun' => 'Tahun ajaran atau semester tidak dapat diubah setelah memiliki tugas atau jadwal.',
+                ]);
+            }
+
+            $academicYear = AcademicYear::query()->firstOrCreate([
+                'name' => $tahunAjaran->nama_tahun,
+            ]);
+
+            $tahunAjaran->academic_year_id = $academicYear->id;
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -19,6 +63,11 @@ class TahunAjaran extends Model
     public function kelas(): HasMany
     {
         return $this->hasMany(Kelas::class);
+    }
+
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
     }
 
     /**

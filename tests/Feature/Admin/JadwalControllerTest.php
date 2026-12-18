@@ -190,6 +190,33 @@ class JadwalControllerTest extends TestCase
                 ->where('tugasMengajarOptions.0.kelas.id', $kelasGanjil->id));
     }
 
+    public function test_assistant_kurikulum_cannot_publish_a_schedule(): void
+    {
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $guru->update(['jabatan_kurikulum' => 'asisten_waka_kurikulum']);
+        $jadwal = Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 1,
+            'hari' => 'senin',
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '07:40',
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($guru->user)
+            ->patch(route('admin.jadwal.publish', $tahunAjaran))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('jadwals', [
+            'id' => $jadwal->id,
+            'status' => 'draft',
+        ]);
+    }
+
     public function test_non_friday_schedule_cannot_extend_beyond_the_ninth_period(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

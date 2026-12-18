@@ -30,6 +30,27 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public function isTimetableAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function isWakaKurikulum(): bool
+    {
+        return $this->role === 'waka_kurikulum'
+            || ($this->role === 'guru' && $this->guru?->jabatan_kurikulum === 'waka_kurikulum');
+    }
+
+    public function isAsistenKurikulum(): bool
+    {
+        return $this->role === 'asisten_kurikulum'
+            || ($this->role === 'guru' && in_array(
+                $this->guru?->jabatan_kurikulum,
+                ['asisten_kurikulum', 'asisten_waka_kurikulum'],
+                true,
+            ));
+    }
+
     public function guru(): HasOne
     {
         return $this->hasOne(Guru::class);

@@ -4,12 +4,15 @@ namespace App\Models;
 
 use Database\Factories\TugasMengajarFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
+    'academic_year_id',
     'tahun_ajaran_id',
     'guru_id',
     'kelas_id',
@@ -24,7 +27,6 @@ class TugasMengajar extends Model
     use HasFactory;
 
     protected $attributes = [
-        'semester' => 'ganjil',
         'status' => 'published',
     ];
 
@@ -33,6 +35,41 @@ class TugasMengajar extends Model
         return [
             'jp_per_minggu' => 'integer',
         ];
+    }
+
+    public function scopeForAcademicTerm(Builder $query, int $academicYearId, string $semester): Builder
+    {
+        return $query
+            ->where('academic_year_id', $academicYearId)
+            ->where('semester', $semester);
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $tugasMengajar): void {
+            if (! $tugasMengajar->tahun_ajaran_id) {
+                return;
+            }
+
+            $term = TahunAjaran::query()->findOrFail($tugasMengajar->tahun_ajaran_id);
+
+            if ($tugasMengajar->semester === null) {
+                $tugasMengajar->semester = $term->semester;
+            }
+
+            if ($tugasMengajar->semester !== $term->semester) {
+                throw ValidationException::withMessages([
+                    'semester' => 'Semester tugas mengajar harus sesuai dengan tahun ajaran yang dipilih.',
+                ]);
+            }
+
+            $tugasMengajar->academic_year_id = $term->academic_year_id;
+        });
+    }
+
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
     }
 
     public function tahunAjaran(): BelongsTo

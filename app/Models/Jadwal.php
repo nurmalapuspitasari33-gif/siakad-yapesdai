@@ -6,8 +6,10 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
+    'academic_year_id',
     'tahun_ajaran_id',
     'tugas_mengajar_id',
     'penugasan_guru_pesantren_id',
@@ -26,7 +28,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Jadwal extends Model
 {
     protected $attributes = [
-        'semester' => 'ganjil',
         'status' => 'published',
     ];
 
@@ -35,6 +36,36 @@ class Jadwal extends Model
         return [
             'jumlah_jp' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $jadwal): void {
+            if (! $jadwal->tahun_ajaran_id) {
+                return;
+            }
+
+            $term = TahunAjaran::query()->findOrFail($jadwal->tahun_ajaran_id);
+
+            if ($jadwal->semester === null) {
+                $jadwal->semester = $term->semester;
+            }
+
+            if ($jadwal->semester !== $term->semester) {
+                throw ValidationException::withMessages([
+                    'semester' => 'Semester jadwal harus sesuai dengan tahun ajaran yang dipilih.',
+                ]);
+            }
+
+            $jadwal->academic_year_id = $term->academic_year_id;
+        });
+    }
+
+    public function scopeForAcademicTerm(Builder $query, int $academicYearId, string $semester): Builder
+    {
+        return $query
+            ->where('academic_year_id', $academicYearId)
+            ->where('semester', $semester);
     }
 
     public function scopePublishedForSemester(Builder $query, int $tahunAjaranId, string $semester): Builder
@@ -48,6 +79,11 @@ class Jadwal extends Model
     public function tahunAjaran(): BelongsTo
     {
         return $this->belongsTo(TahunAjaran::class);
+    }
+
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
     }
 
     public function tugasMengajar(): BelongsTo

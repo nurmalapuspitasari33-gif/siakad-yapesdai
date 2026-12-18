@@ -39,6 +39,17 @@ class KurikulumAccessMiddleware
         'admin.kepesantrenan.tingkat.update',
     ];
 
+    private const ASISTEN_ROUTE_NAMES = [
+        'admin.tugas-mengajar.index',
+        'admin.tugas-mengajar.store',
+        'admin.tugas-mengajar.update',
+        'admin.tugas-mengajar.template',
+        'admin.tugas-mengajar.import',
+        'admin.jadwal.index',
+        'admin.jadwal.cetak',
+        'admin.mapel.index',
+    ];
+
     /**
      * @param  Closure(Request): (Response)  $next
      */
@@ -50,12 +61,13 @@ class KurikulumAccessMiddleware
             return $next($request);
         }
 
-        abort_unless(
-            $user?->role === 'guru'
-                && in_array($user->guru?->jabatan_kurikulum, ['waka_kurikulum', 'asisten_waka_kurikulum'], true)
-                && in_array($request->route()?->getName(), self::ALLOWED_ROUTE_NAMES, true),
-            403,
-        );
+        $routeName = $request->route()?->getName();
+        $canManageCurriculum = $user?->isWakaKurikulum()
+            && in_array($routeName, self::ALLOWED_ROUTE_NAMES, true);
+        $canAssistWithTimetable = $user?->isAsistenKurikulum()
+            && in_array($routeName, self::ASISTEN_ROUTE_NAMES, true);
+
+        abort_unless($canManageCurriculum || $canAssistWithTimetable, 403);
 
         return $next($request);
     }

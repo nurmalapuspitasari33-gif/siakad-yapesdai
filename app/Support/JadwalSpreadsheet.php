@@ -52,8 +52,11 @@ class JadwalSpreadsheet
             sheetIndex: 0,
         );
         $kelasByName = Kelas::query()
-            ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
-            ->get(['id', 'nama_kelas'])
+            ->whereIn(
+                'tahun_ajaran_id',
+                array_unique([$tahunAjaran->id, ...$tahunAjaran->kelasTahunAjaranIds()]),
+            )
+            ->get(['id', 'nama_kelas', 'tahun_ajaran_id'])
             ->groupBy(fn (Kelas $kelas): string => self::normalize((string) $kelas->nama_kelas));
         $tugasMengajars = TugasMengajar::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
@@ -160,6 +163,11 @@ class JadwalSpreadsheet
             }
 
             $matchingClasses = $kelasByName->get(self::normalize($namaKelas), collect());
+            $classesForTerm = $matchingClasses->where('tahun_ajaran_id', $tahunAjaran->id);
+
+            if ($classesForTerm->isNotEmpty()) {
+                $matchingClasses = $classesForTerm;
+            }
 
             if ($matchingClasses->count() !== 1) {
                 $skipped[] = [

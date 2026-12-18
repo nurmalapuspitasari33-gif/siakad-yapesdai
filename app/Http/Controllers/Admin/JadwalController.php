@@ -43,8 +43,7 @@ class JadwalController extends Controller
 
         $jadwals = Jadwal::query()
             ->when($tahunAjaranAktif, fn ($query) => $query
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                ->where('semester', $tahunAjaranAktif->semester))
+                ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
             ->when($filters['kelas_id'] ?? null, fn ($query, $kelasId) => $query->where('kelas_id', $kelasId))
             ->when($filters['hari'] ?? null, fn ($query, $hari) => $query->where('hari', $hari))
@@ -71,8 +70,7 @@ class JadwalController extends Controller
                 : [],
             'tugasMengajarOptions' => $tahunAjaranAktif
                 ? TugasMengajar::query()
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
                     ->with([
                         'kelas:id,nama_kelas',
                         'mataPelajaran:id,kode_mapel,nama_mapel',
@@ -128,8 +126,7 @@ class JadwalController extends Controller
             'canGenerateSchedule' => $tahunAjaranAktif
                 && (
                     TugasMengajar::query()
-                        ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                        ->where('semester', $tahunAjaranAktif->semester)
+                        ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
                         ->exists()
                     || PenugasanGuruPesantren::query()
                         ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
@@ -139,13 +136,11 @@ class JadwalController extends Controller
                         ->exists()
                 )
                 && ! Jadwal::query()
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
                     ->exists(),
             'hasExistingSchedules' => $tahunAjaranAktif
                 && Jadwal::query()
-                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
                     ->exists(),
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? [
@@ -232,8 +227,7 @@ class JadwalController extends Controller
             }
 
             $tugasMengajars = TugasMengajar::query()
-                ->where('tahun_ajaran_id', $tahunAjaran->id)
-                ->where('semester', $tahunAjaran->semester)
+                ->forAcademicTerm((int) $tahunAjaran->academic_year_id, $tahunAjaran->semester)
                 ->with([
                     'guru:id,nama_lengkap',
                     'kelas:id,nama_kelas',
@@ -263,8 +257,7 @@ class JadwalController extends Controller
             }
 
             if (Jadwal::query()
-                ->where('tahun_ajaran_id', $tahunAjaran->id)
-                ->where('semester', $tahunAjaran->semester)
+                ->forAcademicTerm((int) $tahunAjaran->academic_year_id, $tahunAjaran->semester)
                 ->exists()) {
                 return ['status' => 'existing_schedules'];
             }
@@ -397,7 +390,7 @@ class JadwalController extends Controller
         DB::transaction(function () use ($validated, $tahunAjaranAktif): void {
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated);
-            $this->ensureNoConflict($validated, $tahunAjaranAktif->id, $tahunAjaranAktif->semester);
+            $this->ensureNoConflict($validated, $tahunAjaranAktif);
             unset($validated['target_jp']);
 
             Jadwal::create([
@@ -427,7 +420,7 @@ class JadwalController extends Controller
         DB::transaction(function () use ($validated, $tahunAjaranAktif, $jadwal): void {
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated, $jadwal);
-            $this->ensureNoConflict($validated, $tahunAjaranAktif->id, $tahunAjaranAktif->semester, $jadwal);
+            $this->ensureNoConflict($validated, $tahunAjaranAktif, $jadwal);
             unset($validated['target_jp']);
 
             $jadwal->update($validated);
@@ -459,8 +452,7 @@ class JadwalController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
             $hasSchedules = Jadwal::query()
-                ->where('tahun_ajaran_id', $lockedTerm->id)
-                ->where('semester', $lockedTerm->semester)
+                ->forAcademicTerm((int) $lockedTerm->academic_year_id, $lockedTerm->semester)
                 ->exists();
 
             if (! $hasSchedules) {
@@ -473,8 +465,7 @@ class JadwalController extends Controller
                 ->get(['id']);
             TahunAjaran::query()->where('is_aktif', true)->update(['is_aktif' => false]);
             Jadwal::query()
-                ->where('tahun_ajaran_id', $lockedTerm->id)
-                ->where('semester', $lockedTerm->semester)
+                ->forAcademicTerm((int) $lockedTerm->academic_year_id, $lockedTerm->semester)
                 ->update(['status' => 'published']);
             $lockedTerm->update(['is_aktif' => true]);
 
@@ -690,6 +681,7 @@ class JadwalController extends Controller
                 'integer',
                 Rule::exists('tugas_mengajars', 'id')
                     ->where('tahun_ajaran_id', $tahunAjaran->id)
+                    ->where('academic_year_id', $tahunAjaran->academic_year_id)
                     ->where('semester', $tahunAjaran->semester),
             ],
             'penugasan_guru_pesantren_id' => [
@@ -783,6 +775,7 @@ class JadwalController extends Controller
             $assignment = TugasMengajar::query()
                 ->whereKey($validated['tugas_mengajar_id'])
                 ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->where('academic_year_id', $tahunAjaran->academic_year_id)
                 ->where('semester', $tahunAjaran->semester)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -838,13 +831,11 @@ class JadwalController extends Controller
      */
     private function ensureNoConflict(
         array $validated,
-        int $tahunAjaranId,
-        string $semester,
+        TahunAjaran $tahunAjaran,
         ?Jadwal $jadwal = null,
     ): void {
         $hasConflict = Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaranId)
-            ->where('semester', $semester)
+            ->forAcademicTerm((int) $tahunAjaran->academic_year_id, $tahunAjaran->semester)
             ->where('hari', $validated['hari'])
             ->where('jam_mulai', '<', $validated['jam_selesai'])
             ->where('jam_selesai', '>', $validated['jam_mulai'])

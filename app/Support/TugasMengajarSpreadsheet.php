@@ -43,7 +43,10 @@ class TugasMengajarSpreadsheet
     {
         $rows = SpreadsheetFile::readRows($file, self::HEADERS);
         $kelasByName = Kelas::query()
-            ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
+            ->whereIn(
+                'tahun_ajaran_id',
+                array_unique([$tahunAjaran->id, ...$tahunAjaran->kelasTahunAjaranIds()]),
+            )
             ->with(['programKeahlian:id', 'konsentrasiKeahlian:id'])
             ->get([
                 'id',
@@ -106,6 +109,11 @@ class TugasMengajarSpreadsheet
             }
 
             $matchingClasses = $kelasByName->get(self::normalize($className), collect());
+            $classesForTerm = $matchingClasses->where('tahun_ajaran_id', $tahunAjaran->id);
+
+            if ($classesForTerm->isNotEmpty()) {
+                $matchingClasses = $classesForTerm;
+            }
 
             if ($matchingClasses->count() !== 1) {
                 $reason = $matchingClasses->isEmpty()
