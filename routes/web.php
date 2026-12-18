@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\SpmbCmsController;
 use App\Http\Controllers\Admin\SpmbController as AdminSpmbController;
 use App\Http\Controllers\Admin\TagihanController as AdminTagihanController;
 use App\Http\Controllers\Admin\TahunAjaranController;
+use App\Http\Controllers\Admin\TimetableMasterController;
 use App\Http\Controllers\Admin\TugasMengajarController as AdminTugasMengajarController;
 use App\Http\Controllers\Admin\UjianController as AdminUjianController;
 use App\Http\Controllers\Dashboard\AdminDashboardController;
@@ -267,6 +268,33 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::resource('jadwal', AdminJadwalController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['jadwal' => 'jadwal']);
+
+        Route::get('timetable/master', [TimetableMasterController::class, 'index'])
+            ->name('timetable.master.index');
+        Route::post('timetable/master/periods', [TimetableMasterController::class, 'storePeriod'])
+            ->name('timetable.master.periods.store');
+        Route::put('timetable/master/periods/{timetablePeriod}', [TimetableMasterController::class, 'updatePeriod'])
+            ->name('timetable.master.periods.update');
+        Route::delete(
+            'timetable/master/periods/{timetablePeriod}',
+            [TimetableMasterController::class, 'destroyPeriod'],
+        )->name('timetable.master.periods.destroy');
+        Route::post('timetable/master/room-groups', [TimetableMasterController::class, 'storeRoomGroup'])
+            ->name('timetable.master.room-groups.store');
+        Route::put(
+            'timetable/master/room-groups/{timetableRoomGroup}',
+            [TimetableMasterController::class, 'updateRoomGroup'],
+        )->name('timetable.master.room-groups.update');
+        Route::delete(
+            'timetable/master/room-groups/{timetableRoomGroup}',
+            [TimetableMasterController::class, 'destroyRoomGroup'],
+        )->name('timetable.master.room-groups.destroy');
+        Route::post('timetable/master/lessons/sync', [TimetableMasterController::class, 'syncLessons'])
+            ->name('timetable.master.lessons.sync');
+        Route::put(
+            'timetable/master/lessons/{timetableLesson}',
+            [TimetableMasterController::class, 'updateLesson'],
+        )->name('timetable.master.lessons.update');
 
         Route::get('tagihan', [AdminTagihanController::class, 'index'])->name('tagihan.index');
         Route::delete('tagihan/bulk', [AdminTagihanController::class, 'destroyMany'])

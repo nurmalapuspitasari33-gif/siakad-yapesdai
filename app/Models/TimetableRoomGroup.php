@@ -27,4 +27,9 @@ class TimetableRoomGroup extends Model
     {
         return $this->hasMany(ScheduleEntry::class, 'room_group_id');
     }
+
+    public function timetableLessons(): HasMany
+    {
+        return $this->hasMany(TimetableLesson::class, 'required_room_group_id');
+    }
 }

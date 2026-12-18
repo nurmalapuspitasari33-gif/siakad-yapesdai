@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,12 +15,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'slot_order',
     'period_number',
     'slot_type',
+    'period_type',
     'start_time',
     'end_time',
     'is_active',
 ])]
 class TimetablePeriod extends Model
 {
+    public function scopeForAcademicTerm(Builder $query, int $academicYearId, string $semester): Builder
+    {
+        return $query
+            ->where('academic_year_id', $academicYearId)
+            ->where('semester', $semester);
+    }
+
     protected function casts(): array
     {
         return [

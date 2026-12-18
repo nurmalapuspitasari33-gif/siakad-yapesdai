@@ -37,6 +37,15 @@ class KurikulumAccessMiddleware
         'admin.kepesantrenan.mapel.update',
         'admin.kepesantrenan.mapel.destroy',
         'admin.kepesantrenan.tingkat.update',
+        'admin.timetable.master.index',
+        'admin.timetable.master.periods.store',
+        'admin.timetable.master.periods.update',
+        'admin.timetable.master.periods.destroy',
+        'admin.timetable.master.room-groups.store',
+        'admin.timetable.master.room-groups.update',
+        'admin.timetable.master.room-groups.destroy',
+        'admin.timetable.master.lessons.sync',
+        'admin.timetable.master.lessons.update',
     ];
 
     private const ASISTEN_ROUTE_NAMES = [
@@ -48,6 +57,9 @@ class KurikulumAccessMiddleware
         'admin.jadwal.index',
         'admin.jadwal.cetak',
         'admin.mapel.index',
+        'admin.timetable.master.index',
+        'admin.timetable.master.lessons.sync',
+        'admin.timetable.master.lessons.update',
     ];
 
     /**

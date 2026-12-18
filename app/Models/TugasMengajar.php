@@ -96,4 +96,9 @@ class TugasMengajar extends Model
     {
         return $this->hasMany(Jadwal::class);
     }
+
+    public function timetableLessons(): HasMany
+    {
+        return $this->hasMany(TimetableLesson::class);
+    }
 }

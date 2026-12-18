@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,9 +21,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'min_block',
     'max_block',
     'split_pattern',
+    'required_room_group_id',
+    'joint_group_key',
+    'joint_group_type',
 ])]
 class TimetableLesson extends Model
 {
+    public function scopeForAcademicTerm(Builder $query, int $academicYearId, string $semester): Builder
+    {
+        return $query
+            ->where('academic_year_id', $academicYearId)
+            ->where('semester', $semester);
+    }
+
     protected function casts(): array
     {
         return [
@@ -66,5 +77,10 @@ class TimetableLesson extends Model
     public function scheduleEntries(): HasMany
     {
         return $this->hasMany(ScheduleEntry::class);
+    }
+
+    public function requiredRoomGroup(): BelongsTo
+    {
+        return $this->belongsTo(TimetableRoomGroup::class, 'required_room_group_id');
     }
 }

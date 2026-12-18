@@ -14,9 +14,7 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    public function __construct(private GuruInputNilaiDeadline $guruInputNilaiDeadline)
-    {
-    }
+    public function __construct(private GuruInputNilaiDeadline $guruInputNilaiDeadline) {}
 
     /**
      * The root template that is loaded on the first page visit.
@@ -108,8 +106,8 @@ class HandleInertiaRequests extends Middleware
                     ->where('tahun_ajaran_id', $activeYearId)
                     ->exists();
                 $isWaliKelas = $waliClasses->isNotEmpty();
-                $isWakaKurikulum = $guru?->jabatan_kurikulum === 'waka_kurikulum';
-                $isAsistenWakaKurikulum = $guru?->jabatan_kurikulum === 'asisten_waka_kurikulum';
+                $isWakaKurikulum = $user->isWakaKurikulum();
+                $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
                 $roleLabels = array_values(array_filter([
                     $isAdmin ? 'Admin' : null,

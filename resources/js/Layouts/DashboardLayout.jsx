@@ -80,16 +80,19 @@ function DashboardFrame({
         : roleLabel;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
-    const isKurikulumManager = user?.role === 'guru' && roleCapabilities.can_manage_kurikulum;
+    const isKurikulumManager = user?.role !== 'admin' && roleCapabilities.can_manage_kurikulum;
     const isKurikulumAdminPage = route().current('admin.tugas-mengajar.*')
         || route().current('admin.jadwal.*')
+        || route().current('admin.timetable.master.*')
         || route().current('admin.mapel.*')
         || route().current('admin.kepesantrenan.*');
     const curriculumActiveItem = route().current('admin.tugas-mengajar.*')
         ? 'tugas-mengajar'
         : route().current('admin.jadwal.*')
             ? 'jadwal'
-            : 'susunan-mapel-rapor';
+            : route().current('admin.timetable.master.*')
+                ? 'timetable-masters'
+                : 'susunan-mapel-rapor';
     const curriculumNavigationItems = isKurikulumManager
         ? [
             {
@@ -109,6 +112,13 @@ function DashboardFrame({
                 active: route().current('admin.jadwal.*'),
             },
             {
+                id: 'timetable-masters',
+                label: 'Master Penjadwalan',
+                href: route('admin.timetable.master.index'),
+                isRoute: true,
+                active: route().current('admin.timetable.master.*'),
+            },
+            {
                 id: 'susunan-mapel-rapor',
                 label: 'Mapel, Rapor & Kokurikuler',
                 sectionTitle: 'Kurikulum & Jadwal',
@@ -119,12 +129,16 @@ function DashboardFrame({
         ]
         : [];
     const curriculumNavigationIds = new Set(curriculumNavigationItems.map((item) => item.id));
-    const managerBaseNavigation = isKurikulumManager && isKurikulumAdminPage
-        ? roleNavigationItems('guru', curriculumActiveItem, {
-            isWaliKelas: roleCapabilities.is_wali_kelas,
-            waliKelasName: roleCapabilities.wali_kelas_name,
-            hasPklClass: roleCapabilities.has_rapor_pkl,
-        })
+    const managerBaseNavigation = isKurikulumManager
+        ? user?.role === 'guru'
+            ? isKurikulumAdminPage
+                ? roleNavigationItems('guru', curriculumActiveItem, {
+                    isWaliKelas: roleCapabilities.is_wali_kelas,
+                    waliKelasName: roleCapabilities.wali_kelas_name,
+                    hasPklClass: roleCapabilities.has_rapor_pkl,
+                })
+                : navigation
+            : []
         : navigation;
     const managerNavigation = isKurikulumManager
         ? [
