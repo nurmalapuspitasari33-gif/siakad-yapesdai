@@ -148,7 +148,8 @@ export default function JadwalIndex({
         kelas_id: filters.kelas_id ?? '',
         hari: filters.hari ?? '',
     });
-    const deleteForm = useForm({});
+    const [isDeletingJadwal, setIsDeletingJadwal] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
     const filterTerm = tahunAjaranOptions.find(
         (term) => String(term.id) === String(filterForm.data.tahun_ajaran_id),
     );
@@ -342,19 +343,63 @@ export default function JadwalIndex({
         });
     };
 
-    const deleteJadwal = () => {
+    const deleteJadwal = async () => {
         if (!deletingJadwal) {
             return;
         }
 
-        deleteForm.delete(route('admin.jadwal.destroy', deletingJadwal.id), {
-            data: {
+        setIsDeletingJadwal(true);
+        setDeleteError('');
+
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+        if (!csrfToken) {
+            setDeleteError('Token keamanan tidak tersedia. Muat ulang halaman sebelum mencoba lagi.');
+            setIsDeletingJadwal(false);
+            return;
+        }
+
+        try {
+            const response = await fetch(route('admin.jadwal.destroy', {
+                jadwal: deletingJadwal.id,
                 tahun_ajaran_id: tahunAjaranAktif?.id,
                 semester: tahunAjaranAktif?.semester,
-            },
-            preserveScroll: true,
-            onSuccess: () => setDeletingJadwal(null),
-        });
+            }), {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+            });
+
+            if (!response.ok) {
+                let payload = {};
+
+                try {
+                    payload = await response.json();
+                } catch {
+                    payload = {};
+                }
+
+                setDeleteError(
+                    payload.message
+                    ?? Object.values(payload.errors ?? {}).flat().find((message) => typeof message === 'string')
+                    ?? `Jadwal gagal dihapus (HTTP ${response.status}).`,
+                );
+                return;
+            }
+
+            setDeletingJadwal(null);
+            router.visit(response.url || route('admin.jadwal.index'), {
+                preserveScroll: true,
+            });
+        } catch (requestError) {
+            setDeleteError(requestError?.message || 'Jadwal gagal dihapus karena terjadi kesalahan jaringan.');
+        } finally {
+            setIsDeletingJadwal(false);
+        }
     };
 
     const changeYear = (yearName) => {
@@ -652,7 +697,10 @@ export default function JadwalIndex({
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => setDeletingJadwal(jadwal)}
+                                                onClick={() => {
+                                                    setDeleteError('');
+                                                    setDeletingJadwal(jadwal);
+                                                }}
                                                 disabled={isTermLocked}
                                                 className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
                                             >
@@ -822,8 +870,12 @@ export default function JadwalIndex({
                 show={Boolean(deletingJadwal)}
                 title="Hapus jadwal?"
                 description="Jadwal yang dihapus tidak dapat dikembalikan."
-                processing={deleteForm.processing}
-                onClose={() => setDeletingJadwal(null)}
+                processing={isDeletingJadwal}
+                error={deleteError}
+                onClose={() => {
+                    setDeletingJadwal(null);
+                    setDeleteError('');
+                }}
                 onConfirm={deleteJadwal}
             />
         </DashboardLayout>

@@ -261,14 +261,23 @@ class JadwalController extends Controller
 
     public function destroy(Request $request, Jadwal $jadwal): RedirectResponse
     {
-        $tahunAjaranAktif = $this->resolveTahunAjaran($request->validate([
+        $requested = $request->validate([
             'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
-        ]));
-        abort_unless(
-            $tahunAjaranAktif && (int) $jadwal->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
-            404,
-        );
+        ]);
+        $tahunAjaranAktif = TahunAjaran::query()->find($jadwal->tahun_ajaran_id);
+
+        if ($tahunAjaranAktif === null) {
+            return back()->with('error', 'Semester jadwal tidak ditemukan.');
+        }
+
+        if (
+            (isset($requested['tahun_ajaran_id']) && (int) $requested['tahun_ajaran_id'] !== (int) $tahunAjaranAktif->id)
+            || (isset($requested['semester']) && $requested['semester'] !== $tahunAjaranAktif->semester)
+        ) {
+            return back()->with('error', 'Jadwal tidak termasuk dalam semester yang dipilih.');
+        }
+
         DB::transaction(function () use ($tahunAjaranAktif, $jadwal): void {
             $this->termGuard->lockForMutation($tahunAjaranAktif);
             $jadwal->delete();

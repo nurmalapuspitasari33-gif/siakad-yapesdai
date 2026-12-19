@@ -72,6 +72,7 @@ export function AdminDeleteModal({
     title,
     description,
     processing,
+    error,
     confirmLabel = 'Ya, hapus',
     onClose,
     onConfirm,
@@ -88,6 +89,11 @@ export function AdminDeleteModal({
                     {title}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
+                {error ? (
+                    <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {error}
+                    </p>
+                ) : null}
                 <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <SecondaryButton
                         onClick={onClose}
