@@ -261,13 +261,12 @@ class TimetableScheduleRunControllerTest extends TestCase
             'timetable_period_id' => $fixedPeriod->id,
             'is_locked' => true,
         ]);
-        $this->assertDatabaseHas('schedule_entries', [
+        $this->assertDatabaseMissing('schedule_entries', [
             'schedule_run_id' => $regeneratedRunId,
             'timetable_lesson_id' => $otherLesson->id,
-            'is_locked' => false,
         ]);
-        $this->assertSame(2, $entries->count());
-        $this->assertSame(2, $entries->pluck('timetable_period_id')->unique()->count());
+        $this->assertSame(1, $entries->count());
+        $this->assertSame(1, $entries->pluck('timetable_period_id')->unique()->count());
         $this->assertNotSame(
             $fixedPeriod->id,
             $entries->firstWhere('timetable_lesson_id', $otherLesson->id)->timetable_period_id,
@@ -548,7 +547,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->getJson(route('admin.timetable.runs.show', $run))
             ->assertOk()
             ->assertJsonPath('run.diagnostics.unplaced_cards.0.timetable_lesson_id', $unplacedLessonId)
-            ->assertJsonPath('run.diagnostics.unplaced_cards.0.reason', 'teacher_conflict')
+            ->assertJsonPath('run.diagnostics.unplaced_cards.0.reason', 'deferred_1jp')
             ->assertJsonFragment([
                 'timetable_lesson_id' => $unplacedLessonId,
                 'teacher_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->guru_id,

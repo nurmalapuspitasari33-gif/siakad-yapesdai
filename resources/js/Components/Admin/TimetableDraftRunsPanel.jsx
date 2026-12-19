@@ -11,6 +11,7 @@ const dayLabels = {
 };
 
 const reasonLabels = {
+    deferred_1jp: 'Ditunda (1 JP) — siap ditempatkan otomatis/manual.',
     invalid_split_pattern: 'Pola pembagian JP tidak valid.',
     joint_group_split_mismatch: 'Pola blok kelompok joint tidak sama.',
     joint_group_members_are_incompatible: 'Anggota kelompok joint tidak kompatibel.',

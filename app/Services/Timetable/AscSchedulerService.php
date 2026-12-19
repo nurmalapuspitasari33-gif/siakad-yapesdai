@@ -164,6 +164,11 @@ class AscSchedulerService
                 $state,
             );
             $remaining = array_values(array_diff(array_keys($unitData['units']), array_keys($fixedUnitIds)));
+            $remaining = array_values(array_filter(
+                $remaining,
+                fn (string $unitId): bool => collect($unitData['units'][$unitId]['blocks'])
+                    ->contains(fn (int $duration): bool => $duration >= 2),
+            ));
             $remaining = $this->prioritizeUnits($remaining, $unitData['units'], $domains);
             $attemptCount = min(5, max(1, (int) ceil($maxSeconds / 2.5)));
             $state['attempts'] = $attemptCount;
@@ -535,6 +540,7 @@ class AscSchedulerService
         });
 
         $improved = 0;
+        $placedBlocksNow = 0;
         foreach ($orderedUnits as $unitId => $unit) {
             if (isset($lockedUnitIds[$unitId]) || hrtime(true) >= $deadline) {
                 continue;
@@ -599,6 +605,7 @@ class AscSchedulerService
                 $assignments[$unitId] = $plan;
                 $this->persistUnitEntries($run, $unit, $plan, $scope);
                 $improved += count($unit['members']);
+                $placedBlocksNow += count($plan);
             }
         }
 
@@ -622,9 +629,6 @@ class AscSchedulerService
             ->flatMap(fn (string $unitId): array => array_column($units[$unitId]['members'], 'id'))
             ->all();
         $placedBlocks = collect($assignments)->sum(fn (array $plan): int => count($plan));
-        $placedBlocksNow = collect($assignments)
-            ->sum(fn (array $plan): int => count($plan)) - (int) ($run->diagnostics['summary']['placed_blocks'] ?? 0);
-        $placedBlocksNow = max(0, $placedBlocksNow);
         $diagnostics = $run->diagnostics ?? [];
         $diagnostics['summary'] = [
             ...($diagnostics['summary'] ?? []),
@@ -642,6 +646,7 @@ class AscSchedulerService
 
         return [
             'placed_now' => $improved,
+            'placed_blocks_now' => $placedBlocksNow,
             'remaining_unplaced' => count($unplacedCards),
             'message' => $improved > 0
                 ? "Berhasil menempatkan {$improved} kartu ({$placedBlocksNow} blok baru). Sisa ".count($unplacedCards).' kartu belum lengkap.'
@@ -1742,6 +1747,10 @@ class AscSchedulerService
     ): array {
         $plans = [];
         $plan = [];
+        $remainingBlocksForSearch = array_keys(array_filter(
+            $unit['blocks'],
+            fn (int $duration): bool => $duration >= 2,
+        ));
         $search = function (array $remainingBlocks) use (
             &$search,
             &$plans,
@@ -1821,7 +1830,7 @@ class AscSchedulerService
             }
         };
 
-        $search(array_keys($unit['blocks']));
+        $search($remainingBlocksForSearch);
 
         return $plans;
     }
@@ -2533,7 +2542,11 @@ class AscSchedulerService
     {
         $remaining = array_values(array_filter(
             array_keys($units),
-            fn (string $unitId): bool => ! isset($assignments[$unitId]),
+            fn (string $unitId): bool => (
+                ! isset($assignments[$unitId])
+                && collect($units[$unitId]['blocks'])
+                    ->contains(fn (int $duration): bool => $duration >= 2)
+            ),
         ));
 
         usort($remaining, function (string $left, string $right) use ($units, $domains): int {
@@ -2550,8 +2563,13 @@ class AscSchedulerService
 
         foreach ($remaining as $unitId) {
             $occupancy = $this->occupancyFor($assignments, $units);
+            $bigBlockUnit = $units[$unitId];
+            $bigBlockUnit['blocks'] = array_filter(
+                $bigBlockUnit['blocks'],
+                fn (int $duration): bool => $duration >= 2,
+            );
             $plan = $this->greedyUnitPlan(
-                $units[$unitId],
+                $bigBlockUnit,
                 $domains[$unitId] ?? [],
                 $occupancy,
                 500,
@@ -2671,8 +2689,13 @@ class AscSchedulerService
                 }
 
                 $baseOccupancy = $this->occupancyFor($assignments, $units);
+                $directUnit = $units[$unitId];
+                $directUnit['blocks'] = array_filter(
+                    $directUnit['blocks'],
+                    fn (int $duration): bool => $duration >= 2,
+                );
                 $directPlan = $this->greedyUnitPlan(
-                    $units[$unitId],
+                    $directUnit,
                     $domains[$unitId] ?? [],
                     $baseOccupancy,
                     500,
@@ -2745,8 +2768,13 @@ class AscSchedulerService
                     unset($reducedAssignments[$blockerUnitId]);
                     $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
 
+                    $failedUnit = $units[$unitId];
+                    $failedUnit['blocks'] = array_filter(
+                        $failedUnit['blocks'],
+                        fn (int $duration): bool => $duration >= 2,
+                    );
                     $failedPlans = $this->enumerateUnitPlansWithoutState(
-                        $units[$unitId],
+                        $failedUnit,
                         $domains[$unitId] ?? [],
                         $reducedOccupancy,
                         8,
@@ -2763,8 +2791,13 @@ class AscSchedulerService
                         $withFailed[$unitId] = $failedPlan;
                         $withFailedOccupancy = $this->occupancyFor($withFailed, $units);
 
+                        $blockerUnit = $units[$blockerUnitId];
+                        $blockerUnit['blocks'] = array_filter(
+                            $blockerUnit['blocks'],
+                            fn (int $duration): bool => $duration >= 2,
+                        );
                         $blockerNewPlan = $this->greedyUnitPlan(
-                            $units[$blockerUnitId],
+                            $blockerUnit,
                             $domains[$blockerUnitId] ?? [],
                             $withFailedOccupancy,
                             300,
@@ -2801,6 +2834,10 @@ class AscSchedulerService
         $plans = [];
         $plan = [];
         $nodes = 0;
+        $unit['blocks'] = array_filter(
+            $unit['blocks'],
+            fn (int $duration): bool => $duration >= 2,
+        );
 
         $search = function (array $remaining) use (
             &$search,
@@ -3039,6 +3076,32 @@ class AscSchedulerService
 
         foreach ($unitData['units'] as $unitId => $unit) {
             if (isset($assignments[$unitId])) {
+                $placedBlockIndexes = array_keys($assignments[$unitId]);
+                $missingDeferredIndexes = array_values(array_filter(
+                    array_keys($unit['blocks']),
+                    fn (int $blockIndex): bool => (
+                        (int) $unit['blocks'][$blockIndex] === 1
+                        && ! in_array($blockIndex, $placedBlockIndexes, true)
+                    ),
+                ));
+                if ($missingDeferredIndexes !== []) {
+                    foreach ($unit['members'] as $member) {
+                        $blockReports = [];
+                        foreach ($missingDeferredIndexes as $blockIndex) {
+                            $blockReports[] = [
+                                'block_number' => $blockIndex + 1,
+                                'duration_jp' => 1,
+                                'reason' => 'deferred_1jp',
+                            ];
+                        }
+                        $reports[$member['id']] = [
+                            ...$member,
+                            'reason' => 'deferred_1jp',
+                            'blocks' => $blockReports,
+                        ];
+                    }
+                }
+
                 continue;
             }
 
@@ -3046,6 +3109,15 @@ class AscSchedulerService
                 $blockReports = [];
 
                 foreach ($unit['blocks'] as $blockIndex => $duration) {
+                    if ($duration === 1) {
+                        $blockReports[] = [
+                            'block_number' => $blockIndex + 1,
+                            'duration_jp' => 1,
+                            'reason' => 'deferred_1jp',
+                        ];
+
+                        continue;
+                    }
                     $domainReason = $domainReasons[$unitId][$blockIndex] ?? null;
                     $reason = $domainReason
                         ?? $this->unplacedConflictReason(

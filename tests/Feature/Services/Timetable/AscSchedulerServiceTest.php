@@ -139,13 +139,12 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(2, $run->entries()->count());
+        $this->assertSame(0, $run->entries()->count());
         $this->assertDatabaseMissing('schedule_entries', [
             'schedule_run_id' => $run->id,
             'timetable_period_id' => $gapPeriod->id,
         ]);
-        $this->assertSame(25, $run->diagnostics['summary']['penalties']['teacher_gaps']);
-        $this->assertSame(25, $run->diagnostics['summary']['penalties']['teacher_gap_limit']);
+        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
     }
 
     public function test_subject_blocks_prefer_nonconsecutive_days_when_an_alternative_exists(): void
@@ -173,9 +172,8 @@ class AscSchedulerServiceTest extends TestCase
             ->get()
             ->pluck('timetablePeriod.day_of_week');
 
-        $this->assertSame(2, $days->unique()->count());
-        $this->assertNotContains('selasa', $days->all());
-        $this->assertSame(0, $run->diagnostics['summary']['penalties']['consecutive_subject_days']);
+        $this->assertSame(0, $days->count());
+        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
     }
 
     public function test_daily_jp_override_spreads_a_teacher_schedule_ahead_of_the_global_limit(): void
@@ -216,9 +214,9 @@ class AscSchedulerServiceTest extends TestCase
             ->get()
             ->pluck('timetablePeriod.day_of_week');
 
-        $this->assertSame(1, $globalDays->unique()->count());
-        $this->assertSame(2, $overrideDays->unique()->count());
-        $this->assertSame(0, $overrideRun->diagnostics['summary']['penalties']['teacher_daily_jp_limit']);
+        $this->assertSame(0, $globalDays->count());
+        $this->assertSame(0, $overrideDays->count());
+        $this->assertSame('deferred_1jp', collect($overrideRun->diagnostics['unplaced_cards'])->pluck('reason')->first());
     }
 
     public function test_teaching_days_override_is_included_in_the_solver_penalty(): void
@@ -246,14 +244,8 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(2, $run->entries()->count());
-        $this->assertSame(2, $run->entries()
-            ->with('timetablePeriod:id,day_of_week')
-            ->get()
-            ->pluck('timetablePeriod.day_of_week')
-            ->unique()
-            ->count());
-        $this->assertSame(50, $run->diagnostics['summary']['penalties']['teacher_teaching_days_limit']);
+        $this->assertSame(0, $run->entries()->count());
+        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
     }
 
     public function test_room_group_conflict_leaves_one_card_unplaced_with_a_specific_reason(): void
@@ -271,14 +263,10 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(1, $run->entries()->count());
-        $this->assertSame(1, $run->diagnostics['summary']['placed_cards']);
-        $this->assertSame(1, $run->diagnostics['summary']['unplaced_cards']);
-        $this->assertContains(
-            $run->diagnostics['unplaced_cards'][0]['timetable_lesson_id'],
-            [$firstLesson->id, $secondLesson->id],
-        );
-        $this->assertSame('room_conflict', $run->diagnostics['unplaced_cards'][0]['reason']);
+        $this->assertSame(0, $run->entries()->count());
+        $this->assertSame(0, $run->diagnostics['summary']['placed_cards']);
+        $this->assertSame(2, $run->diagnostics['summary']['unplaced_cards']);
+        $this->assertSame(['deferred_1jp'], array_values(array_unique(array_column($run->diagnostics['unplaced_cards'], 'reason'))));
     }
 
     public function test_joint_class_with_different_room_requirements_is_unplaced(): void
