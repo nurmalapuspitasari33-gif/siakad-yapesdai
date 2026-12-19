@@ -1,0 +1,635 @@
+import{r as f,j as e,H as B}from"./app-BkEAOSpf.js";const w=[{value:"senin",label:"Senin",periods:9},{value:"selasa",label:"Selasa",periods:9},{value:"rabu",label:"Rabu",periods:9},{value:"kamis",label:"Kamis",periods:9},{value:"jumat",label:"Jumat",periods:5},{value:"sabtu",label:"Sabtu",periods:9}],R=["07.00-07.40","07.40-08.20","08.20-09.00","09.00-09.40","10.00-10.40","10.40-11.20","11.20-12.00","12.30-13.10","13.10-13.45"],_=["07.00-07.40","07.40-08.20","08.20-09.00","09.00-09.40","10.00-11.00"],$={senin:[[2,4],[5,7],[8,9]],selasa:[[1,4],[5,7],[8,9]],rabu:[[1,4],[5,7],[8,9]],kamis:[[1,4],[5,7],[8,9]],jumat:[[1,4],[5,5]],sabtu:[[2,4],[5,7],[8,9]]},F=[{code:"PAIBP",abbreviation:"PAIBP",names:["pendidikan agama islam","pendidikan agama dan budi pekerti","paibp"]},{code:"BTQ",abbreviation:"BTQ",names:["baca tulis","btq"]},{code:"NAHWU",abbreviation:"NAHWU",names:["nahwu"]},{code:"FIQIH",abbreviation:"FIQIH",names:["fiqih","fikih"]},{code:"NU",abbreviation:"NU",names:["ke nu an","aswaja"]},{code:"PNCSL",abbreviation:"PNCSL",names:["pendidikan pancasila"]},{code:"BIND",abbreviation:"B.IND",names:["bahasa indonesia"]},{code:"BING",abbreviation:"B.ING",names:["bahasa inggris"]},{code:"BJW",abbreviation:"B.JW",names:["bahasa jawa"]},{code:"MTK",abbreviation:"MTK",names:["matematika"]},{code:"SJRH",abbreviation:"SJRH",names:["sejarah"]},{code:"PJOK",abbreviation:"PJOK",names:["jasmani","pjok","olahraga dan kesehatan"]},{code:"SRUPA",abbreviation:"S.RUPA",names:["seni rupa"]},{code:"BK",abbreviation:"BK",names:["bimbingan","bk"]},{code:"INFOR",abbreviation:"INFOR",names:["informatika"]},{code:"KKA",abbreviation:"KKA",names:["koding","kka"]},{code:"PIPAS",abbreviation:"PIPAS",names:["pipas","projek ilmu"]},{code:"DDAKL",abbreviation:"DDAKL",names:["dasar dasar akl","akuntansi dan keuangan lembaga"]},{code:"DDTF",abbreviation:"DDTF",names:["dasar dasar teknologi farmasi","dasar dasar teknik fabrikasi"]},{code:"DDTO",abbreviation:"DDTO",names:["dasar dasar teknik otomotif"]},{code:"AK",abbreviation:"AK",names:["akuntansi"]},{code:"BISDIG",abbreviation:"BISDIG",names:["bisnis digital"]},{code:"FI",abbreviation:"FI",names:["farmasi industri"]},{code:"LFARM",abbreviation:"L.FARM",names:["layanan farmasi"]},{code:"TKR",abbreviation:"TKR",names:["teknik kendaraan ringan"]},{code:"TSM",abbreviation:"TSM",names:["teknik sepeda motor"]},{code:"TLAS",abbreviation:"T.LAS",names:["teknik pengelasan"]},{code:"KIK",abbreviation:"KIK",names:["kreativitas inovasi","kik","kimia industri"]}],C=[{value:"all",label:"Semua (Induk + Kode Guru)"},{value:"timetable",label:"Jadwal Induk Saja"},{value:"assignments",label:"Daftar Kode Guru Saja"},{value:"class-timetables",label:"Jadwal per Kelas"},{value:"teacher-timetables",label:"Jadwal per Guru"}];function k(t){return String(t??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()}function P(t){return k(t).replace(/\s/g,"").toUpperCase()}function N(t){const i=P(t?.kode_mapel),n=k(t?.nama_mapel),d=F.find(r=>P(r.code)===i||r.names.some(c=>n.includes(k(c))));if(d)return d.abbreviation;const a=String(t?.singkatan??"").trim();return a?a.toUpperCase():i&&i.length<=8?i:n.split(" ").filter(Boolean).map(r=>r[0]).join("").slice(0,5).toUpperCase()||"—"}function z(t){return t==="ganjil"?"GANJIL":t==="genap"?"GENAP":"—"}function j(t,i,n){return`${String(t).toLowerCase()}:${i}:${n}`}function H(t){return t?.id!==null&&t?.id!==void 0&&Number(t.id)>=0?String(t.id):`name:${k(t?.nama_lengkap)}`}function O(t){return Number(t.id)<0?`name:${k(t.nama_lengkap)}`:String(t.id)}function W(t){const i=String(t.hari??"").toLowerCase(),n=Number(t.jam_ke_mulai),d=n+(Number(t.jumlah_jp)||1)-1,a=i==="jumat"?5:9,r=$[i];if(!r||n<1||d>a)return[];const c=[];let o=n;for(;o<=d;){const l=r.find(([p,m])=>o>=p&&o<=m);if(!l)return[];const s=Math.min(l[1],d);c.push({start:o,end:s,periods:Array.from({length:s-o+1},(p,m)=>o+m)}),o=s+1}return c}function J(t,i=n=>n.kelas_id){const n=new Map,d=[],a=new Set;t.forEach(l=>{const s=String(l.hari??"").toLowerCase(),p=W(l),m=["senin","sabtu"].includes(s)&&Number(l.jam_ke_mulai)===1;!p.length||m||(a.add(l.id),p.forEach(h=>{d.push({schedule:l,segment:h}),h.periods.forEach(g=>{const y=j(s,i(l),g);n.set(y,[...n.get(y)??[],l])})}))});const r=new Map,c=new Set,o=new Map;return d.forEach(({schedule:l,segment:s})=>{if(s.periods.some(h=>(n.get(j(l.hari,i(l),h))??[]).length>1))return;const m=j(l.hari,i(l),s.start);r.set(m,{schedule:l,rowSpan:s.periods.length,endsDay:s.end===(String(l.hari).toLowerCase()==="jumat"?5:9)}),s.periods.forEach(h=>{const g=j(l.hari,i(l),h);o.set(g,new Set([...o.get(g)??[],l.id])),h!==s.start&&c.add(g)})}),{occupants:n,mergedStarts:r,mergedCovered:c,mergedSchedulesBySlot:o,unmappedSchedules:t.filter(l=>!a.has(l.id))}}function M(t,i,n="",d=""){return{key:t,type:"activity",activity:i,time:n,period:d}}function G(t){const i=[],n=t.value==="jumat"?_:R,d={senin:"UPACARA/PEMBINAAN KESISWAAN&BK/APEL/PEMBINAAN KESISWAAN&BK",sabtu:"SABTU SEHAT/MUJAHADAH"};for(let a=1;a<=t.periods;a+=1){const r=n[a-1];a===1&&d[t.value]?i.push(M(`opening-${t.value}`,d[t.value],r,a)):i.push({key:`period-${a}`,type:"period",period:a,time:r}),a===4&&i.push(M("duha","SHOLAT DUHA BERJAMAAH / ISTIRAHAT","09.40-10.00")),a===7&&t.value!=="jumat"&&i.push(M("dzuhur","SHOLAT DZUHUR BERJAMAAH","12.00-12.30"))}return i}function Q({schedule:t}){return e.jsx("strong",{className:"teacher-code",children:t.guru?.kode_guru||"—"})}function K({schedules:t}){return e.jsx("div",{className:"schedule-cell-content",children:t.map(i=>e.jsxs("div",{className:"schedule-entry",children:[e.jsx("strong",{className:"subject-abbreviation",children:N(i.mataPelajaran)}),e.jsx(Q,{schedule:i})]},i.id))})}function U({classes:t,placeholder:i="KELAS"}){return t.length?t.map(n=>{const d=n.nama_kelas.match(/^(XII|XI|X)\s+(.+)$/);return e.jsx("th",{className:"class-heading",children:d?e.jsxs(e.Fragment,{children:[e.jsx("span",{children:d[1]}),e.jsx("span",{children:d[2]})]}):n.nama_kelas},n.id)}):e.jsx("th",{className:"class-heading",children:i})}function X({classes:t,scheduleGrid:i,denseClassLayout:n}){const d=t.length||1;return e.jsx("section",{className:"print-paper timetable-paper",children:e.jsxs("div",{className:"paper-content timetable-content",children:[e.jsxs("header",{className:"print-title",children:[e.jsxs("h1",{children:["JADWAL MATA PELAJARAN SEMESTER ",z(i.semester)]}),e.jsxs("h2",{children:["TAHUN AJARAN ",i.tahunAjaran?.nama_tahun??"—"]}),e.jsx("h2",{children:"SMK AL MU'ALLIM KESUGIHAN"})]}),e.jsx("div",{className:"timetable-table-scroll",children:e.jsxs("table",{className:`print-table timetable${n?" timetable-dense":""}`,children:[e.jsxs("colgroup",{children:[e.jsx("col",{className:"day-column"}),e.jsx("col",{className:"time-column"}),e.jsx("col",{className:"period-column"}),(t.length?t:[{id:"empty"}]).map(a=>e.jsx("col",{className:"class-column"},a.id))]}),e.jsx("thead",{children:e.jsxs("tr",{children:[e.jsx("th",{className:"day-heading",children:"HARI"}),e.jsx("th",{children:"WAKTU"}),e.jsx("th",{className:"period-heading",children:"JAM KE-"}),e.jsx(U,{classes:t})]})}),e.jsx("tbody",{children:w.map(a=>{const r=G(a);return r.map((c,o)=>e.jsxs("tr",{className:[o===r.length-1?"day-end":"",c.type==="activity"?"activity-row":""].filter(Boolean).join(" "),children:[o===0&&e.jsx("th",{className:"day-name",rowSpan:r.length,children:a.label}),e.jsx("td",{className:"time-cell",children:c.time}),e.jsx("td",{className:"period-cell",children:c.period}),c.type==="activity"?e.jsx("td",{className:"activity-cell",colSpan:d,children:c.activity}):(t.length?t:[{id:"empty"}]).map(l=>{const s=j(a.value,l.id,c.period);if(i.mergedCovered.has(s))return null;const p=i.mergedStarts.get(s);if(p)return e.jsx("td",{className:`subject-cell${p.endsDay?" day-end-cell":""}`,rowSpan:p.rowSpan,children:e.jsx(K,{schedules:[p.schedule]})},l.id);const m=(i.occupants.get(s)??[]).filter(h=>!i.mergedSchedulesBySlot.get(s)?.has(h.id));return e.jsx("td",{className:"subject-cell",children:m.length?e.jsx(K,{schedules:m}):null},l.id)})]},`${a.value}-${c.key}`))})})]})}),e.jsxs("footer",{className:"page-footer timetable-footer",children:[i.unmappedSchedules.length>0&&e.jsxs("p",{className:"unmapped-note",children:["Jadwal di luar kisi:"," ",i.unmappedSchedules.map(a=>`${a.hari} ${a.kelas} ${a.jam_mulai}-${a.jam_selesai} ${N(a.mataPelajaran)} ${a.guru?.kode_guru||""}`).join("; ")]}),e.jsxs("div",{className:"timetable-footer-row",children:[e.jsx("p",{className:"timetable-note",children:"NB: Melaksanakan sholat Duha 15 menit di mushola pada jam sebelum istirahat dan didampingi oleh guru mapel jam ke-4."}),e.jsxs("div",{className:"signature",children:[e.jsxs("span",{children:["Kesugihan, ",i.tanggalCetak]}),e.jsx("span",{children:"Kepala Sekolah"}),e.jsx("strong",{children:"Mochammad Habibulloh, M.Pd."})]})]})]})]})})}function q({classes:t,guruGroups:i,totalJpPerKelas:n,totalJpKeseluruhan:d,scheduleGrid:a,rowCount:r,assignmentFontSize:c,isSecondPage:o}){const l=t.length||1;return e.jsx("section",{className:`print-paper assignment-paper${o?" second-print-page":""}`,children:e.jsxs("div",{className:"paper-content assignment-content",children:[e.jsxs("header",{className:"print-title",children:[e.jsx("h1",{children:"PEMBAGIAN TUGAS MENGAJAR & DAFTAR KODE GURU"}),e.jsxs("h2",{children:["SEMESTER ",z(a.semester)," ","TAHUN AJARAN ",a.tahunAjaran?.nama_tahun??"—"]}),e.jsx("h2",{children:"SMK AL MU'ALLIM KESUGIHAN"})]}),e.jsx("div",{className:"assignment-table-scroll",children:e.jsxs("table",{className:"print-table assignments-table",style:{fontSize:`${c}pt`},children:[e.jsxs("colgroup",{children:[e.jsx("col",{className:"number-column"}),e.jsx("col",{className:"teacher-column"}),e.jsx("col",{className:"code-column"}),e.jsx("col",{className:"subject-column"}),(t.length?t:[{id:"empty"}]).map(s=>e.jsx("col",{className:"class-jp-column"},s.id)),e.jsx("col",{className:"sum-column"}),e.jsx("col",{className:"teacher-total-column"})]}),e.jsx("thead",{children:e.jsxs("tr",{children:[e.jsx("th",{className:"number-heading",children:"NO"}),e.jsx("th",{className:"teacher-name-heading",children:"NAMA GURU"}),e.jsx("th",{className:"teacher-code-heading",children:"KODE"}),e.jsx("th",{className:"assignment-subject-heading",children:"MATA PELAJARAN"}),e.jsx(U,{classes:t}),e.jsx("th",{className:"jp-total-heading",children:"JML JP"}),e.jsx("th",{className:"teacher-total-heading",children:"TOTAL JP"})]})}),e.jsxs("tbody",{children:[i.length?i.map((s,p)=>s.subjects.map((m,h)=>e.jsxs("tr",{children:[h===0&&e.jsxs(e.Fragment,{children:[e.jsx("td",{className:"number-cell",rowSpan:s.subjects.length,children:p+1}),e.jsx("td",{className:"teacher-name-cell",rowSpan:s.subjects.length,children:s.nama_lengkap}),e.jsx("td",{className:"teacher-code-cell",rowSpan:s.subjects.length,children:s.kode_guru||"—"})]}),e.jsx("td",{className:"assignment-subject-cell",children:m.nama_mapel||N(m)}),(t.length?t:[{id:"empty"}]).map(g=>e.jsx("td",{className:"numeric-cell",children:m.kelasJp[g.id]||""},g.id)),e.jsx("td",{className:"numeric-cell jp-total-cell",children:m.totalJp}),h===0&&e.jsx("td",{className:"numeric-cell teacher-total-cell",rowSpan:s.subjects.length,children:s.totalJp})]},`${s.id}-${m.id}`))):e.jsx("tr",{children:e.jsx("td",{colSpan:l+6,children:"Belum ada penugasan mengajar pada tahun ajaran ini."})}),e.jsxs("tr",{className:"total-row",children:[e.jsx("th",{colSpan:4,children:"JUMLAH"}),(t.length?t:[{id:"empty"}]).map(s=>e.jsx("th",{className:"numeric-cell",children:n[s.id]||0},s.id)),e.jsx("th",{className:"numeric-cell",colSpan:2,children:d})]})]})]})}),e.jsx("footer",{className:"page-footer assignment-footer",children:e.jsxs("div",{className:"signature",children:[e.jsxs("span",{children:["Kesugihan, ",a.tanggalCetak]}),e.jsx("span",{children:"Kepala Sekolah"}),e.jsx("strong",{children:"Mochammad Habibulloh, M.Pd."})]})})]})})}function Y(t,i,n,d){const a=j(i,n,d);if(t.mergedCovered.has(a))return null;const r=t.mergedStarts.get(a);return r?{schedules:[r.schedule],rowSpan:r.rowSpan}:{schedules:(t.occupants.get(a)??[]).filter(o=>!t.mergedSchedulesBySlot.get(a)?.has(o.id)),rowSpan:1}}function Z({schedule:t,teacherView:i}){return e.jsxs("div",{className:"individual-schedule-entry",children:[e.jsx("strong",{title:t.mataPelajaran?.nama_mapel,children:N(t.mataPelajaran)}),e.jsx("span",{children:i?t.kelas||"Kelas tidak diketahui":t.guru?.nama_lengkap||"Guru tidak diketahui"}),t.ruang&&e.jsxs("small",{children:["Ruang ",t.ruang]})]})}function L({schedules:t,groupId:i,teacherView:n=!1}){const d=J(t,n?a=>H(a.guru):void 0);return e.jsx("div",{className:"individual-schedule-table-wrap",children:e.jsxs("table",{className:"print-table individual-schedule-table",children:[e.jsxs("colgroup",{children:[e.jsx("col",{className:"individual-period-column"}),e.jsx("col",{className:"individual-time-column"}),w.map(a=>e.jsx("col",{className:"individual-day-column"},a.value))]}),e.jsxs("thead",{children:[e.jsxs("tr",{children:[e.jsx("th",{rowSpan:2,children:"JAM KE-"}),e.jsx("th",{rowSpan:2,children:"WAKTU"}),e.jsx("th",{colSpan:w.length,children:"HARI"})]}),e.jsx("tr",{children:w.map(a=>e.jsx("th",{children:a.label.toUpperCase()},a.value))})]}),e.jsx("tbody",{children:Array.from({length:9},(a,r)=>r+1).map(a=>{const r=R[a-1],c=_[a-1];return e.jsxs(f.Fragment,{children:[e.jsxs("tr",{children:[e.jsx("th",{className:"individual-period-cell",children:a}),e.jsx("td",{className:"individual-time-cell",children:a===5?e.jsxs(e.Fragment,{children:["10.00-10.40",e.jsx("br",{}),"Jumat 10.00-11.00"]}):r}),w.map(o=>{if(o.value==="jumat"&&!c)return e.jsx("td",{},o.value);const l=a===1?{senin:"UPACARA / PEMBINAAN",sabtu:"SABTU SEHAT / MUJAHADAH"}[o.value]:null;if(l)return e.jsx("td",{className:"individual-activity-cell",children:l},o.value);const s=Y(d,o.value,i,a);return s?e.jsx("td",{rowSpan:s.rowSpan,children:s.schedules.map(p=>e.jsx(Z,{schedule:p,teacherView:n},p.id))},o.value):null})]}),a===4&&e.jsxs("tr",{className:"individual-break-row",children:[e.jsx("th",{colSpan:2,children:"09.40–10.00"}),e.jsx("td",{colSpan:w.length,children:"SHOLAT DUHA BERJAMAAH / ISTIRAHAT"})]}),a===7&&e.jsxs("tr",{className:"individual-break-row",children:[e.jsx("th",{colSpan:2,children:"12.00–12.30"}),e.jsx("td",{colSpan:w.length,children:"SHOLAT DZUHUR BERJAMAAH"})]})]},`period-${a}`)})})]})})}function V({kelas:t,schedules:i,scheduleGrid:n}){return e.jsx("section",{className:"print-paper individual-schedule-sheet class-schedule-sheet",children:e.jsxs("div",{className:"paper-content individual-schedule-content",children:[e.jsxs("header",{className:"individual-schedule-heading",children:[e.jsx("h1",{children:"SMK AL MU'ALLIM KESUGIHAN"}),e.jsxs("h2",{children:["JADWAL PELAJARAN · TAHUN AJARAN ",n.tahunAjaran?.nama_tahun??"—"]}),e.jsxs("h2",{children:["SEMESTER ",z(n.semester)]}),e.jsxs("div",{className:"individual-schedule-meta",children:[e.jsx("strong",{children:t.nama_kelas}),t.wali_kelas&&e.jsxs("span",{children:["Wali Kelas: ",t.wali_kelas]})]})]}),e.jsx(L,{schedules:i,groupId:t.id})]})})}function ee({classes:t,schedules:i,selectedClassId:n,scheduleGrid:d}){const a=n==="all"?t:t.filter(r=>String(r.id)===n);return a.length?a.map(r=>e.jsx(V,{kelas:r,schedules:i.filter(c=>String(c.kelas_id)===String(r.id)),scheduleGrid:d},r.id)):e.jsx("p",{className:"individual-schedule-empty",children:"Tidak ada kelas untuk ditampilkan."})}function te({teacher:t,scheduleGrid:i}){return e.jsxs("article",{className:"individual-schedule-card teacher-schedule-card",children:[e.jsxs("header",{className:"individual-schedule-heading",children:[e.jsx("h1",{children:"SMK AL MU'ALLIM KESUGIHAN"}),e.jsxs("h2",{children:["JADWAL MENGAJAR · TAHUN AJARAN ",i.tahunAjaran?.nama_tahun??"—"]}),e.jsxs("h2",{children:["SEMESTER ",z(i.semester)]}),e.jsxs("div",{className:"individual-schedule-meta",children:[e.jsx("strong",{children:t.nama_lengkap}),e.jsxs("span",{children:["Kode: ",t.kode_guru||"—"]}),e.jsxs("span",{children:["Total JP: ",t.totalJp]})]})]}),e.jsx(L,{schedules:t.schedules,groupId:t.identity,teacherView:!0})]})}function ae({teachers:t,selectedTeacherId:i,teachersPerPage:n,scheduleGrid:d}){const a=i==="all"?t:t.filter(o=>String(o.id)===i),r=n==="2"?2:1,c=[];for(let o=0;o<a.length;o+=r)c.push(a.slice(o,o+r));return c.length?c.map((o,l)=>e.jsx("section",{className:`print-paper individual-schedule-sheet teacher-schedule-sheet ${r===2?"two-teachers-per-page":"one-teacher-per-page"}`,children:e.jsx("div",{className:"teacher-schedule-cards",children:o.map(s=>e.jsx(te,{teacher:s,scheduleGrid:d},s.identity))})},l)):e.jsx("p",{className:"individual-schedule-empty",children:"Tidak ada guru untuk ditampilkan."})}function ie({mode:t,onModeChange:i,tahunAjaran:n,classes:d,teachers:a,selectedClassId:r,onSelectedClassChange:c,selectedTeacherId:o,onSelectedTeacherChange:l,teachersPerPage:s,onTeachersPerPageChange:p}){return e.jsxs("div",{className:"print-toolbar no-print",children:[e.jsxs("label",{children:[e.jsx("span",{children:"Pilihan cetak"}),e.jsx("select",{value:t,onChange:m=>i(m.target.value),children:C.map(m=>e.jsx("option",{value:m.value,children:m.label},m.value))})]}),t==="class-timetables"&&e.jsxs("label",{children:[e.jsx("span",{children:"Kelas"}),e.jsxs("select",{value:r,onChange:m=>c(m.target.value),children:[e.jsx("option",{value:"all",children:"Semua Kelas"}),d.map(m=>e.jsx("option",{value:String(m.id),children:m.nama_kelas},m.id))]})]}),t==="teacher-timetables"&&e.jsxs(e.Fragment,{children:[e.jsxs("label",{children:[e.jsx("span",{children:"Guru"}),e.jsxs("select",{value:o,onChange:m=>l(m.target.value),children:[e.jsx("option",{value:"all",children:"Semua Guru"}),a.map(m=>e.jsx("option",{value:String(m.id),children:m.nama_lengkap},m.identity))]})]}),e.jsxs("label",{children:[e.jsx("span",{children:"Guru per halaman"}),e.jsxs("select",{value:s,onChange:m=>p(m.target.value),children:[e.jsx("option",{value:"1",children:"1 guru per halaman"}),e.jsx("option",{value:"2",children:"2 guru per halaman"})]})]})]}),e.jsx("button",{type:"button",onClick:()=>window.print(),children:"Cetak / Simpan PDF"}),e.jsx("a",{href:route("admin.jadwal.index",{tahun_ajaran_id:n?.id,semester:n?.semester}),children:"Kembali"})]})}function ne(){if(typeof window>"u")return"all";const t=new URLSearchParams(window.location.search).get("mode");return C.some(i=>i.value===t)?t:"all"}function se({tahunAjaran:t,tanggalCetak:i,kelas:n,jadwals:d,guruGroups:a,totalJpPerKelas:r,totalJpKeseluruhan:c,preview:o=!1}){const[l,s]=f.useState(ne),[p,m]=f.useState("all"),[h,g]=f.useState("all"),[y,D]=f.useState("1"),S=f.useMemo(()=>({...J(d),tahunAjaran:t,tanggalCetak:i,semester:t?.semester}),[d,t,i]),E=f.useMemo(()=>{const x=new Map;return a.forEach(u=>{const b=O(u);x.set(b,{...u,identity:b,schedules:[]})}),d.forEach(u=>{const b=H(u.guru);let v=x.get(b);v||(v={id:u.guru?.id??b,identity:b,nama_lengkap:u.guru?.nama_lengkap||"Guru tidak diketahui",kode_guru:u.guru?.kode_guru,schedules:[]},x.set(b,v)),v.schedules.push(u)}),Array.from(x.values()).map(u=>({...u,totalJp:u.schedules.reduce((b,v)=>b+(Number(v.jumlah_jp)||0),0)}))},[a,d]),A=n.length>12,T=a.reduce((x,u)=>x+u.subjects.length,1),I=Math.max(A?3.2:4.2,Math.min(A?5.4:7,7-Math.max(0,T-35)*.045-Math.max(0,n.length-10)*.16));return f.useEffect(()=>{if(!t||o||l==="class-timetables"||l==="teacher-timetables")return;const x=window.setTimeout(()=>window.print(),500);return()=>window.clearTimeout(x)},[l,o,t]),e.jsxs("main",{className:`jadwal-print-app mode-${l}`,style:{"--period-row-height":"4mm","--activity-row-height":"3mm","--timetable-font-size":A?"4.3pt":"6pt","--entry-font-size":A?"3.8pt":"5.4pt"},children:[e.jsx(B,{title:"Cetak Jadwal Pelajaran"}),e.jsx("style",{children:`
+                @page { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page kode-guru { size: 330mm 215mm; margin: 4mm 5mm; }
+                @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
+                * { box-sizing: border-box; }
+                html, body, #app { min-height: 100%; margin: 0; }
+                body { background: #e5e7eb; color: #111827; font-family: Arial, Helvetica, sans-serif; }
+                .jadwal-print-app { min-height: 100vh; padding: 16px; }
+                .print-toolbar {
+                    align-items: center;
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 10px;
+                    justify-content: center;
+                    margin: 0 auto 16px;
+                    max-width: 100%;
+                }
+                .print-toolbar label { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+                .print-toolbar select, .print-toolbar button, .print-toolbar a {
+                    background: #fff;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    color: #0f172a;
+                    font: 600 13px Arial, Helvetica, sans-serif;
+                    min-height: 36px;
+                    padding: 7px 11px;
+                    text-decoration: none;
+                }
+                .print-toolbar button { cursor: pointer; }
+                .paper-stack { align-items: center; display: flex; flex-direction: column; gap: 14px; max-width: 100%; overflow: visible; }
+                .print-paper {
+                    background: #fff;
+                    border-radius: 0;
+                    box-sizing: border-box;
+                    box-shadow: 0 2px 12px rgb(15 23 42 / 14%);
+                    flex: 0 0 auto;
+                    height: auto;
+                    max-width: 1400px;
+                    overflow: visible;
+                    padding: 6mm;
+                    width: 100%;
+                }
+                .paper-content { display: flex; flex-direction: column; height: auto; overflow: visible; width: 100%; }
+                .print-title { flex: 0 0 auto; line-height: 1.15; margin: 0 0 2mm; text-align: center; }
+                .print-title h1, .print-title h2 { font-size: 9pt; font-weight: 700; margin: 0; }
+                .print-title h1 { font-size: 10pt; }
+                .print-table {
+                    border-collapse: collapse;
+                    border-radius: 0;
+                    color: #000;
+                    flex: 0 0 auto;
+                    table-layout: fixed;
+                    width: 100%;
+                }
+                .print-table th, .print-table td {
+                    border: 1px solid #000;
+                    line-height: 1;
+                    overflow-wrap: anywhere;
+                    padding: 0.25mm;
+                    text-align: center;
+                    vertical-align: middle;
+                }
+                .print-table thead th { background: #eef2f6; font-weight: 700; padding: 0.7mm 0.3mm; }
+                .timetable { font-size: var(--timetable-font-size); }
+                .day-column { width: 7mm; }
+                .time-column { width: 18mm; }
+                .period-column { width: 9mm; }
+                .day-heading, .day-name {
+                    font-weight: 700;
+                    text-align: center;
+                    vertical-align: middle;
+                    writing-mode: vertical-rl;
+                }
+                .day-heading { transform: rotate(180deg); }
+                .day-name { font-size: var(--timetable-font-size); transform: rotate(180deg); }
+                .time-cell { font-size: var(--timetable-font-size); white-space: nowrap; }
+                .period-heading, .period-cell { text-align: center; white-space: nowrap; }
+                .class-heading { font-size: var(--timetable-font-size); line-height: 1.05 !important; overflow-wrap: anywhere; }
+                .timetable tbody tr:not(.activity-row) { height: var(--period-row-height); }
+                .timetable tbody tr.activity-row { height: var(--activity-row-height); }
+                .subject-cell { padding: 0.15mm !important; }
+                .schedule-cell-content, .schedule-entry { display: flex; flex-direction: column; }
+                .schedule-entry { line-height: 0.9; }
+                .subject-abbreviation, .teacher-code { font-size: var(--entry-font-size); line-height: 0.92; overflow-wrap: anywhere; }
+                .subject-abbreviation, .teacher-code-cell, .teacher-total-cell { font-weight: 700; }
+                .activity-row td { background: #eef2f6; font-weight: 700; line-height: 1 !important; padding: 0.15mm 0.3mm; }
+                .day-end th, .day-end td, .day-end-cell { border-bottom-width: 1.5px; }
+                .page-footer { flex: 0 0 auto; margin-top: auto; padding-top: 2mm; }
+                .timetable-footer-row { align-items: flex-end; display: flex; gap: 4mm; justify-content: space-between; }
+                .timetable-note { flex: 1; font-size: 6pt; line-height: 1.15; margin: 0; }
+                .unmapped-note { font-size: 5pt; line-height: 1.1; margin: 0 0 1mm; }
+                .signature { display: flex; flex: 0 0 52mm; flex-direction: column; font-size: 6.5pt; gap: 1mm; text-align: center; }
+                .signature strong { margin-top: 6mm; text-decoration: underline; }
+                .assignments-table { font-size: 6pt; }
+                .assignments-table th, .assignments-table td { padding: 0.35mm 0.25mm; }
+                .number-column { width: 6mm; }
+                .teacher-column { width: 29mm; }
+                .code-column { width: 10mm; }
+                .subject-column { width: 24mm; }
+                .sum-column, .teacher-total-column { width: 12mm; }
+                .assignments-table .class-heading { font-size: inherit; }
+                .assignment-subject, .assignment-subject-cell { text-align: left !important; }
+                .numeric-cell { white-space: nowrap; }
+                .total-row th, .total-row td { background: #eef2f6; font-weight: 700; }
+                .assignment-footer { display: flex; justify-content: flex-end; }
+                .timetable-dense .class-heading { font-size: 4.1pt; }
+                .mode-assignments .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+                @media screen {
+                    .jadwal-print-app, .jadwal-print-app * {
+                        font-family: Arial, Inter, system-ui, sans-serif;
+                    }
+                    .jadwal-print-app { padding: 24px 16px 48px; }
+                    .paper-stack {
+                        align-items: stretch;
+                        gap: 32px;
+                        margin: 0 auto;
+                        max-width: 1400px;
+                        overflow: visible;
+                        width: 100%;
+                    }
+                    .print-paper {
+                        box-sizing: border-box;
+                        box-shadow: 0 2px 12px rgb(15 23 42 / 14%);
+                        height: auto;
+                        max-height: none;
+                        max-width: 1400px;
+                        min-width: 0;
+                        overflow: visible;
+                        padding: 14mm 12mm;
+                        width: 100%;
+                    }
+                    .timetable-table-scroll, .assignment-table-scroll {
+                        max-width: 100%;
+                        overflow: visible;
+                        width: 100%;
+                    }
+                    .paper-content {
+                        height: auto;
+                        min-height: 0;
+                        overflow: visible;
+                    }
+                    .print-paper { border-radius: 0; }
+                    .print-title { margin-bottom: 20px; }
+                    .print-title h1 { font-size: 18px; font-weight: 700; line-height: 1.25; }
+                    .print-title h2 { font-size: 14px; font-weight: 600; line-height: 1.3; }
+                    .print-table { font-size: 12px; }
+                    .print-table th, .print-table td {
+                        box-sizing: border-box;
+                        font-size: 10px;
+                        line-height: 1.35;
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                        padding: 3px 4px;
+                        white-space: normal;
+                    }
+                    .print-table thead th {
+                        font-size: 10px;
+                        font-weight: 700;
+                        padding: 3px 4px;
+                        text-align: center;
+                        white-space: normal;
+                    }
+                    .timetable {
+                        box-sizing: border-box;
+                        font-size: 10px;
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .timetable th, .timetable td { min-height: 30px; }
+                    .timetable tbody tr:not(.activity-row), .timetable tbody tr.activity-row {
+                        height: auto;
+                    }
+                    .timetable col.day-column { width: 2.5% !important; }
+                    .timetable col.time-column { width: 7.5% !important; }
+                    .timetable col.period-column { width: 4% !important; }
+                    .timetable col.class-column { width: auto !important; }
+                    .timetable .day-name { min-width: 0; width: auto; }
+                    .timetable .day-heading, .timetable .day-name {
+                        font-size: 12px;
+                        text-align: center;
+                        transform: rotate(180deg);
+                        white-space: nowrap;
+                        writing-mode: vertical-rl;
+                    }
+                    .timetable .time-cell, .timetable .period-cell,
+                    .timetable .class-heading { font-size: 10px; }
+                    .timetable .time-cell { white-space: normal; }
+                    .timetable .class-heading { min-width: 0; }
+                    .class-heading span { display: block; }
+                    .subject-abbreviation, .teacher-code { font-size: 10px; line-height: 1.25; }
+                    .activity-row td { font-size: 10px; padding: 3px 4px; }
+                    .page-footer { margin-top: 18px; }
+                    .timetable-note, .unmapped-note { font-size: 11px; }
+                    .signature { flex-basis: 240px; font-size: 10px; }
+                    .signature strong { margin-top: 28px; }
+                    .assignments-table {
+                        box-sizing: border-box;
+                        font-size: 10px !important;
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .assignments-table th, .assignments-table td {
+                        box-sizing: border-box;
+                        font-size: 10px;
+                        line-height: 1.35;
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                        padding: 3px 4px;
+                        white-space: normal;
+                    }
+                    .assignments-table col.number-column { width: 3.2% !important; }
+                    .assignments-table col.teacher-column { width: 13.8% !important; }
+                    .assignments-table col.code-column { width: 4% !important; }
+                    .assignments-table col.subject-column { width: 15% !important; }
+                    .assignments-table col.class-jp-column { width: auto !important; }
+                    .assignments-table col.sum-column { width: 4.5% !important; }
+                    .assignments-table col.teacher-total-column { width: 4.5% !important; }
+                    .assignments-table .number-heading, .assignments-table .number-cell {
+                        min-width: 0;
+                        padding-left: 2px;
+                        padding-right: 2px;
+                        text-align: center;
+                        white-space: nowrap;
+                    }
+                    .assignments-table .teacher-name-heading, .assignments-table .teacher-name-cell {
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                        text-align: left;
+                    }
+                    .assignments-table .teacher-code-heading, .assignments-table .teacher-code-cell {
+                        min-width: 0;
+                        text-align: center;
+                        white-space: normal;
+                    }
+                    .assignments-table .assignment-subject-heading,
+                    .assignments-table .assignment-subject-cell {
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                        text-align: left;
+                    }
+                    .assignments-table .jp-total-heading, .assignments-table .jp-total-cell {
+                        min-width: 0;
+                        text-align: center;
+                    }
+                    .assignments-table .teacher-total-heading, .assignments-table .teacher-total-cell {
+                        min-width: 0;
+                        text-align: center;
+                    }
+                    .assignments-table .class-heading,
+                    .assignments-table .numeric-cell { min-width: 0; }
+                    .assignment-footer { margin-top: 24px; }
+                    .mode-all .second-print-page { break-before: auto; margin-top: 32px; page-break-before: auto; }
+                    .assignments-table {
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .assignments-table .teacher-name-cell,
+                    .assignments-table .assignment-subject-cell {
+                        overflow-wrap: anywhere;
+                        word-break: normal;
+                    }
+                    .assignments-table .teacher-name-cell { vertical-align: middle; }
+                    .assignments-table .assignment-subject-cell { vertical-align: middle; }
+                    .individual-schedule-sheet {
+                        background: #fff;
+                        margin: 0 auto;
+                        max-width: 1400px;
+                        width: 100%;
+                    }
+                    .individual-schedule-content { padding: 28px; }
+                    .individual-schedule-card {
+                        border: 1px solid #cbd5e1;
+                        box-sizing: border-box;
+                        padding: 20px;
+                    }
+                    .teacher-schedule-cards {
+                        display: grid;
+                        gap: 20px;
+                    }
+                    .individual-schedule-heading {
+                        margin: 0 auto 18px;
+                        text-align: center;
+                    }
+                    .individual-schedule-heading h1 {
+                        font-size: 19px;
+                        font-weight: 700;
+                        line-height: 1.25;
+                        margin: 0 0 5px;
+                    }
+                    .individual-schedule-heading h2 {
+                        font-size: 14px;
+                        font-weight: 600;
+                        line-height: 1.3;
+                        margin: 3px 0;
+                    }
+                    .individual-schedule-meta {
+                        align-items: center;
+                        display: flex;
+                        flex-wrap: wrap;
+                        font-size: 14px;
+                        gap: 8px 12px;
+                        justify-content: center;
+                        margin-top: 10px;
+                    }
+                    .individual-schedule-meta > * + *::before {
+                        content: '|';
+                        margin-right: 12px;
+                    }
+                    .individual-schedule-meta strong { font-size: 17px; }
+                    .individual-schedule-table-wrap { width: 100%; }
+                    .individual-schedule-table {
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .individual-schedule-table th,
+                    .individual-schedule-table td {
+                        font-size: 12px;
+                        line-height: 1.4;
+                        overflow-wrap: anywhere;
+                        padding: 8px 6px;
+                        text-align: center;
+                        vertical-align: middle;
+                    }
+                    .individual-schedule-table .individual-period-column { width: 7%; }
+                    .individual-schedule-table .individual-time-column { width: 16%; }
+                    .individual-schedule-table .individual-day-column { width: 12.833%; }
+                    .individual-schedule-table .individual-period-cell { white-space: nowrap; }
+                    .individual-schedule-table .individual-time-cell { white-space: nowrap; }
+                    .individual-schedule-entry {
+                        align-items: center;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 4px;
+                        line-height: 1.25;
+                        text-align: center;
+                    }
+                    .individual-schedule-entry strong {
+                        font-size: 13px;
+                        letter-spacing: 0.02em;
+                    }
+                    .individual-schedule-entry span { font-size: 11px; }
+                    .individual-schedule-entry small { font-size: 10px; }
+                    .individual-activity-cell,
+                    .individual-break-row td,
+                    .individual-break-row th {
+                        background: #f1f5f9;
+                        font-weight: 700;
+                    }
+                    .individual-schedule-empty {
+                        background: #fff;
+                        margin: 0 auto;
+                        max-width: 1400px;
+                        padding: 24px;
+                        width: 100%;
+                    }
+                }
+                @media print {
+                    html, body, #app { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+                    body * { visibility: hidden !important; }
+                    .jadwal-print-app, .jadwal-print-app * { visibility: visible !important; }
+                    .jadwal-print-app {
+                        background: #fff !important;
+                        left: 0;
+                        min-height: 0 !important;
+                        padding: 0 !important;
+                        position: absolute;
+                        top: 0;
+                        width: 100%;
+                    }
+                    .no-print { display: none !important; }
+                    .paper-stack { align-items: stretch; display: block; overflow: visible; width: 100%; }
+                    .print-paper {
+                        border: 0 !important;
+                        border-radius: 0 !important;
+                        box-shadow: none !important;
+                        break-inside: auto !important;
+                        box-sizing: border-box !important;
+                        margin: 0 !important;
+                        overflow: visible !important;
+                        padding: 0.5px 2px !important;
+                        width: 100% !important;
+                    }
+                    .timetable-paper {
+                        height: 340mm !important;
+                        min-height: 340mm !important;
+                        page: jadwal-induk;
+                        zoom: 0.9;
+                    }
+                    .assignment-paper {
+                        height: 212mm !important;
+                        min-height: 212mm !important;
+                        page: kode-guru;
+                        zoom: 0.9;
+                    }
+                    .timetable-paper, .assignment-paper,
+                    .timetable-paper *, .assignment-paper * {
+                        color: #000000 !important;
+                        opacity: 1 !important;
+                        text-shadow: none !important;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
+                    }
+                    .paper-content {
+                        display: flex !important;
+                        flex-direction: column !important;
+                        height: 100% !important;
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .timetable-table-scroll, .assignment-table-scroll {
+                        display: flex !important;
+                        flex: 1 1 auto;
+                        min-height: 0;
+                    }
+                    .timetable, .assignments-table {
+                        height: 100% !important;
+                        flex: 1 1 auto;
+                    }
+                    .timetable-footer, .assignment-footer { margin-top: auto; }
+                    .timetable-content .page-footer {
+                        display: block;
+                        margin-top: 1mm;
+                        padding-top: 0;
+                    }
+                    .timetable-table-scroll, .assignment-table-scroll {
+                        max-width: none !important;
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .timetable, .assignments-table {
+                        min-width: 0 !important;
+                        width: 100% !important;
+                    }
+                    .print-title { margin-bottom: 1.5mm; }
+                    .print-title h1 { font-size: 10pt; }
+                    .print-title h2 { font-size: 9pt; }
+                    .timetable { font-size: 6pt !important; }
+                    .timetable col.day-column { width: 6mm !important; }
+                    .timetable col.time-column { width: 18mm !important; }
+                    .timetable col.period-column { width: 8mm !important; }
+                    .timetable col.class-column { width: auto !important; }
+                    .timetable th, .timetable td {
+                        line-height: 1.08 !important;
+                        padding: 0.4mm !important;
+                    }
+                    .timetable tbody tr:not(.activity-row) { height: 4.7mm !important; }
+                    .timetable tbody tr.activity-row { height: 3.6mm !important; }
+                    .timetable .time-cell { white-space: nowrap !important; }
+                    .timetable th, .timetable td { font-size: 6.5pt !important; }
+                    .timetable .day-heading, .timetable .day-name {
+                        transform: rotate(180deg);
+                        writing-mode: vertical-rl !important;
+                    }
+                    .timetable .class-heading { font-size: 6pt !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 6pt !important; line-height: 1 !important; }
+                    .subject-cell { padding: 0.25mm !important; }
+                    .activity-row td { font-size: 6pt !important; }
+                    .timetable-footer-row { gap: 2mm; }
+                    .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
+                    .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
+                    .timetable-footer .signature strong {
+                        height: 22px;
+                        margin-top: 2mm;
+                    }
+                    .assignments-table { font-size: ${I+.5}pt !important; }
+                    .assignments-table th, .assignments-table td {
+                        font-size: ${I+.5}pt !important;
+                        line-height: 1.15 !important;
+                        padding: ${T>55?"0.18mm":"0.5mm"} !important;
+                    }
+                    .assignments-table col.number-column { width: 7.5mm !important; }
+                    .assignments-table col.teacher-column { width: 41mm !important; }
+                    .assignments-table col.code-column { width: 10mm !important; }
+                    .assignments-table col.subject-column { width: 38mm !important; }
+                    .assignments-table col.class-jp-column { width: auto !important; }
+                    .assignments-table col.sum-column,
+                    .assignments-table col.teacher-total-column { width: 11mm !important; }
+                    .assignments-table .number-heading,
+                    .assignments-table .number-cell {
+                        min-width: 7.5mm !important;
+                        padding-left: 0.2mm !important;
+                        padding-right: 0.2mm !important;
+                        white-space: nowrap !important;
+                    }
+                    .assignments-table .class-heading { font-size: inherit !important; }
+                    .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+                    .assignment-footer .signature { font-size: 6.5pt !important; }
+                    .print-paper { background: #fff !important; box-shadow: none !important; }
+                    .print-table, .print-table th, .print-table td {
+                        border-color: #000000 !important;
+                    }
+                    .print-table thead th, .activity-row td, .total-row th, .total-row td {
+                        background-color: #fafafa !important;
+                    }
+                    .signature strong {
+                        text-decoration-color: #000000 !important;
+                    }
+                    .mode-timetable .timetable-paper { break-after: auto; page-break-after: auto; }
+                    .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
+                    .mode-all .second-print-page { break-before: page; page-break-before: always; }
+                    .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .mode-class-timetables .class-schedule-sheet {
+                        break-inside: avoid !important;
+                        box-shadow: none !important;
+                        margin: 0 !important;
+                        page: jadwal-kelas;
+                        page-break-inside: avoid !important;
+                    }
+                    .mode-class-timetables .class-schedule-sheet:not(:last-child) {
+                        break-after: page;
+                        page-break-after: always;
+                    }
+                    .mode-teacher-timetables .teacher-schedule-sheet {
+                        break-inside: avoid !important;
+                        box-shadow: none !important;
+                        margin: 0 !important;
+                        page: jadwal-guru;
+                        page-break-inside: avoid !important;
+                    }
+                    .mode-teacher-timetables .teacher-schedule-sheet:not(:last-child) {
+                        break-after: page;
+                        page-break-after: always;
+                    }
+                    .individual-schedule-sheet,
+                    .individual-schedule-sheet * {
+                        color: #000000 !important;
+                        opacity: 1 !important;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    .individual-schedule-sheet {
+                        background: #fff !important;
+                        border: 0 !important;
+                        border-radius: 0 !important;
+                        box-shadow: none !important;
+                        box-sizing: border-box !important;
+                        height: 325mm !important;
+                        max-width: none !important;
+                        overflow: visible !important;
+                        padding: 0 !important;
+                        width: 100% !important;
+                        min-height: 325mm !important;
+                        zoom: 0.94;
+                    }
+                    .individual-schedule-content {
+                        display: flex !important;
+                        flex-direction: column !important;
+                        height: 100% !important;
+                        padding: 4mm !important;
+                    }
+                    .individual-schedule-heading {
+                        flex: 0 0 auto;
+                        text-align: center;
+                    }
+                    .individual-schedule-table-wrap {
+                        display: flex;
+                        flex: 1 1 auto;
+                        min-height: 0;
+                    }
+                    .individual-schedule-table { height: 100%; }
+                    .teacher-schedule-cards {
+                        display: grid;
+                        flex: 1 1 auto;
+                        gap: 4mm;
+                        grid-template-rows: minmax(0, 1fr);
+                        height: 100%;
+                        min-height: 0;
+                    }
+                    .two-teachers-per-page .teacher-schedule-cards {
+                        grid-template-rows: repeat(2, minmax(0, 1fr));
+                    }
+                    .individual-schedule-card {
+                        border: 1px solid #000 !important;
+                        break-inside: avoid;
+                        display: flex;
+                        flex-direction: column;
+                        height: 100%;
+                        min-height: 0;
+                        padding: 3mm !important;
+                    }
+                    .individual-schedule-heading { margin-bottom: 3mm; }
+                    .individual-schedule-heading h1 { font-size: 14pt; margin-bottom: 1mm; }
+                    .individual-schedule-heading h2 { font-size: 10pt; margin: 0.5mm 0; }
+                    .individual-schedule-meta { font-size: 9pt; gap: 2mm 5mm; margin-top: 2mm; }
+                    .individual-schedule-meta strong { font-size: 12pt; }
+                    .individual-schedule-meta {
+                        align-items: center;
+                        display: flex;
+                        flex-wrap: wrap;
+                        justify-content: center;
+                    }
+                    .individual-schedule-meta > * + *::before {
+                        content: '|';
+                        margin-right: 2mm;
+                    }
+                    .individual-schedule-table { font-size: 9pt; }
+                    .individual-schedule-table thead th {
+                        font-size: 10pt;
+                        line-height: 1.15;
+                        padding: 2mm 1mm;
+                    }
+                    .individual-schedule-table th,
+                    .individual-schedule-table td {
+                        border-color: #000000 !important;
+                        font-size: 9pt;
+                        line-height: 1.22;
+                        padding: 2mm 1mm;
+                    }
+                    .individual-schedule-table .individual-period-column { width: 7%; }
+                    .individual-schedule-table .individual-time-column { width: 16%; }
+                    .individual-schedule-table .individual-day-column { width: 12.833%; }
+                    .individual-schedule-entry {
+                        align-items: center;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 1.2mm;
+                        line-height: 1.15;
+                        text-align: center;
+                    }
+                    .individual-schedule-entry strong { font-size: 10pt; }
+                    .individual-schedule-entry span {
+                        font-size: 7.5pt;
+                        line-height: 1.15;
+                        overflow-wrap: break-word;
+                        word-break: normal;
+                    }
+                    .individual-schedule-entry small { font-size: 7pt; }
+                    .individual-activity-cell,
+                    .individual-break-row td,
+                    .individual-break-row th { background: #f8f8f8 !important; }
+                    .individual-schedule-empty { display: none !important; }
+                }
+            `}),e.jsx(ie,{mode:l,onModeChange:s,tahunAjaran:t,classes:n,teachers:E,selectedClassId:p,onSelectedClassChange:m,selectedTeacherId:h,onSelectedTeacherChange:g,teachersPerPage:y,onTeachersPerPageChange:D}),e.jsxs("div",{className:"paper-stack",children:[(l==="all"||l==="timetable")&&e.jsx(X,{classes:n,scheduleGrid:S,denseClassLayout:A}),(l==="all"||l==="assignments")&&e.jsx(q,{classes:n,guruGroups:a,totalJpPerKelas:r,totalJpKeseluruhan:c,scheduleGrid:S,rowCount:T,assignmentFontSize:I,isSecondPage:l==="all"}),l==="class-timetables"&&e.jsx(ee,{classes:n,schedules:d,selectedClassId:p,scheduleGrid:S}),l==="teacher-timetables"&&e.jsx(ae,{teachers:E,selectedTeacherId:h,teachersPerPage:y,scheduleGrid:S})]})]})}export{se as default};
