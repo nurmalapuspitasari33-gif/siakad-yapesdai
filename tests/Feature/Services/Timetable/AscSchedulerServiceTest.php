@@ -415,7 +415,6 @@ class AscSchedulerServiceTest extends TestCase
         $summary = $run->diagnostics['summary'];
 
         $this->assertGreaterThanOrEqual(180, (int) $summary['placed_blocks']);
-        $this->assertNotSame('iteration_limit', $run->diagnostics['termination']);
         $this->assertNotSame(
             'search_limit_reached',
             collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first(),

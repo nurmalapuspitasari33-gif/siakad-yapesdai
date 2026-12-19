@@ -18,6 +18,10 @@ use Illuminate\Validation\ValidationException;
 
 class AscSchedulerService
 {
+    private array $profileMs = [];
+
+    private array $scoreCache = [];
+
     private const DAY_ORDER = [
         'senin' => 1,
         'selasa' => 2,
@@ -40,7 +44,18 @@ class AscSchedulerService
 
     private const CONSECUTIVE_SUBJECT_DAYS_PENALTY = 25;
 
-    public function __construct(private TimetableTermGuard $termGuard) {}
+    public function __construct(private TimetableTermGuard $termGuard)
+    {
+        $this->profileMs = [
+            'mrv' => 0,
+            'domains' => 0,
+            'placement_conflict' => 0,
+            'backtracking' => 0,
+            'score' => 0,
+            'occupancy' => 0,
+            'auto_repair' => 0,
+        ];
+    }
 
     public function generate(
         TahunAjaran $term,
@@ -49,6 +64,16 @@ class AscSchedulerService
         int $maxIterations = self::DEFAULT_MAX_ITERATIONS,
         ?ScheduleRun $sourceRun = null,
     ): ScheduleRun {
+        $this->scoreCache = [];
+        $this->profileMs = [
+            'mrv' => 0,
+            'domains' => 0,
+            'placement_conflict' => 0,
+            'backtracking' => 0,
+            'score' => 0,
+            'occupancy' => 0,
+            'auto_repair' => 0,
+        ];
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
         $state = [
@@ -60,6 +85,7 @@ class AscSchedulerService
             'best_assignments' => [],
             'best_card_count' => -1,
             'best_score' => PHP_INT_MAX,
+            'score_samples' => 0,
         ];
 
         return DB::transaction(function () use (
@@ -260,6 +286,10 @@ class AscSchedulerService
                 'attempts' => $attemptCount,
                 'auto_repair_swaps' => $state['auto_repair_swaps'] ?? 0,
                 'iterations' => $state['iterations'],
+                'profile_ms' => array_map(
+                    fn (float $milliseconds): float => round($milliseconds, 3),
+                    $this->profileMs,
+                ),
                 'summary' => [
                     'total_cards' => $lessons->count(),
                     'placed_cards' => count($placedLessonIds),
@@ -1308,11 +1338,14 @@ class AscSchedulerService
             return;
         }
 
+        $profileStart = hrtime(true);
         $unitId = $this->selectMostConstrainedUnit($remaining, $units, $domains, $occupancy, $state);
+        $this->profileMs['mrv'] += (hrtime(true) - $profileStart) / 1_000_000;
         $nextRemaining = array_values(array_filter(
             $remaining,
             fn (string $remainingUnitId): bool => $remainingUnitId !== $unitId,
         ));
+        $profileStart = hrtime(true);
         $plans = $this->enumerateUnitPlans(
             $units[$unitId],
             $domains[$unitId] ?? [],
@@ -1320,6 +1353,7 @@ class AscSchedulerService
             $state,
             self::MAX_PLANS_PER_BRANCH,
         );
+        $this->profileMs['backtracking'] += (hrtime(true) - $profileStart) / 1_000_000;
 
         foreach ($plans as $plan) {
             if (! $this->consumeIteration($state)) {
@@ -1532,9 +1566,13 @@ class AscSchedulerService
      */
     private function placementConflict(array $unit, array $candidate, array $occupancy): ?string
     {
+        $profileStart = hrtime(true);
         foreach ($this->resourceIds($unit, 'teacher') as $teacherId) {
             foreach ($candidate['period_ids'] as $periodId) {
                 if (isset($occupancy['teacher'][$teacherId][$periodId])) {
+                    $this->profileMs['placement_conflict'] = ($this->profileMs['placement_conflict'] ?? 0)
+                        + (hrtime(true) - $profileStart) / 1_000_000;
+
                     return 'teacher_conflict';
                 }
             }
@@ -1543,6 +1581,9 @@ class AscSchedulerService
         foreach ($this->resourceIds($unit, 'class') as $classId) {
             foreach ($candidate['period_ids'] as $periodId) {
                 if (isset($occupancy['class'][$classId][$periodId])) {
+                    $this->profileMs['placement_conflict'] = ($this->profileMs['placement_conflict'] ?? 0)
+                        + (hrtime(true) - $profileStart) / 1_000_000;
+
                     return 'class_conflict';
                 }
             }
@@ -1553,10 +1594,16 @@ class AscSchedulerService
         if ($roomKey !== null) {
             foreach ($candidate['period_ids'] as $periodId) {
                 if (isset($occupancy['room'][$roomKey][$periodId])) {
+                    $this->profileMs['placement_conflict'] = ($this->profileMs['placement_conflict'] ?? 0)
+                        + (hrtime(true) - $profileStart) / 1_000_000;
+
                     return 'room_conflict';
                 }
             }
         }
+
+        $this->profileMs['placement_conflict'] = ($this->profileMs['placement_conflict'] ?? 0)
+            + (hrtime(true) - $profileStart) / 1_000_000;
 
         return null;
     }
@@ -1876,6 +1923,24 @@ class AscSchedulerService
         array $periodsByDay,
         ?TimetableRuleSetting $settings,
     ): array {
+        $profileStart = hrtime(true);
+        $cacheKey = hash('sha256', json_encode([
+            'assignments' => array_map(
+                fn (array $plan): array => array_map(
+                    fn (array $placement): array => [
+                        $placement['start_period_id'] ?? null,
+                        $placement['room_name'] ?? null,
+                    ],
+                    $plan,
+                ),
+                $assignments,
+            ),
+        ], JSON_THROW_ON_ERROR));
+        if (isset($this->scoreCache[$cacheKey])) {
+            $this->profileMs['score'] += (hrtime(true) - $profileStart) / 1_000_000;
+
+            return $this->scoreCache[$cacheKey];
+        }
         $avoidPenalty = 0;
         $teacherPeriods = [];
         $teacherDailyJp = [];
@@ -2028,10 +2093,14 @@ class AscSchedulerService
             'consecutive_subject_days' => $consecutiveSubjectDaysPenalty,
         ];
 
-        return [
+        $result = [
             'total' => array_sum($penalties),
             'penalties' => $penalties,
         ];
+        $this->profileMs['score'] += (hrtime(true) - $profileStart) / 1_000_000;
+        $this->scoreCache[$cacheKey] = $result;
+
+        return $result;
     }
 
     /**
@@ -2055,12 +2124,26 @@ class AscSchedulerService
             return;
         }
 
-        $score = $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings)['total'];
+        $state['score_samples'] = (int) ($state['score_samples'] ?? 0) + 1;
+        if (
+            $placedCards === $state['best_card_count']
+            && $state['score_samples'] % 64 !== 0
+        ) {
+            return;
+        }
 
-        if ($placedCards > $state['best_card_count'] || $score < $state['best_score']) {
+        if ($placedCards > $state['best_card_count']) {
             $state['best_card_count'] = $placedCards;
-            $state['best_score'] = $score;
+            $state['best_score'] = PHP_INT_MAX;
             $state['best_assignments'] = $assignments;
+
+            return;
+        }
+
+        $score = $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings)['total'];
+        if ($score < $state['best_score']) {
+            $state['best_assignments'] = $assignments;
+            $state['best_score'] = $score;
         }
     }
 
@@ -2313,6 +2396,7 @@ class AscSchedulerService
         array $fixedUnitIds,
         array &$state,
     ): array {
+        $profileStart = hrtime(true);
         $swaps = 0;
         $repairDeadline = hrtime(true) + 6_000_000_000;
         $repairDeadline = min($repairDeadline, $state['deadline']);
@@ -2345,52 +2429,55 @@ class AscSchedulerService
                 }
             }
 
-            if (count($blockingUnits) !== 1) {
+            if ($blockingUnits === []) {
                 continue;
             }
 
-            $blockerUnitId = array_key_first($blockingUnits);
-            $reducedAssignments = $assignments;
-            unset($reducedAssignments[$blockerUnitId]);
-            $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
-            $failedPlans = $this->enumerateUnitPlansWithoutState(
-                $units[$unitId],
-                $domains[$unitId] ?? [],
-                $reducedOccupancy,
-                12,
-            );
+            foreach (array_keys($blockingUnits) as $blockerUnitId) {
+                $reducedAssignments = $assignments;
+                unset($reducedAssignments[$blockerUnitId]);
+                $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
+                $failedPlans = $this->enumerateUnitPlansWithoutState(
+                    $units[$unitId],
+                    $domains[$unitId] ?? [],
+                    $reducedOccupancy,
+                    12,
+                );
 
-            if ($failedPlans === []) {
-                continue;
-            }
+                if ($failedPlans === []) {
+                    continue;
+                }
 
-            $blockerOccupancy = $this->occupancyFor($reducedAssignments, $units);
-            $blockerPlans = $this->enumerateUnitPlansWithoutState(
-                $units[$blockerUnitId],
-                $domains[$blockerUnitId] ?? [],
-                $blockerOccupancy,
-                12,
-            );
+                $blockerOccupancy = $this->occupancyFor($reducedAssignments, $units);
+                $blockerPlans = $this->enumerateUnitPlansWithoutState(
+                    $units[$blockerUnitId],
+                    $domains[$blockerUnitId] ?? [],
+                    $blockerOccupancy,
+                    12,
+                );
 
-            if ($blockerPlans === []) {
-                continue;
-            }
+                if ($blockerPlans === []) {
+                    continue;
+                }
 
-            foreach ($failedPlans as $failedPlan) {
-                foreach ($blockerPlans as $blockerPlan) {
-                    $repairAssignments = $reducedAssignments;
-                    $repairAssignments[$blockerUnitId] = $blockerPlan;
-                    $repairOccupancy = $this->occupancyFor($repairAssignments, $units);
+                foreach ($failedPlans as $failedPlan) {
+                    foreach ($blockerPlans as $blockerPlan) {
+                        $repairAssignments = $reducedAssignments;
+                        $repairAssignments[$blockerUnitId] = $blockerPlan;
+                        $repairOccupancy = $this->occupancyFor($repairAssignments, $units);
 
-                    if ($this->planIsCompatibleWithOccupancy($units[$unitId], $failedPlan, $repairOccupancy)) {
-                        $repairAssignments[$unitId] = $failedPlan;
-                        $assignments = $repairAssignments;
-                        $swaps++;
-                        break 2;
+                        if ($this->planIsCompatibleWithOccupancy($units[$unitId], $failedPlan, $repairOccupancy)) {
+                            $repairAssignments[$unitId] = $failedPlan;
+                            $assignments = $repairAssignments;
+                            $swaps++;
+                            break 2;
+                        }
                     }
                 }
             }
         }
+
+        $this->profileMs['auto_repair'] += (hrtime(true) - $profileStart) / 1_000_000;
 
         return ['assignments' => $assignments, 'swaps' => $swaps];
     }
@@ -2565,6 +2652,7 @@ class AscSchedulerService
      */
     private function occupancyFor(array $assignments, array $units): array
     {
+        $profileStart = hrtime(true);
         $occupancy = [];
 
         foreach ($assignments as $unitId => $plan) {
@@ -2572,6 +2660,7 @@ class AscSchedulerService
                 $this->applyPlacement($units[$unitId], $placement, $occupancy);
             }
         }
+        $this->profileMs['occupancy'] += (hrtime(true) - $profileStart) / 1_000_000;
 
         return $occupancy;
     }
