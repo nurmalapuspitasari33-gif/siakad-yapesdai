@@ -287,13 +287,25 @@ function ClassHeaders({ classes, placeholder = 'KELAS' }) {
         return <th className="class-heading">{placeholder}</th>;
     }
 
-    return classes.map((kelas) => (
-        <th className="class-heading" key={kelas.id}>{kelas.nama_kelas}</th>
-    ));
+    return classes.map((kelas) => {
+        const classHeader = kelas.nama_kelas.match(/^(XII|XI|X)\s+(.+)$/);
+
+        return (
+            <th className="class-heading" key={kelas.id}>
+                {classHeader ? (
+                    <>
+                        <span>{classHeader[1]}</span>
+                        <span>{classHeader[2]}</span>
+                    </>
+                ) : kelas.nama_kelas}
+            </th>
+        );
+    });
 }
 
-function TimetablePage({ classes, scheduleGrid, landscape }) {
+function TimetablePage({ classes, scheduleGrid, denseClassLayout }) {
     const classColumns = classes.length || 1;
+    const minimumTableWidth = Math.max(1200, 176 + (classColumns * 72));
 
     return (
         <section className="print-paper timetable-paper">
@@ -304,13 +316,16 @@ function TimetablePage({ classes, scheduleGrid, landscape }) {
                     <h2>SMK AL MU&apos;ALLIM KESUGIHAN</h2>
                 </header>
                 <div className="overflow-x-auto timetable-table-scroll">
-                <table className={`print-table timetable${landscape ? ' timetable-landscape' : ''}`}>
+                <table
+                    className={`print-table timetable${denseClassLayout ? ' timetable-dense' : ''}`}
+                    style={{ minWidth: `${minimumTableWidth}px` }}
+                >
                     <colgroup>
                         <col className="day-column" />
                         <col className="time-column" />
                         <col className="period-column" />
                         {(classes.length ? classes : [{ id: 'empty' }]).map((kelas) => (
-                            <col key={kelas.id} style={{ width: `calc((100% - 34mm) / ${classColumns})` }} />
+                            <col className="class-column" key={kelas.id} />
                         ))}
                     </colgroup>
                     <thead>
@@ -409,12 +424,12 @@ function TeacherAssignmentPage({
     totalJpPerKelas,
     totalJpKeseluruhan,
     scheduleGrid,
-    landscape,
     rowCount,
     assignmentFontSize,
     isSecondPage,
 }) {
     const classColumns = classes.length || 1;
+    const minimumTableWidth = Math.max(1400, 598 + (classColumns * 76));
 
     return (
         <section className={`print-paper assignment-paper${isSecondPage ? ' second-print-page' : ''}`}>
@@ -428,7 +443,10 @@ function TeacherAssignmentPage({
                     <h2>SMK AL MU&apos;ALLIM KESUGIHAN</h2>
                 </header>
                 <div className="overflow-x-auto assignment-table-scroll">
-                <table className="print-table assignments-table" style={{ fontSize: `${assignmentFontSize}pt` }}>
+                <table
+                    className="print-table assignments-table"
+                    style={{ fontSize: `${assignmentFontSize}pt`, minWidth: `${minimumTableWidth}px` }}
+                >
                     <colgroup>
                         <col className="number-column" />
                         <col className="teacher-column" />
@@ -438,7 +456,6 @@ function TeacherAssignmentPage({
                             <col
                                 className="class-jp-column"
                                 key={kelas.id}
-                                style={{ width: `calc((100% - 93mm) / ${classColumns})` }}
                             />
                         ))}
                         <col className="sum-column" />
@@ -556,22 +573,18 @@ export default function JadwalPrint({
         tanggalCetak,
         semester: tahunAjaran?.semester,
     }), [jadwals, tahunAjaran, tanggalCetak]);
-    const landscape = kelas.length > 12;
+    const denseClassLayout = kelas.length > 12;
     const assignmentRowCount = guruGroups.reduce(
         (total, guru) => total + guru.subjects.length,
         1,
     );
     const assignmentFontSize = Math.max(
-        landscape ? 3.2 : 4.2,
+        denseClassLayout ? 3.2 : 4.2,
         Math.min(
-            landscape ? 5.4 : 7,
+            denseClassLayout ? 5.4 : 7,
             7 - Math.max(0, assignmentRowCount - 35) * 0.045 - Math.max(0, kelas.length - 10) * 0.16,
         ),
     );
-    const paperWidth = landscape ? '330mm' : '215mm';
-    const paperHeight = landscape ? '215mm' : '330mm';
-    const contentWidth = landscape ? '318mm' : '203mm';
-    const contentHeight = landscape ? '203mm' : '318mm';
     useEffect(() => {
         if (!tahunAjaran || preview) {
             return undefined;
@@ -585,19 +598,17 @@ export default function JadwalPrint({
         <main
             className={`jadwal-print-app mode-${mode}`}
             style={{
-                '--paper-width': paperWidth,
-                '--paper-height': paperHeight,
-                '--content-width': contentWidth,
-                '--content-height': contentHeight,
-                '--period-row-height': landscape ? '2.6mm' : '4mm',
-                '--activity-row-height': landscape ? '2.2mm' : '3mm',
-                '--timetable-font-size': landscape ? '4.3pt' : '6pt',
-                '--entry-font-size': landscape ? '3.8pt' : '5.4pt',
+                '--period-row-height': '4mm',
+                '--activity-row-height': '3mm',
+                '--timetable-font-size': denseClassLayout ? '4.3pt' : '6pt',
+                '--entry-font-size': denseClassLayout ? '3.8pt' : '5.4pt',
             }}
         >
             <Head title="Cetak Jadwal Pelajaran" />
             <style>{`
-                @page { size: ${paperWidth} ${paperHeight}; margin: 6mm; }
+                @page { margin: 5mm 6mm; }
+                @page jadwal-induk { size: 215mm 330mm; margin: 5mm 6mm; }
+                @page kode-guru { size: 330mm 215mm; margin: 5mm 6mm; }
                 * { box-sizing: border-box; }
                 html, body, #app { min-height: 100%; margin: 0; }
                 body { background: #e5e7eb; color: #111827; font-family: Arial, Helvetica, sans-serif; }
@@ -626,19 +637,23 @@ export default function JadwalPrint({
                 .paper-stack { align-items: center; display: flex; flex-direction: column; gap: 14px; max-width: 100%; overflow-x: auto; }
                 .print-paper {
                     background: #fff;
+                    border-radius: 0;
+                    box-sizing: border-box;
                     box-shadow: 0 2px 12px rgb(15 23 42 / 14%);
                     flex: 0 0 auto;
-                    height: var(--paper-height);
-                    overflow: hidden;
+                    height: auto;
+                    max-width: 1400px;
+                    overflow: visible;
                     padding: 6mm;
-                    width: var(--paper-width);
+                    width: 100%;
                 }
-                .paper-content { display: flex; flex-direction: column; height: 100%; overflow: hidden; width: 100%; }
+                .paper-content { display: flex; flex-direction: column; height: auto; overflow: visible; width: 100%; }
                 .print-title { flex: 0 0 auto; line-height: 1.15; margin: 0 0 2mm; text-align: center; }
                 .print-title h1, .print-title h2 { font-size: 9pt; font-weight: 700; margin: 0; }
                 .print-title h1 { font-size: 10pt; }
                 .print-table {
                     border-collapse: collapse;
+                    border-radius: 0;
                     color: #000;
                     flex: 0 0 auto;
                     table-layout: fixed;
@@ -695,8 +710,7 @@ export default function JadwalPrint({
                 .numeric-cell { white-space: nowrap; }
                 .total-row th, .total-row td { background: #eef2f6; font-weight: 700; }
                 .assignment-footer { display: flex; justify-content: flex-end; }
-                .mode-all .second-print-page { break-before: page; page-break-before: always; }
-                .timetable-landscape .class-heading { font-size: 4.1pt; }
+                .timetable-dense .class-heading { font-size: 4.1pt; }
                 .mode-assignments .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
                 @media screen {
                     .jadwal-print-app, .jadwal-print-app * {
@@ -751,26 +765,25 @@ export default function JadwalPrint({
                         text-align: center;
                         white-space: normal;
                     }
-                    .timetable { font-size: 12px; min-width: 1200px; }
+                    .timetable { font-size: 12px; width: 100%; }
                     .timetable th, .timetable td { min-height: 30px; }
                     .timetable tbody tr:not(.activity-row), .timetable tbody tr.activity-row {
                         height: auto;
                     }
-                    .timetable .day-column, .timetable th:first-child,
-                    .timetable .day-name { min-width: 36px; width: 36px; }
-                    .timetable .time-column, .timetable .time-cell,
-                    .timetable thead th:nth-child(2) {
+                    .timetable col.day-column { width: 32px !important; }
+                    .timetable col.time-column { width: 96px !important; }
+                    .timetable col.period-column { width: 48px !important; }
+                    .timetable col.class-column { width: 72px !important; }
+                    .timetable .day-name { min-width: 32px; width: 32px; }
+                    .timetable .time-cell, .timetable thead th:nth-child(2) {
                         min-width: 96px;
                         white-space: nowrap;
                         width: 96px;
                     }
-                    .timetable .time-cell {
-                        min-width: 96px;
-                        white-space: nowrap;
-                        width: 96px;
+                    .timetable .period-cell, .timetable thead th:nth-child(3) {
+                        min-width: 48px;
+                        width: 48px;
                     }
-                    .timetable .period-column, .timetable .period-cell,
-                    .timetable thead th:nth-child(3) { min-width: 52px; width: 52px; }
                     .timetable .day-heading, .timetable .day-name {
                         font-size: 12px;
                         text-align: center;
@@ -781,19 +794,27 @@ export default function JadwalPrint({
                     .timetable .time-cell, .timetable .period-cell,
                     .timetable .class-heading { font-size: 12px; }
                     .timetable .class-heading { min-width: 72px; }
+                    .class-heading span { display: block; }
                     .subject-abbreviation, .teacher-code { font-size: 12px; line-height: 1.35; }
                     .activity-row td { font-size: 12px; padding: 6px 8px; }
                     .page-footer { margin-top: 18px; }
                     .timetable-note, .unmapped-note { font-size: 11px; }
                     .signature { flex-basis: 240px; font-size: 12px; }
                     .signature strong { margin-top: 28px; }
-                    .assignments-table { font-size: 12px !important; min-width: 1400px; }
+                    .assignments-table { font-size: 12px !important; width: 100%; }
                     .assignments-table th, .assignments-table td {
                         font-size: 12px;
                         line-height: 1.35;
                         padding: 6px 8px;
                         white-space: normal;
                     }
+                    .assignments-table col.number-column { width: 36px !important; }
+                    .assignments-table col.teacher-column { width: 190px !important; }
+                    .assignments-table col.code-column { width: 52px !important; }
+                    .assignments-table col.subject-column { width: 200px !important; }
+                    .assignments-table col.class-jp-column { width: 76px !important; }
+                    .assignments-table col.sum-column { width: 58px !important; }
+                    .assignments-table col.teacher-total-column { width: 62px !important; }
                     .assignments-table .number-heading, .assignments-table .number-cell {
                         min-width: 36px;
                         text-align: center;
@@ -809,11 +830,14 @@ export default function JadwalPrint({
                     }
                     .assignments-table .assignment-subject-heading,
                     .assignments-table .assignment-subject-cell {
-                        min-width: 210px;
+                        min-width: 200px;
                         overflow-wrap: anywhere;
                         text-align: left;
                     }
-                    .assignments-table .jp-total-heading, .assignments-table .jp-total-cell,
+                    .assignments-table .jp-total-heading, .assignments-table .jp-total-cell {
+                        min-width: 58px;
+                        text-align: center;
+                    }
                     .assignments-table .teacher-total-heading, .assignments-table .teacher-total-cell {
                         min-width: 62px;
                         text-align: center;
@@ -826,13 +850,6 @@ export default function JadwalPrint({
                         table-layout: fixed;
                         width: 100%;
                     }
-                    .assignments-table col.number-column { width: 48px !important; }
-                    .assignments-table col.teacher-column { width: 210px !important; }
-                    .assignments-table col.code-column { width: 64px !important; }
-                    .assignments-table col.subject-column { width: 230px !important; }
-                    .assignments-table col.class-jp-column { width: 76px !important; }
-                    .assignments-table col.sum-column { width: 70px !important; }
-                    .assignments-table col.teacher-total-column { width: 80px !important; }
                     .assignments-table .teacher-name-cell,
                     .assignments-table .assignment-subject-cell {
                         overflow-wrap: normal;
@@ -857,51 +874,65 @@ export default function JadwalPrint({
                     .no-print { display: none !important; }
                     .paper-stack { align-items: stretch; display: block; overflow: visible; width: 100%; }
                     .print-paper {
+                        border: 0 !important;
+                        border-radius: 0 !important;
                         box-shadow: none !important;
                         break-inside: avoid !important;
-                        height: var(--content-height) !important;
+                        box-sizing: border-box !important;
                         margin: 0 !important;
                         overflow: hidden !important;
                         padding: 0 !important;
-                        width: var(--content-width) !important;
+                        width: 100% !important;
                     }
+                    .timetable-paper { height: 320mm !important; page: jadwal-induk; }
+                    .assignment-paper { height: 205mm !important; page: kode-guru; }
+                    .paper-content { height: 100% !important; overflow: hidden !important; width: 100% !important; }
                     .timetable-table-scroll, .assignment-table-scroll {
                         max-width: none !important;
                         overflow: visible !important;
                         width: 100% !important;
                     }
                     .timetable, .assignments-table {
+                        min-width: 0 !important;
                         width: 100% !important;
                     }
                     .print-title { margin-bottom: 1.5mm; }
-                    .print-title h1 { font-size: ${landscape ? '8pt' : '10pt'}; }
-                    .print-title h2 { font-size: ${landscape ? '7pt' : '9pt'}; }
-                    .timetable { font-size: var(--timetable-font-size) !important; }
-                    .timetable .day-column { width: 7mm; }
-                    .timetable .time-column { width: 18mm; }
-                    .timetable .period-column { width: 9mm; }
-                    .timetable th, .timetable td { padding: ${landscape ? '0.1mm' : '0.2mm'} !important; }
-                    .timetable tbody tr:not(.activity-row) { height: var(--period-row-height) !important; }
-                    .timetable tbody tr.activity-row { height: var(--activity-row-height) !important; }
+                    .print-title h1 { font-size: 10pt; }
+                    .print-title h2 { font-size: 9pt; }
+                    .timetable { font-size: 6pt !important; }
+                    .timetable col.day-column { width: 6mm !important; }
+                    .timetable col.time-column { width: 18mm !important; }
+                    .timetable col.period-column { width: 8mm !important; }
+                    .timetable col.class-column { width: auto !important; }
+                    .timetable th, .timetable td { padding: 0.2mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 4mm !important; }
+                    .timetable tbody tr.activity-row { height: 3mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
-                    .timetable th, .timetable td { font-size: ${landscape ? '4.3pt' : '6pt'} !important; }
+                    .timetable th, .timetable td { font-size: 6pt !important; }
                     .timetable .day-heading, .timetable .day-name {
                         transform: rotate(180deg);
                         writing-mode: vertical-rl !important;
                     }
-                    .timetable .class-heading { font-size: ${landscape ? '4.1pt' : '5.5pt'} !important; }
-                    .subject-abbreviation, .teacher-code { font-size: ${landscape ? '3.8pt' : '5.2pt'} !important; line-height: 0.9 !important; }
-                    .activity-row td { font-size: ${landscape ? '4pt' : '5.6pt'} !important; }
+                    .timetable .class-heading { font-size: 5.5pt !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 5.2pt !important; line-height: 0.9 !important; }
+                    .activity-row td { font-size: 5.6pt !important; }
                     .timetable-footer-row { gap: 3mm; }
-                    .timetable-note, .signature { font-size: ${landscape ? '4.5pt' : '5.8pt'} !important; }
+                    .timetable-note, .signature { font-size: 5.8pt !important; }
                     .signature { flex-basis: 48mm; }
-                    .signature strong { margin-top: ${landscape ? '3mm' : '5mm'}; }
+                    .signature strong { margin-top: 5mm; }
                     .assignments-table { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { padding: ${assignmentRowCount > 65 ? '0.12mm' : '0.3mm'} !important; }
+                    .assignments-table col.number-column { width: 7mm !important; }
+                    .assignments-table col.teacher-column { width: 42mm !important; }
+                    .assignments-table col.code-column { width: 10mm !important; }
+                    .assignments-table col.subject-column { width: 38mm !important; }
+                    .assignments-table col.class-jp-column { width: auto !important; }
+                    .assignments-table col.sum-column,
+                    .assignments-table col.teacher-total-column { width: 11mm !important; }
                     .assignments-table .class-heading { font-size: inherit !important; }
                     .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
-                    .assignment-footer .signature { font-size: ${landscape ? '5pt' : '6.5pt'} !important; }
+                    .assignment-footer .signature { font-size: 6.5pt !important; }
                     .mode-timetable .timetable-paper { break-after: auto; page-break-after: auto; }
                     .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
@@ -914,7 +945,7 @@ export default function JadwalPrint({
                     <TimetablePage
                         classes={kelas}
                         scheduleGrid={scheduleGrid}
-                        landscape={landscape}
+                        denseClassLayout={denseClassLayout}
                     />
                 )}
                 {mode !== 'timetable' && (
@@ -924,7 +955,6 @@ export default function JadwalPrint({
                         totalJpPerKelas={totalJpPerKelas}
                         totalJpKeseluruhan={totalJpKeseluruhan}
                         scheduleGrid={scheduleGrid}
-                        landscape={landscape}
                         rowCount={assignmentRowCount}
                         assignmentFontSize={assignmentFontSize}
                         isSecondPage={mode === 'all'}
