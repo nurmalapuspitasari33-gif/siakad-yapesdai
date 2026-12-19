@@ -153,6 +153,8 @@ class TimetableScheduleRunController extends Controller
                         'timetable_lesson_id' => $entry->timetable_lesson_id,
                         'timetable_period_id' => $entry->timetable_period_id,
                         'segment_number' => $entry->segment_number,
+                        'teacher_id' => $entry->timetableLesson?->guru_id,
+                        'class_id' => $entry->timetableLesson?->kelas_id,
                         'kelas' => $entry->timetableLesson?->kelas?->nama_kelas,
                         'guru' => $entry->timetableLesson?->guru?->nama_lengkap,
                         'mata_pelajaran' => $entry->timetableLesson?->mataPelajaran?->nama_mapel
@@ -171,6 +173,8 @@ class TimetableScheduleRunController extends Controller
             ],
             'cards' => $lessons->map(fn (TimetableLesson $lesson): array => [
                 'timetable_lesson_id' => $lesson->id,
+                'teacher_id' => $lesson->guru_id,
+                'class_id' => $lesson->kelas_id,
                 'kelas' => $lesson->kelas?->nama_kelas,
                 'guru' => $lesson->guru?->nama_lengkap,
                 'mata_pelajaran' => $lesson->mataPelajaran?->nama_mapel

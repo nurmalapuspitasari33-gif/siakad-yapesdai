@@ -491,6 +491,11 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertOk()
             ->assertJsonPath('run.diagnostics.unplaced_cards.0.timetable_lesson_id', $unplacedLessonId)
             ->assertJsonPath('run.diagnostics.unplaced_cards.0.reason', 'teacher_conflict')
+            ->assertJsonFragment([
+                'timetable_lesson_id' => $unplacedLessonId,
+                'teacher_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->guru_id,
+                'class_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->kelas_id,
+            ])
             ->assertJsonCount(2, 'period_options');
 
         $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [

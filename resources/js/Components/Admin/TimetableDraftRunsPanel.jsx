@@ -60,7 +60,15 @@ async function requestJson(url, method = 'GET', body = null, signal) {
         return {};
     }
 
-    const payload = await response.json();
+    let payload = {};
+
+    try {
+        payload = await response.json();
+    } catch {
+        if (!response.ok) {
+            throw new Error(`Permintaan draft gagal (HTTP ${response.status}).`);
+        }
+    }
 
     if (!response.ok) {
         const validationMessage = Object.values(payload.errors ?? {})
@@ -265,14 +273,22 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     };
 
     const openPlacement = (card, segmentNumber, entry = null) => {
-        if (!card || !review) {
+        if (!review) {
+            setError('Detail draft belum tersedia. Muat ulang review draft.');
             return;
         }
 
-        setPlacementTarget({ card, segmentNumber, entry });
+        const safeCard = card ?? {
+            timetable_lesson_id: placementTarget?.card?.timetable_lesson_id,
+            kelas: 'Kartu',
+            mata_pelajaran: '',
+            guru: '',
+            room_names: [],
+        };
+        setPlacementTarget({ card: safeCard, segmentNumber, entry });
         setPlacementData({
             timetable_period_id: String(entry?.timetable_period_id ?? review.period_options?.[0]?.id ?? ''),
-            room_name_snapshot: entry?.room_name ?? card.room_names?.[0] ?? '',
+            room_name_snapshot: entry?.room_name ?? safeCard.room_names?.[0] ?? '',
         });
         setError('');
     };
@@ -321,6 +337,33 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const periodLabel = (period) => (
         `${dayLabels[period.day_of_week] ?? period.day_of_week}, jam ${period.period_number} · ${period.start_time}–${period.end_time}`
     );
+    const placementSlotOptions = (review?.period_options ?? []).map((period) => {
+        if (!placementTarget) {
+            return { period, conflicts: [] };
+        }
+
+        const conflicts = [];
+        const targetCard = cardsById.get(cardIdentity(placementTarget.card))
+            ?? placementTarget.card;
+        const occupiedEntries = (reviewedRun?.entries ?? []).filter(
+            (entry) => Number(entry.timetable_period_id) === Number(period.id),
+        );
+
+        if (occupiedEntries.some((entry) => Number(entry.teacher_id) === Number(targetCard.teacher_id))) {
+            conflicts.push('Guru');
+        }
+        if (occupiedEntries.some((entry) => Number(entry.class_id) === Number(targetCard.class_id))) {
+            conflicts.push('Kelas');
+        }
+        if (
+            placementData.room_name_snapshot
+            && occupiedEntries.some((entry) => entry.room_name === placementData.room_name_snapshot)
+        ) {
+            conflicts.push('Ruang');
+        }
+
+        return { period, conflicts: [...new Set(conflicts)] };
+    });
 
     return (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -617,8 +660,14 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                                 </span>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => openPlacement(card, block.block_number)}
-                                                                    disabled={!canMutate || busyAction !== '' || !card}
+                                                                    onClick={() => openPlacement(card ?? {
+                                                                        timetable_lesson_id: lessonId,
+                                                                        kelas: report.class_name,
+                                                                        mata_pelajaran: report.subject_name,
+                                                                        guru: report.teacher_name,
+                                                                        room_names: [],
+                                                                    }, block.block_number)}
+                                                                    disabled={!canMutate || busyAction !== ''}
                                                                     className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                                 >
                                                                     Tempatkan
@@ -693,15 +742,34 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                             </section>
 
                             {placementTarget && (
-                                <form onSubmit={submitPlacement} className="space-y-4 rounded-xl border border-indigo-200 bg-white p-4 sm:p-5">
+                                <div
+                                    className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4"
+                                    role="dialog"
+                                    aria-modal="true"
+                                    aria-labelledby="manual-placement-title"
+                                    onMouseDown={(event) => {
+                                        if (event.target === event.currentTarget) {
+                                            setPlacementTarget(null);
+                                        }
+                                    }}
+                                >
+                                <form
+                                    onSubmit={submitPlacement}
+                                    className="max-h-[90vh] w-full max-w-2xl overflow-y-auto space-y-4 rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xl sm:p-6"
+                                >
                                     <div>
-                                        <h4 className="font-semibold text-slate-900">
+                                        <h4 id="manual-placement-title" className="font-semibold text-slate-900">
                                             {placementTarget.entry ? 'Pindahkan' : 'Tempatkan'} Blok {placementTarget.segmentNumber}
                                         </h4>
                                         <p className="mt-1 text-sm text-slate-600">
-                                            {placementTarget.card.kelas} · {placementTarget.card.mata_pelajaran} · {placementTarget.card.guru}
+                                            {placementTarget.card.kelas ?? 'Kartu'} · {placementTarget.card.mata_pelajaran ?? ''} · {placementTarget.card.guru ?? ''}
                                         </p>
                                     </div>
+                                    {error && (
+                                        <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+                                            {error}
+                                        </p>
+                                    )}
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
                                             Slot mulai
@@ -715,10 +783,22 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                 className="rounded-xl border-slate-300 text-sm"
                                             >
                                                 <option value="">Pilih slot</option>
-                                                {review.period_options.map((period) => (
-                                                    <option key={period.id} value={period.id}>{periodLabel(period)}</option>
+                                                {placementSlotOptions.map(({ period, conflicts }) => (
+                                                    <option key={period.id} value={period.id}>
+                                                        {periodLabel(period)}{conflicts.length ? ` — Bentrok ${conflicts.join(' / ')}` : ' — Tersedia'}
+                                                    </option>
                                                 ))}
                                             </select>
+                                            {(review.period_options ?? []).length === 0 && (
+                                                <span className="text-xs text-rose-700">
+                                                    Tidak ada opsi slot aktif pada semester ini.
+                                                </span>
+                                            )}
+                                            {placementSlotOptions.some(({ conflicts }) => conflicts.length > 0) && (
+                                                <span className="text-xs text-slate-500">
+                                                    Slot dengan bentrok tetap ditampilkan agar alasan Guru/Kelas/Ruang dapat ditinjau.
+                                                </span>
+                                            )}
                                         </label>
                                         <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
                                             Ruang
@@ -733,13 +813,13 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             >
                                                 {!placementTarget.card.required_room_group_id ? (
                                                     <option value="">Tidak perlu ruang khusus</option>
-                                                ) : placementTarget.card.room_names.map((roomName) => (
+                                                )                                                 : (placementTarget.card.room_names ?? []).map((roomName) => (
                                                     <option key={roomName} value={roomName}>{roomName}</option>
                                                 ))}
                                             </select>
                                         </label>
                                     </div>
-                                    {placementTarget.card.required_room_group_id && !placementTarget.card.room_names.length && (
+                                    {placementTarget.card.required_room_group_id && !(placementTarget.card.room_names ?? []).length && (
                                         <p className="text-sm text-rose-700" role="alert">
                                             Grup ruang tidak memiliki ruang aktif. Perbaiki melalui Master Penjadwalan.
                                         </p>
@@ -761,6 +841,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         </button>
                                     </div>
                                 </form>
+                                </div>
                             )}
                         </div>
                     ) : null}
