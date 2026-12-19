@@ -603,7 +603,7 @@ function IndividualScheduleTable({ schedules, groupId, teacherView = false }) {
 
                         return (
                             <Fragment key={`period-${period}`}>
-                                <tr>
+                                <tr className="individual-period-row">
                                     <th className="individual-period-cell">{period}</th>
                                     <td className="individual-time-cell">
                                         {period === 5 ? (
@@ -1255,10 +1255,11 @@ export default function JadwalPrint({
                     .individual-schedule-table td {
                         font-size: 13px;
                         line-height: 1.4;
-                        overflow-wrap: anywhere;
+                        overflow-wrap: break-word;
                         padding: 9px 6px;
                         text-align: center;
                         vertical-align: middle;
+                        word-break: normal;
                     }
                     .individual-schedule-table thead th {
                         font-size: 13px;
@@ -1273,6 +1274,8 @@ export default function JadwalPrint({
                     .individual-schedule-table .individual-day-column { width: 12.833%; }
                     .individual-schedule-table .individual-period-cell { white-space: nowrap; }
                     .individual-schedule-table .individual-time-cell { white-space: nowrap; }
+                    .individual-schedule-table .individual-period-row { height: 120px; }
+                    .individual-schedule-table .individual-break-row { height: 48px; }
                     .individual-schedule-entry {
                         align-items: center;
                         display: flex;
@@ -1292,6 +1295,12 @@ export default function JadwalPrint({
                     .individual-break-row th {
                         background: #f1f5f9;
                         font-weight: 700;
+                    }
+                    .individual-activity-cell {
+                        font-size: 11px;
+                        line-height: 1.2;
+                        overflow-wrap: break-word;
+                        word-break: normal;
                     }
                     .individual-schedule-empty {
                         background: #fff;
@@ -1535,6 +1544,36 @@ export default function JadwalPrint({
                     .two-teachers-per-page .teacher-schedule-cards {
                         grid-template-rows: repeat(2, minmax(0, 1fr));
                     }
+                    .two-teachers-per-page .individual-schedule-table thead tr { height: 5mm; }
+                    .two-teachers-per-page .individual-schedule-table .individual-period-row {
+                        height: 12mm !important;
+                    }
+                    .two-teachers-per-page .individual-schedule-table .individual-break-row {
+                        height: 6mm !important;
+                    }
+                    .two-teachers-per-page .teacher-schedule-card { padding: 2mm !important; }
+                    .two-teachers-per-page .individual-schedule-heading { margin-bottom: 1mm; }
+                    .two-teachers-per-page .individual-schedule-heading h1 { font-size: 12pt; }
+                    .two-teachers-per-page .individual-schedule-heading h2 { font-size: 8.5pt; }
+                    .two-teachers-per-page .individual-schedule-meta {
+                        font-size: 8pt;
+                        gap: 1mm 3mm;
+                        margin-top: 1mm;
+                    }
+                    .two-teachers-per-page .individual-schedule-meta strong { font-size: 10pt; }
+                    .two-teachers-per-page .individual-schedule-table thead th {
+                        font-size: 9pt;
+                        padding: 0.6mm;
+                    }
+                    .two-teachers-per-page .individual-schedule-table th,
+                    .two-teachers-per-page .individual-schedule-table td {
+                        font-size: 9pt;
+                        padding: 0.6mm;
+                    }
+                    .two-teachers-per-page .individual-schedule-entry { gap: 0.5mm; }
+                    .two-teachers-per-page .individual-schedule-entry strong { font-size: 9.5pt; }
+                    .two-teachers-per-page .individual-schedule-entry span { font-size: 7pt; }
+                    .two-teachers-per-page .individual-activity-cell { font-size: 8pt; }
                     .individual-schedule-card {
                         border: 1px solid #000 !important;
                         break-inside: avoid;
@@ -1560,6 +1599,7 @@ export default function JadwalPrint({
                         margin-right: 2mm;
                     }
                     .individual-schedule-table { font-size: 10pt; }
+                    .individual-schedule-table thead tr { height: 7mm; }
                     .individual-schedule-table thead th {
                         font-size: 11pt;
                         line-height: 1.1;
@@ -1574,8 +1614,12 @@ export default function JadwalPrint({
                         border-color: #000000 !important;
                         font-size: 10pt;
                         line-height: 1.25;
+                        overflow-wrap: break-word;
                         padding: 2.2mm 1mm;
+                        word-break: normal;
                     }
+                    .individual-schedule-table .individual-period-row { height: 27mm !important; }
+                    .individual-schedule-table .individual-break-row { height: 9mm !important; }
                     .individual-schedule-table .individual-period-column { width: 7%; }
                     .individual-schedule-table .individual-time-column { width: 16%; }
                     .individual-schedule-table .individual-day-column { width: 12.833%; }
@@ -1598,6 +1642,12 @@ export default function JadwalPrint({
                     .individual-activity-cell,
                     .individual-break-row td,
                     .individual-break-row th { background: #f8f8f8 !important; }
+                    .individual-activity-cell {
+                        font-size: 8pt;
+                        line-height: 1.1;
+                        overflow-wrap: break-word;
+                        word-break: normal;
+                    }
                     .individual-schedule-empty { display: none !important; }
                 }
             `}</style>
