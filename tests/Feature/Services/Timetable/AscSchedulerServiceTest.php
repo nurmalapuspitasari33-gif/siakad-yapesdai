@@ -422,6 +422,68 @@ class AscSchedulerServiceTest extends TestCase
         );
     }
 
+    public function test_auto_repair_moves_one_unlocked_blocker_to_make_room_for_unplaced_card(): void
+    {
+        $units = [
+            'lesson:blocker' => [
+                'members' => [[
+                    'id' => 1,
+                    'teacher_id' => 1,
+                    'class_id' => 1,
+                ]],
+                'blocks' => [1 => 1],
+                'room_group_id' => 1,
+                'joint_group_key' => null,
+            ],
+            'lesson:failed' => [
+                'members' => [[
+                    'id' => 2,
+                    'teacher_id' => 2,
+                    'class_id' => 2,
+                ]],
+                'blocks' => [1 => 1],
+                'room_group_id' => 1,
+                'joint_group_key' => null,
+            ],
+        ];
+        $candidateOne = [
+            'start_period_id' => 1,
+            'period_ids' => [1],
+            'duration_jp' => 1,
+            'room_name' => 'Ruang 1',
+            'room_group_id' => 1,
+        ];
+        $candidateTwo = [
+            'start_period_id' => 2,
+            'period_ids' => [2],
+            'duration_jp' => 1,
+            'room_name' => 'Ruang 1',
+            'room_group_id' => 1,
+        ];
+        $domains = [
+            'lesson:blocker' => [1 => [$candidateOne, $candidateTwo]],
+            'lesson:failed' => [1 => [$candidateOne]],
+        ];
+        $assignments = [
+            'lesson:blocker' => [$candidateOne],
+        ];
+
+        $method = (new \ReflectionClass(AscSchedulerService::class))
+            ->getMethod('autoRepair');
+        $method->setAccessible(true);
+        $repaired = $method->invoke(
+            app(AscSchedulerService::class),
+            $assignments,
+            $units,
+            $domains,
+            [],
+        );
+
+        $this->assertArrayHasKey('lesson:failed', $repaired, var_export($repaired, true));
+        $this->assertSame(2, $repaired['lesson:blocker'][1]['start_period_id']);
+        $this->assertSame(1, $repaired['lesson:failed'][1]['start_period_id']);
+    }
+
     private function createTerm(string $name = '2026/2027', string $semester = 'ganjil'): TahunAjaran
     {
         return TahunAjaran::query()->create([

@@ -137,22 +137,80 @@ class AscSchedulerService
                 $settings,
                 $state,
             );
-            $this->search(
-                array_values(array_diff(array_keys($unitData['units']), array_keys($fixedUnitIds))),
-                $fixedAssignments,
-                $fixedOccupancy,
+            $remaining = array_values(array_diff(array_keys($unitData['units']), array_keys($fixedUnitIds)));
+            $remaining = $this->prioritizeUnits($remaining, $unitData['units'], $domains);
+            $attemptCount = min(5, max(1, (int) ceil($maxSeconds / 2.5)));
+            $state['attempts'] = $attemptCount;
+            $state['best_assignments'] = $fixedAssignments;
+            $state['best_card_count'] = $this->placedCardCount($fixedAssignments, $unitData['units']);
+            $state['best_score'] = PHP_INT_MAX;
+            $bestPlacedCards = -1;
+            $bestScore = PHP_INT_MAX;
+            $bestAssignments = $fixedAssignments;
+            $totalIterations = 0;
+
+            for ($attempt = 1; $attempt <= $attemptCount; $attempt++) {
+                $attemptState = $state;
+                $attemptState['attempt_seed'] = $attempt * 104729;
+                $attemptState['iterations'] = 0;
+                $attemptState['timed_out'] = false;
+                $attemptState['iteration_limit_reached'] = false;
+                $attemptState['best_assignments'] = $fixedAssignments;
+                $attemptState['best_card_count'] = $this->placedCardCount($fixedAssignments, $unitData['units']);
+                $attemptState['best_score'] = PHP_INT_MAX;
+                $attemptRemaining = $attempt === 1
+                    ? $remaining
+                    : $this->seededTiebreak($remaining, $attempt);
+
+                $this->search(
+                    $attemptRemaining,
+                    $fixedAssignments,
+                    $fixedOccupancy,
+                    $unitData['units'],
+                    $domains,
+                    $periods,
+                    $periodsByDay,
+                    $settings,
+                    $attemptState,
+                );
+                $attemptState['best_assignments'] = $this->greedyFill(
+                    $attemptState['best_assignments'],
+                    $unitData['units'],
+                    $domains,
+                );
+                $attemptPlacedCards = $this->placedCardCount(
+                    $attemptState['best_assignments'],
+                    $unitData['units'],
+                );
+                $attemptScore = $this->scoreAssignments(
+                    $attemptState['best_assignments'],
+                    $unitData['units'],
+                    $periods,
+                    $periodsByDay,
+                    $settings,
+                )['total'];
+                $totalIterations += $attemptState['iterations'];
+
+                if (
+                    $attemptPlacedCards > $bestPlacedCards
+                    || ($attemptPlacedCards === $bestPlacedCards && $attemptScore < $bestScore)
+                ) {
+                    $bestPlacedCards = $attemptPlacedCards;
+                    $bestScore = $attemptScore;
+                    $bestAssignments = $attemptState['best_assignments'];
+                    $state['timed_out'] = $attemptState['timed_out'];
+                    $state['iteration_limit_reached'] = $attemptState['iteration_limit_reached'];
+                }
+            }
+
+            $state['iterations'] = $totalIterations;
+            $state['best_assignments'] = $this->autoRepair(
+                $bestAssignments,
                 $unitData['units'],
                 $domains,
-                $periods,
-                $periodsByDay,
-                $settings,
-                $state,
+                $fixedUnitIds,
             );
-            $state['best_assignments'] = $this->greedyFill(
-                $state['best_assignments'],
-                $unitData['units'],
-                $domains,
-            );
+            $state['iterations'] = 0;
             $assignments = $this->improveAssignments(
                 $unitData['units'],
                 $domains,
@@ -162,6 +220,7 @@ class AscSchedulerService
                 $state,
                 $fixedUnitIds,
             );
+            $state['iterations'] += $totalIterations;
             $score = $this->scoreAssignments($assignments, $unitData['units'], $periods, $periodsByDay, $settings);
             $unplacedCards = $this->unplacedCards(
                 $lessons,
@@ -191,6 +250,7 @@ class AscSchedulerService
                     'max_seconds' => $this->requestedMaxSeconds($maxSeconds),
                     'max_iterations' => $state['max_iterations'],
                 ],
+                'attempts' => $attemptCount,
                 'iterations' => $state['iterations'],
                 'summary' => [
                     'total_cards' => $lessons->count(),
@@ -2085,6 +2145,240 @@ class AscSchedulerService
         }
 
         return $assignments;
+    }
+
+    /**
+     * @param  array<int, string>  $unitIds
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
+     * @return array<int, string>
+     */
+    private function prioritizeUnits(array $unitIds, array $units, array $domains): array
+    {
+        usort($unitIds, function (string $left, string $right) use ($units, $domains): int {
+            $leftPriority = $this->unitPriority($units[$left], $domains[$left] ?? []);
+            $rightPriority = $this->unitPriority($units[$right], $domains[$right] ?? []);
+
+            return [$rightPriority['score'], $rightPriority['domain'], $rightPriority['duration']]
+                <=> [$leftPriority['score'], $leftPriority['domain'], $leftPriority['duration']];
+        });
+
+        return $unitIds;
+    }
+
+    /**
+     * @param  array<string, mixed>  $unit
+     * @param  array<int, array<int, array<string, mixed>>>  $domains
+     * @return array{score: int, domain: int, duration: int}
+     */
+    private function unitPriority(array $unit, array $domains): array
+    {
+        $duration = array_sum($unit['blocks']);
+        $domainSize = collect($domains)
+            ->map(fn (array $candidates): int => count($candidates))
+            ->sum();
+        $score = 0;
+
+        if ($unit['joint_group_key'] !== null) {
+            $score += 100000;
+        }
+        if ($unit['room_group_id'] !== null) {
+            $score += 40000;
+        }
+        $score += min(4000, $duration * 1000);
+        $score -= min(30000, $domainSize);
+
+        return [
+            'score' => $score,
+            'domain' => $domainSize,
+            'duration' => $duration,
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $unitIds
+     * @return array<int, string>
+     */
+    private function seededTiebreak(array $unitIds, int $attempt): array
+    {
+        $ordered = $unitIds;
+        $swapStride = 2 + (($attempt - 1) % 3);
+
+        for ($index = 0; $index + $swapStride < count($ordered); $index += $swapStride) {
+            [$ordered[$index], $ordered[$index + $swapStride]]
+                = [$ordered[$index + $swapStride], $ordered[$index]];
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * Attempts a one-unit move: remove a single unlocked blocker, relocate that blocker
+     * to a valid alternate plan, then place the previously unplaced unit.
+     *
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
+     * @param  array<string, true>  $fixedUnitIds
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function autoRepair(
+        array $assignments,
+        array $units,
+        array $domains,
+        array $fixedUnitIds,
+    ): array {
+        $unplaced = array_values(array_filter(
+            array_keys($units),
+            fn (string $unitId): bool => ! isset($assignments[$unitId]),
+        ));
+
+        foreach ($unplaced as $unitId) {
+            $occupancy = $this->occupancyFor($assignments, $units);
+            $blockingUnits = [];
+
+            foreach ($domains[$unitId] ?? [] as $candidates) {
+                foreach ($candidates as $candidate) {
+                    foreach ($assignments as $assignedUnitId => $plan) {
+                        if (
+                            isset($fixedUnitIds[$assignedUnitId])
+                            || isset($blockingUnits[$assignedUnitId])
+                        ) {
+                            continue;
+                        }
+
+                        if ($this->placementConflict($units[$assignedUnitId], $candidate, $occupancy) !== null) {
+                            $blockingUnits[$assignedUnitId] = true;
+                        }
+                    }
+                }
+            }
+
+            if (count($blockingUnits) !== 1) {
+                continue;
+            }
+
+            $blockerUnitId = array_key_first($blockingUnits);
+            $reducedAssignments = $assignments;
+            unset($reducedAssignments[$blockerUnitId]);
+            $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
+            $failedPlans = $this->enumerateUnitPlansWithoutState(
+                $units[$unitId],
+                $domains[$unitId] ?? [],
+                $reducedOccupancy,
+                12,
+            );
+
+            if ($failedPlans === []) {
+                continue;
+            }
+
+            $blockerOccupancy = $this->occupancyFor($reducedAssignments, $units);
+            $blockerPlans = $this->enumerateUnitPlansWithoutState(
+                $units[$blockerUnitId],
+                $domains[$blockerUnitId] ?? [],
+                $blockerOccupancy,
+                12,
+            );
+
+            if ($blockerPlans === []) {
+                continue;
+            }
+
+            foreach ($failedPlans as $failedPlan) {
+                foreach ($blockerPlans as $blockerPlan) {
+                    $repairAssignments = $reducedAssignments;
+                    $repairAssignments[$blockerUnitId] = $blockerPlan;
+                    $repairOccupancy = $this->occupancyFor($repairAssignments, $units);
+
+                    if ($this->planIsCompatibleWithOccupancy($units[$unitId], $failedPlan, $repairOccupancy)) {
+                        $repairAssignments[$unitId] = $failedPlan;
+                        $assignments = $repairAssignments;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        return $assignments;
+    }
+
+    /**
+     * @param  array<string, mixed>  $unit
+     * @param  array<int, array<int, array<string, mixed>>>  $blockDomains
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    private function enumerateUnitPlansWithoutState(
+        array $unit,
+        array $blockDomains,
+        array $occupancy,
+        int $maxPlans,
+    ): array {
+        $plans = [];
+        $plan = [];
+        $nodes = 0;
+
+        $search = function (array $remaining) use (
+            &$search,
+            &$plans,
+            &$plan,
+            &$occupancy,
+            &$nodes,
+            $unit,
+            $blockDomains,
+            $maxPlans,
+        ): void {
+            if (count($plans) >= $maxPlans || $nodes++ >= 500) {
+                return;
+            }
+            if ($remaining === []) {
+                ksort($plan);
+                $plans[] = $plan;
+
+                return;
+            }
+
+            $blockIndex = $remaining[0];
+            $nextRemaining = array_slice($remaining, 1);
+
+            foreach ($blockDomains[$blockIndex] ?? [] as $candidate) {
+                if (! $this->isCompatible($unit, $candidate, $occupancy)) {
+                    continue;
+                }
+
+                $plan[$blockIndex] = $candidate;
+                $this->applyPlacement($unit, $candidate, $occupancy);
+                $search($nextRemaining);
+                $this->removePlacement($unit, $candidate, $occupancy);
+                unset($plan[$blockIndex]);
+
+                if (count($plans) >= $maxPlans) {
+                    return;
+                }
+            }
+        };
+
+        $search(array_keys($unit['blocks']));
+
+        return $plans;
+    }
+
+    private function planIsCompatibleWithOccupancy(
+        array $unit,
+        array $plan,
+        array $occupancy,
+    ): bool {
+        $trialOccupancy = $occupancy;
+
+        foreach ($plan as $candidate) {
+            if (! $this->isCompatible($unit, $candidate, $trialOccupancy)) {
+                return false;
+            }
+            $this->applyPlacement($unit, $candidate, $trialOccupancy);
+        }
+
+        return true;
     }
 
     /**
