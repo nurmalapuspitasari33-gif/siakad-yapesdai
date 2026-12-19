@@ -2124,26 +2124,12 @@ class AscSchedulerService
             return;
         }
 
-        $state['score_samples'] = (int) ($state['score_samples'] ?? 0) + 1;
-        if (
-            $placedCards === $state['best_card_count']
-            && $state['score_samples'] % 64 !== 0
-        ) {
-            return;
-        }
-
         if ($placedCards > $state['best_card_count']) {
             $state['best_card_count'] = $placedCards;
             $state['best_score'] = PHP_INT_MAX;
             $state['best_assignments'] = $assignments;
 
             return;
-        }
-
-        $score = $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings)['total'];
-        if ($score < $state['best_score']) {
-            $state['best_assignments'] = $assignments;
-            $state['best_score'] = $score;
         }
     }
 
@@ -2397,124 +2383,132 @@ class AscSchedulerService
         array &$state,
     ): array {
         $swaps = 0;
-        $repairDeadline = min(hrtime(true) + 6_000_000_000, $state['deadline']);
-        $unplaced = array_values(array_filter(
-            array_keys($units),
-            fn (string $unitId): bool => ! isset($assignments[$unitId]),
-        ));
+        $repairDeadline = min(hrtime(true) + 10_000_000_000, $state['deadline']);
+        $round = 0;
+        do {
+            $improved = false;
+            $unplaced = array_values(array_filter(
+                array_keys($units),
+                fn (string $unitId): bool => ! isset($assignments[$unitId]),
+            ));
 
-        foreach ($unplaced as $unitId) {
-            if (hrtime(true) >= $repairDeadline) {
-                break;
-            }
-
-            $baseOccupancy = $this->occupancyFor($assignments, $units);
-            $directPlan = $this->greedyUnitPlan(
-                $units[$unitId],
-                $domains[$unitId] ?? [],
-                $baseOccupancy,
-                500,
-            );
-            if ($directPlan !== null) {
-                $assignments[$unitId] = $directPlan;
-                $swaps++;
-
-                continue;
-            }
-
-            $owners = ['teacher' => [], 'class' => [], 'room' => []];
-            foreach ($assignments as $assignedUnitId => $plan) {
-                if (isset($fixedUnitIds[$assignedUnitId])) {
-                    continue;
-                }
-                $assignedUnit = $units[$assignedUnitId];
-                $tIds = $this->resourceIds($assignedUnit, 'teacher');
-                $cIds = $this->resourceIds($assignedUnit, 'class');
-                foreach ($plan as $placed) {
-                    $rKey = $this->roomKey($placed['room_name'] ?? null);
-                    foreach ($placed['period_ids'] as $pId) {
-                        foreach ($tIds as $tId) {
-                            $owners['teacher'][$tId][$pId][$assignedUnitId] = true;
-                        }
-                        foreach ($cIds as $cId) {
-                            $owners['class'][$cId][$pId][$assignedUnitId] = true;
-                        }
-                        if ($rKey !== null) {
-                            $owners['room'][$rKey][$pId][$assignedUnitId] = true;
-                        }
-                    }
-                }
-            }
-
-            $blockerHits = [];
-            $uTeachers = $this->resourceIds($units[$unitId], 'teacher');
-            $uClasses = $this->resourceIds($units[$unitId], 'class');
-            foreach ($domains[$unitId] ?? [] as $candidates) {
-                foreach ($candidates as $candidate) {
-                    $rKey = $this->roomKey($candidate['room_name'] ?? null);
-                    foreach ($candidate['period_ids'] as $pId) {
-                        foreach ($uTeachers as $tId) {
-                            foreach (array_keys($owners['teacher'][$tId][$pId] ?? []) as $bid) {
-                                $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                            }
-                        }
-                        foreach ($uClasses as $cId) {
-                            foreach (array_keys($owners['class'][$cId][$pId] ?? []) as $bid) {
-                                $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                            }
-                        }
-                        if ($rKey !== null) {
-                            foreach (array_keys($owners['room'][$rKey][$pId] ?? []) as $bid) {
-                                $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                            }
-                        }
-                    }
-                }
-            }
-
-            arsort($blockerHits);
-            foreach (array_slice(array_keys($blockerHits), 0, 20) as $blockerUnitId) {
+            foreach ($unplaced as $unitId) {
                 if (hrtime(true) >= $repairDeadline) {
-                    break 2;
+                    break;
                 }
 
-                $reducedAssignments = $assignments;
-                unset($reducedAssignments[$blockerUnitId]);
-                $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
-
-                $failedPlans = $this->enumerateUnitPlansWithoutState(
+                $baseOccupancy = $this->occupancyFor($assignments, $units);
+                $directPlan = $this->greedyUnitPlan(
                     $units[$unitId],
                     $domains[$unitId] ?? [],
-                    $reducedOccupancy,
-                    8,
+                    $baseOccupancy,
+                    500,
                 );
-                if ($failedPlans === []) {
+                if ($directPlan !== null) {
+                    $assignments[$unitId] = $directPlan;
+                    $swaps++;
+                    $improved = true;
+
                     continue;
                 }
 
-                foreach ($failedPlans as $failedPlan) {
-                    if (hrtime(true) >= $repairDeadline) {
-                        break 3;
+                $owners = ['teacher' => [], 'class' => [], 'room' => []];
+                foreach ($assignments as $assignedUnitId => $plan) {
+                    if (isset($fixedUnitIds[$assignedUnitId])) {
+                        continue;
                     }
-                    $withFailed = $reducedAssignments;
-                    $withFailed[$unitId] = $failedPlan;
-                    $withFailedOccupancy = $this->occupancyFor($withFailed, $units);
+                    $assignedUnit = $units[$assignedUnitId];
+                    $tIds = $this->resourceIds($assignedUnit, 'teacher');
+                    $cIds = $this->resourceIds($assignedUnit, 'class');
+                    foreach ($plan as $placed) {
+                        $rKey = $this->roomKey($placed['room_name'] ?? null);
+                        foreach ($placed['period_ids'] as $pId) {
+                            foreach ($tIds as $tId) {
+                                $owners['teacher'][$tId][$pId][$assignedUnitId] = true;
+                            }
+                            foreach ($cIds as $cId) {
+                                $owners['class'][$cId][$pId][$assignedUnitId] = true;
+                            }
+                            if ($rKey !== null) {
+                                $owners['room'][$rKey][$pId][$assignedUnitId] = true;
+                            }
+                        }
+                    }
+                }
 
-                    $blockerNewPlan = $this->greedyUnitPlan(
-                        $units[$blockerUnitId],
-                        $domains[$blockerUnitId] ?? [],
-                        $withFailedOccupancy,
-                        300,
-                    );
-                    if ($blockerNewPlan !== null) {
-                        $withFailed[$blockerUnitId] = $blockerNewPlan;
-                        $assignments = $withFailed;
-                        $swaps++;
+                $blockerHits = [];
+                $uTeachers = $this->resourceIds($units[$unitId], 'teacher');
+                $uClasses = $this->resourceIds($units[$unitId], 'class');
+                foreach ($domains[$unitId] ?? [] as $candidates) {
+                    foreach ($candidates as $candidate) {
+                        $rKey = $this->roomKey($candidate['room_name'] ?? null);
+                        foreach ($candidate['period_ids'] as $pId) {
+                            foreach ($uTeachers as $tId) {
+                                foreach (array_keys($owners['teacher'][$tId][$pId] ?? []) as $bid) {
+                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
+                                }
+                            }
+                            foreach ($uClasses as $cId) {
+                                foreach (array_keys($owners['class'][$cId][$pId] ?? []) as $bid) {
+                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
+                                }
+                            }
+                            if ($rKey !== null) {
+                                foreach (array_keys($owners['room'][$rKey][$pId] ?? []) as $bid) {
+                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                arsort($blockerHits);
+                foreach (array_slice(array_keys($blockerHits), 0, 20) as $blockerUnitId) {
+                    if (hrtime(true) >= $repairDeadline) {
                         break 2;
+                    }
+
+                    $reducedAssignments = $assignments;
+                    unset($reducedAssignments[$blockerUnitId]);
+                    $reducedOccupancy = $this->occupancyFor($reducedAssignments, $units);
+
+                    $failedPlans = $this->enumerateUnitPlansWithoutState(
+                        $units[$unitId],
+                        $domains[$unitId] ?? [],
+                        $reducedOccupancy,
+                        8,
+                    );
+                    if ($failedPlans === []) {
+                        continue;
+                    }
+
+                    foreach ($failedPlans as $failedPlan) {
+                        if (hrtime(true) >= $repairDeadline) {
+                            break 3;
+                        }
+                        $withFailed = $reducedAssignments;
+                        $withFailed[$unitId] = $failedPlan;
+                        $withFailedOccupancy = $this->occupancyFor($withFailed, $units);
+
+                        $blockerNewPlan = $this->greedyUnitPlan(
+                            $units[$blockerUnitId],
+                            $domains[$blockerUnitId] ?? [],
+                            $withFailedOccupancy,
+                            300,
+                        );
+                        if ($blockerNewPlan !== null) {
+                            $withFailed[$blockerUnitId] = $blockerNewPlan;
+                            $assignments = $withFailed;
+                            $swaps++;
+                            $improved = true;
+                            break 2;
+                        }
                     }
                 }
             }
-        }
+
+            $round++;
+        } while ($improved && $round < 5 && hrtime(true) < $repairDeadline);
 
         return ['assignments' => $assignments, 'swaps' => $swaps];
     }
