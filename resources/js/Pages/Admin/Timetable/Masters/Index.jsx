@@ -2,7 +2,7 @@ import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const fieldClassName = 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
 const buttonClassName = 'inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50';
@@ -30,6 +30,56 @@ function SectionHeading({ title, description, children }) {
     );
 }
 
+function ModalShell({ title, onClose, children }) {
+    const dialogRef = useRef(null);
+
+    useEffect(() => {
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') {
+                onClose();
+            }
+        };
+
+        document.addEventListener('keydown', closeOnEscape);
+        const focusTimer = window.setTimeout(() => {
+            dialogRef.current?.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus();
+        }, 0);
+
+        return () => {
+            document.removeEventListener('keydown', closeOnEscape);
+            window.clearTimeout(focusTimer);
+        };
+    }, [onClose]);
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+            role="presentation"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                    onClose();
+                }
+            }}
+        >
+            <section
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+            >
+                <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+                    <h3 className="font-bold text-slate-900">{title}</h3>
+                    <button type="button" onClick={onClose} aria-label="Tutup modal" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+                        <span aria-hidden="true" className="text-xl leading-none">&times;</span>
+                    </button>
+                </div>
+                {children}
+            </section>
+        </div>
+    );
+}
+
 export default function TimetableMastersIndex({
     days,
     periodTypes,
@@ -46,6 +96,8 @@ export default function TimetableMastersIndex({
     const [editingPeriod, setEditingPeriod] = useState(null);
     const [editingRoomGroup, setEditingRoomGroup] = useState(null);
     const [editingLesson, setEditingLesson] = useState(null);
+    const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
+    const [isRoomGroupModalOpen, setIsRoomGroupModalOpen] = useState(false);
     const [isInitializingPeriods, setIsInitializingPeriods] = useState(false);
     const periodForm = useForm({
         day_of_week: 'senin',
@@ -123,6 +175,7 @@ export default function TimetableMastersIndex({
 
     const resetPeriodForm = () => {
         setEditingPeriod(null);
+        setIsPeriodModalOpen(false);
         periodForm.reset();
         periodForm.clearErrors();
         periodForm.setData({
@@ -140,6 +193,7 @@ export default function TimetableMastersIndex({
 
     const editPeriod = (period) => {
         setEditingPeriod(period);
+        setIsPeriodModalOpen(true);
         periodForm.clearErrors();
         periodForm.setData({
             day_of_week: period.day_of_week,
@@ -179,6 +233,7 @@ export default function TimetableMastersIndex({
 
     const resetRoomGroupForm = () => {
         setEditingRoomGroup(null);
+        setIsRoomGroupModalOpen(false);
         roomGroupForm.reset();
         roomGroupForm.clearErrors();
         roomGroupForm.setData({
@@ -194,6 +249,7 @@ export default function TimetableMastersIndex({
 
     const editRoomGroup = (group) => {
         setEditingRoomGroup(group);
+        setIsRoomGroupModalOpen(true);
         roomGroupForm.clearErrors();
         roomGroupForm.setData({
             name: group.name,
@@ -249,6 +305,38 @@ export default function TimetableMastersIndex({
             tahun_ajaran_id: term.id,
             semester: term.semester,
         });
+    };
+
+    const openNewPeriod = () => {
+        setEditingPeriod(null);
+        periodForm.clearErrors();
+        periodForm.setData({
+            day_of_week: 'senin',
+            slot_order: 1,
+            period_number: 1,
+            period_type: 'lesson',
+            start_time: '07:00',
+            end_time: '07:40',
+            is_active: true,
+            tahun_ajaran_id: term.id,
+            semester: term.semester,
+        });
+        setIsPeriodModalOpen(true);
+    };
+
+    const openNewRoomGroup = () => {
+        setEditingRoomGroup(null);
+        roomGroupForm.clearErrors();
+        roomGroupForm.setData({
+            name: '',
+            room_type: 'theory',
+            room_names: '',
+            description: '',
+            is_active: true,
+            tahun_ajaran_id: term.id,
+            semester: term.semester,
+        });
+        setIsRoomGroupModalOpen(true);
     };
 
     const submitLesson = (event) => {
@@ -357,7 +445,11 @@ export default function TimetableMastersIndex({
                         <SectionHeading
                             title="Periods / Profil Bel"
                             description="Atur slot jam berbeda per hari, termasuk Jumat, istirahat, ibadah, dan upacara."
-                        />
+                        >
+                            {permissions.manageRules ? (
+                                <button type="button" onClick={openNewPeriod} className={buttonClassName}>Tambah slot</button>
+                            ) : null}
+                        </SectionHeading>
                         {periodCount === 0 && permissions.manageRules ? (
                             <div className="flex flex-col gap-3 border-b border-slate-100 bg-indigo-50 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                                 <div>
@@ -376,55 +468,7 @@ export default function TimetableMastersIndex({
                                 </button>
                             </div>
                         ) : null}
-                        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]">
-                            {permissions.manageRules ? (
-                                <form onSubmit={submitPeriod} className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4">
-                                    <h3 className="font-semibold text-slate-900">
-                                        {editingPeriod ? 'Ubah slot' : 'Tambah slot'}
-                                    </h3>
-                                    <Field label="Hari" error={periodForm.errors.day_of_week}>
-                                        <select value={periodForm.data.day_of_week} onChange={(event) => periodForm.setData('day_of_week', event.target.value)} className={fieldClassName}>
-                                            {Object.entries(days).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                        </select>
-                                    </Field>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <Field label="Urutan slot" error={periodForm.errors.slot_order}>
-                                            <input type="number" min="1" max="100" value={periodForm.data.slot_order} onChange={(event) => periodForm.setData('slot_order', event.target.value)} className={fieldClassName} />
-                                        </Field>
-                                        <Field label="Jenis slot" error={periodForm.errors.period_type}>
-                                            <select value={periodForm.data.period_type} onChange={(event) => periodForm.setData('period_type', event.target.value)} className={fieldClassName}>
-                                                {Object.entries(periodTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                            </select>
-                                        </Field>
-                                    </div>
-                                    {periodForm.data.period_type === 'lesson' ? (
-                                        <Field label="Nomor jam pelajaran" error={periodForm.errors.period_number}>
-                                            <input type="number" min="1" max="30" value={periodForm.data.period_number} onChange={(event) => periodForm.setData('period_number', event.target.value)} className={fieldClassName} />
-                                        </Field>
-                                    ) : null}
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <Field label="Mulai" error={periodForm.errors.start_time}>
-                                            <input type="time" value={periodForm.data.start_time} onChange={(event) => periodForm.setData('start_time', event.target.value)} className={fieldClassName} />
-                                        </Field>
-                                        <Field label="Selesai" error={periodForm.errors.end_time}>
-                                            <input type="time" value={periodForm.data.end_time} onChange={(event) => periodForm.setData('end_time', event.target.value)} className={fieldClassName} />
-                                        </Field>
-                                    </div>
-                                    <Field label="Status" error={periodForm.errors.is_active}>
-                                        <select value={periodForm.data.is_active ? '1' : '0'} onChange={(event) => periodForm.setData('is_active', event.target.value === '1')} className={fieldClassName}>
-                                            <option value="1">Aktif</option>
-                                            <option value="0">Nonaktif</option>
-                                        </select>
-                                    </Field>
-                                    <div className="flex flex-wrap gap-2">
-                                        <button type="submit" disabled={periodForm.processing} className={buttonClassName}>
-                                            {periodForm.processing ? 'Menyimpan…' : editingPeriod ? 'Simpan perubahan' : 'Tambah slot'}
-                                        </button>
-                                        {editingPeriod ? <button type="button" onClick={resetPeriodForm} className={secondaryButtonClassName}>Batal</button> : null}
-                                    </div>
-                                </form>
-                            ) : null}
-
+                        <div className="p-5 sm:p-7">
                             <div className="flex flex-col gap-5">
                                 {Object.entries(days).map(([day, label]) => {
                                     const periods = periodsByDay?.[day] ?? [];
@@ -471,45 +515,12 @@ export default function TimetableMastersIndex({
                         <SectionHeading
                             title="Grup Ruang"
                             description="Kelompokkan ruang teori, laboratorium, atau bengkel untuk kebutuhan kartu pelajaran."
-                        />
-                        <div className={`grid gap-6 p-5 sm:p-7 ${permissions.manageRules ? 'lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]' : ''}`}>
+                        >
                             {permissions.manageRules ? (
-                                <form onSubmit={submitRoomGroup} className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4">
-                                    <h3 className="font-semibold text-slate-900">
-                                        {editingRoomGroup ? 'Ubah grup ruang' : 'Tambah grup ruang'}
-                                    </h3>
-                                    <Field label="Nama grup" error={roomGroupForm.errors.name}>
-                                        <input value={roomGroupForm.data.name} onChange={(event) => roomGroupForm.setData('name', event.target.value)} className={fieldClassName} placeholder="Contoh: Bengkel TKR" />
-                                    </Field>
-                                    <Field label="Jenis ruang" error={roomGroupForm.errors.room_type}>
-                                        <select value={roomGroupForm.data.room_type} onChange={(event) => roomGroupForm.setData('room_type', event.target.value)} className={fieldClassName}>
-                                            <option value="theory">Teori</option>
-                                            <option value="lab">Laboratorium</option>
-                                            <option value="workshop">Bengkel</option>
-                                            <option value="other">Lainnya</option>
-                                        </select>
-                                    </Field>
-                                    <Field label="Daftar nama ruang (satu per baris)" error={roomGroupForm.errors.room_names ?? roomGroupForm.errors['room_names.0']}>
-                                        <textarea rows="4" value={roomGroupForm.data.room_names} onChange={(event) => roomGroupForm.setData('room_names', event.target.value)} className={fieldClassName} placeholder={'Bengkel TKR 1\nBengkel TKR 2'} />
-                                    </Field>
-                                    <Field label="Keterangan" error={roomGroupForm.errors.description}>
-                                        <textarea rows="2" value={roomGroupForm.data.description} onChange={(event) => roomGroupForm.setData('description', event.target.value)} className={fieldClassName} />
-                                    </Field>
-                                    <Field label="Status" error={roomGroupForm.errors.is_active}>
-                                        <select value={roomGroupForm.data.is_active ? '1' : '0'} onChange={(event) => roomGroupForm.setData('is_active', event.target.value === '1')} className={fieldClassName}>
-                                            <option value="1">Aktif</option>
-                                            <option value="0">Nonaktif</option>
-                                        </select>
-                                    </Field>
-                                    <div className="flex flex-wrap gap-2">
-                                        <button type="submit" disabled={roomGroupForm.processing} className={buttonClassName}>
-                                            {roomGroupForm.processing ? 'Menyimpan…' : editingRoomGroup ? 'Simpan perubahan' : 'Tambah grup'}
-                                        </button>
-                                        {editingRoomGroup ? <button type="button" onClick={resetRoomGroupForm} className={secondaryButtonClassName}>Batal</button> : null}
-                                    </div>
-                                </form>
+                                <button type="button" onClick={openNewRoomGroup} className={buttonClassName}>Tambah grup ruang</button>
                             ) : null}
-
+                        </SectionHeading>
+                        <div className="p-5 sm:p-7">
                             <div className="grid content-start gap-3 sm:grid-cols-2">
                                 {roomGroups.length ? roomGroups.map((group) => (
                                     <article key={group.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
@@ -554,48 +565,6 @@ export default function TimetableMastersIndex({
                                 </button>
                             ) : null}
                         </SectionHeading>
-
-                        {editingLesson && permissions.manageCards ? (
-                            <form onSubmit={submitLesson} className="grid gap-4 border-b border-slate-100 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-7">
-                                <div className="sm:col-span-2 lg:col-span-3">
-                                    <h3 className="font-semibold text-slate-900">
-                                        Atur kartu: {editingLesson.kelas} · {editingLesson.mata_pelajaran} · {editingLesson.guru}
-                                    </h3>
-                                    <p className="mt-1 text-sm text-slate-500">Total JP: {editingLesson.total_jp} per minggu.</p>
-                                </div>
-                                <Field label="Blok minimum" error={lessonForm.errors.min_block}>
-                                    <input type="number" min="1" max={editingLesson.total_jp} value={lessonForm.data.min_block} onChange={(event) => lessonForm.setData('min_block', event.target.value)} className={fieldClassName} />
-                                </Field>
-                                <Field label="Blok maksimum" error={lessonForm.errors.max_block}>
-                                    <input type="number" min="1" max={editingLesson.total_jp} value={lessonForm.data.max_block} onChange={(event) => lessonForm.setData('max_block', event.target.value)} className={fieldClassName} />
-                                </Field>
-                                <Field label="Pola split (contoh: 2+2)" error={lessonForm.errors.split_pattern}>
-                                    <input value={lessonForm.data.split_pattern} onChange={(event) => lessonForm.setData('split_pattern', event.target.value)} className={fieldClassName} placeholder="2+2" />
-                                </Field>
-                                <Field label="Kebutuhan grup ruang" error={lessonForm.errors.required_room_group_id}>
-                                    <select value={lessonForm.data.required_room_group_id} onChange={(event) => lessonForm.setData('required_room_group_id', event.target.value)} className={fieldClassName}>
-                                        <option value="">Tidak ditentukan</option>
-                                        {roomGroups.filter((group) => group.is_active).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-                                    </select>
-                                </Field>
-                                <Field label="Jenis kelas gabungan" error={lessonForm.errors.joint_group_type}>
-                                    <select value={lessonForm.data.joint_group_type} onChange={(event) => lessonForm.setData('joint_group_type', event.target.value)} className={fieldClassName}>
-                                        <option value="">Tidak ada</option>
-                                        <option value="joint_class">Kelas gabungan</option>
-                                        <option value="team_teaching">Team teaching</option>
-                                    </select>
-                                </Field>
-                                <Field label="Kode grup gabungan" error={lessonForm.errors.joint_group_key}>
-                                    <input value={lessonForm.data.joint_group_key} onChange={(event) => lessonForm.setData('joint_group_key', event.target.value)} className={fieldClassName} placeholder="Contoh: XI-TKR-A" />
-                                </Field>
-                                <div className="flex items-end gap-2">
-                                    <button type="submit" disabled={lessonForm.processing} className={buttonClassName}>
-                                        {lessonForm.processing ? 'Menyimpan…' : 'Simpan kartu'}
-                                    </button>
-                                    <button type="button" onClick={() => setEditingLesson(null)} className={secondaryButtonClassName}>Batal</button>
-                                </div>
-                            </form>
-                        ) : null}
 
                         <div className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-slate-100 text-left">
@@ -650,6 +619,123 @@ export default function TimetableMastersIndex({
                     </section>
                 ) : null}
             </div>
+            {isPeriodModalOpen && (
+                <ModalShell title={editingPeriod ? 'Ubah slot waktu' : 'Tambah slot waktu'} onClose={resetPeriodForm}>
+                    <form id="period-settings-form" name="period-settings" onSubmit={submitPeriod} className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                        {(pageErrors.message || pageErrors.error) && <p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.message || pageErrors.error}</p>}
+                        {pageErrors.period && <p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.period}</p>}
+                        <Field label="Hari" error={periodForm.errors.day_of_week}>
+                            <select id="period-day-of-week" name="day_of_week" value={periodForm.data.day_of_week} onChange={(event) => periodForm.setData('day_of_week', event.target.value)} className={fieldClassName}>
+                                {Object.entries(days).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </Field>
+                        <Field label="Urutan slot" error={periodForm.errors.slot_order}>
+                            <input id="period-slot-order" name="slot_order" type="number" min="1" max="100" value={periodForm.data.slot_order} onChange={(event) => periodForm.setData('slot_order', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Jenis slot" error={periodForm.errors.period_type}>
+                            <select id="period-period-type" name="period_type" value={periodForm.data.period_type} onChange={(event) => periodForm.setData('period_type', event.target.value)} className={fieldClassName}>
+                                {Object.entries(periodTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </Field>
+                        {periodForm.data.period_type === 'lesson' ? (
+                            <Field label="Nomor jam pelajaran" error={periodForm.errors.period_number}>
+                                <input id="period-number" name="period_number" type="number" min="1" max="30" value={periodForm.data.period_number} onChange={(event) => periodForm.setData('period_number', event.target.value)} className={fieldClassName} />
+                            </Field>
+                        ) : null}
+                        <Field label="Mulai" error={periodForm.errors.start_time}>
+                            <input id="period-start-time" name="start_time" type="time" value={periodForm.data.start_time} onChange={(event) => periodForm.setData('start_time', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Selesai" error={periodForm.errors.end_time}>
+                            <input id="period-end-time" name="end_time" type="time" value={periodForm.data.end_time} onChange={(event) => periodForm.setData('end_time', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Status" error={periodForm.errors.is_active}>
+                            <select id="period-is-active" name="is_active" value={periodForm.data.is_active ? '1' : '0'} onChange={(event) => periodForm.setData('is_active', event.target.value === '1')} className={fieldClassName}>
+                                <option value="1">Aktif</option>
+                                <option value="0">Nonaktif</option>
+                            </select>
+                        </Field>
+                        <div className="flex items-end gap-2 sm:col-span-2">
+                            <button type="submit" disabled={periodForm.processing} className={buttonClassName}>{periodForm.processing ? 'Menyimpan…' : 'Simpan slot'}</button>
+                            <button type="button" onClick={resetPeriodForm} className={secondaryButtonClassName}>Batal</button>
+                        </div>
+                    </form>
+                </ModalShell>
+            )}
+            {isRoomGroupModalOpen && (
+                <ModalShell title={editingRoomGroup ? 'Ubah grup ruang' : 'Tambah grup ruang'} onClose={resetRoomGroupForm}>
+                    <form id="room-group-settings-form" name="room-group-settings" onSubmit={submitRoomGroup} className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                        {(pageErrors.message || pageErrors.error) && <p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.message || pageErrors.error}</p>}
+                        {pageErrors.room_group && <p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.room_group}</p>}
+                        <Field label="Nama grup" error={roomGroupForm.errors.name}>
+                            <input id="room-group-name" name="name" value={roomGroupForm.data.name} onChange={(event) => roomGroupForm.setData('name', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Jenis ruang" error={roomGroupForm.errors.room_type}>
+                            <select id="room-group-type" name="room_type" value={roomGroupForm.data.room_type} onChange={(event) => roomGroupForm.setData('room_type', event.target.value)} className={fieldClassName}>
+                                <option value="theory">Teori</option>
+                                <option value="lab">Laboratorium</option>
+                                <option value="workshop">Bengkel</option>
+                                <option value="other">Lainnya</option>
+                            </select>
+                        </Field>
+                        <Field label="Daftar nama ruang (satu per baris)" error={roomGroupForm.errors.room_names}>
+                            <textarea id="room-group-names" name="room_names" rows="4" value={roomGroupForm.data.room_names} onChange={(event) => roomGroupForm.setData('room_names', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Keterangan" error={roomGroupForm.errors.description}>
+                            <textarea id="room-group-description" name="description" rows="4" value={roomGroupForm.data.description} onChange={(event) => roomGroupForm.setData('description', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Status" error={roomGroupForm.errors.is_active}>
+                            <select id="room-group-is-active" name="is_active" value={roomGroupForm.data.is_active ? '1' : '0'} onChange={(event) => roomGroupForm.setData('is_active', event.target.value === '1')} className={fieldClassName}>
+                                <option value="1">Aktif</option>
+                                <option value="0">Nonaktif</option>
+                            </select>
+                        </Field>
+                        <div className="flex items-end gap-2 sm:col-span-2">
+                            <button type="submit" disabled={roomGroupForm.processing} className={buttonClassName}>{roomGroupForm.processing ? 'Menyimpan…' : 'Simpan grup'}</button>
+                            <button type="button" onClick={resetRoomGroupForm} className={secondaryButtonClassName}>Batal</button>
+                        </div>
+                    </form>
+                </ModalShell>
+            )}
+            {editingLesson && permissions.manageCards && (
+                <ModalShell title={`Atur kartu: ${editingLesson.kelas} · ${editingLesson.mata_pelajaran} · ${editingLesson.guru}`} onClose={() => setEditingLesson(null)}>
+                    <form id="lesson-card-settings-form" name="lesson-card-settings" onSubmit={submitLesson} className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
+                        <div className="sm:col-span-2 lg:col-span-3">
+                            <p className="text-sm text-slate-500">Total JP: {editingLesson.total_jp} per minggu.</p>
+                        </div>
+                        {(pageErrors.message || pageErrors.error) && <p role="alert" className="sm:col-span-2 lg:col-span-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.message || pageErrors.error}</p>}
+                        {pageErrors.timetable_lesson && <p role="alert" className="sm:col-span-2 lg:col-span-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{pageErrors.timetable_lesson}</p>}
+                        <Field label="Blok minimum" error={lessonForm.errors.min_block}>
+                            <input id="lesson-min-block" name="min_block" type="number" min="1" max={editingLesson.total_jp} value={lessonForm.data.min_block} onChange={(event) => lessonForm.setData('min_block', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Blok maksimum" error={lessonForm.errors.max_block}>
+                            <input id="lesson-max-block" name="max_block" type="number" min="1" max={editingLesson.total_jp} value={lessonForm.data.max_block} onChange={(event) => lessonForm.setData('max_block', event.target.value)} className={fieldClassName} />
+                        </Field>
+                        <Field label="Pola split (contoh: 2+2)" error={lessonForm.errors.split_pattern}>
+                            <input id="lesson-split-pattern" name="split_pattern" value={lessonForm.data.split_pattern} onChange={(event) => lessonForm.setData('split_pattern', event.target.value)} className={fieldClassName} placeholder="2+2" />
+                        </Field>
+                        <Field label="Kebutuhan grup ruang" error={lessonForm.errors.required_room_group_id}>
+                            <select id="lesson-required-room-group" name="required_room_group_id" value={lessonForm.data.required_room_group_id} onChange={(event) => lessonForm.setData('required_room_group_id', event.target.value)} className={fieldClassName}>
+                                <option value="">Tidak ditentukan</option>
+                                {roomGroups.filter((group) => group.is_active).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                            </select>
+                        </Field>
+                        <Field label="Jenis kelas gabungan" error={lessonForm.errors.joint_group_type}>
+                            <select id="lesson-joint-group-type" name="joint_group_type" value={lessonForm.data.joint_group_type} onChange={(event) => lessonForm.setData('joint_group_type', event.target.value)} className={fieldClassName}>
+                                <option value="">Tidak ada</option>
+                                <option value="joint_class">Kelas gabungan</option>
+                                <option value="team_teaching">Team teaching</option>
+                            </select>
+                        </Field>
+                        <Field label="Kode grup gabungan" error={lessonForm.errors.joint_group_key}>
+                            <input id="lesson-joint-group-key" name="joint_group_key" value={lessonForm.data.joint_group_key} onChange={(event) => lessonForm.setData('joint_group_key', event.target.value)} className={fieldClassName} placeholder="Contoh: XI-TKR-A" />
+                        </Field>
+                        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-3">
+                            <button type="submit" disabled={lessonForm.processing} className={buttonClassName}>{lessonForm.processing ? 'Menyimpan…' : 'Simpan kartu'}</button>
+                            <button type="button" onClick={() => setEditingLesson(null)} className={secondaryButtonClassName}>Batal</button>
+                        </div>
+                    </form>
+                </ModalShell>
+            )}
         </DashboardLayout>
     );
 }
