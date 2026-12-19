@@ -58,6 +58,7 @@ class KurikulumAccessMiddleware
         'admin.timetable.runs.index',
         'admin.timetable.runs.generate',
         'admin.timetable.runs.regenerate',
+        'admin.timetable.runs.auto-place-unplaced',
         'admin.timetable.runs.show',
         'admin.timetable.runs.cards.lock',
         'admin.timetable.runs.blocks.move',

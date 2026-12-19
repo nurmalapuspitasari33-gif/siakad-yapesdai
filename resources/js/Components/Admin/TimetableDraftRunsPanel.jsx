@@ -260,6 +260,14 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
+    const autoPlaceUnplaced = (runId) => {
+        runMutation(
+            `auto-place-${runId}`,
+            route('admin.timetable.runs.auto-place-unplaced', runId),
+            'POST',
+        );
+    };
+
     const toggleCardLock = (entry) => {
         runMutation(
             `lock-${entry.timetable_lesson_id}`,
@@ -599,6 +607,16 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     >
                                         {busyAction === `regenerate-${reviewedRun.id}` ? 'Generate ulang...' : 'Generate Ulang · Pertahankan Kunci'}
                                     </button>
+                                    {unplacedCards.length > 0 ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => autoPlaceUnplaced(reviewedRun.id)}
+                                            disabled={!canMutate || busyAction !== ''}
+                                            className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === `auto-place-${reviewedRun.id}` ? 'Memproses...' : 'Tempatkan Sisa Otomatis'}
+                                        </button>
+                                    ) : null}
                                     <button
                                         type="button"
                                         onClick={() => {

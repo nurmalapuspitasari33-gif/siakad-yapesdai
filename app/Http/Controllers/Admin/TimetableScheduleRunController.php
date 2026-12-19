@@ -352,6 +352,30 @@ class TimetableScheduleRunController extends Controller
         ], 201);
     }
 
+    public function autoPlaceUnplaced(
+        ScheduleRun $scheduleRun,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
+        Gate::authorize('updateDraft', $scheduleRun);
+        $term = TahunAjaran::query()
+            ->where('academic_year_id', $scheduleRun->academic_year_id)
+            ->where('semester', $scheduleRun->semester)
+            ->firstOrFail();
+        $this->termGuard->lockForMutation($term);
+
+        $run = DB::transaction(fn (): ScheduleRun => ScheduleRun::query()
+            ->whereKey($scheduleRun->id)
+            ->lockForUpdate()
+            ->firstOrFail());
+
+        $result = DB::transaction(fn (): array => $scheduler->autoPlaceUnplaced($run, 20));
+
+        return response()->json([
+            ...$result,
+            'run' => $this->runData($run->fresh()),
+        ]);
+    }
+
     public function updateCardLock(
         Request $request,
         ScheduleRun $scheduleRun,

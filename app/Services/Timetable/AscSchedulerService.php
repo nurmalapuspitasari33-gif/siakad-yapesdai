@@ -422,6 +422,220 @@ class AscSchedulerService
         return $run->loadCount('entries');
     }
 
+    /**
+     * @return array{placed_now: int, remaining_unplaced: int, message: string}
+     */
+    public function autoPlaceUnplaced(ScheduleRun $run, int $maxSeconds = 20): array
+    {
+        if ($run->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'schedule_run' => 'Penempatan otomatis hanya tersedia pada draft.',
+            ]);
+        }
+
+        $scope = [
+            'academic_year_id' => (int) $run->academic_year_id,
+            'semester' => (string) $run->semester,
+        ];
+        $deadline = hrtime(true) + (max(1, min(20, $maxSeconds)) * 1_000_000_000);
+        $lessons = TimetableLesson::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->get();
+        $unitData = $this->buildUnits($lessons);
+        $units = $unitData['units'];
+        $periods = TimetablePeriod::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->orderBy('day_of_week')
+            ->orderBy('slot_order')
+            ->get();
+        $periodsByDay = $this->periodsByDay($periods);
+        $constraints = $this->constraintIndex(
+            TimetableConstraint::query()
+                ->where($scope)
+                ->get(['entity_type', 'entity_id', 'timetable_period_id', 'constraint_type']),
+        );
+        $domainState = [
+            'deadline' => $deadline,
+            'timed_out' => false,
+        ];
+        [$domains, $domainReasons] = $this->buildDomains($units, $periodsByDay, $constraints, $domainState);
+        $entries = $run->entries()
+            ->with(['timetableLesson', 'timetablePeriod'])
+            ->lockForUpdate()
+            ->get();
+        $unitIdByLessonId = [];
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['members'] as $member) {
+                $unitIdByLessonId[(int) $member['id']] = $unitId;
+            }
+        }
+
+        $lockedUnitIds = [];
+        foreach ($entries as $entry) {
+            if ($entry->is_locked) {
+                $lockedUnitId = $unitIdByLessonId[(int) $entry->timetable_lesson_id] ?? null;
+                if ($lockedUnitId !== null) {
+                    $lockedUnitIds[$lockedUnitId] = true;
+                }
+            }
+        }
+
+        $assignments = [];
+        $processed = [];
+        foreach ($entries as $entry) {
+            $lesson = $entry->timetableLesson;
+            if ($lesson === null) {
+                continue;
+            }
+            $unitId = $unitIdByLessonId[$lesson->id] ?? null;
+            if ($unitId === null) {
+                continue;
+            }
+            $blockIndex = (int) $entry->segment_number - 1;
+            $key = $unitId.':'.$blockIndex;
+            if (isset($processed[$key]) || ! isset($units[$unitId]['blocks'][$blockIndex])) {
+                continue;
+            }
+            $placement = $this->candidateFromEntry($entry, $units[$unitId], $periodsByDay, $constraints);
+            if ($placement !== null) {
+                $assignments[$unitId][$blockIndex] = $placement;
+                $processed[$key] = true;
+            }
+        }
+
+        $beforeUnplacedLessonIds = collect($run->diagnostics['unplaced_cards'] ?? [])
+            ->pluck('timetable_lesson_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $placedBefore = count($beforeUnplacedLessonIds) === 0
+            ? count($lessons)
+            : count($lessons) - count($beforeUnplacedLessonIds);
+
+        $improved = 0;
+        foreach ($units as $unitId => $unit) {
+            if (isset($lockedUnitIds[$unitId]) || hrtime(true) >= $deadline) {
+                continue;
+            }
+            $expectedBlocks = count($unit['blocks']);
+            $currentBlocks = count($assignments[$unitId] ?? []);
+            if ($currentBlocks >= $expectedBlocks) {
+                continue;
+            }
+
+            $run->entries()
+                ->whereIn('timetable_lesson_id', array_column($unit['members'], 'id'))
+                ->where('is_locked', false)
+                ->delete();
+            unset($assignments[$unitId]);
+            $baseOccupancy = $this->occupancyFor($assignments, $units);
+            $plan = $this->greedyUnitPlan($unit, $domains[$unitId] ?? [], $baseOccupancy, 500);
+
+            if ($plan === null) {
+                foreach (array_keys($assignments) as $blockerId) {
+                    if (isset($lockedUnitIds[$blockerId]) || hrtime(true) >= $deadline) {
+                        continue;
+                    }
+                    $reduced = $assignments;
+                    unset($reduced[$blockerId]);
+                    $targetOccupancy = $this->occupancyFor($reduced, $units);
+                    $plan = $this->greedyUnitPlan($unit, $domains[$unitId] ?? [], $targetOccupancy, 500);
+                    if ($plan === null) {
+                        continue;
+                    }
+                    $blockerOccupancy = $this->occupancyFor($reduced, $units);
+                    $blockerPlan = $this->greedyUnitPlan($units[$blockerId], $domains[$blockerId] ?? [], $blockerOccupancy, 300);
+                    if ($blockerPlan === null) {
+                        continue;
+                    }
+                    $reduced[$blockerId] = $blockerPlan;
+                    $assignments = $reduced;
+                }
+            }
+
+            if ($plan !== null) {
+                $assignments[$unitId] = $plan;
+                $this->persistUnitEntries($run, $unit, $plan, $scope);
+                $improved += count($unit['members']);
+            }
+        }
+
+        $settings = TimetableRuleSetting::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->first();
+        $state = [
+            'timed_out' => hrtime(true) >= $deadline,
+            'iteration_limit_reached' => false,
+        ];
+        $unplacedCards = $this->unplacedCards(
+            $lessons,
+            $unitData,
+            $assignments,
+            $domains,
+            $domainReasons,
+            $state,
+        );
+        $placedLessonIds = collect($assignments)
+            ->keys()
+            ->flatMap(fn (string $unitId): array => array_column($units[$unitId]['members'], 'id'))
+            ->all();
+        $placedBlocks = collect($assignments)->sum(fn (array $plan): int => count($plan));
+        $diagnostics = $run->diagnostics ?? [];
+        $diagnostics['summary'] = [
+            ...($diagnostics['summary'] ?? []),
+            'placed_cards' => count($placedLessonIds),
+            'unplaced_cards' => count($unplacedCards),
+            'placed_blocks' => $placedBlocks,
+        ];
+        $diagnostics['unplaced_cards'] = $unplacedCards;
+        $diagnostics['auto_place_unplaced'] = [
+            'placed_now' => $improved,
+            'remaining_unplaced' => count($unplacedCards),
+            'completed_at' => now()->toIso8601String(),
+        ];
+        $run->update(['diagnostics' => $diagnostics, 'score' => $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings)['total']]);
+
+        return [
+            'placed_now' => $improved,
+            'remaining_unplaced' => count($unplacedCards),
+            'message' => $improved > 0
+                ? "Berhasil menempatkan {$improved} kartu. Sisa ".count($unplacedCards).' kartu belum lengkap.'
+                : 'Tidak ada kartu tambahan yang dapat ditempatkan.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $unit
+     * @param  array<int, array<string, mixed>>  $plan
+     * @param  array<string, int|string>  $scope
+     */
+    private function persistUnitEntries(ScheduleRun $run, array $unit, array $plan, array $scope): void
+    {
+        foreach ($unit['members'] as $member) {
+            foreach ($plan as $blockIndex => $placement) {
+                ScheduleEntry::query()->updateOrCreate([
+                    'schedule_run_id' => $run->id,
+                    'timetable_lesson_id' => $member['id'],
+                    'segment_number' => $blockIndex + 1,
+                ], [
+                    ...$scope,
+                    'timetable_period_id' => $placement['start_period_id'],
+                    'room_group_id' => $placement['room_group_id'],
+                    'duration_jp' => $placement['duration_jp'],
+                    'room_name_snapshot' => $placement['room_name'],
+                    'is_locked' => false,
+                ]);
+            }
+        }
+    }
+
     public function moveDraftBlock(
         ScheduleRun $run,
         TimetableLesson $lesson,

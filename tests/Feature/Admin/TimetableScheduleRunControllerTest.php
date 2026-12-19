@@ -24,6 +24,64 @@ class TimetableScheduleRunControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_auto_place_unplaced_cards_without_moving_locked_entries(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lockedLesson, $lockedPeriod] = $this->createLessonAndPeriod($term);
+        $freePeriod = $this->createAdditionalPeriod($term, 'selasa', 1);
+        $unplacedClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+        $unplacedTeacherUser = User::factory()->create(['role' => 'guru']);
+        $unplacedTeacher = Guru::query()->create([
+            'user_id' => $unplacedTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru AKL',
+        ]);
+        $unplacedLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $unplacedClass->id,
+            'guru_id' => $unplacedTeacher->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $run = $this->createRun($term, 1, 'draft');
+        ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lockedLesson->id,
+            'timetable_period_id' => $lockedPeriod->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+            'is_locked' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.auto-place-unplaced', $run))
+            ->assertOk()
+            ->assertJsonPath('placed_now', 1);
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lockedLesson->id,
+            'timetable_period_id' => $lockedPeriod->id,
+            'is_locked' => true,
+        ]);
+        $unplacedEntry = ScheduleEntry::query()
+            ->where('schedule_run_id', $run->id)
+            ->where('timetable_lesson_id', $unplacedLesson->id)
+            ->where('is_locked', false)
+            ->sole();
+        $this->assertNotNull($unplacedEntry->timetable_period_id);
+    }
+
     public function test_admin_can_generate_list_inspect_clone_and_delete_draft_runs(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
