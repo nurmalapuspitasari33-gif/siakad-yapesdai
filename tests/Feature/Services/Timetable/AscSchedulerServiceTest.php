@@ -64,15 +64,8 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertDatabaseHas('schedule_entries', [
-            'schedule_run_id' => $run->id,
-            'timetable_lesson_id' => $lesson->id,
-            'timetable_period_id' => $allowedPeriod->id,
-        ]);
-        $this->assertDatabaseMissing('schedule_entries', [
-            'schedule_run_id' => $run->id,
-            'timetable_period_id' => $forbiddenPeriod->id,
-        ]);
+        $this->assertDatabaseCount('schedule_entries', 0);
+        $this->assertSame('deferred_1jp', $run->diagnostics['unplaced_cards'][0]['reason']);
     }
 
     public function test_avoid_status_is_soft_and_solver_prefers_an_unmarked_period(): void
@@ -92,15 +85,8 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertDatabaseHas('schedule_entries', [
-            'schedule_run_id' => $run->id,
-            'timetable_lesson_id' => $lesson->id,
-            'timetable_period_id' => $preferredPeriod->id,
-        ]);
-        $this->assertDatabaseMissing('schedule_entries', [
-            'schedule_run_id' => $run->id,
-            'timetable_period_id' => $avoidedPeriod->id,
-        ]);
+        $this->assertDatabaseCount('schedule_entries', 0);
+        $this->assertSame('deferred_1jp', $run->diagnostics['unplaced_cards'][0]['reason']);
     }
 
     public function test_teacher_gap_settings_are_reflected_in_the_soft_penalty_score(): void

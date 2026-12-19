@@ -107,6 +107,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [busyAction, setBusyAction] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [placedClassFilter, setPlacedClassFilter] = useState('');
+    const [placedTeacherFilter, setPlacedTeacherFilter] = useState('');
+    const [placedDayFilter, setPlacedDayFilter] = useState('');
+    const [placedSort, setPlacedSort] = useState('class-day-period');
+    const [placedSearch, setPlacedSearch] = useState('');
     const [noticeTone, setNoticeTone] = useState('success');
 
     const loadRuns = useCallback(async (signal) => {
@@ -363,6 +368,55 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const unplacedCards = reviewedRun?.diagnostics?.unplaced_cards ?? [];
     const classLoadSummary = review?.class_load_summary;
     const cardsById = new Map((review?.cards ?? []).map((card) => [cardIdentity(card), card]));
+    const dayOrder = { senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, sabtu: 6 };
+    const classNamesInDisplayOrder = classLoadSummary?.classes?.length
+        ? classLoadSummary.classes.map((classLoad) => classLoad.class_name)
+        : [...cardsById.values()].map((card) => card.kelas);
+    const classOrder = new Map(classNamesInDisplayOrder
+        .filter((name, index, names) => name && names.indexOf(name) === index)
+        .map((name, index) => [name, index]));
+    const placedEntriesFiltered = (reviewedRun?.entries ?? [])
+        .filter((entry) => (
+            (!placedClassFilter || entry.kelas === placedClassFilter)
+            && (!placedTeacherFilter || entry.guru === placedTeacherFilter)
+            && (!placedDayFilter || entry.hari === placedDayFilter)
+            && (
+                !placedSearch
+                || [entry.kelas, entry.guru, entry.mata_pelajaran]
+                    .filter(Boolean)
+                    .some((value) => value.toLowerCase().includes(placedSearch.toLowerCase()))
+            )
+        ))
+        .sort((left, right) => {
+            const className = (entry) => entry.kelas ?? '';
+            const teacherName = (entry) => entry.guru ?? '';
+            const periodNumber = (entry) => Number(entry.period_number ?? 0);
+            const dayNumber = (entry) => dayOrder[entry.hari] ?? 99;
+
+            if (placedSort === 'day-period-class') {
+                return dayNumber(left) - dayNumber(right)
+                    || periodNumber(left) - periodNumber(right)
+                    || className(left).localeCompare(className(right), 'id');
+            }
+            if (placedSort === 'teacher-day-period') {
+                return teacherName(left).localeCompare(teacherName(right), 'id')
+                    || dayNumber(left) - dayNumber(right)
+                    || periodNumber(left) - periodNumber(right)
+                    || className(left).localeCompare(className(right), 'id');
+            }
+
+            return (classOrder.get(className(left)) ?? 999) - (classOrder.get(className(right)) ?? 999)
+                || dayNumber(left) - dayNumber(right)
+                || periodNumber(left) - periodNumber(right);
+        });
+    const placedClasses = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.kelas).filter(Boolean))]
+        .sort((left, right) => (
+            (classOrder.get(left) ?? Number.MAX_SAFE_INTEGER)
+            - (classOrder.get(right) ?? Number.MAX_SAFE_INTEGER)
+            || left.localeCompare(right, 'id')
+        ));
+    const placedTeachers = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.guru).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, 'id'));
     const periodLabel = (period) => (
         `${dayLabels[period.day_of_week] ?? period.day_of_week}, jam ${period.period_number} · ${period.start_time}–${period.end_time}`
     );
@@ -767,9 +821,46 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
                             <section className="space-y-3">
                                 <h4 className="font-semibold text-slate-900">Kartu Terpasang</h4>
-                                {reviewedRun.entries.length ? (
+                                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 xl:grid-cols-5">
+                                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                        Filter Kelas
+                                        <select value={placedClassFilter} onChange={(event) => setPlacedClassFilter(event.target.value)} className="rounded-lg border-slate-300 text-sm font-normal">
+                                            <option value="">Semua Kelas</option>
+                                            {placedClasses.map((name) => <option key={name} value={name}>{name}</option>)}
+                                        </select>
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                        Filter Guru
+                                        <select value={placedTeacherFilter} onChange={(event) => setPlacedTeacherFilter(event.target.value)} className="rounded-lg border-slate-300 text-sm font-normal">
+                                            <option value="">Semua Guru</option>
+                                            {placedTeachers.map((name) => <option key={name} value={name}>{name}</option>)}
+                                        </select>
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                        Filter Hari
+                                        <select value={placedDayFilter} onChange={(event) => setPlacedDayFilter(event.target.value)} className="rounded-lg border-slate-300 text-sm font-normal">
+                                            <option value="">Semua Hari</option>
+                                            {['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'].map((day) => (
+                                                <option key={day} value={day}>{dayLabels[day]}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                        Urutkan
+                                        <select value={placedSort} onChange={(event) => setPlacedSort(event.target.value)} className="rounded-lg border-slate-300 text-sm font-normal">
+                                            <option value="class-day-period">Kelas → Hari → Jam</option>
+                                            <option value="day-period-class">Hari → Jam → Kelas</option>
+                                            <option value="teacher-day-period">Guru → Hari → Jam</option>
+                                        </select>
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                        Cari
+                                        <input value={placedSearch} onChange={(event) => setPlacedSearch(event.target.value)} placeholder="Mapel/guru/kelas" className="rounded-lg border-slate-300 text-sm font-normal" />
+                                    </label>
+                                </div>
+                                {placedEntriesFiltered.length ? (
                                     <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                                        {reviewedRun.entries.map((entry) => (
+                                        {placedEntriesFiltered.map((entry) => (
                                             <article key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
                                                 <div>
                                                     <p className="font-semibold text-slate-900">
@@ -811,7 +902,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-slate-500">Belum ada blok yang terpasang.</p>
+                                    <p className="text-sm text-slate-500">
+                                        {(reviewedRun?.entries ?? []).length
+                                            ? 'Tidak ada kartu yang cocok dengan filter atau pencarian.'
+                                            : 'Belum ada blok yang terpasang.'}
+                                    </p>
                                 )}
                             </section>
 
