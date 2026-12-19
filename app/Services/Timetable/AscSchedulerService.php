@@ -18,8 +18,6 @@ use Illuminate\Validation\ValidationException;
 
 class AscSchedulerService
 {
-    private array $occupancyCache = [];
-
     private const DAY_ORDER = [
         'senin' => 1,
         'selasa' => 2,
@@ -51,7 +49,6 @@ class AscSchedulerService
         int $maxIterations = self::DEFAULT_MAX_ITERATIONS,
         ?ScheduleRun $sourceRun = null,
     ): ScheduleRun {
-        $this->occupancyCache = [];
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
         $state = [
@@ -153,6 +150,10 @@ class AscSchedulerService
             $totalIterations = 0;
 
             for ($attempt = 1; $attempt <= $attemptCount; $attempt++) {
+                $remainingSeconds = ($state['deadline'] - hrtime(true)) / 1_000_000_000;
+                if ($remainingSeconds <= 6) {
+                    break;
+                }
                 $attemptState = $state;
                 $attemptState['attempt_seed'] = $attempt * 104729;
                 $attemptState['iterations'] = 0;
@@ -212,6 +213,7 @@ class AscSchedulerService
                 $unitData['units'],
                 $domains,
                 $fixedUnitIds,
+                $state,
             );
             $state['best_assignments'] = $repairResult['assignments'];
             $state['auto_repair_swaps'] = $repairResult['swaps'];
@@ -2259,6 +2261,14 @@ class AscSchedulerService
         if ($unit['room_group_id'] !== null) {
             $score += 40000;
         }
+        if ($duration >= 7) {
+            $score += 50000;
+        }
+        foreach ($unit['blocks'] as $blockDuration) {
+            if ((int) $blockDuration === 3) {
+                $score += 30000;
+            }
+        }
         $score += min(4000, $duration * 1000);
         $score -= min(30000, $domainSize);
 
@@ -2301,14 +2311,20 @@ class AscSchedulerService
         array $units,
         array $domains,
         array $fixedUnitIds,
+        array &$state,
     ): array {
         $swaps = 0;
+        $repairDeadline = hrtime(true) + 6_000_000_000;
+        $repairDeadline = min($repairDeadline, $state['deadline']);
         $unplaced = array_values(array_filter(
             array_keys($units),
             fn (string $unitId): bool => ! isset($assignments[$unitId]),
         ));
 
         foreach ($unplaced as $unitId) {
+            if (hrtime(true) >= $repairDeadline) {
+                break;
+            }
             $occupancy = $this->occupancyFor($assignments, $units);
             $blockingUnits = [];
 
@@ -2549,23 +2565,6 @@ class AscSchedulerService
      */
     private function occupancyFor(array $assignments, array $units): array
     {
-        $cacheKey = hash('sha256', json_encode([
-            'assignments' => array_map(
-                fn (array $plan): array => array_map(
-                    fn (array $placement): array => [
-                        'start_period_id' => $placement['start_period_id'] ?? null,
-                        'room_name' => $placement['room_name'] ?? null,
-                    ],
-                    $plan,
-                ),
-                $assignments,
-            ),
-        ], JSON_THROW_ON_ERROR));
-
-        if (isset($this->occupancyCache[$cacheKey])) {
-            return $this->occupancyCache[$cacheKey];
-        }
-
         $occupancy = [];
 
         foreach ($assignments as $unitId => $plan) {
@@ -2573,8 +2572,6 @@ class AscSchedulerService
                 $this->applyPlacement($units[$unitId], $placement, $occupancy);
             }
         }
-
-        $this->occupancyCache[$cacheKey] = $occupancy;
 
         return $occupancy;
     }

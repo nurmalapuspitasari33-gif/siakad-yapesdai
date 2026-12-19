@@ -471,12 +471,12 @@ class AscSchedulerServiceTest extends TestCase
         $method = (new \ReflectionClass(AscSchedulerService::class))
             ->getMethod('autoRepair');
         $method->setAccessible(true);
-        $repaired = $method->invoke(
+        $state = [
+            'deadline' => hrtime(true) + 6_000_000_000,
+        ];
+        $repaired = $method->invokeArgs(
             app(AscSchedulerService::class),
-            $assignments,
-            $units,
-            $domains,
-            [],
+            [$assignments, $units, $domains, [], &$state],
         );
 
         $this->assertSame(1, $repaired['swaps']);
