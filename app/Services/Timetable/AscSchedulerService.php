@@ -546,6 +546,19 @@ class AscSchedulerService
         $conflict = $this->placementConflict($unit, $candidate, $occupancy);
 
         if ($conflict !== null) {
+            $hasRelevantEntry = $entries->contains(
+                fn (ScheduleEntry $entry): bool => (
+                    in_array((int) $entry->timetable_period_id, $candidate['period_ids'], true)
+                    && $this->entryMatchesConflict($entry, $conflict, $unit, $candidate)
+                ),
+            );
+
+            if (! $hasRelevantEntry) {
+                $conflict = null;
+            }
+        }
+
+        if ($conflict !== null) {
             $conflictingEntries = $entries->filter(fn (ScheduleEntry $entry): bool => (
                 in_array((int) $entry->timetable_period_id, $candidate['period_ids'], true)
             ));
@@ -2537,6 +2550,34 @@ class AscSchedulerService
         }
 
         return $occupancy;
+    }
+
+    private function entryMatchesConflict(
+        ScheduleEntry $entry,
+        string $conflict,
+        array $unit,
+        array $candidate,
+    ): bool {
+        $entryLesson = $entry->timetableLesson;
+
+        if ($entryLesson === null) {
+            return false;
+        }
+
+        return match ($conflict) {
+            'teacher_conflict' => in_array(
+                (int) $entryLesson->guru_id,
+                $this->resourceIds($unit, 'teacher'),
+                true,
+            ),
+            'class_conflict' => in_array(
+                (int) $entryLesson->kelas_id,
+                $this->resourceIds($unit, 'class'),
+                true,
+            ),
+            'room_conflict' => $candidate['room_name'] !== null
+                && $this->roomKey($entry->room_name_snapshot) === $this->roomKey($candidate['room_name']),
+        };
     }
 
     /**
