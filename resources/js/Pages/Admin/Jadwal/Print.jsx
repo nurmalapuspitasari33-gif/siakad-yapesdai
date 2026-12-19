@@ -606,9 +606,9 @@ export default function JadwalPrint({
         >
             <Head title="Cetak Jadwal Pelajaran" />
             <style>{`
-                @page { margin: 5mm 6mm; }
-                @page jadwal-induk { size: 215mm 330mm; margin: 5mm 6mm; }
-                @page kode-guru { size: 330mm 215mm; margin: 5mm 6mm; }
+                @page { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page kode-guru { size: 330mm 215mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
                 html, body, #app { min-height: 100%; margin: 0; }
                 body { background: #e5e7eb; color: #111827; font-family: Arial, Helvetica, sans-serif; }
@@ -877,16 +877,34 @@ export default function JadwalPrint({
                         border: 0 !important;
                         border-radius: 0 !important;
                         box-shadow: none !important;
-                        break-inside: avoid !important;
+                        break-inside: auto !important;
                         box-sizing: border-box !important;
                         margin: 0 !important;
-                        overflow: hidden !important;
-                        padding: 0 !important;
+                        overflow: visible !important;
+                        padding: 0.5px 2px !important;
                         width: 100% !important;
                     }
-                    .timetable-paper { height: 320mm !important; page: jadwal-induk; }
-                    .assignment-paper { height: 205mm !important; page: kode-guru; }
-                    .paper-content { height: 100% !important; overflow: hidden !important; width: 100% !important; }
+                    .timetable-paper {
+                        height: auto !important;
+                        page: jadwal-induk;
+                        zoom: 0.9;
+                    }
+                    .assignment-paper {
+                        height: auto !important;
+                        page: kode-guru;
+                        zoom: 0.9;
+                    }
+                    .paper-content {
+                        display: block !important;
+                        height: auto !important;
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .timetable-content .page-footer {
+                        display: block;
+                        margin-top: 1mm;
+                        padding-top: 0;
+                    }
                     .timetable-table-scroll, .assignment-table-scroll {
                         max-width: none !important;
                         overflow: visible !important;
@@ -916,10 +934,13 @@ export default function JadwalPrint({
                     .timetable .class-heading { font-size: 5.5pt !important; }
                     .subject-abbreviation, .teacher-code { font-size: 5.2pt !important; line-height: 0.9 !important; }
                     .activity-row td { font-size: 5.6pt !important; }
-                    .timetable-footer-row { gap: 3mm; }
-                    .timetable-note, .signature { font-size: 5.8pt !important; }
-                    .signature { flex-basis: 48mm; }
-                    .signature strong { margin-top: 5mm; }
+                    .timetable-footer-row { gap: 2mm; }
+                    .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
+                    .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
+                    .timetable-footer .signature strong {
+                        height: 22px;
+                        margin-top: 2mm;
+                    }
                     .assignments-table { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { padding: ${assignmentRowCount > 65 ? '0.12mm' : '0.3mm'} !important; }
