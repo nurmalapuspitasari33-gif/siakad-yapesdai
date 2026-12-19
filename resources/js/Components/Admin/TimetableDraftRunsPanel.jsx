@@ -211,6 +211,39 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
+    const publishDraft = (run) => {
+        const unplacedCount = run.diagnostics?.summary?.unplaced_cards
+            ?? run.diagnostics?.unplaced_cards?.length
+            ?? 0;
+        const warning = unplacedCount > 0
+            ? `\n\nPeringatan: masih ada ${unplacedCount} kartu belum terpasang. Hanya kartu yang terpasang yang akan masuk ke jadwal resmi.`
+            : '';
+
+        if (!window.confirm(`Terbitkan Draft v${run.version} sebagai jadwal resmi?${warning}`)) {
+            return;
+        }
+
+        runMutation(
+            `publish-${run.id}`,
+            route('admin.timetable.runs.publish', run.id),
+            'POST',
+        );
+    };
+
+    const unpublishDraft = (run) => {
+        if (!window.confirm(
+            `Buka kunci jadwal resmi Draft v${run.version}? Jadwal akan kembali berstatus draft dan semester dapat direvisi.`,
+        )) {
+            return;
+        }
+
+        runMutation(
+            `unpublish-${run.id}`,
+            route('admin.timetable.runs.unpublish', run.id),
+            'POST',
+        );
+    };
+
     const regenerateDraft = (runId) => {
         runMutation(
             `regenerate-${runId}`,
@@ -310,7 +343,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
             {isLocked && (
                 <p className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-7" role="status">
-                    Semester sudah Terbit atau terkunci. Generate, clone, hapus, dan penyesuaian draft dinonaktifkan.
+                    Semester sudah Terbit atau terkunci. Semua perubahan draft dinonaktifkan.
                 </p>
             )}
             {isTermFilterPending && (
@@ -330,6 +363,30 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             )}
 
             <div className="space-y-4 p-5 sm:p-7">
+                {runList?.published_run && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p className="text-sm font-semibold text-emerald-900">
+                                Jadwal resmi · Draft v{runList.published_run.version}
+                            </p>
+                            <p className="mt-1 text-xs text-emerald-800">
+                                Terbit {runList.published_run.published_at
+                                    ? new Date(runList.published_run.published_at).toLocaleString('id-ID')
+                                    : '—'}
+                            </p>
+                        </div>
+                        {runList.can_unpublish && (
+                            <button
+                                type="button"
+                                onClick={() => unpublishDraft(runList.published_run)}
+                                disabled={busyAction !== ''}
+                                className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {busyAction === `unpublish-${runList.published_run.id}` ? 'Membuka kunci...' : 'Buka Kunci / Unpublish'}
+                            </button>
+                        )}
+                    </div>
+                )}
                 {!term ? (
                     <p className="text-sm text-slate-600">Pilih tahun ajaran dan semester untuk melihat draft.</p>
                 ) : isLoadingRuns && !runList ? (
@@ -410,6 +467,14 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             {busyAction === `clone-${run.id}` ? 'Meng-clone...' : 'Clone Draft'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => publishDraft(run)}
+                                            disabled={!canMutate || busyAction !== ''}
+                                            className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === `publish-${run.id}` ? 'Menerbitkan...' : 'Publish Draft'}
                                         </button>
                                         <button
                                             type="button"

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Guru;
+use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
 use App\Models\MataPelajaran;
@@ -266,6 +267,193 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertJsonPath('class_load_summary.classes.0.scheduled_jp', 1)
             ->assertJsonPath('class_load_summary.classes.0.difference', 4)
             ->assertJsonPath('class_load_summary.classes.0.status', 'kelebihan');
+    }
+
+    public function test_admin_can_publish_a_draft_without_changing_the_other_semester(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        $pairedTerm = $this->createTerm('genap');
+        [$lesson, $period] = $this->createLessonAndPeriod($term);
+        $lesson->update([
+            'jp_per_week' => 3,
+            'min_block' => 3,
+            'max_block' => 3,
+            'split_pattern' => [3],
+        ]);
+        $period->update([
+            'start_time' => '08:20:00',
+            'end_time' => '09:40:00',
+        ]);
+        TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 2,
+            'period_number' => 2,
+            'slot_type' => 'lesson',
+            'period_type' => 'lesson',
+            'start_time' => '09:00:00',
+            'end_time' => '09:40:00',
+            'is_active' => true,
+        ]);
+        TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 3,
+            'period_number' => 3,
+            'slot_type' => 'lesson',
+            'period_type' => 'lesson',
+            'start_time' => '10:00:00',
+            'end_time' => '10:40:00',
+            'is_active' => true,
+        ]);
+        $pairedClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $pairedTerm->id,
+            'nama_kelas' => 'X TKR 2',
+            'tingkat' => 10,
+        ]);
+        $pairedSchedule = Jadwal::query()->create([
+            'tahun_ajaran_id' => $pairedTerm->id,
+            'kelas_id' => $pairedClass->id,
+            'guru_id' => $lesson->guru_id,
+            'hari' => 'selasa',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '08:40',
+        ]);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.publish', $run))
+            ->assertOk()
+            ->assertJsonPath('run.status', 'published');
+
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $run->id,
+            'status' => 'published',
+        ]);
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'status' => 'published',
+        ]);
+        $draftEntry = $run->entries()
+            ->with('timetablePeriod')
+            ->firstOrFail();
+        $publishedSchedule = Jadwal::query()
+            ->where('tahun_ajaran_id', $term->id)
+            ->where('semester', $term->semester)
+            ->where('status', 'published')
+            ->firstOrFail();
+        $startTime = substr((string) $draftEntry->timetablePeriod->start_time, 0, 8);
+        $expectedEndTimes = [
+            '08:20:00' => '10:40',
+            '09:00:00' => '11:20',
+            '10:00:00' => '12:00',
+        ];
+        $this->assertArrayHasKey($startTime, $expectedEndTimes);
+        $this->assertSame($startTime, substr((string) $publishedSchedule->jam_mulai, 0, 8));
+        $this->assertSame(
+            $expectedEndTimes[$startTime],
+            substr((string) $publishedSchedule->jam_selesai, 0, 5),
+        );
+        $this->assertModelExists($pairedSchedule);
+        $this->assertDatabaseHas('jadwals', [
+            'id' => $pairedSchedule->id,
+            'tahun_ajaran_id' => $pairedTerm->id,
+            'semester' => 'genap',
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_publish_rejects_a_locked_term_without_replacing_official_schedules(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        $this->createLessonAndPeriod($term);
+        $this->createRun($term, 1, 'published');
+        $draftRun = $this->createRun($term, 2, 'draft');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.publish', $draftRun))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('term');
+
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $draftRun->id,
+            'status' => 'draft',
+        ]);
+        $this->assertDatabaseCount('jadwals', 0);
+    }
+
+    public function test_publish_rejects_conflicting_draft_entries(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$firstLesson, $period] = $this->createLessonAndPeriod($term);
+        $conflictingLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $firstLesson->kelas_id,
+            'guru_id' => $firstLesson->guru_id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+        ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $conflictingLesson->id,
+            'timetable_period_id' => $period->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.publish', $run))
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $run->id,
+            'status' => 'draft',
+        ]);
+        $this->assertDatabaseCount('jadwals', 0);
+    }
+
+    public function test_only_admin_can_unpublish_a_draft_and_reopen_its_term(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $waka = User::factory()->create(['role' => 'waka_kurikulum']);
+        $term = $this->createTerm();
+        $this->createLessonAndPeriod($term);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.publish', $run))
+            ->assertOk();
+
+        $this->actingAs($waka)
+            ->postJson(route('admin.timetable.runs.unpublish', $run))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.unpublish', $run))
+            ->assertOk()
+            ->assertJsonPath('run.status', 'draft');
+
+        $this->assertDatabaseHas('jadwals', [
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'status' => 'draft',
+        ]);
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $run->id,
+            'status' => 'draft',
+            'locked_at' => null,
+        ]);
     }
 
     public function test_admin_can_place_an_unplaced_draft_block_after_conflict_and_constraint_checks(): void

@@ -318,6 +318,12 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('timetable.runs.index');
         Route::post('timetable/runs/generate', [TimetableScheduleRunController::class, 'generate'])
             ->name('timetable.runs.generate');
+        Route::post('timetable/runs/{scheduleRun}/publish', [TimetableScheduleRunController::class, 'publishDraft'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.publish');
+        Route::post('timetable/runs/{scheduleRun}/unpublish', [TimetableScheduleRunController::class, 'unpublish'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.unpublish');
         Route::post('timetable/runs/{scheduleRun}/regenerate', [TimetableScheduleRunController::class, 'regenerateDraft'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.regenerate');

@@ -77,6 +77,7 @@ class JadwalPrintData
         $jadwalModels = Jadwal::query()
             ->where('tahun_ajaran_id', $tahunAjaran->id)
             ->where('semester', $tahunAjaran->semester)
+            ->where('status', 'published')
             ->with([
                 'kelas:id,nama_kelas',
                 'guru:id,nama_lengkap,kode_guru',

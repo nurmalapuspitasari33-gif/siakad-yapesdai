@@ -608,6 +608,7 @@ class TimetableConstraintControllerTest extends TestCase
         $teacher = $this->createTeacher();
         $ganjilPeriod = $this->createPeriod($ganjil, 1, 1);
         $genapPeriod = $this->createPeriod($genap, 1, 1);
+        $genapPeriod->update(['end_time' => '09:40:00']);
         TimetableConstraint::query()->create([
             'academic_year_id' => $ganjil->academic_year_id,
             'semester' => $ganjil->semester,
@@ -637,7 +638,9 @@ class TimetableConstraintControllerTest extends TestCase
                 ->where('term.semester', 'genap')
                 ->where("constraints.{$genapPeriod->id}", 'available')
                 ->missing("constraints.{$ganjilPeriod->id}")
-                ->where('periods.0.id', $genapPeriod->id));
+                ->where('periods.0.id', $genapPeriod->id)
+                ->where('periods.0.start_time', '07:00')
+                ->where('periods.0.end_time', '07:40'));
     }
 
     /**

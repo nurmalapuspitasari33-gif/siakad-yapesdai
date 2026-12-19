@@ -632,6 +632,140 @@ class AscSchedulerService
         return $run->loadCount('entries');
     }
 
+    public function validateDraftForPublish(ScheduleRun $run): void
+    {
+        if ($run->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'schedule_run' => 'Hanya draft yang dapat diterbitkan.',
+            ]);
+        }
+
+        $scope = [
+            'academic_year_id' => (int) $run->academic_year_id,
+            'semester' => (string) $run->semester,
+        ];
+        $lessons = TimetableLesson::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->orderBy('id')
+            ->get();
+        $unitData = $this->buildUnits($lessons);
+        $units = $unitData['units'];
+        $unitIdByLessonId = [];
+
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['members'] as $member) {
+                $unitIdByLessonId[(int) $member['id']] = $unitId;
+            }
+        }
+
+        $periods = TimetablePeriod::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->orderBy('day_of_week')
+            ->orderBy('slot_order')
+            ->get();
+        $periodsByDay = $this->periodsByDay($periods);
+        $constraints = $this->constraintIndex(
+            TimetableConstraint::query()
+                ->where($scope)
+                ->get(['entity_type', 'entity_id', 'timetable_period_id', 'constraint_type']),
+        );
+        $domainState = [
+            'deadline' => hrtime(true) + 2_000_000_000,
+            'timed_out' => false,
+        ];
+        [$domains] = $this->buildDomains($units, $periodsByDay, $constraints, $domainState);
+        $entries = $run->entries()
+            ->with(['timetableLesson', 'timetablePeriod'])
+            ->lockForUpdate()
+            ->get();
+        $entriesByLesson = $entries->groupBy('timetable_lesson_id');
+
+        foreach ($entries as $entry) {
+            if (! isset($unitIdByLessonId[(int) $entry->timetable_lesson_id])) {
+                throw ValidationException::withMessages([
+                    'schedule_run' => 'Draft berisi kartu yang tidak lagi tersedia pada semester ini.',
+                ]);
+            }
+        }
+
+        $occupancy = [];
+
+        foreach ($units as $unitId => $unit) {
+            $lessonIds = array_map('intval', array_column($unit['members'], 'id'));
+
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                $segmentNumber = $blockIndex + 1;
+                $blockEntries = collect($lessonIds)
+                    ->flatMap(fn (int $lessonId) => $entriesByLesson
+                        ->get($lessonId, collect())
+                        ->where('segment_number', $segmentNumber));
+
+                if ($blockEntries->isEmpty()) {
+                    continue;
+                }
+
+                if ($blockEntries->count() !== count($lessonIds)) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Blok kelompok joint harus memiliki penempatan lengkap dan konsisten.',
+                    ]);
+                }
+
+                $reference = $blockEntries->first();
+
+                if ($blockEntries->contains(fn (ScheduleEntry $entry): bool => (
+                    (int) $entry->timetable_period_id !== (int) $reference->timetable_period_id
+                    || (int) $entry->duration_jp !== (int) $reference->duration_jp
+                    || (int) $entry->room_group_id !== (int) $reference->room_group_id
+                    || $entry->room_name_snapshot !== $reference->room_name_snapshot
+                ))) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Penempatan anggota grup joint tidak konsisten.',
+                    ]);
+                }
+
+                if ((int) $reference->duration_jp !== (int) $duration) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Durasi blok tidak sesuai dengan pola pembagian JP.',
+                    ]);
+                }
+
+                $candidate = collect($domains[$unitId][$blockIndex] ?? [])
+                    ->first(fn (array $placement): bool => (
+                        (int) $placement['start_period_id'] === (int) $reference->timetable_period_id
+                        && $placement['room_name'] === $reference->room_name_snapshot
+                        && (int) $placement['room_group_id'] === (int) $reference->room_group_id
+                    ));
+
+                if ($candidate === null) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => 'Ada penempatan yang melanggar slot, aturan, atau kebutuhan ruang.',
+                    ]);
+                }
+
+                $conflict = $this->placementConflict($unit, $candidate, $occupancy);
+
+                if ($conflict !== null) {
+                    throw ValidationException::withMessages([
+                        'schedule_run' => match ($conflict) {
+                            'teacher_conflict' => 'Ada bentrok jadwal guru pada draft.',
+                            'class_conflict' => 'Ada bentrok jadwal kelas pada draft.',
+                            'room_conflict' => 'Ada bentrok ruang pada draft.',
+                        },
+                    ]);
+                }
+
+                $this->applyPlacement($unit, $candidate, $occupancy);
+            }
+        }
+    }
+
     /**
      * @return array<string, array<int, array<string, array<int, true>>>>
      */

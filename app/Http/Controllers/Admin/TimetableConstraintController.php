@@ -12,6 +12,7 @@ use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Models\TimetableRuleSetting;
+use App\Support\JadwalTimeCalculator;
 use App\Support\TimetableTermGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -91,7 +92,10 @@ class TimetableConstraintController extends Controller
                     'slot_order' => $period->slot_order,
                     'period_number' => $period->period_number ?? $period->slot_order,
                     'start_time' => substr((string) $period->start_time, 0, 5),
-                    'end_time' => substr((string) $period->end_time, 0, 5),
+                    'end_time' => JadwalTimeCalculator::calculateEndTime(
+                        substr((string) $period->start_time, 0, 5),
+                        1,
+                    ),
                 ])
             : collect();
         $constraints = $termScope && $selectedEntityId !== null

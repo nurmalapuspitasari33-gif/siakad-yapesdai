@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\ScheduleEntry;
@@ -12,6 +13,7 @@ use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
 use App\Services\Timetable\AscSchedulerService;
+use App\Support\JadwalTimeCalculator;
 use App\Support\TimetableTermGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +43,11 @@ class TimetableScheduleRunController extends Controller
             ->orderByDesc('id')
             ->get()
             ->map(fn (ScheduleRun $run): array => $this->runData($run));
+        $publishedRun = ScheduleRun::query()
+            ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+            ->where('status', 'published')
+            ->orderByDesc('published_at')
+            ->first();
 
         return response()->json([
             'term' => [
@@ -51,6 +58,8 @@ class TimetableScheduleRunController extends Controller
                 'is_locked' => $this->termGuard->isLocked($term),
             ],
             'can_manage' => Gate::allows('generate', ScheduleRun::class),
+            'can_unpublish' => $request->user()->isTimetableAdmin(),
+            'published_run' => $publishedRun ? $this->runData($publishedRun) : null,
             'runs' => $runs,
         ]);
     }
@@ -177,6 +186,137 @@ class TimetableScheduleRunController extends Controller
             ]),
             'period_options' => $periodOptions,
             'class_load_summary' => $classLoadSummary,
+        ]);
+    }
+
+    public function publishDraft(
+        Request $request,
+        ScheduleRun $scheduleRun,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
+        Gate::authorize('publish', $scheduleRun);
+
+        $publishedRun = DB::transaction(function () use ($request, $scheduleRun, $scheduler): ScheduleRun {
+            $term = TahunAjaran::query()
+                ->where('academic_year_id', $scheduleRun->academic_year_id)
+                ->where('semester', $scheduleRun->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->termGuard->lockForMutation($term);
+            $run = ScheduleRun::query()
+                ->whereKey($scheduleRun->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::authorize('publish', $run);
+            $scheduler->validateDraftForPublish($run);
+
+            $entries = $run->entries()
+                ->with(['timetableLesson', 'timetablePeriod'])
+                ->orderBy('timetable_lesson_id')
+                ->orderBy('segment_number')
+                ->lockForUpdate()
+                ->get();
+            $periodsByDay = TimetablePeriod::query()
+                ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+                ->where('is_active', true)
+                ->where('slot_type', 'lesson')
+                ->where('period_type', 'lesson')
+                ->orderBy('slot_order')
+                ->get()
+                ->groupBy('day_of_week');
+
+            Jadwal::query()
+                ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+                ->where('tahun_ajaran_id', $term->id)
+                ->delete();
+
+            foreach ($entries as $entry) {
+                $lesson = $entry->timetableLesson;
+                $startPeriod = $entry->timetablePeriod;
+                $dayPeriods = $periodsByDay->get($startPeriod->day_of_week, collect())->values();
+                $startIndex = $dayPeriods->search(
+                    fn (TimetablePeriod $period): bool => (int) $period->id === (int) $startPeriod->id,
+                );
+                $endPeriod = $startIndex === false
+                    ? null
+                    : $dayPeriods->get($startIndex + (int) $entry->duration_jp - 1);
+
+                if ($endPeriod === null) {
+                    throw new \LogicException('Published schedule block has no matching end period.');
+                }
+
+                Jadwal::query()->create([
+                    'academic_year_id' => $term->academic_year_id,
+                    'tahun_ajaran_id' => $term->id,
+                    'semester' => $term->semester,
+                    'tugas_mengajar_id' => $lesson->tugas_mengajar_id,
+                    'penugasan_guru_pesantren_id' => $lesson->penugasan_guru_pesantren_id,
+                    'kelas_id' => $lesson->kelas_id,
+                    'mapel_id' => $lesson->mapel_id,
+                    'mapel_pesantren_id' => $lesson->mapel_pesantren_id,
+                    'guru_id' => $lesson->guru_id,
+                    'jumlah_jp' => $entry->duration_jp,
+                    'ruang' => $entry->room_name_snapshot,
+                    'hari' => $startPeriod->day_of_week,
+                    'jam_mulai' => $startPeriod->start_time,
+                    'jam_selesai' => JadwalTimeCalculator::calculateEndTime(
+                        substr((string) $startPeriod->start_time, 0, 5),
+                        (int) $entry->duration_jp,
+                    ),
+                    'status' => 'published',
+                ]);
+            }
+
+            $run->update([
+                'status' => 'published',
+                'published_by' => $request->user()->id,
+                'published_at' => now(),
+                'locked_by' => $request->user()->id,
+                'locked_at' => now(),
+            ]);
+
+            return $run->loadCount('entries');
+        });
+
+        return response()->json([
+            'run' => $this->runData($publishedRun),
+            'message' => 'Draft berhasil diterbitkan sebagai jadwal resmi. Mutasi semester kini terkunci.',
+        ]);
+    }
+
+    public function unpublish(ScheduleRun $scheduleRun): JsonResponse
+    {
+        Gate::authorize('unlock', $scheduleRun);
+
+        $draftRun = DB::transaction(function () use ($scheduleRun): ScheduleRun {
+            $term = TahunAjaran::query()
+                ->where('academic_year_id', $scheduleRun->academic_year_id)
+                ->where('semester', $scheduleRun->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $run = ScheduleRun::query()
+                ->whereKey($scheduleRun->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::authorize('unlock', $run);
+
+            Jadwal::query()
+                ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+                ->where('tahun_ajaran_id', $term->id)
+                ->update(['status' => 'draft']);
+
+            $run->update([
+                'status' => 'draft',
+                'locked_by' => null,
+                'locked_at' => null,
+            ]);
+
+            return $run->loadCount('entries');
+        });
+
+        return response()->json([
+            'run' => $this->runData($draftRun),
+            'message' => 'Jadwal dibuka kembali untuk revisi. Jadwal resmi semester ini berubah menjadi draft.',
         ]);
     }
 
@@ -422,6 +562,7 @@ class TimetableScheduleRunController extends Controller
             'diagnostics' => $run->diagnostics,
             'entries_count' => $run->entries_count ?? $run->entries()->count(),
             'created_at' => $run->created_at?->toISOString(),
+            'published_at' => $run->published_at?->toISOString(),
         ];
     }
 

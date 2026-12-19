@@ -304,215 +304,46 @@ class JadwalControllerTest extends TestCase
         ]);
     }
 
-    public function test_admin_generates_schedules_without_teacher_or_class_conflicts(): void
+    public function test_legacy_generate_endpoint_is_gone_and_cannot_overwrite_schedules(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
-        $kelasLain = Kelas::create([
-            'tahun_ajaran_id' => $tahunAjaran->id,
-            'nama_kelas' => 'X IPA 2',
-            'tingkat' => 10,
-        ]);
-        $guruLainUser = User::factory()->create(['role' => 'guru']);
-        $guruLain = Guru::create([
-            'user_id' => $guruLainUser->id,
-            'nip' => '19870002',
-            'nama_lengkap' => 'Guru Bahasa',
-        ]);
-        $mapelLain = MataPelajaran::create([
-            'kode_mapel' => 'BIN-001',
-            'nama_mapel' => 'Bahasa Indonesia',
-        ]);
-        $tugasMengajar = [
-            $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 3),
-            $this->createTugasMengajar($tahunAjaran, $kelasLain, $guru, $mapel, 3),
-            $this->createTugasMengajar($tahunAjaran, $kelas, $guruLain, $mapelLain, 3),
-        ];
-
-        $this->actingAs($admin)
-            ->post(route('admin.jadwal.generate'))
-            ->assertRedirect(route('admin.jadwal.index', absolute: false))
-            ->assertSessionHas('success', 'Jadwal otomatis berhasil dibuat: 9 JP dalam 3 sesi.');
-
-        $jadwals = Jadwal::query()
-            ->where('tahun_ajaran_id', $tahunAjaran->id)
-            ->get();
-
-        $this->assertCount(3, $jadwals);
-        $this->assertSame(9, (int) $jadwals->sum('jumlah_jp'));
-
-        foreach ($tugasMengajar as $tugas) {
-            $this->assertSame(
-                $tugas->jp_per_minggu,
-                (int) $jadwals->where('tugas_mengajar_id', $tugas->id)->sum('jumlah_jp'),
-            );
-        }
-
-        foreach ($jadwals as $index => $jadwal) {
-            foreach ($jadwals->slice($index + 1) as $otherJadwal) {
-                if ($jadwal->hari !== $otherJadwal->hari) {
-                    continue;
-                }
-
-                $overlaps = $jadwal->jam_mulai < $otherJadwal->jam_selesai
-                    && $jadwal->jam_selesai > $otherJadwal->jam_mulai;
-
-                $sharesTeacherOrClass = $jadwal->guru_id === $otherJadwal->guru_id
-                    || $jadwal->kelas_id === $otherJadwal->kelas_id;
-
-                $this->assertFalse($overlaps && $sharesTeacherOrClass);
-            }
-        }
-    }
-
-    public function test_schedule_generator_includes_pesantren_assignments(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin']);
-        [$tahunAjaran, $kelas, $guru] = $this->createScheduleData();
-        $subject = MapelPesantren::create([
-            'nama_mapel' => 'Nahwu',
-            'kode_mapel' => 'NAHWU',
-        ]);
-        $assignment = PenugasanGuruPesantren::create([
-            'user_id' => $guru->user_id,
-            'mapel_pesantren_id' => $subject->id,
-            'kelas_id' => $kelas->id,
-            'tahun_ajaran_id' => $tahunAjaran->id,
-            'semester' => $tahunAjaran->semester,
-            'jp_per_minggu' => 4,
-        ]);
-
-        $this->actingAs($admin)
-            ->post(route('admin.jadwal.generate'))
-            ->assertRedirect(route('admin.jadwal.index', absolute: false))
-            ->assertSessionHas('success', 'Jadwal otomatis berhasil dibuat: 4 JP dalam 2 sesi.');
-
-        $this->assertDatabaseCount('jadwals', 2);
-        $this->assertDatabaseHas('jadwals', [
-            'tahun_ajaran_id' => $tahunAjaran->id,
-            'tugas_mengajar_id' => null,
-            'penugasan_guru_pesantren_id' => $assignment->id,
-            'kelas_id' => $kelas->id,
-            'mapel_id' => null,
-            'mapel_pesantren_id' => $subject->id,
-            'guru_id' => $guru->id,
-        ]);
-        $this->assertSame(
-            4,
-            (int) Jadwal::query()->where('penugasan_guru_pesantren_id', $assignment->id)->sum('jumlah_jp'),
-        );
-    }
-
-    public function test_generator_does_not_replace_an_existing_schedule(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin']);
-        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
-        $this->createJadwal($tahunAjaran, $kelas, $guru, $mapel, '08:00', '09:00');
+        $existingSchedule = $this->createJadwal($tahunAjaran, $kelas, $guru, $mapel, '08:00', '08:40');
         $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 3);
 
         $this->actingAs($admin)
             ->post(route('admin.jadwal.generate'))
-            ->assertSessionHas('error', 'Jadwal pada tahun ajaran dan semester terpilih sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
+            ->assertGone();
 
         $this->assertDatabaseCount('jadwals', 1);
+        $this->assertModelExists($existingSchedule);
         $this->assertDatabaseHas('jadwals', [
-            'tahun_ajaran_id' => $tahunAjaran->id,
+            'id' => $existingSchedule->id,
             'jam_mulai' => '08:00',
-            'jam_selesai' => '09:00',
+            'status' => 'published',
         ]);
     }
 
-    public function test_inactive_semester_schedule_is_draft_until_published_and_activated(): void
+    public function test_legacy_publish_endpoint_is_gone_and_does_not_activate_a_semester(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        [$tahunAjaranGanjil, $kelasGanjil, $guru, $mapel] = $this->createScheduleData();
-        $jadwalGanjil = $this->createJadwal(
-            $tahunAjaranGanjil,
-            $kelasGanjil,
-            $guru,
-            $mapel,
-            '08:00',
-            '08:40',
-        );
-        $tahunAjaranGenap = TahunAjaran::create([
-            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
-            'semester' => 'genap',
-            'is_aktif' => false,
-        ]);
-        $kelasGenap = Kelas::create([
-            'tahun_ajaran_id' => $tahunAjaranGenap->id,
-            'nama_kelas' => $kelasGanjil->nama_kelas,
-            'tingkat' => $kelasGanjil->tingkat,
-        ]);
-        $this->createTugasMengajar($tahunAjaranGenap, $kelasGenap, $guru, $mapel, 2);
+        [$term, $class, $teacher, $subject] = $this->createScheduleData();
+        $term->update(['is_aktif' => false]);
+        $schedule = $this->createJadwal($term, $class, $teacher, $subject, '08:00', '08:40');
+        $schedule->update(['status' => 'draft']);
 
         $this->actingAs($admin)
-            ->post(route('admin.jadwal.generate'), [
-                'tahun_ajaran_id' => $tahunAjaranGenap->id,
-                'semester' => 'genap',
-            ])
-            ->assertRedirect(route('admin.jadwal.index', [
-                'tahun_ajaran_id' => $tahunAjaranGenap->id,
-                'semester' => 'genap',
-            ], absolute: false));
-
-        $this->assertDatabaseHas('jadwals', [
-            'tahun_ajaran_id' => $tahunAjaranGenap->id,
-            'semester' => 'genap',
-            'status' => 'draft',
-        ]);
-        $this->assertDatabaseHas('jadwals', [
-            'id' => $jadwalGanjil->id,
-            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
-            'semester' => 'ganjil',
-            'status' => 'published',
-        ]);
-        $this->assertSame(
-            0,
-            Jadwal::query()->publishedForSemester($tahunAjaranGenap->id, 'genap')->count(),
-        );
-
-        $this->actingAs($admin)
-            ->patch(route('admin.jadwal.publish', $tahunAjaranGenap))
-            ->assertRedirect(route('admin.jadwal.index', [
-                'tahun_ajaran_id' => $tahunAjaranGenap->id,
-                'semester' => 'genap',
-            ], absolute: false));
+            ->patch(route('admin.jadwal.publish', $term))
+            ->assertGone();
 
         $this->assertDatabaseHas('tahun_ajarans', [
-            'id' => $tahunAjaranGenap->id,
-            'is_aktif' => true,
+            'id' => $term->id,
+            'is_aktif' => false,
         ]);
-        $this->assertSame(
-            $tahunAjaranGenap->id,
-            (int) TahunAjaran::query()->where('is_aktif', true)->value('id'),
-        );
         $this->assertDatabaseHas('jadwals', [
-            'tahun_ajaran_id' => $tahunAjaranGenap->id,
-            'semester' => 'genap',
-            'status' => 'published',
+            'id' => $schedule->id,
+            'status' => 'draft',
         ]);
-        $this->assertSame(
-            1,
-            Jadwal::query()->publishedForSemester($tahunAjaranGenap->id, 'genap')->count(),
-        );
-        $this->assertDatabaseHas('jadwals', [
-            'id' => $jadwalGanjil->id,
-            'status' => 'published',
-        ]);
-    }
-
-    public function test_generator_saves_nothing_when_weekly_targets_exceed_available_periods(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin']);
-        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
-        $this->createTugasMengajar($tahunAjaran, $kelas, $guru, $mapel, 51);
-
-        $this->actingAs($admin)
-            ->post(route('admin.jadwal.generate'))
-            ->assertSessionHas('error');
-
-        $this->assertDatabaseCount('jadwals', 0);
     }
 
     public function test_admin_schedules_from_a_teaching_assignment_and_conflicts_or_weekly_overages_are_rejected(): void
@@ -541,7 +372,6 @@ class JadwalControllerTest extends TestCase
                     ['jam_ke' => 8, 'jam_mulai' => '12:30'],
                     ['jam_ke' => 9, 'jam_mulai' => '13:10'],
                 ])
-                ->where('canGenerateSchedule', false)
                 ->where('hasExistingSchedules', true));
 
         $baseInput = [
@@ -724,6 +554,23 @@ class JadwalControllerTest extends TestCase
                 ->where('guruGroups.1.kode_guru', 'AA')
                 ->where('guruGroups.1.totalJp', 12)
                 ->where('totalJpKeseluruhan', 14));
+    }
+
+    public function test_print_view_excludes_draft_schedules(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$term, $class, $teacher, $subject] = $this->createScheduleData();
+        $publishedSchedule = $this->createJadwal($term, $class, $teacher, $subject, '07:00', '07:40');
+        $draftSchedule = $this->createJadwal($term, $class, $teacher, $subject, '07:40', '08:20');
+        $draftSchedule->update(['status' => 'draft']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Jadwal/Print')
+                ->has('jadwals', 1)
+                ->where('jadwals.0.id', $publishedSchedule->id));
     }
 
     public function test_print_view_shows_empty_data_when_no_school_year_is_active(): void

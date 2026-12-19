@@ -74,7 +74,7 @@ class TimetablePolicy
 
     public function unlock(User $user, ScheduleRun $scheduleRun): bool
     {
-        return $this->canManageSchedule($user)
+        return $user->isTimetableAdmin()
             && $scheduleRun->status === 'published'
             && $scheduleRun->locked_at !== null;
     }

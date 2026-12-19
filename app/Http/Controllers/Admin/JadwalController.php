@@ -12,7 +12,7 @@ use App\Models\TugasMengajar;
 use App\Support\JadwalPrintData;
 use App\Support\JadwalSpreadsheet;
 use App\Support\JadwalTimeCalculator;
-use App\Support\MataPelajaranMatcher;
+use App\Support\TimetableTermGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -30,6 +30,8 @@ class JadwalController extends Controller
     private const HARI_GENERATE = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
 
     private const MAKSIMAL_JP_PER_SESI = 3;
+
+    public function __construct(private TimetableTermGuard $termGuard) {}
 
     public function index(Request $request): Response
     {
@@ -123,25 +125,13 @@ class JadwalController extends Controller
                 array_keys(JadwalTimeCalculator::JAM_KE_MULAI),
                 JadwalTimeCalculator::JAM_KE_MULAI,
             ),
-            'canGenerateSchedule' => $tahunAjaranAktif
-                && (
-                    TugasMengajar::query()
-                        ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
-                        ->exists()
-                    || PenugasanGuruPesantren::query()
-                        ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
-                        ->where('semester', $tahunAjaranAktif->semester)
-                        ->whereNotNull('jp_per_minggu')
-                        ->where('jp_per_minggu', '>', 0)
-                        ->exists()
-                )
-                && ! Jadwal::query()
-                    ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
-                    ->exists(),
             'hasExistingSchedules' => $tahunAjaranAktif
                 && Jadwal::query()
                     ->forAcademicTerm((int) $tahunAjaranAktif->academic_year_id, $tahunAjaranAktif->semester)
                     ->exists(),
+            'isTermLocked' => $tahunAjaranAktif
+                ? $this->termGuard->isLocked($tahunAjaranAktif)
+                : false,
             'tahunAjaranAktif' => $tahunAjaranAktif
                 ? [
                     'id' => $tahunAjaranAktif->id,
@@ -191,7 +181,11 @@ class JadwalController extends Controller
             return back()->with('error', 'Pilih tahun ajaran dan semester sebelum mengimpor jadwal.');
         }
 
-        $summary = JadwalSpreadsheet::import($validated['file'], $tahunAjaranAktif);
+        $summary = DB::transaction(function () use ($validated, $tahunAjaranAktif): array {
+            $lockedTerm = $this->termGuard->lockForMutation($tahunAjaranAktif);
+
+            return JadwalSpreadsheet::import($validated['file'], $lockedTerm);
+        });
         $message = $summary['imported'].' sesi jadwal berhasil disimpan atau diperbarui.';
 
         if ($summary['skipped'] !== []) {
@@ -205,173 +199,7 @@ class JadwalController extends Controller
 
     public function generate(Request $request): RedirectResponse
     {
-        $filters = $request->validate([
-            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
-            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
-        ]);
-        $tahunAjaran = $this->resolveTahunAjaran($filters);
-        $semester = $filters['semester'] ?? $tahunAjaran?->semester;
-
-        if (! $tahunAjaran || $tahunAjaran->semester !== $semester) {
-            return back()->with('error', 'Pilih tahun ajaran dengan semester yang sesuai sebelum membuat jadwal otomatis.');
-        }
-
-        $result = DB::transaction(function () use ($tahunAjaran): array {
-            $tahunAjaran = TahunAjaran::query()
-                ->whereKey($tahunAjaran->id)
-                ->lockForUpdate()
-                ->first();
-
-            if (! $tahunAjaran) {
-                return ['status' => 'no_active_year'];
-            }
-
-            $tugasMengajars = TugasMengajar::query()
-                ->forAcademicTerm((int) $tahunAjaran->academic_year_id, $tahunAjaran->semester)
-                ->with([
-                    'guru:id,nama_lengkap',
-                    'kelas:id,nama_kelas',
-                    'mataPelajaran:id,kode_mapel,nama_mapel',
-                ])
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->filter(fn (TugasMengajar $assignment): bool => MataPelajaranMatcher::pesantrenSubject(
-                    (string) $assignment->mataPelajaran?->nama_mapel,
-                    (string) $assignment->mataPelajaran?->kode_mapel,
-                ) === null);
-            $pesantrenAssignments = PenugasanGuruPesantren::query()
-                ->where('tahun_ajaran_id', $tahunAjaran->id)
-                ->where('semester', $tahunAjaran->semester)
-                ->with([
-                    'user.guru:id,user_id,nama_lengkap',
-                    'kelas:id,nama_kelas',
-                    'mapelPesantren:id,nama_mapel',
-                ])
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            if ($tugasMengajars->isEmpty() && $pesantrenAssignments->isEmpty()) {
-                return ['status' => 'no_assignments'];
-            }
-
-            if (Jadwal::query()
-                ->forAcademicTerm((int) $tahunAjaran->academic_year_id, $tahunAjaran->semester)
-                ->exists()) {
-                return ['status' => 'existing_schedules'];
-            }
-
-            $assignmentRows = $this->scheduleAssignmentRows($tugasMengajars, $pesantrenAssignments);
-            $missingTeacherAssignments = $assignmentRows->filter(
-                fn (array $assignment): bool => $assignment['guru_id'] === null,
-            );
-
-            if ($missingTeacherAssignments->isNotEmpty()) {
-                return [
-                    'status' => 'missing_teacher',
-                    'details' => $missingTeacherAssignments
-                        ->map(fn (array $item): string => sprintf(
-                            '%s / %s / %s',
-                            $item['nama_guru'],
-                            $item['kelas'],
-                            $item['mata_pelajaran'],
-                        ))
-                        ->implode('; '),
-                ];
-            }
-
-            $missingTargetAssignments = $assignmentRows->filter(
-                fn (array $assignment): bool => $assignment['jp_per_minggu'] === null
-                    || $assignment['jp_per_minggu'] < 1,
-            );
-
-            if ($missingTargetAssignments->isNotEmpty()) {
-                return [
-                    'status' => 'missing_target',
-                    'details' => $missingTargetAssignments
-                        ->map(fn (array $item): string => sprintf(
-                            '%s / %s / %s',
-                            $item['nama_guru'],
-                            $item['kelas'],
-                            $item['mata_pelajaran'],
-                        ))
-                        ->implode('; '),
-                ];
-            }
-
-            $plan = $this->buildSchedulePlan($assignmentRows);
-
-            if ($plan['belum_terjadwal'] !== []) {
-                return [
-                    'status' => 'insufficient_slots',
-                    'details' => collect($plan['belum_terjadwal'])
-                        ->map(fn (array $item): string => sprintf(
-                            '%s / %s / %s: %d JP',
-                            $item['guru'],
-                            $item['kelas'],
-                            $item['mata_pelajaran'],
-                            $item['jumlah_jp'],
-                        ))
-                        ->implode('; '),
-                ];
-            }
-
-            foreach ($plan['jadwals'] as $jadwal) {
-                Jadwal::create([
-                    ...$jadwal,
-                    'tahun_ajaran_id' => $tahunAjaran->id,
-                    'semester' => $tahunAjaran->semester,
-                    'status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
-                ]);
-            }
-
-            return [
-                'status' => 'generated',
-                'jumlah_sesi' => count($plan['jadwals']),
-                'jumlah_jp' => $assignmentRows->sum('jp_per_minggu'),
-                'jadwal_status' => $tahunAjaran->is_aktif ? 'published' : 'draft',
-            ];
-        });
-
-        if ($result['status'] === 'existing_schedules') {
-            return back()->with('error', 'Jadwal pada tahun ajaran dan semester terpilih sudah berisi data. Generator hanya berjalan pada jadwal yang masih kosong; data lama tidak diubah.');
-        }
-
-        if ($result['status'] === 'no_assignments') {
-            return back()->with('error', 'Tambahkan pembagian tugas mengajar sebelum membuat jadwal otomatis.');
-        }
-
-        if ($result['status'] === 'missing_teacher') {
-            return back()->with(
-                'error',
-                'Jadwal otomatis tidak dapat dibuat karena ada penugasan kepesantrenan tanpa data Guru: '.$result['details'].'. Tidak ada jadwal yang disimpan.',
-            );
-        }
-
-        if ($result['status'] === 'missing_target') {
-            return back()->with(
-                'error',
-                'Jadwal otomatis tidak dapat dibuat karena target JP belum diisi: '.$result['details'].'. Tidak ada jadwal yang disimpan.',
-            );
-        }
-
-        if ($result['status'] === 'insufficient_slots') {
-            return back()->with('error', 'Jadwal otomatis tidak dapat menempatkan semua JP tanpa bentrok. Belum tersusun: '.$result['details'].'. Tidak ada jadwal yang disimpan.');
-        }
-
-        if ($result['status'] === 'no_active_year') {
-            return back()->with('error', 'Tahun ajaran aktif berubah. Muat ulang halaman lalu coba kembali.');
-        }
-
-        return $this->redirectToTerm($tahunAjaran)->with(
-            'success',
-            sprintf(
-                'Jadwal otomatis berhasil dibuat: %d JP dalam %d sesi.',
-                $result['jumlah_jp'],
-                $result['jumlah_sesi'],
-            ).($result['jadwal_status'] === 'draft' ? ' Status jadwal: draft.' : ''),
-        );
+        abort(410, 'Generator jadwal lama sudah dinonaktifkan. Gunakan Generate Draft Baru.');
     }
 
     public function store(Request $request): RedirectResponse
@@ -388,6 +216,7 @@ class JadwalController extends Controller
         $validated = $this->validatedSchedule($request, $tahunAjaranAktif);
 
         DB::transaction(function () use ($validated, $tahunAjaranAktif): void {
+            $this->termGuard->lockForMutation($tahunAjaranAktif);
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated);
             $this->ensureNoConflict($validated, $tahunAjaranAktif);
@@ -418,6 +247,7 @@ class JadwalController extends Controller
         $validated = $this->validatedSchedule($request, $tahunAjaranAktif, $jadwal);
 
         DB::transaction(function () use ($validated, $tahunAjaranAktif, $jadwal): void {
+            $this->termGuard->lockForMutation($tahunAjaranAktif);
             $validated = $this->applyAssignment($validated, $tahunAjaranAktif);
             $this->ensureWithinWeeklyTarget($validated, $jadwal);
             $this->ensureNoConflict($validated, $tahunAjaranAktif, $jadwal);
@@ -439,47 +269,17 @@ class JadwalController extends Controller
             $tahunAjaranAktif && (int) $jadwal->tahun_ajaran_id === (int) $tahunAjaranAktif->id,
             404,
         );
-        $jadwal->delete();
+        DB::transaction(function () use ($tahunAjaranAktif, $jadwal): void {
+            $this->termGuard->lockForMutation($tahunAjaranAktif);
+            $jadwal->delete();
+        });
 
         return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil dihapus.');
     }
 
     public function publish(TahunAjaran $tahunAjaran): RedirectResponse
     {
-        $published = DB::transaction(function () use ($tahunAjaran): bool {
-            $lockedTerm = TahunAjaran::query()
-                ->whereKey($tahunAjaran->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $hasSchedules = Jadwal::query()
-                ->forAcademicTerm((int) $lockedTerm->academic_year_id, $lockedTerm->semester)
-                ->exists();
-
-            if (! $hasSchedules) {
-                return false;
-            }
-
-            TahunAjaran::query()
-                ->where('is_aktif', true)
-                ->lockForUpdate()
-                ->get(['id']);
-            TahunAjaran::query()->where('is_aktif', true)->update(['is_aktif' => false]);
-            Jadwal::query()
-                ->forAcademicTerm((int) $lockedTerm->academic_year_id, $lockedTerm->semester)
-                ->update(['status' => 'published']);
-            $lockedTerm->update(['is_aktif' => true]);
-
-            return true;
-        });
-
-        if (! $published) {
-            return back()->with('error', 'Jadwal belum tersedia. Buat atau impor jadwal sebelum menerbitkan semester.');
-        }
-
-        return to_route('admin.jadwal.index', [
-            'tahun_ajaran_id' => $tahunAjaran->id,
-            'semester' => $tahunAjaran->semester,
-        ])->with('success', 'Jadwal diterbitkan dan semester berhasil diaktifkan.');
+        abort(410, 'Publikasi jadwal lama sudah dinonaktifkan. Terbitkan draft melalui panel aSc Timetables.');
     }
 
     /**
