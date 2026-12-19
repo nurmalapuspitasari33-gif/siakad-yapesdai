@@ -812,8 +812,8 @@ export default function JadwalPrint({
                         padding: 3px 4px;
                         white-space: normal;
                     }
-                    .assignments-table col.number-column { width: 3% !important; }
-                    .assignments-table col.teacher-column { width: 14% !important; }
+                    .assignments-table col.number-column { width: 3.2% !important; }
+                    .assignments-table col.teacher-column { width: 13.8% !important; }
                     .assignments-table col.code-column { width: 4% !important; }
                     .assignments-table col.subject-column { width: 15% !important; }
                     .assignments-table col.class-jp-column { width: auto !important; }
@@ -821,7 +821,10 @@ export default function JadwalPrint({
                     .assignments-table col.teacher-total-column { width: 4.5% !important; }
                     .assignments-table .number-heading, .assignments-table .number-cell {
                         min-width: 0;
+                        padding-left: 2px;
+                        padding-right: 2px;
                         text-align: center;
+                        white-space: nowrap;
                     }
                     .assignments-table .teacher-name-heading, .assignments-table .teacher-name-cell {
                         min-width: 0;
@@ -899,6 +902,14 @@ export default function JadwalPrint({
                         page: kode-guru;
                         zoom: 0.9;
                     }
+                    .timetable-paper, .assignment-paper,
+                    .timetable-paper *, .assignment-paper * {
+                        color: #000000 !important;
+                        opacity: 1 !important;
+                        text-shadow: none !important;
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
+                    }
                     .paper-content {
                         display: block !important;
                         height: auto !important;
@@ -949,16 +960,33 @@ export default function JadwalPrint({
                     .assignments-table { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { font-size: ${assignmentFontSize}pt !important; }
                     .assignments-table th, .assignments-table td { padding: ${assignmentRowCount > 65 ? '0.12mm' : '0.3mm'} !important; }
-                    .assignments-table col.number-column { width: 7mm !important; }
-                    .assignments-table col.teacher-column { width: 42mm !important; }
+                    .assignments-table col.number-column { width: 7.5mm !important; }
+                    .assignments-table col.teacher-column { width: 41mm !important; }
                     .assignments-table col.code-column { width: 10mm !important; }
                     .assignments-table col.subject-column { width: 38mm !important; }
                     .assignments-table col.class-jp-column { width: auto !important; }
                     .assignments-table col.sum-column,
                     .assignments-table col.teacher-total-column { width: 11mm !important; }
+                    .assignments-table .number-heading,
+                    .assignments-table .number-cell {
+                        min-width: 7.5mm !important;
+                        padding-left: 0.2mm !important;
+                        padding-right: 0.2mm !important;
+                        white-space: nowrap !important;
+                    }
                     .assignments-table .class-heading { font-size: inherit !important; }
                     .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
                     .assignment-footer .signature { font-size: 6.5pt !important; }
+                    .print-paper { background: #fff !important; box-shadow: none !important; }
+                    .print-table, .print-table th, .print-table td {
+                        border-color: #000000 !important;
+                    }
+                    .print-table thead th, .activity-row td, .total-row th, .total-row td {
+                        background-color: #fafafa !important;
+                    }
+                    .signature strong {
+                        text-decoration-color: #000000 !important;
+                    }
                     .mode-timetable .timetable-paper { break-after: auto; page-break-after: auto; }
                     .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
