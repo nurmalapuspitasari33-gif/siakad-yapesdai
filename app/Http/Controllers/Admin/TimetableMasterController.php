@@ -8,6 +8,7 @@ use App\Models\TahunAjaran;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
+use App\Services\Timetable\TimetablePeriodNormalizer;
 use App\Support\TimetableLessonSynchronizer;
 use App\Support\TimetablePeriodSchedule;
 use Illuminate\Http\RedirectResponse;
@@ -71,6 +72,7 @@ class TimetableMasterController extends Controller
                     'is_active' => $period->is_active,
                 ])->values())
             : collect();
+        $periodCount = $periodsByDay->sum(fn ($periods): int => $periods->count());
         $roomGroups = TimetableRoomGroup::query()
             ->orderBy('name')
             ->get()
@@ -116,6 +118,7 @@ class TimetableMasterController extends Controller
             'days' => self::DAYS,
             'periodTypes' => self::PERIOD_TYPES,
             'periodsByDay' => $periodsByDay,
+            'periodCount' => $periodCount,
             'roomGroups' => $roomGroups,
             'lessons' => $lessons,
             'terms' => $terms,
@@ -132,6 +135,18 @@ class TimetableMasterController extends Controller
                 'manageCards' => $request->user()->can('manageCards', ScheduleRun::class),
             ],
         ]);
+    }
+
+    public function initializeStandardPeriods(
+        Request $request,
+        TimetablePeriodNormalizer $normalizer,
+    ): RedirectResponse {
+        Gate::authorize('manageRules', ScheduleRun::class);
+        $term = $this->termFromRequest($request);
+        $normalizer->initializeEmptyTerm($term);
+
+        return $this->redirectToTerm($term, 'periods')
+            ->with('success', 'Pola standar berhasil diisi: 61 slot (48 JP KBM dan 13 non-KBM).');
     }
 
     public function storePeriod(Request $request): RedirectResponse

@@ -276,6 +276,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
 
         Route::get('timetable/master', [TimetableMasterController::class, 'index'])
             ->name('timetable.master.index');
+        Route::post(
+            'timetable/master/periods/initialize-standard',
+            [TimetableMasterController::class, 'initializeStandardPeriods'],
+        )->name('timetable.master.periods.initialize');
         Route::post('timetable/master/periods', [TimetableMasterController::class, 'storePeriod'])
             ->name('timetable.master.periods.store');
         Route::put('timetable/master/periods/{timetablePeriod}', [TimetableMasterController::class, 'updatePeriod'])

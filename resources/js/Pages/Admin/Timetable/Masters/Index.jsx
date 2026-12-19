@@ -34,6 +34,7 @@ export default function TimetableMastersIndex({
     days,
     periodTypes,
     periodsByDay,
+    periodCount,
     roomGroups,
     lessons,
     terms,
@@ -45,6 +46,7 @@ export default function TimetableMastersIndex({
     const [editingPeriod, setEditingPeriod] = useState(null);
     const [editingRoomGroup, setEditingRoomGroup] = useState(null);
     const [editingLesson, setEditingLesson] = useState(null);
+    const [isInitializingPeriods, setIsInitializingPeriods] = useState(false);
     const periodForm = useForm({
         day_of_week: 'senin',
         slot_order: 1,
@@ -99,6 +101,23 @@ export default function TimetableMastersIndex({
             preserveScroll: true,
             preserveState: true,
             replace: true,
+        });
+    };
+
+    const initializeStandardPeriods = () => {
+        if (!term || !window.confirm(
+            `Isi 61 slot standar untuk ${term.nama_tahun} semester ${term.semester}? Semester lain dan jadwal resmi tidak akan diubah.`,
+        )) {
+            return;
+        }
+
+        router.post(route('admin.timetable.master.periods.initialize'), {
+            tahun_ajaran_id: term.id,
+            semester: term.semester,
+        }, {
+            preserveScroll: true,
+            onStart: () => setIsInitializingPeriods(true),
+            onFinish: () => setIsInitializingPeriods(false),
         });
     };
 
@@ -322,6 +341,8 @@ export default function TimetableMastersIndex({
                 ) : null}
                 {[
                     pageErrors.period,
+                    pageErrors.periods,
+                    pageErrors.term,
                     pageErrors.room_group,
                     pageErrors.timetable_lesson,
                     pageErrors.timetable_lessons,
@@ -337,6 +358,24 @@ export default function TimetableMastersIndex({
                             title="Periods / Profil Bel"
                             description="Atur slot jam berbeda per hari, termasuk Jumat, istirahat, ibadah, dan upacara."
                         />
+                        {periodCount === 0 && permissions.manageRules ? (
+                            <div className="flex flex-col gap-3 border-b border-slate-100 bg-indigo-50 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                                <div>
+                                    <p className="font-semibold text-indigo-950">Belum ada slot pada semester ini.</p>
+                                    <p className="mt-1 text-sm text-indigo-800">
+                                        Isi pola standar sekolah berisi 61 slot: 48 JP KBM dan 13 non-KBM.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={initializeStandardPeriods}
+                                    disabled={isInitializingPeriods}
+                                    className={buttonClassName}
+                                >
+                                    {isInitializingPeriods ? 'Mengisi pola…' : 'Isi Pola Standar (61 slot)'}
+                                </button>
+                            </div>
+                        ) : null}
                         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]">
                             {permissions.manageRules ? (
                                 <form onSubmit={submitPeriod} className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4">

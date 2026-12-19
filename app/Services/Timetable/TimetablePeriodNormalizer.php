@@ -3,26 +3,36 @@
 namespace App\Services\Timetable;
 
 use App\Models\ScheduleEntry;
+use App\Models\TahunAjaran;
 use App\Models\TimetableConstraint;
 use App\Models\TimetablePeriod;
 use App\Support\TimetablePeriodSchedule;
+use App\Support\TimetableTermGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class TimetablePeriodNormalizer
 {
+    public function __construct(private TimetableTermGuard $termGuard) {}
+
     /**
      * @return array{
      *     scopes: array<int, array<string, int|string>>,
      *     totals: array<string, int>
      * }
      */
-    public function normalize(bool $dryRun = false): array
-    {
-        $operation = function () use ($dryRun): array {
+    public function normalize(
+        bool $dryRun = false,
+        ?int $academicYearId = null,
+        ?string $semester = null,
+    ): array {
+        $operation = function () use ($dryRun, $academicYearId, $semester): array {
             $scopes = TimetablePeriod::query()
                 ->select(['academic_year_id', 'semester'])
+                ->when($academicYearId !== null, fn ($query) => $query->where('academic_year_id', $academicYearId))
+                ->when($semester !== null, fn ($query) => $query->where('semester', $semester))
                 ->distinct()
                 ->orderBy('academic_year_id')
                 ->orderBy('semester')
@@ -51,6 +61,95 @@ class TimetablePeriodNormalizer
 
                     $summaries[] = $plan['summary'];
                 }
+            }
+
+            return $this->summarize($summaries);
+        };
+
+        return $dryRun ? $operation() : DB::transaction($operation);
+    }
+
+    /**
+     * @return array{
+     *     scopes: array<int, array<string, int|string>>,
+     *     totals: array<string, int>
+     * }
+     */
+    public function initializeEmptyTerm(TahunAjaran $term, bool $dryRun = false): array
+    {
+        $operation = function () use ($term, $dryRun): array {
+            $lockedTerm = $dryRun
+                ? $term
+                : $this->termGuard->lockForMutation($term);
+
+            if ($dryRun && $this->termGuard->isLocked($lockedTerm)) {
+                throw ValidationException::withMessages([
+                    'term' => 'Semester yang sudah terbit atau terkunci tidak dapat diubah.',
+                ]);
+            }
+
+            $academicYearId = (int) $lockedTerm->academic_year_id;
+            $semester = (string) $lockedTerm->semester;
+            $periodQuery = TimetablePeriod::query()
+                ->forAcademicTerm($academicYearId, $semester);
+
+            if (! $dryRun) {
+                $periodQuery->lockForUpdate();
+            }
+
+            $existingCount = $periodQuery->count();
+
+            if ($existingCount > 0) {
+                throw ValidationException::withMessages([
+                    'periods' => sprintf(
+                        'Semester %s sudah memiliki %d slot. Pola standar hanya dapat diisi saat semester masih kosong.',
+                        $semester,
+                        $existingCount,
+                    ),
+                ]);
+            }
+
+            $now = now();
+            $summaries = [];
+            $periodRows = [];
+
+            foreach (TimetablePeriodSchedule::ACTIVE_DAYS as $day) {
+                $dailyPeriods = TimetablePeriodSchedule::dailyPeriods($day);
+
+                foreach ($dailyPeriods as $index => $period) {
+                    $periodRows[] = [
+                        'academic_year_id' => $academicYearId,
+                        'semester' => $semester,
+                        'day_of_week' => $day,
+                        'slot_order' => $index + 1,
+                        'period_number' => $period['period_number'],
+                        'slot_type' => $period['slot_type'],
+                        'period_type' => $period['period_type'],
+                        'start_time' => $period['start_time'],
+                        'end_time' => $period['end_time'],
+                        'is_active' => true,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+
+                $summaries[] = [
+                    'academic_year_id' => $academicYearId,
+                    'semester' => $semester,
+                    'day' => $day,
+                    'before' => 0,
+                    'after' => count($dailyPeriods),
+                    'added' => count($dailyPeriods),
+                    'removed' => 0,
+                    'lessons' => collect($dailyPeriods)->where('period_type', 'lesson')->count(),
+                    'non_kbm' => collect($dailyPeriods)->where('period_type', '!=', 'lesson')->count(),
+                    'constraints_remapped' => 0,
+                    'entries_remapped' => 0,
+                ];
+            }
+
+            if (! $dryRun) {
+                TimetablePeriod::query()->insert($periodRows);
             }
 
             return $this->summarize($summaries);

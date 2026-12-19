@@ -47,6 +47,89 @@ class NormalizeTimetablePeriodsTest extends TestCase
         );
     }
 
+    public function test_dry_run_initialization_reports_the_canonical_pattern_without_writing(): void
+    {
+        [$ganjil] = $this->createLegacyScope();
+        $genap = TahunAjaran::query()->create([
+            'nama_tahun' => $ganjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $periodsBefore = TimetablePeriod::query()->orderBy('id')->get()->toArray();
+        $schedulesBefore = Jadwal::query()->orderBy('id')->get()->toArray();
+
+        $this->artisan('timetable:normalize-periods', [
+            '--tahun-ajaran' => $genap->nama_tahun,
+            '--semester' => 'genap',
+            '--init' => true,
+            '--dry-run' => true,
+        ])
+            ->expectsOutputToContain('DRY-RUN: tidak ada data yang diubah.')
+            ->expectsOutputToContain(
+                'TA '.$genap->academic_year_id.' genap Senin: 0 → 11 slot (8 JP, 3 non-KBM); hapus 0, tambah 11; remap 0 constraint dan 0 entri.',
+            )
+            ->expectsOutputToContain(
+                'Rencana normalisasi: 0 → 61 slot; 48 JP KBM dan 13 non-KBM; 0 constraint dan 0 entri diremap.',
+            )
+            ->assertSuccessful();
+
+        $this->assertSame($periodsBefore, TimetablePeriod::query()->orderBy('id')->get()->toArray());
+        $this->assertSame($schedulesBefore, Jadwal::query()->orderBy('id')->get()->toArray());
+    }
+
+    public function test_cli_initialization_populates_only_the_empty_semester_and_preserves_jadwals(): void
+    {
+        [$ganjil, $publishedSchedule] = $this->createLegacyScope();
+        $genap = TahunAjaran::query()->create([
+            'nama_tahun' => $ganjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $ganjilPeriodsBefore = TimetablePeriod::query()
+            ->forAcademicTerm((int) $ganjil->academic_year_id, 'ganjil')
+            ->orderBy('id')
+            ->get()
+            ->toArray();
+        $schedulesBefore = Jadwal::query()->orderBy('id')->get()->toArray();
+
+        $this->artisan('timetable:normalize-periods', [
+            '--tahun-ajaran' => (string) $genap->id,
+            '--semester' => 'genap',
+            '--init' => true,
+        ])
+            ->expectsOutputToContain(
+                'TA '.$genap->academic_year_id.' genap Senin: 0 → 11 slot (8 JP, 3 non-KBM); hapus 0, tambah 11; remap 0 constraint dan 0 entri.',
+            )
+            ->expectsOutputToContain(
+                'Normalisasi selesai: 0 → 61 slot; 48 JP KBM dan 13 non-KBM; 0 constraint dan 0 entri diremap.',
+            )
+            ->assertSuccessful();
+
+        $this->assertSame(
+            61,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $genap->academic_year_id, 'genap')
+                ->count(),
+        );
+        $this->assertSame(
+            48,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $genap->academic_year_id, 'genap')
+                ->where('period_type', 'lesson')
+                ->count(),
+        );
+        $this->assertSame(
+            $ganjilPeriodsBefore,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $ganjil->academic_year_id, 'ganjil')
+                ->orderBy('id')
+                ->get()
+                ->toArray(),
+        );
+        $this->assertSame($schedulesBefore, Jadwal::query()->orderBy('id')->get()->toArray());
+        $this->assertSame('published', $publishedSchedule->fresh()->status);
+    }
+
     public function test_normalization_splits_multi_period_ranges_remaps_references_and_is_idempotent(): void
     {
         [$term, $schedule, $entry] = $this->createLegacyScope(true);

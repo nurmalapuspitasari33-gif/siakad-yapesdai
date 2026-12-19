@@ -48,11 +48,111 @@ class TimetableMasterControllerTest extends TestCase
                 ->component('Admin/Timetable/Masters/Index')
                 ->where('term.id', $genap->id)
                 ->where('term.semester', 'genap')
+                ->where('periodCount', 1)
                 ->has('periodsByDay.senin', 1)
                 ->where('periodsByDay.senin.0.start_time', '07:50')
                 ->has('lessons', 1)
                 ->where('lessons.0.total_jp', 3)
                 ->where('lessons.0.expected_jp', 3));
+    }
+
+    public function test_admin_can_initialize_standard_periods_for_an_empty_semester_without_changing_its_pair(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $ganjil = $this->createTerm('2026/2027', 'ganjil', true);
+        $genap = $this->createTerm('2026/2027', 'genap', false);
+        $existingGanjilPeriod = $this->createPeriod($ganjil, 'senin', 1, 1, '07:00', '07:40');
+        $termPayload = ['tahun_ajaran_id' => $genap->id, 'semester' => 'genap'];
+
+        $this->actingAs($admin)
+            ->get(route('admin.timetable.master.index', [...$termPayload, 'tab' => 'periods']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('periodCount', 0)
+                ->where('permissions.manageRules', true));
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.initialize'), $termPayload)
+            ->assertRedirect(route('admin.timetable.master.index', [
+                ...$termPayload,
+                'tab' => 'periods',
+            ], absolute: false))
+            ->assertSessionHas(
+                'success',
+                'Pola standar berhasil diisi: 61 slot (48 JP KBM dan 13 non-KBM).',
+            );
+
+        $this->assertSame(
+            61,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $genap->academic_year_id, 'genap')
+                ->count(),
+        );
+        $this->assertSame(
+            48,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $genap->academic_year_id, 'genap')
+                ->where('period_type', 'lesson')
+                ->count(),
+        );
+        $this->assertSame(
+            13,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $genap->academic_year_id, 'genap')
+                ->where('slot_type', 'break')
+                ->count(),
+        );
+        $this->assertModelExists($existingGanjilPeriod);
+        $this->assertSame(
+            1,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $ganjil->academic_year_id, 'ganjil')
+                ->count(),
+        );
+    }
+
+    public function test_admin_cannot_initialize_standard_periods_when_the_semester_is_not_empty(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm('2026/2027', 'genap', false);
+        $period = $this->createPeriod($term, 'senin', 1, 1, '07:00', '07:40');
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.initialize'), [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+            ])
+            ->assertSessionHasErrors([
+                'periods' => 'Semester genap sudah memiliki 1 slot. Pola standar hanya dapat diisi saat semester masih kosong.',
+            ]);
+
+        $this->assertDatabaseCount('timetable_periods', 1);
+        $this->assertModelExists($period);
+    }
+
+    public function test_admin_cannot_initialize_standard_periods_when_the_semester_is_locked(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm('2026/2027', 'genap', false);
+        ScheduleRun::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'version' => 1,
+            'status' => 'published',
+            'published_at' => now(),
+            'locked_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.initialize'), [
+                'tahun_ajaran_id' => $term->id,
+                'semester' => $term->semester,
+            ])
+            ->assertSessionHasErrors([
+                'term' => 'Semester yang sudah terbit atau terkunci tidak dapat diubah.',
+            ]);
+
+        $this->assertDatabaseCount('timetable_periods', 0);
     }
 
     public function test_admin_can_create_update_and_delete_a_period_and_overlaps_are_rejected(): void
@@ -484,6 +584,10 @@ class TimetableMasterControllerTest extends TestCase
                 'end_time' => '07:40',
                 'is_active' => true,
             ])
+            ->assertForbidden();
+
+        $this->actingAs($assistant)
+            ->post(route('admin.timetable.master.periods.initialize'), $termPayload)
             ->assertForbidden();
 
         $this->assertDatabaseCount('timetable_periods', 0);
