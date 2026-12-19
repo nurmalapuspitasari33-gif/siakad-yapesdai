@@ -586,7 +586,9 @@ function IndividualScheduleTable({ schedules, groupId, teacherView = false }) {
                 </colgroup>
                 <thead>
                     <tr>
-                        <th rowSpan={2}>JAM KE-</th>
+                        <th className="individual-period-heading" rowSpan={2}>
+                            JAM<br />KE-
+                        </th>
                         <th rowSpan={2}>WAKTU</th>
                         <th colSpan={DAYS.length}>HARI</th>
                     </tr>
@@ -1251,12 +1253,20 @@ export default function JadwalPrint({
                     }
                     .individual-schedule-table th,
                     .individual-schedule-table td {
-                        font-size: 12px;
+                        font-size: 13px;
                         line-height: 1.4;
                         overflow-wrap: anywhere;
-                        padding: 8px 6px;
+                        padding: 9px 6px;
                         text-align: center;
                         vertical-align: middle;
+                    }
+                    .individual-schedule-table thead th {
+                        font-size: 13px;
+                        font-weight: 700;
+                    }
+                    .individual-schedule-table .individual-period-heading {
+                        line-height: 1.1;
+                        text-align: center;
                     }
                     .individual-schedule-table .individual-period-column { width: 7%; }
                     .individual-schedule-table .individual-time-column { width: 16%; }
@@ -1272,10 +1282,10 @@ export default function JadwalPrint({
                         text-align: center;
                     }
                     .individual-schedule-entry strong {
-                        font-size: 13px;
+                        font-size: 14px;
                         letter-spacing: 0.02em;
                     }
-                    .individual-schedule-entry span { font-size: 11px; }
+                    .individual-schedule-entry span { font-size: 12px; }
                     .individual-schedule-entry small { font-size: 10px; }
                     .individual-activity-cell,
                     .individual-break-row td,
@@ -1356,7 +1366,7 @@ export default function JadwalPrint({
                     .timetable-footer, .assignment-footer { margin-top: auto; }
                     .timetable-content .page-footer {
                         display: block;
-                        margin-top: 1mm;
+                        margin-top: 3mm;
                         padding-top: 0;
                     }
                     .timetable-table-scroll, .assignment-table-scroll {
@@ -1383,13 +1393,13 @@ export default function JadwalPrint({
                     .timetable tbody tr:not(.activity-row) { height: 4.7mm !important; }
                     .timetable tbody tr.activity-row { height: 3.6mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
-                    .timetable th, .timetable td { font-size: 6.5pt !important; }
+                    .timetable th, .timetable td { font-size: 6.6pt !important; }
                     .timetable .day-heading, .timetable .day-name {
                         transform: rotate(180deg);
                         writing-mode: vertical-rl !important;
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
-                    .subject-abbreviation, .teacher-code { font-size: 6pt !important; line-height: 1 !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
                     .subject-cell { padding: 0.25mm !important; }
                     .activity-row td { font-size: 6pt !important; }
                     .timetable-footer-row { gap: 2mm; }
@@ -1397,13 +1407,19 @@ export default function JadwalPrint({
                     .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
                     .timetable-footer .signature strong {
                         height: 22px;
-                        margin-top: 2mm;
+                        margin-top: 10mm;
                     }
-                    .assignments-table { font-size: ${assignmentFontSize + 0.5}pt !important; }
+                    .assignments-table { font-size: ${assignmentFontSize + 0.65}pt !important; }
                     .assignments-table th, .assignments-table td {
-                        font-size: ${assignmentFontSize + 0.5}pt !important;
-                        line-height: 1.15 !important;
-                        padding: ${assignmentRowCount > 55 ? '0.18mm' : '0.5mm'} !important;
+                        font-size: ${assignmentFontSize + 0.65}pt !important;
+                        line-height: 1.2 !important;
+                        padding: ${
+                            assignmentRowCount > 40
+                                ? '0.2mm'
+                                : assignmentRowCount > 25
+                                    ? '0.35mm'
+                                    : '0.65mm'
+                        } !important;
                     }
                     .assignments-table col.number-column { width: 7.5mm !important; }
                     .assignments-table col.teacher-column { width: 41mm !important; }
@@ -1422,6 +1438,19 @@ export default function JadwalPrint({
                     .assignments-table .class-heading { font-size: inherit !important; }
                     .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
                     .assignment-footer .signature { font-size: 6.5pt !important; }
+                    .assignment-footer .signature strong {
+                        height: 22px;
+                        margin-top: 10mm;
+                    }
+                    .assignment-footer {
+                        clear: both;
+                        flex: 0 0 auto;
+                        margin-top: 4mm !important;
+                        padding-top: 2mm;
+                        position: static !important;
+                        width: 100%;
+                    }
+                    .assignment-footer .signature { margin-left: auto; }
                     .print-paper { background: #fff !important; box-shadow: none !important; }
                     .print-table, .print-table th, .print-table td {
                         border-color: #000000 !important;
@@ -1530,18 +1559,22 @@ export default function JadwalPrint({
                         content: '|';
                         margin-right: 2mm;
                     }
-                    .individual-schedule-table { font-size: 9pt; }
+                    .individual-schedule-table { font-size: 10pt; }
                     .individual-schedule-table thead th {
-                        font-size: 10pt;
-                        line-height: 1.15;
-                        padding: 2mm 1mm;
+                        font-size: 11pt;
+                        line-height: 1.1;
+                        padding: 2.2mm 1mm;
+                    }
+                    .individual-schedule-table .individual-period-heading {
+                        line-height: 1.1;
+                        text-align: center;
                     }
                     .individual-schedule-table th,
                     .individual-schedule-table td {
                         border-color: #000000 !important;
-                        font-size: 9pt;
-                        line-height: 1.22;
-                        padding: 2mm 1mm;
+                        font-size: 10pt;
+                        line-height: 1.25;
+                        padding: 2.2mm 1mm;
                     }
                     .individual-schedule-table .individual-period-column { width: 7%; }
                     .individual-schedule-table .individual-time-column { width: 16%; }
@@ -1554,10 +1587,10 @@ export default function JadwalPrint({
                         line-height: 1.15;
                         text-align: center;
                     }
-                    .individual-schedule-entry strong { font-size: 10pt; }
+                    .individual-schedule-entry strong { font-size: 11pt; }
                     .individual-schedule-entry span {
-                        font-size: 7.5pt;
-                        line-height: 1.15;
+                        font-size: 8.5pt;
+                        line-height: 1.2;
                         overflow-wrap: break-word;
                         word-break: normal;
                     }
