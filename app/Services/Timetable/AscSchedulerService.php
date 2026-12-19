@@ -540,12 +540,39 @@ class AscSchedulerService
         $conflict = $this->placementConflict($unit, $candidate, $occupancy);
 
         if ($conflict !== null) {
+            $conflictingEntries = $entries->filter(fn (ScheduleEntry $entry): bool => (
+                in_array((int) $entry->timetable_period_id, $candidate['period_ids'], true)
+            ));
+            $conflictDetails = $conflictingEntries
+                ->map(function (ScheduleEntry $entry) use ($conflict): ?string {
+                    $entryLesson = $entry->timetableLesson;
+
+                    if ($entryLesson === null) {
+                        return null;
+                    }
+
+                    $subject = $entryLesson->mataPelajaran?->nama_mapel
+                        ?? $entryLesson->mapelPesantren?->nama_mapel
+                        ?? 'mata pelajaran';
+                    $teacher = $entryLesson->guru?->nama_lengkap ?? 'guru';
+                    $class = $entryLesson->kelas?->nama_kelas ?? 'kelas';
+
+                    return match ($conflict) {
+                        'teacher_conflict' => "Guru {$teacher} sudah terjadwal pada {$subject}.",
+                        'class_conflict' => "Kelas {$class} sudah terisi {$subject} oleh {$teacher}.",
+                        'room_conflict' => "Ruang {$entry->room_name_snapshot} sudah digunakan untuk {$subject}.",
+                    };
+                })
+                ->filter()
+                ->unique()
+                ->values()
+                ->implode(' ');
             throw ValidationException::withMessages([
-                'timetable_period_id' => match ($conflict) {
+                'timetable_period_id' => (match ($conflict) {
                     'teacher_conflict' => 'Slot ini berbenturan dengan jadwal guru.',
                     'class_conflict' => 'Slot ini berbenturan dengan jadwal kelas.',
                     'room_conflict' => 'Ruang ini sudah digunakan pada slot tersebut.',
-                },
+                }).($conflictDetails !== '' ? " {$conflictDetails}" : ''),
             ]);
         }
 

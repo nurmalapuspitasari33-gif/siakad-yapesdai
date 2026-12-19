@@ -272,7 +272,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
-    const openPlacement = (card, segmentNumber, entry = null) => {
+    const openPlacement = (card, segmentNumber, entry = null, durationJp = null) => {
         if (!review) {
             setError('Detail draft belum tersedia. Muat ulang review draft.');
             return;
@@ -285,7 +285,12 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             guru: '',
             room_names: [],
         };
-        setPlacementTarget({ card: safeCard, segmentNumber, entry });
+        setPlacementTarget({
+            card: safeCard,
+            segmentNumber,
+            entry,
+            duration_jp: entry?.duration_jp ?? durationJp ?? 1,
+        });
         setPlacementData({
             timetable_period_id: String(entry?.timetable_period_id ?? review.period_options?.[0]?.id ?? ''),
             room_name_snapshot: entry?.room_name ?? safeCard.room_names?.[0] ?? '',
@@ -343,17 +348,48 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         }
 
         const conflicts = [];
+        const conflictDetails = [];
         const targetCard = cardsById.get(cardIdentity(placementTarget.card))
             ?? placementTarget.card;
+        const durationJp = Number(placementTarget.duration_jp ?? 1);
+        const periodsForDay = (review.period_options ?? [])
+            .filter((option) => option.day_of_week === period.day_of_week)
+            .sort((left, right) => Number(left.slot_order) - Number(right.slot_order));
+        const startIndex = periodsForDay.findIndex((option) => Number(option.id) === Number(period.id));
+        const spanPeriods = periodsForDay.slice(startIndex, startIndex + durationJp);
+        const isContiguous = startIndex >= 0
+            && spanPeriods.length === durationJp
+            && spanPeriods.every((option, index) => (
+                index === 0
+                || Number(option.slot_order) === Number(spanPeriods[index - 1].slot_order) + 1
+            ));
+        const spanPeriodIds = new Set(spanPeriods.map((option) => Number(option.id)));
         const occupiedEntries = (reviewedRun?.entries ?? []).filter(
-            (entry) => Number(entry.timetable_period_id) === Number(period.id),
+            (entry) => spanPeriodIds.has(Number(entry.timetable_period_id)),
         );
 
-        if (occupiedEntries.some((entry) => Number(entry.teacher_id) === Number(targetCard.teacher_id))) {
-            conflicts.push('Guru');
+        if (!isContiguous) {
+            conflicts.push('Rentang');
+            conflictDetails.push('Rentang slot berurutan tidak cukup');
         }
-        if (occupiedEntries.some((entry) => Number(entry.class_id) === Number(targetCard.class_id))) {
+
+        const teacherConflicts = occupiedEntries.filter(
+            (entry) => Number(entry.teacher_id) === Number(targetCard.teacher_id),
+        );
+        if (teacherConflicts.length) {
+            conflicts.push('Guru');
+            conflictDetails.push(...teacherConflicts.map((entry) => (
+                `Guru ${entry.guru || targetCard.guru || '—'}${entry.mata_pelajaran ? ` menabrak ${entry.mata_pelajaran}` : ''}`
+            )));
+        }
+        const classConflicts = occupiedEntries.filter(
+            (entry) => Number(entry.class_id) === Number(targetCard.class_id),
+        );
+        if (classConflicts.length) {
             conflicts.push('Kelas');
+            conflictDetails.push(...classConflicts.map((entry) => (
+                `Kelas ${entry.kelas || targetCard.kelas || '—'}${entry.mata_pelajaran ? ` terisi ${entry.mata_pelajaran}${entry.guru ? ` oleh ${entry.guru}` : ''}` : ''}`
+            )));
         }
         if (
             placementData.room_name_snapshot
@@ -362,7 +398,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             conflicts.push('Ruang');
         }
 
-        return { period, conflicts: [...new Set(conflicts)] };
+        return { period, conflicts: [...new Set(conflicts)], conflictDetails: [...new Set(conflictDetails)] };
     });
 
     return (
@@ -666,7 +702,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                                         mata_pelajaran: report.subject_name,
                                                                         guru: report.teacher_name,
                                                                         room_names: [],
-                                                                    }, block.block_number)}
+                                                                    }, block.block_number, null, block.duration_jp)}
                                                                     disabled={!canMutate || busyAction !== ''}
                                                                     className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                                 >
@@ -726,7 +762,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                     ) : null}
                                                     <button
                                                         type="button"
-                                                        onClick={() => openPlacement(cardsById.get(Number(entry.timetable_lesson_id)), entry.segment_number, entry)}
+                                                        onClick={() => openPlacement(cardsById.get(Number(entry.timetable_lesson_id)), entry.segment_number, entry, entry.duration_jp)}
                                                         disabled={!canMutate || busyAction !== '' || entry.is_locked}
                                                         className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
@@ -783,12 +819,18 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                 className="rounded-xl border-slate-300 text-sm"
                                             >
                                                 <option value="">Pilih slot</option>
-                                                {placementSlotOptions.map(({ period, conflicts }) => (
+                                                {placementSlotOptions.map(({ period, conflicts, conflictDetails }) => (
                                                     <option key={period.id} value={period.id}>
                                                         {periodLabel(period)}{conflicts.length ? ` — Bentrok ${conflicts.join(' / ')}` : ' — Tersedia'}
                                                     </option>
                                                 ))}
                                             </select>
+                                            {placementSlotOptions
+                                                .filter(({ period, conflicts }) => Number(period.id) === Number(placementData.timetable_period_id) && conflicts.length)
+                                                .flatMap(({ conflictDetails }) => conflictDetails)
+                                                .map((detail) => (
+                                                    <span key={detail} className="text-xs text-rose-700">{detail}</span>
+                                                ))}
                                             {(review.period_options ?? []).length === 0 && (
                                                 <span className="text-xs text-rose-700">
                                                     Tidak ada opsi slot aktif pada semester ini.

@@ -545,6 +545,50 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
     }
 
+    public function test_manual_two_jp_placement_checks_the_entire_contiguous_span(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$occupiedLesson, $firstPeriod] = $this->createLessonAndPeriod($term);
+        $secondPeriod = $this->createAdditionalPeriod($term, 'senin', 2);
+        $targetTeacherUser = User::factory()->create(['role' => 'guru']);
+        $targetTeacher = Guru::query()->create([
+            'user_id' => $targetTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Target',
+        ]);
+        $targetLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $occupiedLesson->kelas_id,
+            'guru_id' => $targetTeacher->id,
+            'jp_per_week' => 2,
+            'min_block' => 2,
+            'max_block' => 2,
+            'split_pattern' => [2],
+        ]);
+        $run = $this->createRun($term, 1, 'draft');
+        ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $occupiedLesson->id,
+            'timetable_period_id' => $secondPeriod->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+            'is_locked' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $targetLesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $firstPeriod->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('timetable_period_id');
+    }
+
     private function createTerm(string $semester = 'ganjil'): TahunAjaran
     {
         return TahunAjaran::query()->create([
