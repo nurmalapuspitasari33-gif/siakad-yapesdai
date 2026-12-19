@@ -373,6 +373,55 @@ class AscSchedulerServiceTest extends TestCase
         ]);
     }
 
+    public function test_dense_17_class_scenario_does_not_prematurely_stop_at_the_search_limit(): void
+    {
+        $term = $this->createTerm('2026/2027', 'genap');
+        $days = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+
+        foreach ($days as $day) {
+            for ($slotOrder = 1; $slotOrder <= 8; $slotOrder++) {
+                $this->createPeriod($term, $day, $slotOrder);
+            }
+        }
+
+        for ($classIndex = 1; $classIndex <= 17; $classIndex++) {
+            $class = Kelas::query()->create([
+                'tahun_ajaran_id' => $term->id,
+                'nama_kelas' => 'Kelas Padat '.$classIndex,
+                'tingkat' => 10,
+            ]);
+            $teacherUser = User::factory()->create(['role' => 'guru']);
+            $teacher = Guru::query()->create([
+                'user_id' => $teacherUser->id,
+                'nip' => 'NIP-PADAT-'.$classIndex,
+                'nama_lengkap' => 'Guru Padat '.$classIndex,
+            ]);
+
+            for ($lessonIndex = 1; $lessonIndex <= 12; $lessonIndex++) {
+                TimetableLesson::query()->create([
+                    'academic_year_id' => $term->academic_year_id,
+                    'semester' => $term->semester,
+                    'kelas_id' => $class->id,
+                    'guru_id' => $teacher->id,
+                    'jp_per_week' => 1,
+                    'min_block' => 1,
+                    'max_block' => 1,
+                    'split_pattern' => [1],
+                ]);
+            }
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null, 12, 30000);
+        $summary = $run->diagnostics['summary'];
+
+        $this->assertGreaterThanOrEqual(180, (int) $summary['placed_blocks']);
+        $this->assertNotSame('iteration_limit', $run->diagnostics['termination']);
+        $this->assertNotSame(
+            'search_limit_reached',
+            collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first(),
+        );
+    }
+
     private function createTerm(string $name = '2026/2027', string $semester = 'ganjil'): TahunAjaran
     {
         return TahunAjaran::query()->create([

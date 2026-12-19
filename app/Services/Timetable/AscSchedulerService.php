@@ -28,13 +28,13 @@ class AscSchedulerService
         'minggu' => 7,
     ];
 
-    private const DEFAULT_MAX_SECONDS = 3;
+    private const DEFAULT_MAX_SECONDS = 8;
 
-    private const MAX_SECONDS = 8;
+    private const MAX_SECONDS = 12;
 
-    private const DEFAULT_MAX_ITERATIONS = 1000;
+    private const DEFAULT_MAX_ITERATIONS = 12000;
 
-    private const MAX_ITERATIONS = 5000;
+    private const MAX_ITERATIONS = 30000;
 
     private const MAX_PLANS_PER_BRANCH = 4;
 
@@ -147,6 +147,11 @@ class AscSchedulerService
                 $periodsByDay,
                 $settings,
                 $state,
+            );
+            $state['best_assignments'] = $this->greedyFill(
+                $state['best_assignments'],
+                $unitData['units'],
+                $domains,
             );
             $assignments = $this->improveAssignments(
                 $unitData['units'],
@@ -1953,8 +1958,12 @@ class AscSchedulerService
         $assignments = $state['best_assignments'];
 
         foreach (array_keys($units) as $unitId) {
-            if (isset($assignments[$unitId]) || ! $this->hasSearchBudget($state)) {
+            if (isset($assignments[$unitId])) {
                 continue;
+            }
+
+            if (! $this->hasSearchBudget($state)) {
+                break;
             }
 
             if (! $this->consumeIteration($state)) {
@@ -2033,6 +2042,137 @@ class AscSchedulerService
     }
 
     /**
+     * Fill remaining units without consuming the bounded global search budget. This is a
+     * deliberately small best-effort pass so a difficult unit cannot prevent later units
+     * from using otherwise valid slots.
+     *
+     * @param  array<string, array<int, array<string, mixed>>>  $assignments
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function greedyFill(array $assignments, array $units, array $domains): array
+    {
+        $remaining = array_values(array_filter(
+            array_keys($units),
+            fn (string $unitId): bool => ! isset($assignments[$unitId]),
+        ));
+
+        usort($remaining, function (string $left, string $right) use ($units, $domains): int {
+            $leftDomain = collect($domains[$left] ?? [])
+                ->map(fn (array $candidates): int => count($candidates))
+                ->sum();
+            $rightDomain = collect($domains[$right] ?? [])
+                ->map(fn (array $candidates): int => count($candidates))
+                ->sum();
+
+            return [$leftDomain, -array_sum($units[$left]['blocks'])]
+                <=> [$rightDomain, -array_sum($units[$right]['blocks'])];
+        });
+
+        foreach ($remaining as $unitId) {
+            $occupancy = $this->occupancyFor($assignments, $units);
+            $plan = $this->greedyUnitPlan(
+                $units[$unitId],
+                $domains[$unitId] ?? [],
+                $occupancy,
+                500,
+            );
+
+            if ($plan !== null) {
+                $assignments[$unitId] = $plan;
+            }
+        }
+
+        return $assignments;
+    }
+
+    /**
+     * @param  array<string, mixed>  $unit
+     * @param  array<int, array<int, array<string, mixed>>>  $blockDomains
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     * @return array<int, array<string, mixed>>|null
+     */
+    private function greedyUnitPlan(
+        array $unit,
+        array $blockDomains,
+        array $occupancy,
+        int $nodeLimit,
+    ): ?array {
+        $plan = [];
+        $nodes = 0;
+        $search = null;
+        $search = function (array $remaining) use (
+            &$search,
+            &$plan,
+            &$nodes,
+            $unit,
+            $blockDomains,
+            &$occupancy,
+            $nodeLimit,
+        ): ?array {
+            if (++$nodes > $nodeLimit) {
+                return null;
+            }
+
+            if ($remaining === []) {
+                ksort($plan);
+
+                return $plan;
+            }
+
+            $selectedBlock = null;
+            $selectedCandidates = [];
+            $smallestDomain = PHP_INT_MAX;
+
+            foreach ($remaining as $blockIndex) {
+                $feasible = [];
+
+                foreach (array_slice($blockDomains[$blockIndex] ?? [], 0, 30) as $candidate) {
+                    if ($this->isCompatible($unit, $candidate, $occupancy)) {
+                        $feasible[] = $candidate;
+                    }
+                }
+
+                if (count($feasible) < $smallestDomain) {
+                    $selectedBlock = $blockIndex;
+                    $selectedCandidates = $feasible;
+                    $smallestDomain = count($feasible);
+                }
+
+                if ($smallestDomain === 0) {
+                    break;
+                }
+            }
+
+            if ($selectedBlock === null || $selectedCandidates === []) {
+                return null;
+            }
+
+            $nextRemaining = array_values(array_filter(
+                $remaining,
+                fn (int $blockIndex): bool => $blockIndex !== $selectedBlock,
+            ));
+
+            foreach ($selectedCandidates as $candidate) {
+                $plan[$selectedBlock] = $candidate;
+                $this->applyPlacement($unit, $candidate, $occupancy);
+                $result = $search($nextRemaining);
+                $this->removePlacement($unit, $candidate, $occupancy);
+                unset($plan[$selectedBlock]);
+
+                if ($result !== null) {
+                    return $result;
+                }
+            }
+
+            return null;
+        };
+
+        return $search(array_keys($unit['blocks']));
+    }
+
+    /**
      * @param  array<string, array<int, array<string, mixed>>>  $assignments
      * @param  array<string, array<string, mixed>>  $units
      * @return array<string, array<string, array<int, true>>>
@@ -2099,14 +2239,21 @@ class AscSchedulerService
                 $blockReports = [];
 
                 foreach ($unit['blocks'] as $blockIndex => $duration) {
-                    $reason = $domainReasons[$unitId][$blockIndex]
-                        ?? (($state['timed_out'] || $state['iteration_limit_reached'])
-                            ? 'search_limit_reached'
-                            : $this->unplacedConflictReason(
-                                $unit,
-                                $domains[$unitId][$blockIndex] ?? [],
-                                $occupancy,
-                            ));
+                    $domainReason = $domainReasons[$unitId][$blockIndex] ?? null;
+                    $reason = $domainReason
+                        ?? $this->unplacedConflictReason(
+                            $unit,
+                            $domains[$unitId][$blockIndex] ?? [],
+                            $occupancy,
+                        );
+
+                    if (
+                        $domainReason === null
+                        && ($domains[$unitId][$blockIndex] ?? []) === []
+                        && ($state['timed_out'] || $state['iteration_limit_reached'])
+                    ) {
+                        $reason = 'search_limit_reached';
+                    }
                     $blockReports[] = [
                         'block_number' => $blockIndex + 1,
                         'duration_jp' => $duration,

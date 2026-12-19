@@ -71,15 +71,15 @@ class TimetableScheduleRunController extends Controller
         $data = $request->validate([
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
-            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:8'],
-            'max_iterations' => ['nullable', 'integer', 'min:1', 'max:5000'],
+            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'max_iterations' => ['nullable', 'integer', 'min:1', 'max:30000'],
         ]);
         $term = $this->termFromData($data);
         $run = $scheduler->generate(
             $term,
             (int) $request->user()->id,
-            (int) ($data['max_seconds'] ?? 3),
-            (int) ($data['max_iterations'] ?? 1000),
+            (int) ($data['max_seconds'] ?? 8),
+            (int) ($data['max_iterations'] ?? 12000),
         );
 
         return response()->json([
