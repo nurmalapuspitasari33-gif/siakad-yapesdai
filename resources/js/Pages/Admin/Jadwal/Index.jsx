@@ -634,6 +634,25 @@ export default function JadwalIndex({
                     </form>
                 </div>
 
+                {tahunAjaranAktif ? (
+                    <details open className="border-t border-slate-100">
+                        <summary className="cursor-pointer list-none px-5 py-4 text-sm font-semibold text-slate-800 sm:px-7">
+                            Pratinjau Cetak Jadwal
+                        </summary>
+                        <div className="overflow-x-auto border-t border-slate-100 bg-slate-100 p-3 sm:p-5">
+                            <iframe
+                                title="Pratinjau Cetak Jadwal"
+                                src={route('admin.jadwal.cetak', {
+                                    tahun_ajaran_id: tahunAjaranAktif.id,
+                                    semester: tahunAjaranAktif.semester,
+                                    preview: 1,
+                                })}
+                                className="min-h-[920px] w-full rounded-xl border border-slate-300 bg-white"
+                            />
+                        </div>
+                    </details>
+                ) : null}
+
                 <div className="w-full overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-100 text-left">
                         <thead className="bg-slate-50">

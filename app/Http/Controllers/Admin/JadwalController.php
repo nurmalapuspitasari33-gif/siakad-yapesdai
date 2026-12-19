@@ -161,7 +161,10 @@ class JadwalController extends Controller
             'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
         ]));
 
-        return Inertia::render('Admin/Jadwal/Print', JadwalPrintData::make($tahunAjaranAktif));
+        return Inertia::render('Admin/Jadwal/Print', [
+            ...JadwalPrintData::make($tahunAjaranAktif),
+            'preview' => $request->boolean('preview'),
+        ]);
     }
 
     public function template(): StreamedResponse

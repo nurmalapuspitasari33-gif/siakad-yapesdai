@@ -507,6 +507,7 @@ export default function JadwalPrint({
     guruGroups,
     totalJpPerKelas,
     totalJpKeseluruhan,
+    preview = false,
 }) {
     const scheduleGrid = useMemo(() => ({
         ...createScheduleGrid(jadwals),
@@ -517,6 +518,10 @@ export default function JadwalPrint({
 
     useEffect(() => {
         if (!tahunAjaran) {
+            return undefined;
+        }
+
+        if (preview || new URLSearchParams(window.location.search).get('preview') === '1') {
             return undefined;
         }
 
@@ -828,7 +833,7 @@ export default function JadwalPrint({
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                 }
             `}</style>
-            <PrintToolbar />
+            {!preview ? <PrintToolbar /> : null}
             <TimetablePage
                 classes={kelas}
                 scheduleGrid={scheduleGrid}
