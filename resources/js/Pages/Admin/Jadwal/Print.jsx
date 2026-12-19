@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 
 const DAYS = [
     { value: 'senin', label: 'Senin', periods: 9 },
@@ -74,6 +74,8 @@ const PRINT_MODES = [
     { value: 'all', label: 'Semua (Induk + Kode Guru)' },
     { value: 'timetable', label: 'Jadwal Induk Saja' },
     { value: 'assignments', label: 'Daftar Kode Guru Saja' },
+    { value: 'class-timetables', label: 'Jadwal per Kelas' },
+    { value: 'teacher-timetables', label: 'Jadwal per Guru' },
 ];
 
 function normalizeText(value) {
@@ -129,6 +131,20 @@ function scheduleKey(day, classId, period) {
     return `${String(day).toLowerCase()}:${classId}:${period}`;
 }
 
+function teacherIdentity(teacher) {
+    if (teacher?.id !== null && teacher?.id !== undefined && Number(teacher.id) >= 0) {
+        return String(teacher.id);
+    }
+
+    return `name:${normalizeText(teacher?.nama_lengkap)}`;
+}
+
+function teacherIdentityForGroup(teacher) {
+    return Number(teacher.id) < 0
+        ? `name:${normalizeText(teacher.nama_lengkap)}`
+        : String(teacher.id);
+}
+
 function safeSegments(schedule) {
     const day = String(schedule.hari ?? '').toLowerCase();
     const firstPeriod = Number(schedule.jam_ke_mulai);
@@ -165,7 +181,7 @@ function safeSegments(schedule) {
     return segments;
 }
 
-function createScheduleGrid(schedules) {
+function createScheduleGrid(schedules, getGroupId = (schedule) => schedule.kelas_id) {
     const occupants = new Map();
     const segments = [];
     const mappedScheduleIds = new Set();
@@ -184,7 +200,7 @@ function createScheduleGrid(schedules) {
         scheduleSegments.forEach((segment) => {
             segments.push({ schedule, segment });
             segment.periods.forEach((period) => {
-                const key = scheduleKey(day, schedule.kelas_id, period);
+                const key = scheduleKey(day, getGroupId(schedule), period);
                 occupants.set(key, [...(occupants.get(key) ?? []), schedule]);
             });
         });
@@ -196,21 +212,21 @@ function createScheduleGrid(schedules) {
 
     segments.forEach(({ schedule, segment }) => {
         const hasConflict = segment.periods.some((period) => (
-            (occupants.get(scheduleKey(schedule.hari, schedule.kelas_id, period)) ?? []).length > 1
+            (occupants.get(scheduleKey(schedule.hari, getGroupId(schedule), period)) ?? []).length > 1
         ));
 
         if (hasConflict) {
             return;
         }
 
-        const startKey = scheduleKey(schedule.hari, schedule.kelas_id, segment.start);
+        const startKey = scheduleKey(schedule.hari, getGroupId(schedule), segment.start);
         mergedStarts.set(startKey, {
             schedule,
             rowSpan: segment.periods.length,
             endsDay: segment.end === (String(schedule.hari).toLowerCase() === 'jumat' ? 5 : 9),
         });
         segment.periods.forEach((period) => {
-            const key = scheduleKey(schedule.hari, schedule.kelas_id, period);
+            const key = scheduleKey(schedule.hari, getGroupId(schedule), period);
             mergedSchedulesBySlot.set(
                 key,
                 new Set([...(mergedSchedulesBySlot.get(key) ?? []), schedule.id]),
@@ -521,7 +537,240 @@ function TeacherAssignmentPage({
     );
 }
 
-function PrintToolbar({ mode, onModeChange, tahunAjaran }) {
+function schedulesAtCell(scheduleGrid, day, groupId, period) {
+    const key = scheduleKey(day, groupId, period);
+
+    if (scheduleGrid.mergedCovered.has(key)) {
+        return null;
+    }
+
+    const merged = scheduleGrid.mergedStarts.get(key);
+    if (merged) {
+        return { schedules: [merged.schedule], rowSpan: merged.rowSpan };
+    }
+
+    const schedules = (scheduleGrid.occupants.get(key) ?? [])
+        .filter((schedule) => !scheduleGrid.mergedSchedulesBySlot.get(key)?.has(schedule.id));
+
+    return { schedules, rowSpan: 1 };
+}
+
+function IndividualScheduleEntry({ schedule, teacherView }) {
+    return (
+        <div className="individual-schedule-entry">
+            <strong title={schedule.mataPelajaran?.nama_mapel}>
+                {subjectAbbreviation(schedule.mataPelajaran)}
+            </strong>
+            <span>{teacherView
+                ? (schedule.kelas || 'Kelas tidak diketahui')
+                : (schedule.guru?.kode_guru || schedule.guru?.nama_lengkap || 'Guru tidak diketahui')}
+            </span>
+            {schedule.ruang && <small>Ruang {schedule.ruang}</small>}
+        </div>
+    );
+}
+
+function IndividualScheduleTable({ schedules, groupId, teacherView = false }) {
+    const scheduleGrid = createScheduleGrid(
+        schedules,
+        teacherView ? (schedule) => teacherIdentity(schedule.guru) : undefined,
+    );
+
+    return (
+        <div className="individual-schedule-table-wrap">
+            <table className="print-table individual-schedule-table">
+                <colgroup>
+                    <col className="individual-period-column" />
+                    <col className="individual-time-column" />
+                    {DAYS.map((day) => <col className="individual-day-column" key={day.value} />)}
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th rowSpan={2}>JAM KE-</th>
+                        <th rowSpan={2}>WAKTU</th>
+                        <th colSpan={DAYS.length}>HARI</th>
+                    </tr>
+                    <tr>
+                        {DAYS.map((day) => <th key={day.value}>{day.label.toUpperCase()}</th>)}
+                    </tr>
+                </thead>
+                <tbody>
+                    {Array.from({ length: 9 }, (_, index) => index + 1).map((period) => {
+                        const regularTime = PERIOD_TIMES[period - 1];
+                        const fridayTime = FRIDAY_PERIOD_TIMES[period - 1];
+
+                        return (
+                            <Fragment key={`period-${period}`}>
+                                <tr>
+                                    <th className="individual-period-cell">{period}</th>
+                                    <td className="individual-time-cell">
+                                        {period === 5 ? (
+                                            <>10.00-10.40<br />Jumat 10.00-11.00</>
+                                        ) : regularTime}
+                                    </td>
+                                    {DAYS.map((day) => {
+                                        if (day.value === 'jumat' && !fridayTime) {
+                                            return <td key={day.value} />;
+                                        }
+
+                                        const openingActivity = period === 1
+                                            ? {
+                                                senin: 'UPACARA / PEMBINAAN',
+                                                sabtu: 'SABTU SEHAT / MUJAHADAH',
+                                            }[day.value]
+                                            : null;
+
+                                        if (openingActivity) {
+                                            return (
+                                                <td className="individual-activity-cell" key={day.value}>
+                                                    {openingActivity}
+                                                </td>
+                                            );
+                                        }
+
+                                        const cell = schedulesAtCell(scheduleGrid, day.value, groupId, period);
+
+                                        if (!cell) {
+                                            return null;
+                                        }
+
+                                        return (
+                                            <td key={day.value} rowSpan={cell.rowSpan}>
+                                                {cell.schedules.map((schedule) => (
+                                                    <IndividualScheduleEntry
+                                                        key={schedule.id}
+                                                        schedule={schedule}
+                                                        teacherView={teacherView}
+                                                    />
+                                                ))}
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                                {period === 4 && (
+                                    <tr className="individual-break-row">
+                                        <th colSpan={2}>09.40–10.00</th>
+                                        <td colSpan={DAYS.length}>SHOLAT DUHA BERJAMAAH / ISTIRAHAT</td>
+                                    </tr>
+                                )}
+                                {period === 7 && (
+                                    <tr className="individual-break-row">
+                                        <th colSpan={2}>12.00–12.30</th>
+                                        <td colSpan={DAYS.length}>SHOLAT DZUHUR BERJAMAAH</td>
+                                    </tr>
+                                )}
+                            </Fragment>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+function ClassScheduleCard({ kelas, schedules, scheduleGrid }) {
+    return (
+        <section className="print-paper individual-schedule-sheet class-schedule-sheet">
+            <div className="paper-content individual-schedule-content">
+                <header className="individual-schedule-heading">
+                    <h1>SMK AL MU&apos;ALLIM KESUGIHAN</h1>
+                    <h2>JADWAL PELAJARAN · TAHUN AJARAN {scheduleGrid.tahunAjaran?.nama_tahun ?? '—'}</h2>
+                    <h2>SEMESTER {formatSemester(scheduleGrid.semester)}</h2>
+                    <div className="individual-schedule-meta">
+                        <strong>{kelas.nama_kelas}</strong>
+                        {kelas.wali_kelas && <span>Wali Kelas: {kelas.wali_kelas}</span>}
+                    </div>
+                </header>
+                <IndividualScheduleTable schedules={schedules} groupId={kelas.id} />
+            </div>
+        </section>
+    );
+}
+
+function ClassSchedulePages({ classes, schedules, selectedClassId, scheduleGrid }) {
+    const selectedClasses = selectedClassId === 'all'
+        ? classes
+        : classes.filter((kelas) => String(kelas.id) === selectedClassId);
+
+    if (!selectedClasses.length) {
+        return <p className="individual-schedule-empty">Tidak ada kelas untuk ditampilkan.</p>;
+    }
+
+    return selectedClasses.map((kelas) => (
+        <ClassScheduleCard
+            key={kelas.id}
+            kelas={kelas}
+            schedules={schedules.filter((schedule) => String(schedule.kelas_id) === String(kelas.id))}
+            scheduleGrid={scheduleGrid}
+        />
+    ));
+}
+
+function TeacherScheduleCard({ teacher, scheduleGrid }) {
+    return (
+        <article className="individual-schedule-card teacher-schedule-card">
+            <header className="individual-schedule-heading">
+                <h1>SMK AL MU&apos;ALLIM KESUGIHAN</h1>
+                <h2>JADWAL MENGAJAR · TAHUN AJARAN {scheduleGrid.tahunAjaran?.nama_tahun ?? '—'}</h2>
+                <h2>SEMESTER {formatSemester(scheduleGrid.semester)}</h2>
+                <div className="individual-schedule-meta">
+                    <strong>{teacher.nama_lengkap}</strong>
+                    <span>Kode: {teacher.kode_guru || '—'}</span>
+                    <span>Total JP: {teacher.totalJp}</span>
+                </div>
+            </header>
+            <IndividualScheduleTable
+                schedules={teacher.schedules}
+                groupId={teacher.identity}
+                teacherView
+            />
+        </article>
+    );
+}
+
+function TeacherSchedulePages({ teachers, selectedTeacherId, teachersPerPage, scheduleGrid }) {
+    const selectedTeachers = selectedTeacherId === 'all'
+        ? teachers
+        : teachers.filter((teacher) => String(teacher.id) === selectedTeacherId);
+    const pageSize = teachersPerPage === '2' ? 2 : 1;
+    const pages = [];
+
+    for (let index = 0; index < selectedTeachers.length; index += pageSize) {
+        pages.push(selectedTeachers.slice(index, index + pageSize));
+    }
+
+    if (!pages.length) {
+        return <p className="individual-schedule-empty">Tidak ada guru untuk ditampilkan.</p>;
+    }
+
+    return pages.map((page, pageIndex) => (
+        <section className="print-paper individual-schedule-sheet teacher-schedule-sheet" key={pageIndex}>
+            <div className="teacher-schedule-cards">
+                {page.map((teacher) => (
+                    <TeacherScheduleCard
+                        key={teacher.identity}
+                        teacher={teacher}
+                        scheduleGrid={scheduleGrid}
+                    />
+                ))}
+            </div>
+        </section>
+    ));
+}
+
+function PrintToolbar({
+    mode,
+    onModeChange,
+    tahunAjaran,
+    classes,
+    teachers,
+    selectedClassId,
+    onSelectedClassChange,
+    selectedTeacherId,
+    onSelectedTeacherChange,
+    teachersPerPage,
+    onTeachersPerPageChange,
+}) {
     return (
         <div className="print-toolbar no-print">
             <label>
@@ -532,6 +781,42 @@ function PrintToolbar({ mode, onModeChange, tahunAjaran }) {
                     ))}
                 </select>
             </label>
+            {mode === 'class-timetables' && (
+                <label>
+                    <span>Kelas</span>
+                    <select value={selectedClassId} onChange={(event) => onSelectedClassChange(event.target.value)}>
+                        <option value="all">Semua Kelas</option>
+                        {classes.map((kelas) => (
+                            <option key={kelas.id} value={String(kelas.id)}>{kelas.nama_kelas}</option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {mode === 'teacher-timetables' && (
+                <>
+                    <label>
+                        <span>Guru</span>
+                        <select
+                            value={selectedTeacherId}
+                            onChange={(event) => onSelectedTeacherChange(event.target.value)}
+                        >
+                            <option value="all">Semua Guru</option>
+                            {teachers.map((teacher) => (
+                                <option key={teacher.identity} value={String(teacher.id)}>
+                                    {teacher.nama_lengkap}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Guru per halaman</span>
+                        <select value={teachersPerPage} onChange={(event) => onTeachersPerPageChange(event.target.value)}>
+                            <option value="1">1 guru per halaman</option>
+                            <option value="2">2 guru per halaman</option>
+                        </select>
+                    </label>
+                </>
+            )}
             <button type="button" onClick={() => window.print()}>Cetak / Simpan PDF</button>
             <a href={route('admin.jadwal.index', {
                 tahun_ajaran_id: tahunAjaran?.id,
@@ -564,12 +849,53 @@ export default function JadwalPrint({
     preview = false,
 }) {
     const [mode, setMode] = useState(initialPrintMode);
+    const [selectedClassId, setSelectedClassId] = useState('all');
+    const [selectedTeacherId, setSelectedTeacherId] = useState('all');
+    const [teachersPerPage, setTeachersPerPage] = useState('1');
     const scheduleGrid = useMemo(() => ({
         ...createScheduleGrid(jadwals),
         tahunAjaran,
         tanggalCetak,
         semester: tahunAjaran?.semester,
     }), [jadwals, tahunAjaran, tanggalCetak]);
+    const teachers = useMemo(() => {
+        const teachersByIdentity = new Map();
+
+        guruGroups.forEach((teacher) => {
+            const identity = teacherIdentityForGroup(teacher);
+            teachersByIdentity.set(identity, {
+                ...teacher,
+                identity,
+                schedules: [],
+            });
+        });
+
+        jadwals.forEach((schedule) => {
+            const identity = teacherIdentity(schedule.guru);
+            let teacher = teachersByIdentity.get(identity);
+
+            if (!teacher) {
+                teacher = {
+                    id: schedule.guru?.id ?? identity,
+                    identity,
+                    nama_lengkap: schedule.guru?.nama_lengkap || 'Guru tidak diketahui',
+                    kode_guru: schedule.guru?.kode_guru,
+                    schedules: [],
+                };
+                teachersByIdentity.set(identity, teacher);
+            }
+
+            teacher.schedules.push(schedule);
+        });
+
+        return Array.from(teachersByIdentity.values()).map((teacher) => ({
+            ...teacher,
+            totalJp: teacher.schedules.reduce(
+                (total, schedule) => total + (Number(schedule.jumlah_jp) || 0),
+                0,
+            ),
+        }));
+    }, [guruGroups, jadwals]);
     const denseClassLayout = kelas.length > 12;
     const assignmentRowCount = guruGroups.reduce(
         (total, guru) => total + guru.subjects.length,
@@ -583,7 +909,7 @@ export default function JadwalPrint({
         ),
     );
     useEffect(() => {
-        if (!tahunAjaran || preview) {
+        if (!tahunAjaran || preview || mode === 'class-timetables' || mode === 'teacher-timetables') {
             return undefined;
         }
 
@@ -606,6 +932,8 @@ export default function JadwalPrint({
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page kode-guru { size: 330mm 215mm; margin: 4mm 5mm; }
+                @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
                 html, body, #app { min-height: 100%; margin: 0; }
                 body { background: #e5e7eb; color: #111827; font-family: Arial, Helvetica, sans-serif; }
@@ -865,6 +1193,88 @@ export default function JadwalPrint({
                     }
                     .assignments-table .teacher-name-cell { vertical-align: middle; }
                     .assignments-table .assignment-subject-cell { vertical-align: middle; }
+                    .individual-schedule-sheet {
+                        background: #fff;
+                        margin: 0 auto;
+                        max-width: 1400px;
+                        width: 100%;
+                    }
+                    .individual-schedule-content { padding: 28px; }
+                    .individual-schedule-card {
+                        border: 1px solid #cbd5e1;
+                        box-sizing: border-box;
+                        padding: 20px;
+                    }
+                    .teacher-schedule-cards {
+                        display: grid;
+                        gap: 20px;
+                    }
+                    .individual-schedule-heading {
+                        margin: 0 auto 18px;
+                        text-align: center;
+                    }
+                    .individual-schedule-heading h1 {
+                        font-size: 19px;
+                        font-weight: 700;
+                        line-height: 1.25;
+                        margin: 0 0 5px;
+                    }
+                    .individual-schedule-heading h2 {
+                        font-size: 14px;
+                        font-weight: 600;
+                        line-height: 1.3;
+                        margin: 3px 0;
+                    }
+                    .individual-schedule-meta {
+                        align-items: center;
+                        display: flex;
+                        flex-wrap: wrap;
+                        font-size: 14px;
+                        gap: 8px 20px;
+                        justify-content: center;
+                        margin-top: 10px;
+                    }
+                    .individual-schedule-meta strong { font-size: 17px; }
+                    .individual-schedule-table-wrap { width: 100%; }
+                    .individual-schedule-table {
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .individual-schedule-table th,
+                    .individual-schedule-table td {
+                        font-size: 11px;
+                        line-height: 1.3;
+                        overflow-wrap: anywhere;
+                        padding: 6px 5px;
+                        text-align: center;
+                        vertical-align: middle;
+                    }
+                    .individual-schedule-table .individual-period-column { width: 7%; }
+                    .individual-schedule-table .individual-time-column { width: 16%; }
+                    .individual-schedule-table .individual-day-column { width: 12.833%; }
+                    .individual-schedule-table .individual-period-cell { white-space: nowrap; }
+                    .individual-schedule-table .individual-time-cell { white-space: nowrap; }
+                    .individual-schedule-entry {
+                        align-items: center;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 2px;
+                    }
+                    .individual-schedule-entry strong { font-size: 12px; }
+                    .individual-schedule-entry small { font-size: 9px; }
+                    .individual-activity-cell,
+                    .individual-break-row td,
+                    .individual-break-row th {
+                        background: #f1f5f9;
+                        font-weight: 700;
+                    }
+                    .individual-schedule-empty {
+                        background: #fff;
+                        margin: 0 auto;
+                        max-width: 1400px;
+                        padding: 24px;
+                        width: 100%;
+                    }
                 }
                 @media print {
                     html, body, #app { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
@@ -991,18 +1401,104 @@ export default function JadwalPrint({
                     .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .mode-class-timetables .class-schedule-sheet {
+                        break-inside: avoid !important;
+                        box-shadow: none !important;
+                        margin: 0 !important;
+                        page: jadwal-kelas;
+                        page-break-inside: avoid !important;
+                    }
+                    .mode-class-timetables .class-schedule-sheet:not(:last-child) {
+                        break-after: page;
+                        page-break-after: always;
+                    }
+                    .mode-teacher-timetables .teacher-schedule-sheet {
+                        break-inside: avoid !important;
+                        box-shadow: none !important;
+                        margin: 0 !important;
+                        page: jadwal-guru;
+                        page-break-inside: avoid !important;
+                    }
+                    .mode-teacher-timetables .teacher-schedule-sheet:not(:last-child) {
+                        break-after: page;
+                        page-break-after: always;
+                    }
+                    .individual-schedule-sheet,
+                    .individual-schedule-sheet * {
+                        color: #000000 !important;
+                        opacity: 1 !important;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    .individual-schedule-sheet {
+                        background: #fff !important;
+                        border: 0 !important;
+                        border-radius: 0 !important;
+                        box-shadow: none !important;
+                        box-sizing: border-box !important;
+                        height: auto !important;
+                        max-width: none !important;
+                        overflow: visible !important;
+                        padding: 0 !important;
+                        width: 100% !important;
+                        zoom: 0.94;
+                    }
+                    .individual-schedule-content { padding: 4mm !important; }
+                    .teacher-schedule-cards { gap: 5mm; }
+                    .individual-schedule-card {
+                        border: 1px solid #000 !important;
+                        break-inside: avoid;
+                        padding: 3mm !important;
+                    }
+                    .individual-schedule-heading { margin-bottom: 3mm; }
+                    .individual-schedule-heading h1 { font-size: 13pt; margin-bottom: 1mm; }
+                    .individual-schedule-heading h2 { font-size: 9pt; margin: 0.5mm 0; }
+                    .individual-schedule-meta { font-size: 9pt; gap: 2mm 5mm; margin-top: 2mm; }
+                    .individual-schedule-meta strong { font-size: 11pt; }
+                    .individual-schedule-table { font-size: 7pt; }
+                    .individual-schedule-table th,
+                    .individual-schedule-table td {
+                        border-color: #000000 !important;
+                        font-size: 7pt;
+                        line-height: 1.15;
+                        padding: 1.2mm 0.8mm;
+                    }
+                    .individual-schedule-table .individual-period-column { width: 8%; }
+                    .individual-schedule-table .individual-time-column { width: 19%; }
+                    .individual-schedule-table .individual-day-column { width: 12.1666%; }
+                    .individual-schedule-entry { gap: 0.5mm; }
+                    .individual-schedule-entry strong { font-size: 7.5pt; }
+                    .individual-schedule-entry small { font-size: 6pt; }
+                    .teacher-schedule-cards { display: block; }
+                    .teacher-schedule-card + .teacher-schedule-card { margin-top: 5mm; }
+                    .individual-activity-cell,
+                    .individual-break-row td,
+                    .individual-break-row th { background: #f8f8f8 !important; }
+                    .individual-schedule-empty { display: none !important; }
                 }
             `}</style>
-            <PrintToolbar mode={mode} onModeChange={setMode} tahunAjaran={tahunAjaran} />
+            <PrintToolbar
+                mode={mode}
+                onModeChange={setMode}
+                tahunAjaran={tahunAjaran}
+                classes={kelas}
+                teachers={teachers}
+                selectedClassId={selectedClassId}
+                onSelectedClassChange={setSelectedClassId}
+                selectedTeacherId={selectedTeacherId}
+                onSelectedTeacherChange={setSelectedTeacherId}
+                teachersPerPage={teachersPerPage}
+                onTeachersPerPageChange={setTeachersPerPage}
+            />
             <div className="paper-stack">
-                {mode !== 'assignments' && (
+                {(mode === 'all' || mode === 'timetable') && (
                     <TimetablePage
                         classes={kelas}
                         scheduleGrid={scheduleGrid}
                         denseClassLayout={denseClassLayout}
                     />
                 )}
-                {mode !== 'timetable' && (
+                {(mode === 'all' || mode === 'assignments') && (
                     <TeacherAssignmentPage
                         classes={kelas}
                         guruGroups={guruGroups}
@@ -1012,6 +1508,22 @@ export default function JadwalPrint({
                         rowCount={assignmentRowCount}
                         assignmentFontSize={assignmentFontSize}
                         isSecondPage={mode === 'all'}
+                    />
+                )}
+                {mode === 'class-timetables' && (
+                    <ClassSchedulePages
+                        classes={kelas}
+                        schedules={jadwals}
+                        selectedClassId={selectedClassId}
+                        scheduleGrid={scheduleGrid}
+                    />
+                )}
+                {mode === 'teacher-timetables' && (
+                    <TeacherSchedulePages
+                        teachers={teachers}
+                        selectedTeacherId={selectedTeacherId}
+                        teachersPerPage={teachersPerPage}
+                        scheduleGrid={scheduleGrid}
                     />
                 )}
             </div>

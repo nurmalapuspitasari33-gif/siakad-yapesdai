@@ -527,6 +527,7 @@ class JadwalControllerTest extends TestCase
             'nama_lengkap' => 'Guru Berkode AA',
             'kode_guru' => 'AA',
         ]);
+        $classes->firstWhere('nama_kelas', 'X AKL')->update(['wali_kelas_id' => $guruAA->id]);
         $guruAUser = User::factory()->create(['role' => 'guru']);
         $guruA = Guru::create([
             'user_id' => $guruAUser->id,
@@ -560,6 +561,7 @@ class JadwalControllerTest extends TestCase
                 'jam_mulai' => $periodStarts[$periodIndex],
                 'jam_selesai' => $periodEnds[$periodIndex],
                 'jumlah_jp' => 1,
+                'ruang' => $index === 0 ? 'Lab 1' : null,
             ]);
         }
 
@@ -601,7 +603,10 @@ class JadwalControllerTest extends TestCase
                 ->where('tahunAjaran.nama_tahun', '2026/2027')
                 ->where('tahunAjaran.semester', 'ganjil')
                 ->has('kelas', 12)
+                ->where('kelas.0.wali_kelas', 'Guru Berkode AA')
                 ->has('jadwals', 11)
+                ->where('jadwals.0.guru.id', $guruAA->id)
+                ->where('jadwals.0.ruang', 'Lab 1')
                 ->has('guruGroups', 2)
                 ->where('kelas.0.nama_kelas', 'X AKL')
                 ->where('kelas.1.nama_kelas', 'X TF')
@@ -737,7 +742,6 @@ class JadwalControllerTest extends TestCase
             'jam_mulai' => '07:00',
             'jam_selesai' => '09:00',
         ]);
-
         $this->actingAs($admin)
             ->get(route('admin.jadwal.cetak'))
             ->assertOk()
@@ -748,6 +752,7 @@ class JadwalControllerTest extends TestCase
                 ->has('guruGroups.0.subjects', 2)
                 ->where('jadwals.0.mataPelajaran.nama_mapel', 'BTQ')
                 ->where('jadwals.1.mataPelajaran.nama_mapel', 'Bimbingan dan Konseling')
+                ->where('jadwals.0.guru.id', $guru->id)
                 ->where('guruGroups.0.totalJp', 5)
                 ->where('totalJpPerKelas.'.$kelas->id, 5)
                 ->where('totalJpKeseluruhan', 5));

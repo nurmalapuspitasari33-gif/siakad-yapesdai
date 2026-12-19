@@ -30,7 +30,7 @@ class JadwalPrintData
      * @return array{
      *     tahunAjaran: array{id: int, nama_tahun: string, semester: string}|null,
      *     tanggalCetak: string,
-     *     kelas: array<int, array{id: int, nama_kelas: string, tingkat: int}>,
+     *     kelas: array<int, array{id: int, nama_kelas: string, tingkat: int, wali_kelas: string|null}>,
      *     jadwals: array<int, array<string, mixed>>,
      *     guruGroups: array<int, array<string, mixed>>,
      *     totalJpPerKelas: array<int, int>,
@@ -96,7 +96,8 @@ class JadwalPrintData
         $kelas = self::sortClasses(
             $tahunAjaran->kelas()
                 ->whereIn('id', $kelasIds)
-                ->get(['id', 'nama_kelas', 'tingkat']),
+                ->with('waliKelas:id,nama_lengkap')
+                ->get(['id', 'nama_kelas', 'tingkat', 'wali_kelas_id']),
         );
         $totalJpPerKelas = array_fill_keys($kelas->pluck('id')->all(), 0);
         $guruGroups = self::makeTeacherGroups(
@@ -134,6 +135,7 @@ class JadwalPrintData
                     'kelas_id' => $jadwal->kelas_id,
                     'kelas' => $jadwal->kelas?->nama_kelas,
                     'guru' => [
+                        'id' => $jadwal->guru_id,
                         'nama_lengkap' => $jadwal->guru?->nama_lengkap,
                         'kode_guru' => $teacherCodes[$jadwal->guru_id] ?? $jadwal->guru?->kode_guru,
                     ],
@@ -163,6 +165,7 @@ class JadwalPrintData
                     'id' => $item->id,
                     'nama_kelas' => $item->nama_kelas,
                     'tingkat' => $item->tingkat,
+                    'wali_kelas' => $item->waliKelas?->nama_lengkap,
                 ])
                 ->all(),
             'jadwals' => $jadwals,
