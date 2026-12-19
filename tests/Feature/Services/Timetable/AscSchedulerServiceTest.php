@@ -479,9 +479,10 @@ class AscSchedulerServiceTest extends TestCase
             [],
         );
 
-        $this->assertArrayHasKey('lesson:failed', $repaired, var_export($repaired, true));
-        $this->assertSame(2, $repaired['lesson:blocker'][1]['start_period_id']);
-        $this->assertSame(1, $repaired['lesson:failed'][1]['start_period_id']);
+        $this->assertSame(1, $repaired['swaps']);
+        $this->assertArrayHasKey('lesson:failed', $repaired['assignments'], var_export($repaired, true));
+        $this->assertSame(2, $repaired['assignments']['lesson:blocker'][1]['start_period_id']);
+        $this->assertSame(1, $repaired['assignments']['lesson:failed'][1]['start_period_id']);
     }
 
     private function createTerm(string $name = '2026/2027', string $semester = 'ganjil'): TahunAjaran

@@ -18,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 class AscSchedulerService
 {
+    private array $occupancyCache = [];
+
     private const DAY_ORDER = [
         'senin' => 1,
         'selasa' => 2,
@@ -28,9 +30,9 @@ class AscSchedulerService
         'minggu' => 7,
     ];
 
-    private const DEFAULT_MAX_SECONDS = 8;
+    private const DEFAULT_MAX_SECONDS = 25;
 
-    private const MAX_SECONDS = 12;
+    private const MAX_SECONDS = 25;
 
     private const DEFAULT_MAX_ITERATIONS = 12000;
 
@@ -49,6 +51,7 @@ class AscSchedulerService
         int $maxIterations = self::DEFAULT_MAX_ITERATIONS,
         ?ScheduleRun $sourceRun = null,
     ): ScheduleRun {
+        $this->occupancyCache = [];
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
         $state = [
@@ -204,12 +207,14 @@ class AscSchedulerService
             }
 
             $state['iterations'] = $totalIterations;
-            $state['best_assignments'] = $this->autoRepair(
+            $repairResult = $this->autoRepair(
                 $bestAssignments,
                 $unitData['units'],
                 $domains,
                 $fixedUnitIds,
             );
+            $state['best_assignments'] = $repairResult['assignments'];
+            $state['auto_repair_swaps'] = $repairResult['swaps'];
             $state['iterations'] = 0;
             $assignments = $this->improveAssignments(
                 $unitData['units'],
@@ -251,6 +256,7 @@ class AscSchedulerService
                     'max_iterations' => $state['max_iterations'],
                 ],
                 'attempts' => $attemptCount,
+                'auto_repair_swaps' => $state['auto_repair_swaps'] ?? 0,
                 'iterations' => $state['iterations'],
                 'summary' => [
                     'total_cards' => $lessons->count(),
@@ -2288,7 +2294,7 @@ class AscSchedulerService
      * @param  array<string, array<string, mixed>>  $units
      * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
      * @param  array<string, true>  $fixedUnitIds
-     * @return array<string, array<int, array<string, mixed>>>
+     * @return array{assignments: array<string, array<int, array<string, mixed>>>, swaps: int}
      */
     private function autoRepair(
         array $assignments,
@@ -2296,6 +2302,7 @@ class AscSchedulerService
         array $domains,
         array $fixedUnitIds,
     ): array {
+        $swaps = 0;
         $unplaced = array_values(array_filter(
             array_keys($units),
             fn (string $unitId): bool => ! isset($assignments[$unitId]),
@@ -2362,13 +2369,14 @@ class AscSchedulerService
                     if ($this->planIsCompatibleWithOccupancy($units[$unitId], $failedPlan, $repairOccupancy)) {
                         $repairAssignments[$unitId] = $failedPlan;
                         $assignments = $repairAssignments;
+                        $swaps++;
                         break 2;
                     }
                 }
             }
         }
 
-        return $assignments;
+        return ['assignments' => $assignments, 'swaps' => $swaps];
     }
 
     /**
@@ -2541,6 +2549,23 @@ class AscSchedulerService
      */
     private function occupancyFor(array $assignments, array $units): array
     {
+        $cacheKey = hash('sha256', json_encode([
+            'assignments' => array_map(
+                fn (array $plan): array => array_map(
+                    fn (array $placement): array => [
+                        'start_period_id' => $placement['start_period_id'] ?? null,
+                        'room_name' => $placement['room_name'] ?? null,
+                    ],
+                    $plan,
+                ),
+                $assignments,
+            ),
+        ], JSON_THROW_ON_ERROR));
+
+        if (isset($this->occupancyCache[$cacheKey])) {
+            return $this->occupancyCache[$cacheKey];
+        }
+
         $occupancy = [];
 
         foreach ($assignments as $unitId => $plan) {
@@ -2548,6 +2573,8 @@ class AscSchedulerService
                 $this->applyPlacement($units[$unitId], $placement, $occupancy);
             }
         }
+
+        $this->occupancyCache[$cacheKey] = $occupancy;
 
         return $occupancy;
     }

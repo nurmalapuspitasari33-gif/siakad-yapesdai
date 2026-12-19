@@ -392,7 +392,10 @@ export default function JadwalIndex({
             }
 
             setDeletingJadwal(null);
-            router.visit(response.url || route('admin.jadwal.index'), {
+            router.visit(route('admin.jadwal.index', {
+                tahun_ajaran_id: tahunAjaranAktif?.id,
+                semester: tahunAjaranAktif?.semester,
+            }), {
                 preserveScroll: true,
             });
         } catch (requestError) {

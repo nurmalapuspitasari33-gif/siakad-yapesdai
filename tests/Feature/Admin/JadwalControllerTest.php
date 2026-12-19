@@ -51,6 +51,35 @@ class JadwalControllerTest extends TestCase
         $this->assertDatabaseMissing('jadwals', ['id' => $jadwal->id]);
     }
 
+    public function test_admin_delete_json_request_returns_json_success(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createScheduleData();
+        $jadwal = Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 1,
+            'hari' => 'senin',
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '07:40',
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($admin)
+            ->deleteJson(route('admin.jadwal.destroy', [
+                'jadwal' => $jadwal->id,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Jadwal berhasil dihapus.');
+
+        $this->assertDatabaseMissing('jadwals', ['id' => $jadwal->id]);
+    }
+
     #[DataProvider('sessionTimingAcrossBreaks')]
     public function test_schedule_extends_the_end_time_when_a_session_crosses_a_break(
         int $jamKeMulai,

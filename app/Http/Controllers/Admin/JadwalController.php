@@ -13,6 +13,7 @@ use App\Support\JadwalPrintData;
 use App\Support\JadwalSpreadsheet;
 use App\Support\JadwalTimeCalculator;
 use App\Support\TimetableTermGuard;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -259,7 +260,7 @@ class JadwalController extends Controller
         return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil diperbarui.');
     }
 
-    public function destroy(Request $request, Jadwal $jadwal): RedirectResponse
+    public function destroy(Request $request, Jadwal $jadwal): RedirectResponse|JsonResponse
     {
         $requested = $request->validate([
             'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
@@ -282,6 +283,12 @@ class JadwalController extends Controller
             $this->termGuard->lockForMutation($tahunAjaranAktif);
             $jadwal->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Jadwal berhasil dihapus.',
+            ]);
+        }
 
         return $this->redirectToTerm($tahunAjaranAktif)->with('success', 'Jadwal berhasil dihapus.');
     }
