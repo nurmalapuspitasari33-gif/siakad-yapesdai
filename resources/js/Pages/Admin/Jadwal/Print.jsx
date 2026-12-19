@@ -432,7 +432,11 @@ function TeacherAssignmentPage({
                         <col className="code-column" />
                         <col className="subject-column" />
                         {(classes.length ? classes : [{ id: 'empty' }]).map((kelas) => (
-                            <col key={kelas.id} style={{ width: `calc((100% - 93mm) / ${classColumns})` }} />
+                            <col
+                                className="class-jp-column"
+                                key={kelas.id}
+                                style={{ width: `calc((100% - 93mm) / ${classColumns})` }}
+                            />
                         ))}
                         <col className="sum-column" />
                         <col className="teacher-total-column" />
@@ -564,6 +568,7 @@ export default function JadwalPrint({
     const paperHeight = landscape ? '215mm' : '330mm';
     const contentWidth = landscape ? '318mm' : '203mm';
     const contentHeight = landscape ? '203mm' : '318mm';
+    const assignmentScreenWidth = 702 + (Math.max(kelas.length, 1) * 76);
 
     useEffect(() => {
         if (!tahunAjaran || preview) {
@@ -802,6 +807,29 @@ export default function JadwalPrint({
                     .assignments-table .numeric-cell { min-width: 56px; }
                     .assignment-footer { margin-top: 24px; }
                     .mode-all .second-print-page { break-before: auto; margin-top: 32px; page-break-before: auto; }
+                    .assignment-paper {
+                        min-width: ${assignmentScreenWidth}px;
+                        width: ${assignmentScreenWidth}px;
+                    }
+                    .assignments-table {
+                        table-layout: fixed;
+                        min-width: 0;
+                        width: 100%;
+                    }
+                    .assignments-table col.number-column { width: 48px !important; }
+                    .assignments-table col.teacher-column { width: 210px !important; }
+                    .assignments-table col.code-column { width: 64px !important; }
+                    .assignments-table col.subject-column { width: 230px !important; }
+                    .assignments-table col.class-jp-column { width: 76px !important; }
+                    .assignments-table col.sum-column { width: 70px !important; }
+                    .assignments-table col.teacher-total-column { width: 80px !important; }
+                    .assignments-table .teacher-name-cell,
+                    .assignments-table .assignment-subject-cell {
+                        overflow-wrap: normal;
+                        word-break: normal;
+                    }
+                    .assignments-table .teacher-name-cell { vertical-align: middle; }
+                    .assignments-table .assignment-subject-cell { vertical-align: middle; }
                 }
                 @media print {
                     html, body, #app { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
