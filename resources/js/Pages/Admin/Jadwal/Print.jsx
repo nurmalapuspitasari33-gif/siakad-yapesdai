@@ -303,6 +303,7 @@ function TimetablePage({ classes, scheduleGrid, landscape }) {
                     <h2>TAHUN AJARAN {scheduleGrid.tahunAjaran?.nama_tahun ?? '—'}</h2>
                     <h2>SMK AL MU&apos;ALLIM KESUGIHAN</h2>
                 </header>
+                <div className="overflow-x-auto timetable-table-scroll">
                 <table className={`print-table timetable${landscape ? ' timetable-landscape' : ''}`}>
                     <colgroup>
                         <col className="day-column" />
@@ -375,6 +376,7 @@ function TimetablePage({ classes, scheduleGrid, landscape }) {
                         })}
                     </tbody>
                 </table>
+                </div>
                 <footer className="page-footer timetable-footer">
                     {scheduleGrid.unmappedSchedules.length > 0 && (
                         <p className="unmapped-note">
@@ -425,6 +427,7 @@ function TeacherAssignmentPage({
                     </h2>
                     <h2>SMK AL MU&apos;ALLIM KESUGIHAN</h2>
                 </header>
+                <div className="overflow-x-auto assignment-table-scroll">
                 <table className="print-table assignments-table" style={{ fontSize: `${assignmentFontSize}pt` }}>
                     <colgroup>
                         <col className="number-column" />
@@ -491,6 +494,7 @@ function TeacherAssignmentPage({
                         </tr>
                     </tbody>
                 </table>
+                </div>
                 <footer className="page-footer assignment-footer">
                     <div className="signature">
                         <span>Kesugihan, {scheduleGrid.tanggalCetak}</span>
@@ -568,8 +572,6 @@ export default function JadwalPrint({
     const paperHeight = landscape ? '215mm' : '330mm';
     const contentWidth = landscape ? '318mm' : '203mm';
     const contentHeight = landscape ? '203mm' : '318mm';
-    const assignmentScreenWidth = 702 + (Math.max(kelas.length, 1) * 76);
-
     useEffect(() => {
         if (!tahunAjaran || preview) {
             return undefined;
@@ -710,12 +712,19 @@ export default function JadwalPrint({
                         width: 100%;
                     }
                     .print-paper {
+                        box-sizing: border-box;
                         box-shadow: 0 2px 12px rgb(15 23 42 / 14%);
                         height: auto;
                         max-height: none;
-                        min-width: 980px;
+                        max-width: 1400px;
+                        min-width: 0;
                         overflow: visible;
                         padding: 14mm 12mm;
+                        width: 100%;
+                    }
+                    .timetable-table-scroll, .assignment-table-scroll {
+                        max-width: 100%;
+                        overflow-x: auto;
                         width: 100%;
                     }
                     .paper-content {
@@ -750,7 +759,16 @@ export default function JadwalPrint({
                     .timetable .day-column, .timetable th:first-child,
                     .timetable .day-name { min-width: 36px; width: 36px; }
                     .timetable .time-column, .timetable .time-cell,
-                    .timetable thead th:nth-child(2) { min-width: 92px; width: 92px; }
+                    .timetable thead th:nth-child(2) {
+                        min-width: 96px;
+                        white-space: nowrap;
+                        width: 96px;
+                    }
+                    .timetable .time-cell {
+                        min-width: 96px;
+                        white-space: nowrap;
+                        width: 96px;
+                    }
                     .timetable .period-column, .timetable .period-cell,
                     .timetable thead th:nth-child(3) { min-width: 52px; width: 52px; }
                     .timetable .day-heading, .timetable .day-name {
@@ -769,10 +787,7 @@ export default function JadwalPrint({
                     .timetable-note, .unmapped-note { font-size: 11px; }
                     .signature { flex-basis: 240px; font-size: 12px; }
                     .signature strong { margin-top: 28px; }
-                    .assignments-table {
-                        font-size: 12px !important;
-                        min-width: 1400px;
-                    }
+                    .assignments-table { font-size: 12px !important; min-width: 1400px; }
                     .assignments-table th, .assignments-table td {
                         font-size: 12px;
                         line-height: 1.35;
@@ -807,13 +822,8 @@ export default function JadwalPrint({
                     .assignments-table .numeric-cell { min-width: 56px; }
                     .assignment-footer { margin-top: 24px; }
                     .mode-all .second-print-page { break-before: auto; margin-top: 32px; page-break-before: auto; }
-                    .assignment-paper {
-                        min-width: ${assignmentScreenWidth}px;
-                        width: ${assignmentScreenWidth}px;
-                    }
                     .assignments-table {
                         table-layout: fixed;
-                        min-width: 0;
                         width: 100%;
                     }
                     .assignments-table col.number-column { width: 48px !important; }
@@ -854,6 +864,14 @@ export default function JadwalPrint({
                         overflow: hidden !important;
                         padding: 0 !important;
                         width: var(--content-width) !important;
+                    }
+                    .timetable-table-scroll, .assignment-table-scroll {
+                        max-width: none !important;
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .timetable, .assignments-table {
+                        width: 100% !important;
                     }
                     .print-title { margin-bottom: 1.5mm; }
                     .print-title h1 { font-size: ${landscape ? '8pt' : '10pt'}; }
