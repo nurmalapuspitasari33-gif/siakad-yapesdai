@@ -104,9 +104,23 @@ class JadwalPrintData
             $pesantrenAssignments,
             $totalJpPerKelas,
         );
+        $teacherCodes = self::teacherCodeMap($guruGroups, $jadwalModels);
+        $guruGroups = $guruGroups
+            ->map(fn (array $group): array => [
+                ...$group,
+                'kode_guru' => $teacherCodes[$group['id']] ?? $group['kode_guru'] ?? null,
+            ])
+            ->sort(function (array $first, array $second): int {
+                $codeOrder = self::compareTeacherCodes($first['kode_guru'], $second['kode_guru']);
+
+                return $codeOrder !== 0
+                    ? $codeOrder
+                    : strnatcasecmp($first['nama_lengkap'], $second['nama_lengkap']);
+            })
+            ->values();
 
         $jadwals = $jadwalModels
-            ->map(function (Jadwal $jadwal): array {
+            ->map(function (Jadwal $jadwal) use ($teacherCodes): array {
                 $periodIndex = array_search(
                     substr((string) $jadwal->jam_mulai, 0, 5),
                     JadwalTimeCalculator::JAM_KE_MULAI,
@@ -121,7 +135,7 @@ class JadwalPrintData
                     'kelas' => $jadwal->kelas?->nama_kelas,
                     'guru' => [
                         'nama_lengkap' => $jadwal->guru?->nama_lengkap,
-                        'kode_guru' => $jadwal->guru?->kode_guru,
+                        'kode_guru' => $teacherCodes[$jadwal->guru_id] ?? $jadwal->guru?->kode_guru,
                     ],
                     'mataPelajaran' => [
                         'kode_mapel' => $mapel?->kode_mapel,
@@ -324,6 +338,73 @@ class JadwalPrintData
         }
 
         return strnatcasecmp($first, $second);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $teacherGroups
+     * @param  EloquentCollection<int, Jadwal>  $schedules
+     * @return array<int, string>
+     */
+    private static function teacherCodeMap(Collection $teacherGroups, EloquentCollection $schedules): array
+    {
+        $teachers = $teacherGroups
+            ->map(fn (array $group): array => [
+                'id' => (int) $group['id'],
+                'name' => (string) $group['nama_lengkap'],
+                'code' => $group['kode_guru'],
+            ])
+            ->concat($schedules->map(fn (Jadwal $schedule): array => [
+                'id' => $schedule->guru_id === null ? null : (int) $schedule->guru_id,
+                'name' => (string) ($schedule->guru?->nama_lengkap ?? ''),
+                'code' => $schedule->guru?->kode_guru,
+            ]))
+            ->filter(fn (array $teacher): bool => $teacher['id'] !== null)
+            ->keyBy('id');
+        $codes = [];
+        $usedCodes = [];
+
+        foreach ($teachers as $teacherId => $teacher) {
+            $code = strtoupper(trim((string) ($teacher['code'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+
+            $codes[(int) $teacherId] = $code;
+            $usedCodes[$code] = true;
+        }
+
+        $teachersWithoutCodes = $teachers
+            ->reject(fn (array $teacher): bool => trim((string) ($teacher['code'] ?? '')) !== '')
+            ->sort(function (array $first, array $second): int {
+                $nameOrder = strnatcasecmp($first['name'], $second['name']);
+
+                return $nameOrder !== 0 ? $nameOrder : $first['id'] <=> $second['id'];
+            });
+        $nextCodeIndex = 1;
+
+        foreach ($teachersWithoutCodes as $teacherId => $teacher) {
+            do {
+                $code = self::alphabeticTeacherCode($nextCodeIndex++);
+            } while (isset($usedCodes[$code]));
+
+            $codes[(int) $teacherId] = $code;
+            $usedCodes[$code] = true;
+        }
+
+        return $codes;
+    }
+
+    private static function alphabeticTeacherCode(int $index): string
+    {
+        $code = '';
+
+        while ($index > 0) {
+            $index--;
+            $code = chr(ord('A') + ($index % 26)).$code;
+            $index = intdiv($index, 26);
+        }
+
+        return $code;
     }
 
     private static function alphabeticCodeValue(string $code): int

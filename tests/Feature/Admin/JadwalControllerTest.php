@@ -630,6 +630,53 @@ class JadwalControllerTest extends TestCase
                 ->where('jadwals.0.id', $publishedSchedule->id));
     }
 
+    public function test_print_view_generates_consistent_codes_for_teachers_without_saved_codes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$term, $class, $teacher, $subject] = $this->createScheduleData();
+        $secondTeacherUser = User::factory()->create(['role' => 'guru']);
+        $secondTeacher = Guru::create([
+            'user_id' => $secondTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Akuntansi',
+        ]);
+        $firstAssignment = $this->createTugasMengajar($term, $class, $teacher, $subject, 1);
+        $secondAssignment = $this->createTugasMengajar($term, $class, $secondTeacher, $subject, 1);
+        Jadwal::create([
+            'tahun_ajaran_id' => $term->id,
+            'tugas_mengajar_id' => $firstAssignment->id,
+            'kelas_id' => $class->id,
+            'mapel_id' => $subject->id,
+            'guru_id' => $teacher->id,
+            'hari' => 'senin',
+            'jam_mulai' => '07:00',
+            'jam_selesai' => '07:40',
+            'jumlah_jp' => 1,
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $term->id,
+            'tugas_mengajar_id' => $secondAssignment->id,
+            'kelas_id' => $class->id,
+            'mapel_id' => $subject->id,
+            'guru_id' => $secondTeacher->id,
+            'hari' => 'senin',
+            'jam_mulai' => '07:40',
+            'jam_selesai' => '08:20',
+            'jumlah_jp' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('guruGroups.0.nama_lengkap', 'Guru Akuntansi')
+                ->where('guruGroups.0.kode_guru', 'A')
+                ->where('guruGroups.1.nama_lengkap', 'Guru Matematika')
+                ->where('guruGroups.1.kode_guru', 'B')
+                ->where('jadwals.0.guru.kode_guru', 'B')
+                ->where('jadwals.1.guru.kode_guru', 'A'));
+    }
+
     public function test_print_view_shows_empty_data_when_no_school_year_is_active(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

@@ -150,6 +150,7 @@ export default function JadwalIndex({
     });
     const [isDeletingJadwal, setIsDeletingJadwal] = useState(false);
     const [deleteError, setDeleteError] = useState('');
+    const [printMode, setPrintMode] = useState('all');
     const filterTerm = tahunAjaranOptions.find(
         (term) => String(term.id) === String(filterForm.data.tahun_ajaran_id),
     );
@@ -481,10 +482,24 @@ export default function JadwalIndex({
                                     </button>
                                 </div>
                             </details>
+                            <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+                                <span className="whitespace-nowrap">Pilihan cetak</span>
+                                <select
+                                    value={printMode}
+                                    onChange={(event) => setPrintMode(event.target.value)}
+                                    disabled={!tahunAjaranAktif}
+                                    className="min-w-0 border-0 bg-transparent py-0 pl-1 pr-6 text-sm font-semibold text-slate-700 focus:ring-0 disabled:opacity-50"
+                                >
+                                    <option value="all">Semua</option>
+                                    <option value="timetable">Jadwal induk saja</option>
+                                    <option value="assignments">Daftar kode guru saja</option>
+                                </select>
+                            </label>
                             <a
                                 href={route('admin.jadwal.cetak', {
                                     tahun_ajaran_id: tahunAjaranAktif?.id,
                                     semester: tahunAjaranAktif?.semester,
+                                    mode: printMode,
                                 })}
                                 target="_blank"
                                 rel="noopener noreferrer"
@@ -646,6 +661,7 @@ export default function JadwalIndex({
                                     tahun_ajaran_id: tahunAjaranAktif.id,
                                     semester: tahunAjaranAktif.semester,
                                     preview: 1,
+                                    mode: printMode,
                                 })}
                                 className="min-h-[920px] w-full rounded-xl border border-slate-300 bg-white"
                             />
