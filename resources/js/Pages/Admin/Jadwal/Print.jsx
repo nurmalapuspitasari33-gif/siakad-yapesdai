@@ -1230,9 +1230,13 @@ export default function JadwalPrint({
                         display: flex;
                         flex-wrap: wrap;
                         font-size: 14px;
-                        gap: 8px 20px;
+                        gap: 8px 12px;
                         justify-content: center;
                         margin-top: 10px;
+                    }
+                    .individual-schedule-meta > * + *::before {
+                        content: '|';
+                        margin-right: 12px;
                     }
                     .individual-schedule-meta strong { font-size: 17px; }
                     .individual-schedule-table-wrap { width: 100%; }
@@ -1242,10 +1246,10 @@ export default function JadwalPrint({
                     }
                     .individual-schedule-table th,
                     .individual-schedule-table td {
-                        font-size: 11px;
-                        line-height: 1.3;
+                        font-size: 12px;
+                        line-height: 1.4;
                         overflow-wrap: anywhere;
-                        padding: 6px 5px;
+                        padding: 8px 6px;
                         text-align: center;
                         vertical-align: middle;
                     }
@@ -1258,10 +1262,16 @@ export default function JadwalPrint({
                         align-items: center;
                         display: flex;
                         flex-direction: column;
-                        gap: 2px;
+                        gap: 4px;
+                        line-height: 1.25;
+                        text-align: center;
                     }
-                    .individual-schedule-entry strong { font-size: 12px; }
-                    .individual-schedule-entry small { font-size: 9px; }
+                    .individual-schedule-entry strong {
+                        font-size: 13px;
+                        letter-spacing: 0.02em;
+                    }
+                    .individual-schedule-entry span { font-size: 11px; }
+                    .individual-schedule-entry small { font-size: 10px; }
                     .individual-activity-cell,
                     .individual-break-row td,
                     .individual-break-row th {
@@ -1348,18 +1358,21 @@ export default function JadwalPrint({
                     .timetable col.time-column { width: 18mm !important; }
                     .timetable col.period-column { width: 8mm !important; }
                     .timetable col.class-column { width: auto !important; }
-                    .timetable th, .timetable td { padding: 0.2mm !important; }
-                    .timetable tbody tr:not(.activity-row) { height: 4mm !important; }
-                    .timetable tbody tr.activity-row { height: 3mm !important; }
+                    .timetable th, .timetable td {
+                        line-height: 1.05 !important;
+                        padding: 0.35mm !important;
+                    }
+                    .timetable tbody tr:not(.activity-row) { height: 4.4mm !important; }
+                    .timetable tbody tr.activity-row { height: 3.3mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
-                    .timetable th, .timetable td { font-size: 6pt !important; }
+                    .timetable th, .timetable td { font-size: 6.3pt !important; }
                     .timetable .day-heading, .timetable .day-name {
                         transform: rotate(180deg);
                         writing-mode: vertical-rl !important;
                     }
-                    .timetable .class-heading { font-size: 5.5pt !important; }
-                    .subject-abbreviation, .teacher-code { font-size: 5.2pt !important; line-height: 0.9 !important; }
-                    .activity-row td { font-size: 5.6pt !important; }
+                    .timetable .class-heading { font-size: 5.8pt !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 5.5pt !important; line-height: 1 !important; }
+                    .activity-row td { font-size: 5.8pt !important; }
                     .timetable-footer-row { gap: 2mm; }
                     .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
                     .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
@@ -1367,9 +1380,12 @@ export default function JadwalPrint({
                         height: 22px;
                         margin-top: 2mm;
                     }
-                    .assignments-table { font-size: ${assignmentFontSize}pt !important; }
-                    .assignments-table th, .assignments-table td { font-size: ${assignmentFontSize}pt !important; }
-                    .assignments-table th, .assignments-table td { padding: ${assignmentRowCount > 65 ? '0.12mm' : '0.3mm'} !important; }
+                    .assignments-table { font-size: ${assignmentFontSize + 0.25}pt !important; }
+                    .assignments-table th, .assignments-table td {
+                        font-size: ${assignmentFontSize + 0.25}pt !important;
+                        line-height: 1.12 !important;
+                        padding: ${assignmentRowCount > 65 ? '0.2mm' : '0.45mm'} !important;
+                    }
                     .assignments-table col.number-column { width: 7.5mm !important; }
                     .assignments-table col.teacher-column { width: 41mm !important; }
                     .assignments-table col.code-column { width: 10mm !important; }
@@ -1455,20 +1471,38 @@ export default function JadwalPrint({
                     .individual-schedule-heading h2 { font-size: 9pt; margin: 0.5mm 0; }
                     .individual-schedule-meta { font-size: 9pt; gap: 2mm 5mm; margin-top: 2mm; }
                     .individual-schedule-meta strong { font-size: 11pt; }
-                    .individual-schedule-table { font-size: 7pt; }
+                    .individual-schedule-meta {
+                        align-items: center;
+                        display: flex;
+                        flex-wrap: wrap;
+                        justify-content: center;
+                    }
+                    .individual-schedule-meta > * + *::before {
+                        content: '|';
+                        margin-right: 2mm;
+                    }
+                    .individual-schedule-table { font-size: 8pt; }
                     .individual-schedule-table th,
                     .individual-schedule-table td {
                         border-color: #000000 !important;
-                        font-size: 7pt;
-                        line-height: 1.15;
-                        padding: 1.2mm 0.8mm;
+                        font-size: 8pt;
+                        line-height: 1.25;
+                        padding: 1.8mm 1mm;
                     }
                     .individual-schedule-table .individual-period-column { width: 8%; }
                     .individual-schedule-table .individual-time-column { width: 19%; }
                     .individual-schedule-table .individual-day-column { width: 12.1666%; }
-                    .individual-schedule-entry { gap: 0.5mm; }
-                    .individual-schedule-entry strong { font-size: 7.5pt; }
-                    .individual-schedule-entry small { font-size: 6pt; }
+                    .individual-schedule-entry {
+                        align-items: center;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 1mm;
+                        line-height: 1.2;
+                        text-align: center;
+                    }
+                    .individual-schedule-entry strong { font-size: 8.5pt; }
+                    .individual-schedule-entry span { font-size: 7pt; }
+                    .individual-schedule-entry small { font-size: 6.5pt; }
                     .teacher-schedule-cards { display: block; }
                     .teacher-schedule-card + .teacher-schedule-card { margin-top: 5mm; }
                     .individual-activity-cell,
