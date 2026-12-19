@@ -589,6 +589,121 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertJsonValidationErrors('timetable_period_id');
     }
 
+    public function test_manual_placement_allows_different_class_at_the_same_slot(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$occupiedLesson, $occupiedPeriod] = $this->createLessonAndPeriod($term);
+        $otherClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+        $targetTeacherUser = User::factory()->create(['role' => 'guru']);
+        $targetTeacher = Guru::query()->create([
+            'user_id' => $targetTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru X AKL',
+        ]);
+        $targetLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $otherClass->id,
+            'guru_id' => $targetTeacher->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $run = $this->createRun($term, 1, 'draft');
+        ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $occupiedLesson->id,
+            'timetable_period_id' => $occupiedPeriod->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+            'is_locked' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $targetLesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $occupiedPeriod->id,
+            ])
+            ->assertOk();
+    }
+
+    public function test_class_conflict_details_only_include_entries_from_the_same_class(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$occupiedLesson, $period] = $this->createLessonAndPeriod($term);
+        $targetTeacherUser = User::factory()->create(['role' => 'guru']);
+        $targetTeacher = Guru::query()->create([
+            'user_id' => $targetTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Target',
+        ]);
+        $targetLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $occupiedLesson->kelas_id,
+            'guru_id' => $targetTeacher->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $otherClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'Kelas Lain',
+            'tingkat' => 10,
+        ]);
+        $otherTeacherUser = User::factory()->create(['role' => 'guru']);
+        $otherTeacher = Guru::query()->create([
+            'user_id' => $otherTeacherUser->id,
+            'nip' => '19870003',
+            'nama_lengkap' => 'Guru Lain',
+        ]);
+        $otherLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $otherClass->id,
+            'guru_id' => $otherTeacher->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $run = $this->createRun($term, 1, 'draft');
+
+        foreach ([$occupiedLesson, $otherLesson] as $entryLesson) {
+            ScheduleEntry::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'schedule_run_id' => $run->id,
+                'timetable_lesson_id' => $entryLesson->id,
+                'timetable_period_id' => $period->id,
+                'segment_number' => 1,
+                'duration_jp' => 1,
+                'is_locked' => false,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $targetLesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $period->id,
+            ])
+            ->assertUnprocessable()
+            ->assertSee('X TKR 1')
+            ->assertDontSee('Kelas Lain');
+    }
+
     private function createTerm(string $semester = 'ganjil'): TahunAjaran
     {
         return TahunAjaran::query()->create([

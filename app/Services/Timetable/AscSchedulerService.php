@@ -478,7 +478,13 @@ class AscSchedulerService
         }
 
         $entries = $run->entries()
-            ->with(['timetableLesson', 'timetablePeriod'])
+            ->with([
+                'timetableLesson.kelas:id,nama_kelas',
+                'timetableLesson.guru:id,nama_lengkap',
+                'timetableLesson.mataPelajaran:id,nama_mapel',
+                'timetableLesson.mapelPesantren:id,nama_mapel',
+                'timetablePeriod',
+            ])
             ->lockForUpdate()
             ->get();
         $unitLessonIds = array_column($unit['members'], 'id');
@@ -544,6 +550,28 @@ class AscSchedulerService
                 in_array((int) $entry->timetable_period_id, $candidate['period_ids'], true)
             ));
             $conflictDetails = $conflictingEntries
+                ->filter(function (ScheduleEntry $entry) use ($conflict, $unit, $candidate): bool {
+                    $entryLesson = $entry->timetableLesson;
+
+                    if ($entryLesson === null) {
+                        return false;
+                    }
+
+                    return match ($conflict) {
+                        'teacher_conflict' => in_array(
+                            (int) $entryLesson->guru_id,
+                            $this->resourceIds($unit, 'teacher'),
+                            true,
+                        ),
+                        'class_conflict' => in_array(
+                            (int) $entryLesson->kelas_id,
+                            $this->resourceIds($unit, 'class'),
+                            true,
+                        ),
+                        'room_conflict' => $candidate['room_name'] !== null
+                            && $this->roomKey($entry->room_name_snapshot) === $this->roomKey($candidate['room_name']),
+                    };
+                })
                 ->map(function (ScheduleEntry $entry) use ($conflict): ?string {
                     $entryLesson = $entry->timetableLesson;
 
