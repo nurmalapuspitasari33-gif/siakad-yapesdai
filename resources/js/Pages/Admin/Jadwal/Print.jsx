@@ -294,7 +294,6 @@ function ClassHeaders({ classes, placeholder = 'KELAS' }) {
 
 function TimetablePage({ classes, scheduleGrid, landscape }) {
     const classColumns = classes.length || 1;
-    const classWidth = landscape ? 100 / classColumns : 100 / classColumns;
 
     return (
         <section className="print-paper timetable-paper">
@@ -410,16 +409,10 @@ function TeacherAssignmentPage({
     scheduleGrid,
     landscape,
     rowCount,
+    assignmentFontSize,
     isSecondPage,
 }) {
     const classColumns = classes.length || 1;
-    const assignmentFontSize = Math.max(
-        landscape ? 3.2 : 4.2,
-        Math.min(
-            landscape ? 5.4 : 7,
-            7 - Math.max(0, rowCount - 35) * 0.045 - Math.max(0, classes.length - 10) * 0.16,
-        ),
-    );
 
     return (
         <section className={`print-paper assignment-paper${isSecondPage ? ' second-print-page' : ''}`}>
@@ -560,6 +553,13 @@ export default function JadwalPrint({
         (total, guru) => total + guru.subjects.length,
         1,
     );
+    const assignmentFontSize = Math.max(
+        landscape ? 3.2 : 4.2,
+        Math.min(
+            landscape ? 5.4 : 7,
+            7 - Math.max(0, assignmentRowCount - 35) * 0.045 - Math.max(0, kelas.length - 10) * 0.16,
+        ),
+    );
     const paperWidth = landscape ? '330mm' : '215mm';
     const paperHeight = landscape ? '215mm' : '330mm';
     const contentWidth = landscape ? '318mm' : '203mm';
@@ -657,7 +657,7 @@ export default function JadwalPrint({
                     writing-mode: vertical-rl;
                 }
                 .day-heading { transform: rotate(180deg); }
-                .day-name { font-size: var(--timetable-font-size); }
+                .day-name { font-size: var(--timetable-font-size); transform: rotate(180deg); }
                 .time-cell { font-size: var(--timetable-font-size); white-space: nowrap; }
                 .period-heading, .period-cell { text-align: center; white-space: nowrap; }
                 .class-heading { font-size: var(--timetable-font-size); line-height: 1.05 !important; overflow-wrap: anywhere; }
@@ -764,6 +764,7 @@ export default function JadwalPrint({
                         scheduleGrid={scheduleGrid}
                         landscape={landscape}
                         rowCount={assignmentRowCount}
+                        assignmentFontSize={assignmentFontSize}
                         isSecondPage={mode === 'all'}
                     />
                 )}
