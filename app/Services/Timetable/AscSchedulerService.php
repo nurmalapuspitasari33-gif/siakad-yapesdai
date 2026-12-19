@@ -519,8 +519,23 @@ class AscSchedulerService
             ? count($lessons)
             : count($lessons) - count($beforeUnplacedLessonIds);
 
+        $orderedUnits = $units;
+        uksort($orderedUnits, function (string $left, string $right) use ($units): int {
+            $leftMax = max($units[$left]['blocks']);
+            $rightMax = max($units[$right]['blocks']);
+
+            if ($leftMax === $rightMax) {
+                $leftDuration = array_sum($units[$left]['blocks']);
+                $rightDuration = array_sum($units[$right]['blocks']);
+
+                return $rightDuration <=> $leftDuration;
+            }
+
+            return $rightMax <=> $leftMax;
+        });
+
         $improved = 0;
-        foreach ($units as $unitId => $unit) {
+        foreach ($orderedUnits as $unitId => $unit) {
             if (isset($lockedUnitIds[$unitId]) || hrtime(true) >= $deadline) {
                 continue;
             }
@@ -541,6 +556,26 @@ class AscSchedulerService
             if ($plan === null) {
                 foreach (array_keys($assignments) as $blockerId) {
                     if (isset($lockedUnitIds[$blockerId]) || hrtime(true) >= $deadline) {
+                        continue;
+                    }
+                    $targetTeacherIds = $this->resourceIds($unit, 'teacher');
+                    $targetClassIds = $this->resourceIds($unit, 'class');
+                    $blockerUnit = $units[$blockerId];
+                    $blockerTeacherIds = $this->resourceIds($blockerUnit, 'teacher');
+                    $blockerClassIds = $this->resourceIds($blockerUnit, 'class');
+                    $sharesRelevantResource = array_intersect($targetTeacherIds, $blockerTeacherIds) !== []
+                        || array_intersect($targetClassIds, $blockerClassIds) !== [];
+                    $targetRooms = array_filter(array_map(
+                        fn ($room): ?string => $room === null ? null : Str::lower(trim((string) $room)),
+                        $unit['room_names'] ?? [],
+                    ));
+                    $blockerRooms = array_filter(array_map(
+                        fn ($room): ?string => $room === null ? null : Str::lower(trim((string) $room)),
+                        $blockerUnit['room_names'] ?? [],
+                    ));
+                    $sharesRelevantResource = $sharesRelevantResource
+                        || ($targetRooms !== [] && array_intersect($targetRooms, $blockerRooms) !== []);
+                    if (! $sharesRelevantResource) {
                         continue;
                     }
                     $reduced = $assignments;
@@ -587,6 +622,9 @@ class AscSchedulerService
             ->flatMap(fn (string $unitId): array => array_column($units[$unitId]['members'], 'id'))
             ->all();
         $placedBlocks = collect($assignments)->sum(fn (array $plan): int => count($plan));
+        $placedBlocksNow = collect($assignments)
+            ->sum(fn (array $plan): int => count($plan)) - (int) ($run->diagnostics['summary']['placed_blocks'] ?? 0);
+        $placedBlocksNow = max(0, $placedBlocksNow);
         $diagnostics = $run->diagnostics ?? [];
         $diagnostics['summary'] = [
             ...($diagnostics['summary'] ?? []),
@@ -606,7 +644,7 @@ class AscSchedulerService
             'placed_now' => $improved,
             'remaining_unplaced' => count($unplacedCards),
             'message' => $improved > 0
-                ? "Berhasil menempatkan {$improved} kartu. Sisa ".count($unplacedCards).' kartu belum lengkap.'
+                ? "Berhasil menempatkan {$improved} kartu ({$placedBlocksNow} blok baru). Sisa ".count($unplacedCards).' kartu belum lengkap.'
                 : 'Tidak ada kartu tambahan yang dapat ditempatkan.',
         ];
     }
@@ -1552,8 +1590,29 @@ class AscSchedulerService
             return;
         }
 
+        $bigBlockRemaining = array_values(array_filter(
+            $remaining,
+            fn (string $unitId): bool => collect($units[$unitId]['blocks'])
+                ->contains(fn (int $blockDuration): bool => $blockDuration >= 2),
+        ));
+        $threeBlockRemaining = array_values(array_filter(
+            $bigBlockRemaining,
+            fn (string $unitId): bool => collect($units[$unitId]['blocks'])
+                ->contains(fn (int $blockDuration): bool => $blockDuration === 3),
+        ));
+        $twoBlockRemaining = array_values(array_filter(
+            $bigBlockRemaining,
+            fn (string $unitId): bool => (
+                ! collect($units[$unitId]['blocks'])->contains(fn (int $blockDuration): bool => $blockDuration === 3)
+                && collect($units[$unitId]['blocks'])->contains(fn (int $blockDuration): bool => $blockDuration === 2)
+            ),
+        ));
+        $selectionRemaining = $threeBlockRemaining !== []
+            ? $threeBlockRemaining
+            : ($twoBlockRemaining !== [] ? $twoBlockRemaining : ($bigBlockRemaining !== [] ? $bigBlockRemaining : $remaining));
+
         $profileStart = hrtime(true);
-        $unitId = $this->selectMostConstrainedUnit($remaining, $units, $domains, $occupancy, $state);
+        $unitId = $this->selectMostConstrainedUnit($selectionRemaining, $units, $domains, $occupancy, $state);
         $this->profileMs['mrv'] += (hrtime(true) - $profileStart) / 1_000_000;
         $nextRemaining = array_values(array_filter(
             $remaining,

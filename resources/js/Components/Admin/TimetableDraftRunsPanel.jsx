@@ -106,6 +106,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [busyAction, setBusyAction] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [noticeTone, setNoticeTone] = useState('success');
 
     const loadRuns = useCallback(async (signal) => {
         if (!term?.id || !term?.semester) {
@@ -260,12 +261,26 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
-    const autoPlaceUnplaced = (runId) => {
-        runMutation(
-            `auto-place-${runId}`,
-            route('admin.timetable.runs.auto-place-unplaced', runId),
-            'POST',
-        );
+    const autoPlaceUnplaced = async (runId) => {
+        setBusyAction(`auto-place-${runId}`);
+        setError('');
+        setNotice('');
+        setNoticeTone('success');
+
+        try {
+            const payload = await requestJson(
+                route('admin.timetable.runs.auto-place-unplaced', runId),
+                'POST',
+            );
+            setNotice(payload.message);
+            setNoticeTone(Number(payload.placed_now) > 0 ? 'success' : 'warning');
+            await loadRuns();
+            await openReview(runId);
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setBusyAction('');
+        }
     };
 
     const toggleCardLock = (entry) => {
@@ -444,7 +459,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                 </p>
             )}
             {notice && (
-                <p className="border-b border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800 sm:px-7" role="status">
+                <p className={`border-b px-5 py-3 text-sm sm:px-7 ${
+                    noticeTone === 'warning'
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : 'border-emerald-100 bg-emerald-50 text-emerald-800'
+                }`} role="status">
                     {notice}
                 </p>
             )}
