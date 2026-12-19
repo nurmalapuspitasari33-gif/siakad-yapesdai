@@ -1187,7 +1187,11 @@ export default function JadwalPrint({
                     }
                     .assignments-table .class-heading,
                     .assignments-table .numeric-cell { min-width: 0; }
-                    .assignment-footer { margin-top: 24px; }
+                    .assignment-footer {
+                        clear: both;
+                        margin-top: 6mm;
+                        position: static;
+                    }
                     .mode-all .second-print-page { break-before: auto; margin-top: 32px; page-break-before: auto; }
                     .assignments-table {
                         table-layout: fixed;
@@ -1343,8 +1347,8 @@ export default function JadwalPrint({
                         zoom: 0.9;
                     }
                     .assignment-paper {
-                        height: 212mm !important;
-                        min-height: 212mm !important;
+                        height: auto !important;
+                        min-height: 0 !important;
                         page: kode-guru;
                         zoom: 0.9;
                     }
@@ -1363,6 +1367,11 @@ export default function JadwalPrint({
                         overflow: visible !important;
                         width: 100% !important;
                     }
+                    .assignment-content {
+                        display: block !important;
+                        height: auto !important;
+                        min-height: 0 !important;
+                    }
                     .timetable-table-scroll, .assignment-table-scroll {
                         display: flex !important;
                         flex: 1 1 auto;
@@ -1371,6 +1380,15 @@ export default function JadwalPrint({
                     .timetable, .assignments-table {
                         height: 100% !important;
                         flex: 1 1 auto;
+                    }
+                    .assignment-table-scroll {
+                        display: block !important;
+                        flex: none !important;
+                        min-height: 0 !important;
+                    }
+                    .assignment-table-scroll .assignments-table {
+                        height: auto !important;
+                        flex: none !important;
                     }
                     .timetable-footer, .assignment-footer { margin-top: auto; }
                     .timetable-content .page-footer {
@@ -1418,16 +1436,16 @@ export default function JadwalPrint({
                         height: 22px;
                         margin-top: 10mm;
                     }
-                    .assignments-table { font-size: ${assignmentFontSize + 0.65}pt !important; }
+                    .assignments-table { font-size: ${assignmentFontSize + 0.85}pt !important; }
                     .assignments-table th, .assignments-table td {
-                        font-size: ${assignmentFontSize + 0.65}pt !important;
-                        line-height: 1.2 !important;
+                        font-size: ${assignmentFontSize + 0.85}pt !important;
+                        line-height: 1.25 !important;
                         padding: ${
                             assignmentRowCount > 40
-                                ? '0.2mm'
+                                ? '0.55mm'
                                 : assignmentRowCount > 25
-                                    ? '0.35mm'
-                                    : '0.65mm'
+                                    ? '0.9mm'
+                                    : '1.1mm'
                         } !important;
                     }
                     .assignments-table col.number-column { width: 7.5mm !important; }
@@ -1448,14 +1466,17 @@ export default function JadwalPrint({
                     .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
                     .assignment-footer .signature { font-size: 6.5pt !important; }
                     .assignment-footer .signature strong {
-                        height: 22px;
-                        margin-top: 10mm;
+                        height: auto;
+                        line-height: 1.2;
+                        margin-top: 12mm;
                     }
                     .assignment-footer {
                         clear: both;
-                        flex: 0 0 auto;
-                        margin-top: 4mm !important;
-                        padding-top: 2mm;
+                        display: flex !important;
+                        flex: none !important;
+                        justify-content: flex-end;
+                        margin-top: 6mm !important;
+                        padding-top: 0;
                         position: static !important;
                         width: 100%;
                     }
