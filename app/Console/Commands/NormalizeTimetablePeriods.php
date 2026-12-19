@@ -44,10 +44,12 @@ class NormalizeTimetablePeriods extends Command
         }
 
         $this->info(sprintf(
-            '%s: %d → %d slot; %d constraint dan %d entri diremap.',
+            '%s: %d → %d slot; %d JP KBM dan %d non-KBM; %d constraint dan %d entri diremap.',
             (bool) $this->option('dry-run') ? 'Rencana normalisasi' : 'Normalisasi selesai',
             $summary['totals']['before'],
             $summary['totals']['after'],
+            $summary['totals']['lessons'],
+            $summary['totals']['non_kbm'],
             $summary['totals']['constraints_remapped'],
             $summary['totals']['entries_remapped'],
         ));

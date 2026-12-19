@@ -83,64 +83,7 @@ class TimetablePeriodNormalizer
             ->selectRaw('timetable_period_id, COUNT(*) as constraint_count')
             ->groupBy('timetable_period_id')
             ->pluck('constraint_count', 'timetable_period_id');
-        $maxEndTime = $periods
-            ->map(fn (TimetablePeriod $period): string => substr((string) $period->end_time, 0, 5))
-            ->max() ?? '00:00';
-        $maxEndTime = $this->projectedEndTime($day, $periods, $entryDetails, $maxEndTime);
-        $breakSlots = $this->breakSlots($periods, $maxEndTime);
-        $lessonSlots = [];
-
-        foreach ($periods as $period) {
-            if ($period->slot_type !== 'lesson' || $period->period_type !== 'lesson') {
-                continue;
-            }
-
-            $startTime = substr((string) $period->start_time, 0, 5);
-            $endTime = substr((string) $period->end_time, 0, 5);
-            $entryDuration = (int) ($entryDetails->get($period->id)?->max_duration ?? 0);
-
-            if ($this->isContainedInBreak($startTime, $endTime, $breakSlots)) {
-                continue;
-            }
-
-            $effectiveMinutes = $this->effectiveLessonMinutes($startTime, $endTime, $breakSlots);
-            $estimatedDuration = $effectiveMinutes > 0
-                ? (int) ceil($effectiveMinutes / 40)
-                : 0;
-            $isConfiguredSingle = $entryDuration <= 1
-                && TimetablePeriodSchedule::durationMinutes($startTime, $endTime)
-                    === TimetablePeriodSchedule::singlePeriodMinutes($day, $startTime)
-                && ! $this->overlapsBreak($startTime, $endTime, $breakSlots);
-            $duration = $isConfiguredSingle
-                ? 1
-                : max(1, $entryDuration, $estimatedDuration);
-            $cursor = $this->firstLessonStart($startTime, $day, $breakSlots);
-
-            for ($segment = 0; $segment < $duration && $cursor !== null; $segment++) {
-                $slotEnd = $isConfiguredSingle && $segment === 0
-                    ? $endTime
-                    : TimetablePeriodSchedule::periodEnd($day, $cursor);
-                $overlappingBreak = $this->firstOverlappingBreak($cursor, $slotEnd, $breakSlots);
-
-                if ($overlappingBreak !== null) {
-                    $cursor = $overlappingBreak['end_time'];
-                    $segment--;
-
-                    continue;
-                }
-
-                $this->addLessonSlot(
-                    $lessonSlots,
-                    $cursor,
-                    $slotEnd,
-                    (bool) $period->is_active,
-                    $isConfiguredSingle && $segment === 0 ? 2 : 1,
-                );
-                $cursor = TimetablePeriodSchedule::nextLessonStart($day, $cursor);
-            }
-        }
-
-        $desired = $this->makeDesiredSlots($lessonSlots, $breakSlots);
+        $desired = $this->canonicalDesiredSlots($day, $periods);
         $this->assertNoOverlap($desired, $day);
         $desired = $this->assignExistingPeriods($desired, $periods, $entryDetails, $constraintCounts);
         $periodMap = $this->mapExistingPeriods($periods, $desired);
@@ -209,7 +152,7 @@ class TimetablePeriodNormalizer
                 ...$period,
                 'is_active' => true,
             ],
-            TimetablePeriodSchedule::NON_KBM_PERIODS,
+            TimetablePeriodSchedule::nonKbmPeriods($day),
         );
 
         foreach ($periods as $period) {
@@ -263,11 +206,11 @@ class TimetablePeriodNormalizer
      * @param  Collection<int, TimetablePeriod>  $periods
      * @return array<int, array{start_time: string, end_time: string, period_type: string, is_active: bool}>
      */
-    private function breakSlots(Collection $periods, string $maxEndTime): array
+    private function breakSlots(Collection $periods, string $maxEndTime, string $day): array
     {
         $breakSlots = [];
 
-        foreach (TimetablePeriodSchedule::NON_KBM_PERIODS as $period) {
+        foreach (TimetablePeriodSchedule::nonKbmPeriods($day) as $period) {
             if ($period['start_time'] === '07:00' || $maxEndTime >= $period['start_time']) {
                 $breakSlots[] = [
                     ...$period,
@@ -284,7 +227,7 @@ class TimetablePeriodNormalizer
             $startTime = substr((string) $period->start_time, 0, 5);
             $endTime = substr((string) $period->end_time, 0, 5);
 
-            if ($this->overlapsFixedBreak($startTime, $endTime)) {
+            if (TimetablePeriodSchedule::overlapsNonKbm($day, $startTime, $endTime)) {
                 continue;
             }
 
@@ -462,6 +405,34 @@ class TimetablePeriodNormalizer
     }
 
     /**
+     * @param  Collection<int, TimetablePeriod>  $periods
+     * @return array<int, array<string, mixed>>
+     */
+    private function canonicalDesiredSlots(string $day, Collection $periods): array
+    {
+        return collect(TimetablePeriodSchedule::dailyPeriods($day))
+            ->map(function (array $period) use ($periods): array {
+                $matchingPeriod = $periods->first(fn (TimetablePeriod $existing): bool => (
+                    substr((string) $existing->start_time, 0, 5) === $period['start_time']
+                    && $existing->slot_type === $period['slot_type']
+                ));
+                $isActive = $period['slot_type'] === 'break'
+                    ? true
+                    : (bool) ($matchingPeriod?->is_active ?? true);
+
+                return $this->desiredSlot(
+                    $period['start_time'],
+                    $period['end_time'],
+                    $period['slot_type'],
+                    $period['period_type'],
+                    $period['period_number'],
+                    $isActive,
+                );
+            })
+            ->all();
+    }
+
+    /**
      * @return array{
      *     key: string,
      *     start_time: string,
@@ -609,17 +580,6 @@ class TimetablePeriodNormalizer
         }
 
         return null;
-    }
-
-    private function overlapsFixedBreak(string $startTime, string $endTime): bool
-    {
-        foreach (TimetablePeriodSchedule::NON_KBM_PERIODS as $breakSlot) {
-            if ($startTime < $breakSlot['end_time'] && $endTime > $breakSlot['start_time']) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -831,6 +791,8 @@ class TimetablePeriodNormalizer
                 'after' => array_sum(array_column($summaries, 'after')),
                 'added' => array_sum(array_column($summaries, 'added')),
                 'removed' => array_sum(array_column($summaries, 'removed')),
+                'lessons' => array_sum(array_column($summaries, 'lessons')),
+                'non_kbm' => array_sum(array_column($summaries, 'non_kbm')),
                 'constraints_remapped' => array_sum(array_column($summaries, 'constraints_remapped')),
                 'entries_remapped' => array_sum(array_column($summaries, 'entries_remapped')),
             ],

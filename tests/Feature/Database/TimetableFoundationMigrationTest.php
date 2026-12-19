@@ -84,6 +84,14 @@ class TimetableFoundationMigrationTest extends TestCase
         $this->assertSame($schedule->id, $entry->legacy_jadwal_id);
         $this->assertSame('Bengkel TKR', $entry->room_name_snapshot);
         $this->assertTrue($entry->is_locked);
+        $this->assertSame(
+            (int) TimetablePeriod::query()
+                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                ->where('day_of_week', 'senin')
+                ->where('start_time', '07:40')
+                ->value('id'),
+            (int) $entry->timetable_period_id,
+        );
         $this->assertModelExists($schedule);
         $this->assertSame($publishedScheduleSnapshot, $schedule->fresh()->toArray());
         $this->assertSame(
@@ -91,6 +99,11 @@ class TimetableFoundationMigrationTest extends TestCase
                 ['07:40', '08:20'],
                 ['08:20', '09:00'],
                 ['09:00', '09:40'],
+                ['10:00', '10:40'],
+                ['10:40', '11:20'],
+                ['11:20', '12:00'],
+                ['12:30', '13:10'],
+                ['13:10', '13:45'],
             ],
             TimetablePeriod::query()
                 ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
@@ -99,10 +112,26 @@ class TimetableFoundationMigrationTest extends TestCase
                 ->orderBy('start_time')
                 ->get()
                 ->map(fn (TimetablePeriod $period): array => [
-                    $period->start_time,
-                    $period->end_time,
+                    substr((string) $period->start_time, 0, 5),
+                    substr((string) $period->end_time, 0, 5),
                 ])
                 ->all(),
+        );
+        $this->assertSame(
+            [61, 48, 13],
+            [
+                TimetablePeriod::query()
+                    ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                    ->count(),
+                TimetablePeriod::query()
+                    ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                    ->where('period_type', 'lesson')
+                    ->count(),
+                TimetablePeriod::query()
+                    ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                    ->where('period_type', '!=', 'lesson')
+                    ->count(),
+            ],
         );
         $this->assertTrue(
             TimetablePeriod::query()

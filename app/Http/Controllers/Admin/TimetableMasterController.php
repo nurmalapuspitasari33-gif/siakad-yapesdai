@@ -420,7 +420,11 @@ class TimetableMasterController extends Controller
 
             if (
                 $durationMinutes !== $maximumMinutes
-                || TimetablePeriodSchedule::overlapsNonKbm($data['start_time'], $data['end_time'])
+                || TimetablePeriodSchedule::overlapsNonKbm(
+                    $data['day_of_week'],
+                    $data['start_time'],
+                    $data['end_time'],
+                )
             ) {
                 throw ValidationException::withMessages([
                     'end_time' => 'Slot pelajaran hanya boleh memuat satu JP dan tidak boleh melewati waktu non-KBM.',

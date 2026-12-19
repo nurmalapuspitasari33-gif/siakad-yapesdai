@@ -30,7 +30,10 @@ class NormalizeTimetablePeriodsTest extends TestCase
         $this->artisan('timetable:normalize-periods', ['--dry-run' => true])
             ->expectsOutputToContain('DRY-RUN: tidak ada data yang diubah.')
             ->expectsOutputToContain(
-                'TA 1 ganjil Senin: 4 → 6 slot (4 JP, 2 non-KBM); hapus 1, tambah 3; remap 0 constraint dan 0 entri.',
+                'TA 1 ganjil Senin: 4 → 11 slot (8 JP, 3 non-KBM); hapus 1, tambah 8; remap 0 constraint dan 0 entri.',
+            )
+            ->expectsOutputToContain(
+                'Rencana normalisasi: 4 → 61 slot; 48 JP KBM dan 13 non-KBM; 0 constraint dan 0 entri diremap.',
             )
             ->expectsOutputToContain('Data jadwals resmi tidak disentuh.')
             ->assertSuccessful();
@@ -65,10 +68,14 @@ class NormalizeTimetablePeriodsTest extends TestCase
                 ['08:20', '09:00', 3],
                 ['09:00', '09:40', 4],
                 ['10:00', '10:40', 5],
+                ['10:40', '11:20', 6],
+                ['11:20', '12:00', 7],
+                ['12:30', '13:10', 8],
+                ['13:10', '13:45', 9],
             ],
             $lessonPeriods->map(fn (TimetablePeriod $period): array => [
-                $period->start_time,
-                $period->end_time,
+                substr((string) $period->start_time, 0, 5),
+                substr((string) $period->end_time, 0, 5),
                 $period->period_number,
             ])->all(),
         );
@@ -95,7 +102,7 @@ class NormalizeTimetablePeriodsTest extends TestCase
         $this->assertSame($scheduleSnapshot, Jadwal::query()->orderBy('id')->get()->toArray());
         $this->assertSame('published', $schedule->fresh()->status);
         $this->assertSame(
-            ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'],
+            ['senin', 'sabtu'],
             TimetablePeriod::query()
                 ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
                 ->where('slot_type', 'break')
@@ -103,6 +110,36 @@ class NormalizeTimetablePeriodsTest extends TestCase
                 ->orderBy('id')
                 ->pluck('day_of_week')
                 ->all(),
+        );
+        $periodsByDay = TimetablePeriod::query()
+            ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+            ->get()
+            ->groupBy('day_of_week');
+
+        foreach ([
+            'senin' => [11, 8],
+            'selasa' => [11, 9],
+            'rabu' => [11, 9],
+            'kamis' => [11, 9],
+            'jumat' => [6, 5],
+            'sabtu' => [11, 8],
+        ] as $day => $expectedCounts) {
+            $periodsForDay = $periodsByDay->get($day);
+            $this->assertNotNull($periodsForDay);
+            $this->assertSame(
+                $expectedCounts,
+                [
+                    $periodsForDay->count(),
+                    $periodsForDay->where('period_type', 'lesson')->count(),
+                ],
+            );
+        }
+        $this->assertSame(
+            48,
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                ->where('period_type', 'lesson')
+                ->count(),
         );
 
         $periodsAfterFirstRun = TimetablePeriod::query()
@@ -150,34 +187,26 @@ class NormalizeTimetablePeriodsTest extends TestCase
 
         $this->artisan('timetable:normalize-periods')->assertSuccessful();
 
-        $this->assertSame(
-            [['10:00', '11:00', 5]],
-            TimetablePeriod::query()
-                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
-                ->where('day_of_week', 'jumat')
-                ->where('slot_type', 'lesson')
-                ->get()
-                ->map(fn (TimetablePeriod $period): array => [
-                    $period->start_time,
-                    $period->end_time,
-                    $period->period_number,
-                ])
-                ->all(),
-        );
-        $this->assertSame(
-            [['08:20', '09:00', 3]],
-            TimetablePeriod::query()
-                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
-                ->where('day_of_week', 'selasa')
-                ->where('slot_type', 'lesson')
-                ->get()
-                ->map(fn (TimetablePeriod $period): array => [
-                    $period->start_time,
-                    $period->end_time,
-                    $period->period_number,
-                ])
-                ->all(),
-        );
+        $fridayLastPeriod = TimetablePeriod::query()
+            ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+            ->where('day_of_week', 'jumat')
+            ->where('slot_type', 'lesson')
+            ->get()
+            ->first(fn (TimetablePeriod $period): bool => (
+                substr((string) $period->start_time, 0, 5) === '10:00'
+            ));
+        $this->assertSame('11:00', substr((string) $fridayLastPeriod?->end_time, 0, 5));
+        $this->assertSame(5, (int) $fridayLastPeriod?->period_number);
+        $tuesdayThirdPeriod = TimetablePeriod::query()
+            ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+            ->where('day_of_week', 'selasa')
+            ->where('slot_type', 'lesson')
+            ->get()
+            ->first(fn (TimetablePeriod $period): bool => (
+                substr((string) $period->start_time, 0, 5) === '08:20'
+            ));
+        $this->assertSame('09:00', substr((string) $tuesdayThirdPeriod?->end_time, 0, 5));
+        $this->assertSame(3, (int) $tuesdayThirdPeriod?->period_number);
         $this->assertTrue(
             TimetablePeriod::query()
                 ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')

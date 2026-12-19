@@ -84,6 +84,37 @@ class TimetableMasterControllerTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.timetable.master.periods.store'), [
                 ...$termPayload,
+                'day_of_week' => 'selasa',
+                'slot_order' => 1,
+                'period_number' => 1,
+                'period_type' => 'lesson',
+                'start_time' => '07:00',
+                'end_time' => '07:40',
+                'is_active' => true,
+            ])
+            ->assertRedirect(route('admin.timetable.master.index', [
+                ...$termPayload,
+                'tab' => 'periods',
+            ], absolute: false));
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.store'), [
+                ...$termPayload,
+                'day_of_week' => 'senin',
+                'slot_order' => 3,
+                'period_number' => 1,
+                'period_type' => 'lesson',
+                'start_time' => '07:00',
+                'end_time' => '07:40',
+                'is_active' => true,
+            ])
+            ->assertSessionHasErrors([
+                'end_time' => 'Slot pelajaran hanya boleh memuat satu JP dan tidak boleh melewati waktu non-KBM.',
+            ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.store'), [
+                ...$termPayload,
                 'day_of_week' => 'senin',
                 'slot_order' => 2,
                 'period_number' => 2,
@@ -124,10 +155,10 @@ class TimetableMasterControllerTest extends TestCase
                 ...$termPayload,
                 'day_of_week' => 'senin',
                 'slot_order' => 3,
-                'period_number' => 3,
+                'period_number' => 2,
                 'period_type' => 'lesson',
-                'start_time' => '08:00',
-                'end_time' => '08:40',
+                'start_time' => '07:40',
+                'end_time' => '08:20',
                 'is_active' => true,
             ])
             ->assertSessionHasErrors([

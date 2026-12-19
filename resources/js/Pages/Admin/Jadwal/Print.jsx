@@ -31,12 +31,12 @@ const FRIDAY_PERIOD_TIMES = [
 ];
 
 const BREAK_SAFE_PERIOD_RANGES = {
-    senin: [[1, 4], [5, 7], [8, 9]],
+    senin: [[2, 4], [5, 7], [8, 9]],
     selasa: [[1, 4], [5, 7], [8, 9]],
     rabu: [[1, 4], [5, 7], [8, 9]],
     kamis: [[1, 4], [5, 7], [8, 9]],
     jumat: [[1, 4], [5, 5]],
-    sabtu: [[1, 4], [5, 7], [8, 9]],
+    sabtu: [[2, 4], [5, 7], [8, 9]],
 };
 
 const ABBREVIATIONS = [
@@ -148,7 +148,8 @@ function createScheduleGrid(schedules) {
     schedules.forEach((schedule) => {
         const scheduleSegments = safeSegments(schedule);
         const day = String(schedule.hari ?? '').toLowerCase();
-        const isReservedOpeningSlot = Number(schedule.jam_ke_mulai) === 1;
+        const isReservedOpeningSlot = ['senin', 'sabtu'].includes(day)
+            && Number(schedule.jam_ke_mulai) === 1;
 
         if (scheduleSegments.length === 0 || isReservedOpeningSlot) {
             return;
@@ -232,17 +233,14 @@ function rowsForDay(day) {
     const times = day.value === 'jumat' ? FRIDAY_PERIOD_TIMES : PERIOD_TIMES;
     const openingActivities = {
         senin: 'UPACARA/PEMBINAAN KESISWAAN&BK/APEL/PEMBINAAN KESISWAAN&BK',
-        selasa: 'KEGIATAN NON-KBM',
-        rabu: 'KEGIATAN NON-KBM',
-        kamis: 'KEGIATAN NON-KBM',
-        jumat: 'KEGIATAN NON-KBM',
         sabtu: 'SABTU SEHAT / MUJAHADAH',
     };
+    const hasOpeningActivity = ['senin', 'sabtu'].includes(day.value);
 
     for (let period = 1; period <= day.periods; period += 1) {
         const time = times[period - 1];
 
-        if (period === 1) {
+        if (period === 1 && hasOpeningActivity) {
             rows.push(activityRow(
                 `opening-${day.value}`,
                 openingActivities[day.value],
@@ -254,17 +252,17 @@ function rowsForDay(day) {
         }
 
         if (period === 4) {
-            rows.push(activityRow('duha', 'SHOLAT DUHA BERJAMAAH'));
-            rows.push(activityRow('istirahat', 'ISTIRAHAT', '09.40-10.00'));
+            rows.push(activityRow(
+                'duha',
+                'SHOLAT DUHA / ISTIRAHAT',
+                '09.40-10.00',
+            ));
         }
 
         if (period === 7 && day.value !== 'jumat') {
             rows.push(activityRow('dzuhur', 'SHOLAT DZUHUR BERJAMAAH', '12.00-12.30'));
         }
 
-        if (period === 5 && day.value === 'jumat') {
-            rows.push(activityRow('literasi', 'LITERASI DAN PEMBINAAN WALI KELAS'));
-        }
     }
 
     return rows;
