@@ -346,7 +346,7 @@ function TimetablePage({ classes, scheduleGrid, denseClassLayout }) {
                         <tr>
                             <th className="day-heading">HARI</th>
                             <th>WAKTU</th>
-                            <th className="period-heading">JAM KE-</th>
+                            <th className="period-heading">JAM<br />KE-</th>
                             <ClassHeaders classes={classes} />
                         </tr>
                     </thead>
@@ -1000,7 +1000,15 @@ export default function JadwalPrint({
                     vertical-align: middle;
                 }
                 .print-table thead th { background: #eef2f6; font-weight: 700; padding: 0.7mm 0.3mm; }
-                .timetable { font-size: var(--timetable-font-size); }
+                .timetable {
+                    border: 1px solid #000000 !important;
+                    border-collapse: collapse !important;
+                    font-size: var(--timetable-font-size);
+                }
+                .timetable thead .day-heading {
+                    border-left: 1px solid #000000 !important;
+                    border-top: 1px solid #000000 !important;
+                }
                 .day-column { width: 7mm; }
                 .time-column { width: 18mm; }
                 .period-column { width: 9mm; }
@@ -1013,7 +1021,12 @@ export default function JadwalPrint({
                 .day-heading { transform: rotate(180deg); }
                 .day-name { font-size: var(--timetable-font-size); transform: rotate(180deg); }
                 .time-cell { font-size: var(--timetable-font-size); white-space: nowrap; }
-                .period-heading, .period-cell { text-align: center; white-space: nowrap; }
+                .period-heading {
+                    line-height: 1.05;
+                    text-align: center;
+                    white-space: normal;
+                }
+                .period-cell { text-align: center; white-space: nowrap; }
                 .class-heading { font-size: var(--timetable-font-size); line-height: 1.05 !important; overflow-wrap: anywhere; }
                 .timetable tbody tr:not(.activity-row) { height: var(--period-row-height); }
                 .timetable tbody tr.activity-row { height: var(--activity-row-height); }
@@ -1417,10 +1430,19 @@ export default function JadwalPrint({
                         line-height: 1.08 !important;
                         padding: 0.4mm !important;
                     }
+                    .timetable tbody td {
+                        line-height: 1.1 !important;
+                        padding: 0.45mm !important;
+                    }
                     .timetable tbody tr:not(.activity-row) { height: 4.7mm !important; }
                     .timetable tbody tr.activity-row { height: 3.6mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 6.6pt !important; }
+                    .timetable .period-heading {
+                        line-height: 1.05 !important;
+                        text-align: center !important;
+                        white-space: normal !important;
+                    }
                     .timetable .day-heading, .timetable .day-name {
                         transform: rotate(180deg);
                         writing-mode: vertical-rl !important;
