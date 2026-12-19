@@ -4,15 +4,15 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Guru;
 use App\Models\Kelas;
-use App\Models\MataPelajaran;
 use App\Models\MapelPesantren;
 use App\Models\MapelPesantrenTingkat;
+use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
-use App\Models\TimetableLesson;
 use App\Models\TimetableConstraint;
+use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Models\TugasMengajar;
@@ -80,6 +80,21 @@ class TimetableMasterControllerTest extends TestCase
         $period = TimetablePeriod::query()->sole();
         $this->assertSame('prayer', $period->period_type);
         $this->assertSame('break', $period->slot_type);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.store'), [
+                ...$termPayload,
+                'day_of_week' => 'senin',
+                'slot_order' => 2,
+                'period_number' => 2,
+                'period_type' => 'lesson',
+                'start_time' => '07:40',
+                'end_time' => '09:00',
+                'is_active' => true,
+            ])
+            ->assertSessionHasErrors([
+                'end_time' => 'Slot pelajaran hanya boleh memuat satu JP dan tidak boleh melewati waktu non-KBM.',
+            ]);
 
         $this->actingAs($admin)
             ->put(route('admin.timetable.master.periods.update', $period), [

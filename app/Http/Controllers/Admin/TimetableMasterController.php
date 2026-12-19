@@ -9,6 +9,7 @@ use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TimetableRoomGroup;
 use App\Support\TimetableLessonSynchronizer;
+use App\Support\TimetablePeriodSchedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -407,6 +408,26 @@ class TimetableMasterController extends Controller
             ]);
         }
 
+        if ($data['period_type'] === 'lesson') {
+            $durationMinutes = TimetablePeriodSchedule::durationMinutes(
+                $data['start_time'],
+                $data['end_time'],
+            );
+            $maximumMinutes = TimetablePeriodSchedule::singlePeriodMinutes(
+                $data['day_of_week'],
+                $data['start_time'],
+            );
+
+            if (
+                $durationMinutes !== $maximumMinutes
+                || TimetablePeriodSchedule::overlapsNonKbm($data['start_time'], $data['end_time'])
+            ) {
+                throw ValidationException::withMessages([
+                    'end_time' => 'Slot pelajaran hanya boleh memuat satu JP dan tidak boleh melewati waktu non-KBM.',
+                ]);
+            }
+        }
+
         return $data;
     }
 
@@ -420,7 +441,10 @@ class TimetableMasterController extends Controller
             'day_of_week' => $data['day_of_week'],
             'slot_order' => (int) $data['slot_order'],
             'period_number' => $data['period_type'] === 'lesson'
-                ? (int) $data['period_number']
+                ? TimetablePeriodSchedule::periodNumber(
+                    $data['start_time'],
+                    (int) $data['period_number'],
+                )
                 : null,
             'slot_type' => $data['period_type'] === 'lesson' ? 'lesson' : 'break',
             'period_type' => $data['period_type'],

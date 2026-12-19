@@ -148,8 +148,7 @@ function createScheduleGrid(schedules) {
     schedules.forEach((schedule) => {
         const scheduleSegments = safeSegments(schedule);
         const day = String(schedule.hari ?? '').toLowerCase();
-        const isReservedOpeningSlot = (day === 'senin' || day === 'sabtu')
-            && Number(schedule.jam_ke_mulai) === 1;
+        const isReservedOpeningSlot = Number(schedule.jam_ke_mulai) === 1;
 
         if (scheduleSegments.length === 0 || isReservedOpeningSlot) {
             return;
@@ -231,14 +230,25 @@ function activityRow(key, activity, time = '', period = '') {
 function rowsForDay(day) {
     const rows = [];
     const times = day.value === 'jumat' ? FRIDAY_PERIOD_TIMES : PERIOD_TIMES;
+    const openingActivities = {
+        senin: 'UPACARA/PEMBINAAN KESISWAAN&BK/APEL/PEMBINAAN KESISWAAN&BK',
+        selasa: 'KEGIATAN NON-KBM',
+        rabu: 'KEGIATAN NON-KBM',
+        kamis: 'KEGIATAN NON-KBM',
+        jumat: 'KEGIATAN NON-KBM',
+        sabtu: 'SABTU SEHAT / MUJAHADAH',
+    };
 
     for (let period = 1; period <= day.periods; period += 1) {
         const time = times[period - 1];
 
-        if (period === 1 && day.value === 'senin') {
-            rows.push(activityRow('upacara', 'UPACARA/PEMBINAAN KESISWAAN&BK/APEL/PEMBINAAN KESISWAAN&BK', time, period));
-        } else if (period === 1 && day.value === 'sabtu') {
-            rows.push(activityRow('sabtu-sehat', 'SABTU SEHAT / MUJAHADAH', time, period));
+        if (period === 1) {
+            rows.push(activityRow(
+                `opening-${day.value}`,
+                openingActivities[day.value],
+                time,
+                period,
+            ));
         } else {
             rows.push({ key: `period-${period}`, type: 'period', period, time });
         }

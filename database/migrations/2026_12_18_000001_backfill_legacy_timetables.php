@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\TimetablePeriodSchedule;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -8,19 +9,9 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $dayOrder = [
-            'senin' => 1,
-            'selasa' => 2,
-            'rabu' => 3,
-            'kamis' => 4,
-            'jumat' => 5,
-            'sabtu' => 6,
-            'minggu' => 7,
-        ];
-
         DB::table('tahun_ajarans')
             ->orderBy('id')
-            ->chunkById(100, function ($terms) use ($dayOrder): void {
+            ->chunkById(100, function ($terms): void {
                 foreach ($terms as $term) {
                     $schedules = DB::table('jadwals')
                         ->where('tahun_ajaran_id', $term->id)
@@ -32,7 +23,7 @@ return new class extends Migration
                         continue;
                     }
 
-                    DB::transaction(function () use ($term, $schedules, $dayOrder): void {
+                    DB::transaction(function () use ($term, $schedules): void {
                         $isPublished = $schedules->every(
                             fn (object $schedule): bool => in_array(
                                 strtolower((string) $schedule->status),
@@ -58,32 +49,44 @@ return new class extends Migration
                             'updated_at' => $now,
                         ]);
 
-                        $slots = $this->orderedSlots($schedules, $dayOrder);
+                        $periodRowsByDay = [];
+                        $periodIdsByDayAndStart = [];
+
+                        foreach ($schedules->groupBy('hari') as $day => $daySchedules) {
+                            $periodRowsByDay[$day] = $this->periodRowsForDay(
+                                (string) $day,
+                                $daySchedules,
+                            );
+
+                            foreach ($periodRowsByDay[$day] as $index => $period) {
+                                $periodIdsByDayAndStart[$day][$period['start_time']] =
+                                    DB::table('timetable_periods')->insertGetId([
+                                        'academic_year_id' => $term->academic_year_id,
+                                        'semester' => $term->semester,
+                                        'day_of_week' => $day,
+                                        'slot_order' => $index + 1,
+                                        'period_number' => $period['period_number'],
+                                        'slot_type' => $period['slot_type'],
+                                        'period_type' => $period['period_type'],
+                                        'start_time' => $period['start_time'],
+                                        'end_time' => $period['end_time'],
+                                        'is_active' => true,
+                                        'created_at' => $now,
+                                        'updated_at' => $now,
+                                    ]);
+                            }
+                        }
+
                         $periodIds = [];
-                        $slotOrderByDay = [];
-                        $periodNumberByDayAndStart = [];
 
-                        foreach ($slots as $slot) {
-                            $day = (string) $slot->hari;
-                            $slotOrderByDay[$day] = ($slotOrderByDay[$day] ?? 0) + 1;
-                            $periodNumberByDayAndStart[$day] ??= [];
-                            $periodNumberByDayAndStart[$day][(string) $slot->jam_mulai] ??=
-                                count($periodNumberByDayAndStart[$day]) + 1;
-
-                            $periodIds[$this->slotKey($slot)] = DB::table('timetable_periods')
-                                ->insertGetId([
-                                    'academic_year_id' => $term->academic_year_id,
-                                    'semester' => $term->semester,
-                                    'day_of_week' => $day,
-                                    'slot_order' => $slotOrderByDay[$day],
-                                    'period_number' => $periodNumberByDayAndStart[$day][(string) $slot->jam_mulai],
-                                    'slot_type' => 'lesson',
-                                    'start_time' => $slot->jam_mulai,
-                                    'end_time' => $slot->jam_selesai,
-                                    'is_active' => true,
-                                    'created_at' => $now,
-                                    'updated_at' => $now,
-                                ]);
+                        foreach ($schedules as $schedule) {
+                            $day = (string) $schedule->hari;
+                            $periodIds[$this->slotKey($schedule)] = $this->periodIdForStart(
+                                $day,
+                                substr((string) $schedule->jam_mulai, 0, 5),
+                                $periodRowsByDay[$day],
+                                $periodIdsByDayAndStart[$day],
+                            );
                         }
 
                         $assignments = DB::table('tugas_mengajars')
@@ -166,20 +169,264 @@ return new class extends Migration
 
     /**
      * @param  Collection<int, object>  $schedules
-     * @param  array<string, int>  $dayOrder
-     * @return Collection<int, object>
+     * @return array<int, array{
+     *     start_time: string,
+     *     end_time: string,
+     *     slot_type: string,
+     *     period_type: string,
+     *     period_number: int|null
+     * }>
      */
-    private function orderedSlots(Collection $schedules, array $dayOrder): Collection
+    private function periodRowsForDay(string $day, Collection $schedules): array
     {
-        return $schedules
-            ->unique(fn (object $schedule): string => $this->slotKey($schedule))
-            ->sortBy(fn (object $schedule): string => sprintf(
-                '%02d|%s|%s',
-                $dayOrder[(string) $schedule->hari] ?? 99,
-                $schedule->jam_mulai,
-                $schedule->jam_selesai,
+        $maxEndTime = $schedules
+            ->map(fn (object $schedule): string => substr((string) $schedule->jam_selesai, 0, 5))
+            ->max();
+        $projectedEndTime = $this->projectedEndTime($day, $schedules, $maxEndTime);
+        $maxEndTime = max($maxEndTime, $projectedEndTime);
+        $breakSlots = [];
+
+        if (in_array($day, TimetablePeriodSchedule::ACTIVE_DAYS, true)) {
+            foreach (TimetablePeriodSchedule::NON_KBM_PERIODS as $period) {
+                if ($period['start_time'] === '07:00' || $maxEndTime >= $period['start_time']) {
+                    $breakSlots[] = [
+                        ...$period,
+                        'slot_type' => 'break',
+                        'period_number' => null,
+                    ];
+                }
+            }
+        }
+
+        $lessonSlots = [];
+
+        foreach ($schedules as $schedule) {
+            $startTime = substr((string) $schedule->jam_mulai, 0, 5);
+            $endTime = substr((string) $schedule->jam_selesai, 0, 5);
+            $duration = max(1, (int) ($schedule->jumlah_jp ?? 1));
+
+            if ($this->isContainedInBreak($startTime, $endTime, $breakSlots)) {
+                continue;
+            }
+
+            $isSingle = $duration === 1
+                && TimetablePeriodSchedule::durationMinutes($startTime, $endTime)
+                    === TimetablePeriodSchedule::singlePeriodMinutes($day, $startTime)
+                && ! $this->overlapsBreak($startTime, $endTime, $breakSlots);
+            $cursor = $this->firstLessonStart($startTime, $breakSlots);
+
+            for ($segment = 0; $segment < $duration && $cursor !== null; $segment++) {
+                $slotEnd = $isSingle && $segment === 0
+                    ? $endTime
+                    : TimetablePeriodSchedule::periodEnd($day, $cursor);
+                $overlappingBreak = $this->firstOverlappingBreak($cursor, $slotEnd, $breakSlots);
+
+                if ($overlappingBreak !== null) {
+                    $cursor = $overlappingBreak['end_time'];
+                    $segment--;
+
+                    continue;
+                }
+
+                $this->addLessonSlot(
+                    $lessonSlots,
+                    $day,
+                    $cursor,
+                    $slotEnd,
+                    $isSingle && $segment === 0 ? 2 : 1,
+                );
+                $cursor = TimetablePeriodSchedule::nextLessonStart($day, $cursor);
+            }
+        }
+
+        foreach ($lessonSlots as $slot) {
+            $breakSlots[] = $slot;
+        }
+
+        usort($breakSlots, fn (array $left, array $right): int => (
+            [$left['start_time'], $left['end_time']]
+            <=> [$right['start_time'], $right['end_time']]
+        ));
+
+        return array_values($breakSlots);
+    }
+
+    /**
+     * @param  Collection<int, object>  $schedules
+     */
+    private function projectedEndTime(string $day, Collection $schedules, string $maxEndTime): string
+    {
+        $fixedBreaks = array_map(
+            fn (array $period): array => [
+                ...$period,
+                'slot_type' => 'break',
+            ],
+            TimetablePeriodSchedule::NON_KBM_PERIODS,
+        );
+
+        foreach ($schedules as $schedule) {
+            $startTime = substr((string) $schedule->jam_mulai, 0, 5);
+            $endTime = substr((string) $schedule->jam_selesai, 0, 5);
+
+            if ($this->isContainedInBreak($startTime, $endTime, $fixedBreaks)) {
+                continue;
+            }
+
+            $cursor = $this->firstLessonStart($startTime, $fixedBreaks);
+            $duration = max(1, (int) ($schedule->jumlah_jp ?? 1));
+
+            for ($segment = 0; $segment < $duration && $cursor !== null; $segment++) {
+                $slotEnd = TimetablePeriodSchedule::periodEnd($day, $cursor);
+                $overlappingBreak = $this->firstOverlappingBreak($cursor, $slotEnd, $fixedBreaks);
+
+                if ($overlappingBreak !== null) {
+                    $cursor = $overlappingBreak['end_time'];
+                    $segment--;
+
+                    continue;
+                }
+
+                $maxEndTime = max($maxEndTime, $slotEnd);
+                $cursor = TimetablePeriodSchedule::nextLessonStart($day, $cursor);
+            }
+        }
+
+        return $maxEndTime;
+    }
+
+    /**
+     * @param  array<string, array{
+     *     start_time: string,
+     *     end_time: string,
+     *     slot_type: string,
+     *     period_type: string,
+     *     period_number: int|null,
+     *     priority: int
+     * }>  $lessonSlots
+     */
+    private function addLessonSlot(
+        array &$lessonSlots,
+        string $day,
+        string $startTime,
+        string $endTime,
+        int $priority,
+    ): void {
+        $current = $lessonSlots[$startTime] ?? null;
+
+        if (
+            $current === null
+            || $priority > $current['priority']
+            || ($priority === $current['priority'] && $endTime > $current['end_time'])
+        ) {
+            $lessonSlots[$startTime] = [
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+                'slot_type' => 'lesson',
+                'period_type' => 'lesson',
+                'period_number' => TimetablePeriodSchedule::periodNumber(
+                    $startTime,
+                    count($lessonSlots) + 1,
+                ),
+                'priority' => $priority,
+            ];
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $breakSlots
+     */
+    private function firstLessonStart(string $startTime, array $breakSlots): ?string
+    {
+        foreach ($breakSlots as $breakSlot) {
+            if (
+                $breakSlot['slot_type'] === 'break'
+                && $startTime >= $breakSlot['start_time']
+                && $startTime < $breakSlot['end_time']
+            ) {
+                return $breakSlot['end_time'];
+            }
+        }
+
+        return $startTime;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $breakSlots
+     */
+    private function isContainedInBreak(string $startTime, string $endTime, array $breakSlots): bool
+    {
+        foreach ($breakSlots as $breakSlot) {
+            if (
+                $breakSlot['slot_type'] === 'break'
+                && $startTime >= $breakSlot['start_time']
+                && $endTime <= $breakSlot['end_time']
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $breakSlots
+     */
+    private function overlapsBreak(string $startTime, string $endTime, array $breakSlots): bool
+    {
+        return $this->firstOverlappingBreak($startTime, $endTime, $breakSlots) !== null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $breakSlots
+     * @return array<string, mixed>|null
+     */
+    private function firstOverlappingBreak(string $startTime, string $endTime, array $breakSlots): ?array
+    {
+        foreach ($breakSlots as $breakSlot) {
+            if (
+                $breakSlot['slot_type'] === 'break'
+                && $startTime < $breakSlot['end_time']
+                && $endTime > $breakSlot['start_time']
+            ) {
+                return $breakSlot;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $periods
+     * @param  array<string, int>  $periodIds
+     */
+    private function periodIdForStart(
+        string $day,
+        string $startTime,
+        array $periods,
+        array $periodIds,
+    ): int {
+        $target = collect($periods)->first(fn (array $period): bool => (
+            $period['start_time'] === $startTime
+        ));
+
+        $target ??= collect($periods)->first(fn (array $period): bool => (
+            $period['slot_type'] === 'break'
+            && $startTime >= $period['start_time']
+            && $startTime < $period['end_time']
+        ));
+
+        $target ??= collect($periods)
+            ->where('slot_type', 'lesson')
+            ->sortBy(fn (array $period): int => abs(
+                TimetablePeriodSchedule::durationMinutes($startTime, $period['start_time']),
             ))
-            ->values();
+            ->first();
+
+        if ($target === null || ! isset($periodIds[$target['start_time']])) {
+            throw new RuntimeException("Tidak ada slot tujuan untuk jadwal {$day} {$startTime}.");
+        }
+
+        return $periodIds[$target['start_time']];
     }
 
     private function slotKey(object $schedule): string

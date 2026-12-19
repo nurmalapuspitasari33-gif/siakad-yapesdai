@@ -68,6 +68,7 @@ class TimetableFoundationMigrationTest extends TestCase
             'jam_selesai' => '09:00',
             'status' => 'published',
         ]);
+        $publishedScheduleSnapshot = $schedule->fresh()->toArray();
 
         $migration = require database_path('migrations/2026_12_18_000001_backfill_legacy_timetables.php');
         $migration->up();
@@ -84,6 +85,34 @@ class TimetableFoundationMigrationTest extends TestCase
         $this->assertSame('Bengkel TKR', $entry->room_name_snapshot);
         $this->assertTrue($entry->is_locked);
         $this->assertModelExists($schedule);
+        $this->assertSame($publishedScheduleSnapshot, $schedule->fresh()->toArray());
+        $this->assertSame(
+            [
+                ['07:40', '08:20'],
+                ['08:20', '09:00'],
+                ['09:00', '09:40'],
+            ],
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                ->where('day_of_week', 'senin')
+                ->where('slot_type', 'lesson')
+                ->orderBy('start_time')
+                ->get()
+                ->map(fn (TimetablePeriod $period): array => [
+                    $period->start_time,
+                    $period->end_time,
+                ])
+                ->all(),
+        );
+        $this->assertTrue(
+            TimetablePeriod::query()
+                ->forAcademicTerm((int) $term->academic_year_id, 'ganjil')
+                ->where('day_of_week', 'senin')
+                ->where('slot_type', 'break')
+                ->where('start_time', '09:40')
+                ->where('end_time', '10:00')
+                ->exists(),
+        );
         $this->assertSame(1, AcademicYear::query()->where('name', '2026/2027')->count());
     }
 
