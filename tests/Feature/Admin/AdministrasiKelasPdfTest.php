@@ -114,17 +114,23 @@ class AdministrasiKelasPdfTest extends TestCase
         ]);
 
         foreach (['absen-kelas', 'absen-guru', 'nilai-akhir'] as $tab) {
-            $this->actingAs($waliUser)
+            $response = $this->actingAs($waliUser)
                 ->get(route('guru.administrasi-kelas.pdf', [
                     'tab' => $tab,
                     'mode' => 'blanko',
                     'tahun_ajaran_id' => $tahunAjaranGenap->id,
                     'semester' => 'genap',
                     'kelas_id' => $assignedClass->id,
-                ]))
+                ]));
+
+            $response
                 ->assertOk()
                 ->assertSee('Cetak / Simpan PDF')
                 ->assertSee('X AKL');
+
+            if ($tab === 'absen-kelas') {
+                $response->assertSee('Wali Kelas Blanko');
+            }
         }
 
         $this->actingAs($waliUser)

@@ -390,6 +390,7 @@ class AdministrasiKelasController extends Controller
         if ($isBlanko) {
             $classesQuery = Kelas::query()
                 ->with([
+                    'waliKelas:id,nama_lengkap',
                     'siswas' => static function ($query): void {
                         $query->where('status_siswa', 'aktif')
                             ->orderBy('nama_lengkap')
@@ -405,7 +406,7 @@ class AdministrasiKelasController extends Controller
 
             $classes = $classesQuery
                 ->orderBy('nama_kelas')
-                ->get(['id', 'nama_kelas']);
+                ->get(['id', 'nama_kelas', 'wali_kelas_id']);
             abort_if($classes->isEmpty(), 404, 'Tidak ada kelas untuk filter yang dipilih.');
         } else {
             $classes = collect([
@@ -506,6 +507,9 @@ class AdministrasiKelasController extends Controller
             'kelas' => [
                 'id' => $kelas->id,
                 'nama_kelas' => $kelas->nama_kelas,
+                'wali_kelas' => $kelas->waliKelas ? [
+                    'nama_lengkap' => $kelas->waliKelas->nama_lengkap,
+                ] : null,
             ],
             'mataPelajaran' => ['nama_mapel' => '................................'],
             'guruNama' => '',

@@ -504,7 +504,9 @@
                         <div class="signature-block">
                             {{ $isClassAttendance ? 'Wali kelas,' : 'Guru Mata Pelajaran,' }}
                             <div class="signature-space"></div>
-                            <div>______________________</div>
+                            <div class="signature-name">
+                                {{ $isClassAttendance ? ($kelas['wali_kelas']['nama_lengkap'] ?? '______________________') : '______________________' }}
+                            </div>
                         </div>
                         @if (! $isClassAttendance)
                             <div class="signature-block">
