@@ -419,6 +419,7 @@ class AdministrasiKelasController extends Controller
             $filters,
             $isBlanko,
             $blankoSchoolSettings,
+            $term,
         ): array {
             if ($isBlanko) {
                 return $this->blankoReport(

@@ -71,7 +71,9 @@ class AdministrasiKelasPdfTest extends TestCase
                     ->assertSee('TAHUN AJARAN 2026/2027')
                     ->assertSee('SEMESTER : GANJIL')
                     ->assertSee('Jumlah laki-laki : 1')
+                    ->assertSee('Jumlah laki-laki : 0')
                     ->assertSee('Jumlah perempuan : 1')
+                    ->assertSee('Jumlah perempuan : 0')
                     ->assertSee('Jumlah murid : 1');
             } elseif ($tab === 'absen-guru') {
                 $response->assertSee('TANGGAL/BULAN SETIAP PERTEMUAN')
