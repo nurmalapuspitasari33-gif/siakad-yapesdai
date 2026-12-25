@@ -226,21 +226,23 @@
             $isClassAttendance = $tab === 'absen-kelas';
             $students = $report['siswa'] ?? [];
             $semester = $report['semester'] ?? '';
-            $semesterLabel = strtoupper($semester);
+            $semesterLabel = $isBlanko ? '....................' : strtoupper($semester);
             $tahunAjaran = $report['tahunAjaran'] ?? [];
             $kelas = $report['kelas'] ?? [];
             $mataPelajaran = $report['mataPelajaran'] ?? [];
             $pengaturanSekolah = $report['pengaturanSekolah'] ?? [];
-            $jumlah_laki_laki = $report['jumlah_laki_laki'] ?? 0;
-            $jumlah_perempuan = $report['jumlah_perempuan'] ?? 0;
-            $total_siswa = $report['total_siswa'] ?? 0;
+            $jumlah_laki_laki = $isBlanko ? '....................' : ($report['jumlah_laki_laki'] ?? 0);
+            $jumlah_perempuan = $isBlanko ? '....................' : ($report['jumlah_perempuan'] ?? 0);
+            $total_siswa = $isBlanko ? '....................' : ($report['total_siswa'] ?? 0);
             $bulan = $report['bulan'] ?? null;
             $pertemuan = $report['pertemuan'] ?? [];
             $guruNama = $report['guruNama'] ?? null;
             $guru = $report['guru'] ?? [];
-            $yearName = $tahunAjaran['nama_tahun'] ?? '-';
+            $yearName = $isBlanko ? '....................' : ($tahunAjaran['nama_tahun'] ?? '-');
             $headmasterName = $pengaturanSekolah['kepala_sekolah'] ?? null;
-            $headmasterName = $headmasterName ?: 'Mochammad Habibulloh, M.Pd.';
+            $headmasterName = $isBlanko
+                ? '................................'
+                : ($headmasterName ?: 'Mochammad Habibulloh, M.Pd.');
             $monthNames = [
                 1 => 'JANUARI',
                 2 => 'FEBRUARI',
@@ -255,8 +257,12 @@
                 11 => 'NOVEMBER',
                 12 => 'DESEMBER',
             ];
-            $teacherName = $guruNama ?? ($guru['nama_lengkap'] ?? '-');
-            $printedDate = $isBlanko ? 'Kesugihan, ……………… 2027' : 'Kesugihan, '.now()->format('d-m-Y');
+            $teacherName = $isBlanko
+                ? '................................'
+                : ($guruNama ?? ($guru['nama_lengkap'] ?? '-'));
+            $printedDate = $isBlanko
+                ? 'Kesugihan, ................................'
+                : 'Kesugihan, '.now()->format('d-m-Y');
         @endphp
         <main class="pdf-page" @if (! $loop->last) style="page-break-after: always;" @endif>
     @if ($isNilai)
@@ -269,7 +275,7 @@
         <table class="meta">
             <tr>
                 <td>
-                    <div>MATA PELAJARAN : {{ $mataPelajaran['nama_mapel'] ?? '-' }}</div>
+                    <div>MATA PELAJARAN : {{ $isBlanko ? '................................' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
                     <div>KELAS : {{ $kelas['nama_kelas'] ?? '-' }}</div>
                 </td>
                 <td class="meta-right">SEMESTER : {{ $semesterLabel }}</td>
@@ -397,7 +403,7 @@
                 </td>
                 @if (! $isClassAttendance)
                     <td class="meta-right">
-                        <div>Mata Pelajaran : {{ $mataPelajaran['nama_mapel'] ?? '-' }}</div>
+                        <div>Mata Pelajaran : {{ $isBlanko ? '................................' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
                         <div>Guru Mapel : {{ $teacherName }}</div>
                     </td>
                 @endif
@@ -483,16 +489,18 @@
                 <td>
                     <aside class="panel">
                         <div class="panel-title">Keterangan :</div>
-                        <div>Jumlah laki-laki : {{ $jumlah_laki_laki ?? 0 }}</div>
-                        <div>Jumlah perempuan : {{ $jumlah_perempuan ?? 0 }}</div>
-                        <div>Jumlah murid : {{ $total_siswa ?? 0 }}</div>
+                        <div>Jumlah laki-laki : {{ $jumlah_laki_laki }}</div>
+                        <div>Jumlah perempuan : {{ $jumlah_perempuan }}</div>
+                        <div>Jumlah murid : {{ $total_siswa }}</div>
                         <div class="signature">
                             {{ $printedDate }}
                             @if ($isClassAttendance)
                                 <div class="signature">
                                     Wali kelas,
                                     <div class="signature-space"></div>
-                                    <div>{{ $kelas['wali_kelas']['nama_lengkap'] ?? '' }}</div>
+                                    <div>
+                                        {{ $isBlanko ? '................................' : ($kelas['wali_kelas']['nama_lengkap'] ?? '') }}
+                                    </div>
                                 </div>
                             @else
                                 <div class="signature">

@@ -17,6 +17,7 @@ use App\Models\TahunAjaran;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -361,7 +362,8 @@ class AdministrasiKelasController extends Controller
             'mode' => ['required', Rule::in(['rekap', 'blanko'])],
         ]);
         $isAdmin = $request->user()->role === 'admin';
-        $isBulkAdminBlanko = $isAdmin && $selection['mode'] === 'blanko';
+        $isBlanko = $selection['mode'] === 'blanko';
+        $isBulkAdminBlanko = $isAdmin && $isBlanko;
         $rules = [
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
@@ -370,16 +372,18 @@ class AdministrasiKelasController extends Controller
                 : ['required', 'integer', Rule::exists('kelas', 'id')],
         ];
 
-        if ($selection['tab'] === 'absen-kelas') {
-            $rules['bulan'] = ['required', 'integer', 'between:1,12'];
-        } else {
-            $rules['mapel_id'] = ['required', 'integer', Rule::exists('mata_pelajarans', 'id')];
-        }
+        if (! $isBlanko) {
+            if ($selection['tab'] === 'absen-kelas') {
+                $rules['bulan'] = ['required', 'integer', 'between:1,12'];
+            } else {
+                $rules['mapel_id'] = ['required', 'integer', Rule::exists('mata_pelajarans', 'id')];
+            }
 
-        if ($selection['tab'] === 'absen-guru') {
-            $rules['guru_id'] = $isAdmin
-                ? ['nullable', 'integer', Rule::exists('gurus', 'id')]
-                : ['required', 'integer', Rule::exists('gurus', 'id')];
+            if ($selection['tab'] === 'absen-guru') {
+                $rules['guru_id'] = $isAdmin
+                    ? ['nullable', 'integer', Rule::exists('gurus', 'id')]
+                    : ['required', 'integer', Rule::exists('gurus', 'id')];
+            }
         }
 
         $filters = array_merge($selection, $request->validate($rules));
@@ -389,16 +393,6 @@ class AdministrasiKelasController extends Controller
             $classQuery = Kelas::query()
                 ->whereIn('tahun_ajaran_id', $term->kelasTahunAjaranIds());
 
-            if ($filters['tab'] !== 'absen-kelas') {
-                $scheduledClassIds = Jadwal::query()
-                    ->publishedForSemester($term->id, $term->semester)
-                    ->where('mapel_id', $filters['mapel_id'])
-                    ->pluck('kelas_id')
-                    ->unique();
-
-                $classQuery->whereIn('id', $scheduledClassIds);
-            }
-
             $classes = $classQuery->orderBy('nama_kelas')->get();
             abort_if($classes->isEmpty(), 404, 'Tidak ada kelas untuk filter yang dipilih.');
         } else {
@@ -407,7 +401,11 @@ class AdministrasiKelasController extends Controller
             ]);
         }
 
-        $reports = $classes->map(function (Kelas $kelas) use ($request, $filters): array {
+        $reports = $classes->map(function (Kelas $kelas) use ($request, $filters, $isBlanko): array {
+            if ($isBlanko) {
+                return $this->blankoReport($request, $kelas, $filters['tab']);
+            }
+
             $request->merge(['kelas_id' => $kelas->id]);
             $response = match ($filters['tab']) {
                 'absen-kelas' => $this->absenKelas($request),
@@ -453,30 +451,6 @@ class AdministrasiKelasController extends Controller
                 $data['guruNama'] = $teacherNames->implode(', ') ?: '-';
             }
 
-            if ($filters['mode'] === 'blanko') {
-                foreach ($data['siswa'] as &$student) {
-                    if ($filters['tab'] === 'nilai-akhir') {
-                        if (is_array($student['penilaian'] ?? null)) {
-                            foreach ($student['penilaian'] as $field => $value) {
-                                $student['penilaian'][$field] = null;
-                            }
-                        }
-
-                        continue;
-                    }
-
-                    foreach ($student['matriks'] as &$meeting) {
-                        $meeting['status'] = null;
-                    }
-                    unset($meeting);
-
-                    foreach (['total_sakit', 'total_izin', 'total_alpha', 'persentase_hadir'] as $field) {
-                        $student[$field] = null;
-                    }
-                }
-                unset($student);
-            }
-
             return $data;
         })->all();
         $millimetersToPoints = 72 / 25.4;
@@ -484,7 +458,12 @@ class AdministrasiKelasController extends Controller
         $paperSize = $isPortrait
             ? [0, 0, 215 * $millimetersToPoints, 330 * $millimetersToPoints]
             : [0, 0, 330 * $millimetersToPoints, 215 * $millimetersToPoints];
-        $fileScope = $isBulkAdminBlanko ? 'semua-kelas' : 'kelas';
+
+        if ($isBulkAdminBlanko) {
+            return $this->downloadBlankoArchive($reports, $filters['tab'], $paperSize);
+        }
+
+        $fileScope = 'kelas';
 
         return Pdf::loadView('admin.administrasi-kelas.pdf', [
             'tab' => $filters['tab'],
@@ -492,6 +471,107 @@ class AdministrasiKelasController extends Controller
         ])
             ->setPaper($paperSize)
             ->download("administrasi-kelas-{$filters['tab']}-{$filters['mode']}-{$fileScope}.pdf");
+    }
+
+    private function blankoReport(
+        Request $request,
+        Kelas $kelas,
+        string $tab,
+    ): array {
+        $this->authorizeClass($request, $kelas);
+
+        return [
+            'tab' => $tab,
+            'mode' => 'blanko',
+            'tahunAjaran' => ['nama_tahun' => '....................'],
+            'semester' => '....................',
+            'kelas' => $this->classPayload($kelas),
+            'mataPelajaran' => ['nama_mapel' => '................................'],
+            'guruNama' => '................................',
+            'guru' => ['nama_lengkap' => '................................'],
+            'pengaturanSekolah' => ['kepala_sekolah' => '................................'],
+            'siswa' => $this->activeStudents($kelas->id)
+                ->map(fn (Siswa $student): array => [
+                    'nama_lengkap' => $student->nama_lengkap,
+                ])
+                ->all(),
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $reports
+     * @param  array<int, float>  $paperSize
+     */
+    private function downloadBlankoArchive(array $reports, string $tab, array $paperSize): HttpResponse
+    {
+        if (! class_exists(\ZipArchive::class)) {
+            throw new RuntimeException('Ekstensi PHP ZIP diperlukan untuk mengunduh blanko semua kelas.');
+        }
+
+        $archivePath = tempnam(sys_get_temp_dir(), 'administrasi-kelas-');
+        if ($archivePath === false) {
+            throw new RuntimeException('File sementara untuk arsip blanko tidak dapat dibuat.');
+        }
+
+        $archive = new \ZipArchive;
+        $opened = $archive->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        if ($opened !== true) {
+            unlink($archivePath);
+
+            throw new RuntimeException('Arsip ZIP blanko tidak dapat dibuka.');
+        }
+
+        $archiveReady = false;
+        $archiveClosed = false;
+
+        try {
+            foreach ($reports as $report) {
+                $className = Str::slug($report['kelas']['nama_kelas'] ?? 'kelas') ?: 'kelas';
+                $fileName = "administrasi-kelas-{$tab}-{$className}-{$report['kelas']['id']}.pdf";
+                $pdf = Pdf::loadView('admin.administrasi-kelas.pdf', [
+                    'tab' => $tab,
+                    'reports' => [$report],
+                ])
+                    ->setPaper($paperSize)
+                    ->output();
+
+                if (! $archive->addFromString($fileName, $pdf)) {
+                    throw new RuntimeException("PDF blanko untuk {$className} tidak dapat ditambahkan ke arsip.");
+                }
+            }
+
+            $archiveReady = true;
+        } finally {
+            $archiveClosed = $archive->close();
+
+            if (! $archiveReady || ! $archiveClosed) {
+                unlink($archivePath);
+            }
+        }
+
+        if (! $archiveClosed) {
+            throw new RuntimeException('Arsip ZIP blanko tidak dapat diselesaikan.');
+        }
+
+        return response()->streamDownload(function () use ($archivePath): void {
+            $archiveStream = fopen($archivePath, 'rb');
+            if ($archiveStream === false) {
+                unlink($archivePath);
+
+                throw new RuntimeException('Arsip ZIP blanko tidak dapat dibaca.');
+            }
+
+            try {
+                if (fpassthru($archiveStream) === false) {
+                    throw new RuntimeException('Arsip ZIP blanko gagal dikirim.');
+                }
+            } finally {
+                fclose($archiveStream);
+                unlink($archivePath);
+            }
+        }, "administrasi-kelas-{$tab}-blanko-semua-kelas.zip", [
+            'Content-Type' => 'application/zip',
+        ]);
     }
 
     private function validatedTerm(int $termId, string $semester): TahunAjaran

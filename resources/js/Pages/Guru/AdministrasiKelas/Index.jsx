@@ -342,7 +342,8 @@ export default function AdministrasiKelasIndex({
     const pdfRoute = isAdmin
         ? 'admin.administrasi-kelas.pdf'
         : 'guru.administrasi-kelas.pdf';
-    const isAdminBlanko = isAdmin && mode === 'blanko';
+    const isBlanko = mode === 'blanko';
+    const isBulkAdminBlanko = isAdmin && isBlanko;
 
     const changeFilter = (field, value) => {
         setFilters((current) => {
@@ -436,24 +437,26 @@ export default function AdministrasiKelasIndex({
         semester: String(filters.semester),
     });
 
-    if (!isAdminBlanko) {
+    if (!isBulkAdminBlanko) {
         downloadParams.set('kelas_id', String(filters.kelas_id));
     }
 
-    if (activeTab === 'absen-kelas') {
-        downloadParams.set('bulan', String(filters.bulan));
-    } else {
-        downloadParams.set('mapel_id', String(filters.mapel_id));
-        if (activeTab === 'absen-guru' && !isAdmin && guruId) {
-            downloadParams.set('guru_id', String(guruId));
+    if (!isBlanko) {
+        if (activeTab === 'absen-kelas') {
+            downloadParams.set('bulan', String(filters.bulan));
+        } else {
+            downloadParams.set('mapel_id', String(filters.mapel_id));
+            if (activeTab === 'absen-guru' && !isAdmin && guruId) {
+                downloadParams.set('guru_id', String(guruId));
+            }
         }
     }
 
     const canDownload = Boolean(
         filters.tahun_ajaran_id
         && filters.semester
-        && (isAdminBlanko || filters.kelas_id)
-        && (activeTab === 'absen-kelas' || filters.mapel_id),
+        && (isBulkAdminBlanko || filters.kelas_id)
+        && (isBlanko || activeTab === 'absen-kelas' || filters.mapel_id),
     );
     const downloadUrl = `${route(pdfRoute)}?${downloadParams.toString()}`;
 
@@ -541,7 +544,7 @@ export default function AdministrasiKelasIndex({
                                 <option value="genap">GENAP</option>
                             </select>
                         </label>
-                        {isAdmin && !isAdminBlanko && (
+                        {isAdmin && !isBulkAdminBlanko && (
                             <label className="text-sm font-semibold text-slate-700">
                                 Kelas
                                 <select
@@ -557,13 +560,11 @@ export default function AdministrasiKelasIndex({
                                 </select>
                             </label>
                         )}
-                        {isAdminBlanko && (
+                        {isBulkAdminBlanko && (
                             <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
                                 <div className="font-bold">Cakupan Blanko</div>
                                 <div className="mt-1">
-                                    {activeTab === 'absen-kelas'
-                                        ? 'Semua kelas pada tahun ajaran dan semester yang dipilih'
-                                        : 'Semua kelas yang memiliki jadwal mata pelajaran ini'}
+                                    Semua kelas pada tahun ajaran dan semester yang dipilih
                                 </div>
                             </div>
                         )}
@@ -573,37 +574,39 @@ export default function AdministrasiKelasIndex({
                                 <div className="mt-1">{kelasOptions[0]?.nama_kelas ?? '-'}</div>
                             </div>
                         )}
-                        {activeTab === 'absen-kelas' ? (
-                            <label className="text-sm font-semibold text-slate-700">
-                                Bulan
-                                <select
-                                    value={filters.bulan}
-                                    onChange={(event) => changeFilter('bulan', event.target.value)}
-                                    className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
-                                >
-                                    {monthNames.slice(1).map((month, index) => (
-                                        <option key={month} value={index + 1}>{month}</option>
-                                    ))}
-                                </select>
-                            </label>
-                        ) : (
-                            <label className="text-sm font-semibold text-slate-700">
-                                Mata Pelajaran
-                                <select
-                                    value={filters.mapel_id}
-                                    onChange={(event) => changeFilter('mapel_id', event.target.value)}
-                                    className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
-                                >
-                                    {mapelOptions.map((mapel) => (
-                                        <option key={mapel.id} value={mapel.id}>
-                                            {mapel.nama_mapel}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                        {!isBlanko && (
+                            activeTab === 'absen-kelas' ? (
+                                <label className="text-sm font-semibold text-slate-700">
+                                    Bulan
+                                    <select
+                                        value={filters.bulan}
+                                        onChange={(event) => changeFilter('bulan', event.target.value)}
+                                        className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                    >
+                                        {monthNames.slice(1).map((month, index) => (
+                                            <option key={month} value={index + 1}>{month}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            ) : (
+                                <label className="text-sm font-semibold text-slate-700">
+                                    Mata Pelajaran
+                                    <select
+                                        value={filters.mapel_id}
+                                        onChange={(event) => changeFilter('mapel_id', event.target.value)}
+                                        className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                    >
+                                        {mapelOptions.map((mapel) => (
+                                            <option key={mapel.id} value={mapel.id}>
+                                                {mapel.nama_mapel}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )
                         )}
                         <div className="flex items-end gap-2">
-                            {!isAdminBlanko && (
+                            {!isBlanko && (
                                 <button
                                     type="button"
                                     onClick={fetchData}
@@ -628,19 +631,21 @@ export default function AdministrasiKelasIndex({
                                         : 'cursor-not-allowed border-slate-200 text-slate-400'
                                 }`}
                             >
-                                {isAdminBlanko
-                                    ? 'Download Blanko Semua Kelas'
+                                {isBulkAdminBlanko
+                                    ? 'Download Blanko Semua Kelas (ZIP)'
                                     : mode === 'blanko'
-                                        ? 'Download Blanko Kelas Binaan'
+                                        ? isAdmin
+                                            ? 'Download Blanko Kelas'
+                                            : 'Download Blanko Kelas Binaan'
                                         : 'Download PDF'}
                             </a>
                         </div>
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
-                        {isAdminBlanko
-                            ? 'Satu file PDF berisi satu halaman blanko untuk setiap kelas pada tab aktif.'
+                        {isBulkAdminBlanko
+                            ? 'Unduhan ZIP berisi satu file PDF blanko per kelas; hanya nama kelas dan daftar siswa yang diisi.'
                             : mode === 'blanko'
-                                ? 'Kolom data dikosongkan untuk diisi manual; Wali Kelas hanya mencetak kelas binaannya.'
+                                ? 'Blanko kelas binaan hanya memuat nama kelas dan daftar siswa; isian lainnya berupa titik-titik atau ruang kosong.'
                                 : 'Rekap PDF mengambil data tersimpan untuk kelas dan filter yang dipilih.'}
                     </p>
                     {errorMessage && (
@@ -650,7 +655,7 @@ export default function AdministrasiKelasIndex({
                     )}
                 </section>
 
-                {!data && !isAdminBlanko && (
+                {!data && !isBlanko && (
                     <section className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
                         Pilih filter lalu klik <strong>Tampilkan Data</strong>.
                     </section>
