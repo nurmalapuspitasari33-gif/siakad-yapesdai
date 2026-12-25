@@ -29,6 +29,8 @@ use App\Http\Controllers\Dashboard\GuruDashboardController;
 use App\Http\Controllers\Dashboard\SiswaDashboardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Ekstrakurikuler\NilaiController as EkstrakurikulerNilaiController;
+use App\Http\Controllers\Guru\AbsensiHarianKelasController;
+use App\Http\Controllers\Guru\AdministrasiKelasController;
 use App\Http\Controllers\Guru\JadwalController as GuruJadwalController;
 use App\Http\Controllers\Guru\NilaiController as GuruNilaiController;
 use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenController;
@@ -367,6 +369,18 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::get('hasil-ujian/export', [AdminHasilUjianController::class, 'export'])
             ->name('hasil-ujian.export');
         Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+        Route::get('presensi-harian-kelas', [AbsensiHarianKelasController::class, 'index'])
+            ->name('presensi-harian-kelas.index');
+        Route::post('presensi-harian-kelas', [AbsensiHarianKelasController::class, 'store'])
+            ->name('presensi-harian-kelas.store');
+        Route::get('administrasi-kelas', [AdministrasiKelasController::class, 'index'])
+            ->name('administrasi-kelas.index');
+        Route::get('administrasi-kelas/absen-kelas', [AdministrasiKelasController::class, 'absenKelas'])
+            ->name('administrasi-kelas.absen-kelas');
+        Route::get('administrasi-kelas/absen-guru', [AdministrasiKelasController::class, 'absenGuru'])
+            ->name('administrasi-kelas.absen-guru');
+        Route::get('administrasi-kelas/nilai-akhir', [AdministrasiKelasController::class, 'nilaiAkhir'])
+            ->name('administrasi-kelas.nilai-akhir');
 
         Route::get('pengaturan', [PengaturanSekolahController::class, 'index'])->name('pengaturan.index');
         Route::put('pengaturan', [PengaturanSekolahController::class, 'update'])->name('pengaturan.update');

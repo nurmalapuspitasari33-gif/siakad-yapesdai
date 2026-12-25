@@ -19,6 +19,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'beasiswa', label: 'Kategori Beasiswa', href: route('admin.beasiswa.index') },
         { id: 'tagihan', label: 'Tagihan', href: route('admin.tagihan.index') },
         { id: 'laporan', label: 'Laporan', sectionTitle: 'Laporan & Pengaturan', href: route('admin.laporan.index') },
+        { id: 'administrasi-kelas', label: 'Administrasi Kelas', href: route('admin.administrasi-kelas.index') },
         { id: 'rekap-ekstrakurikuler', label: 'Rekap Ekstrakurikuler', href: route('admin.ekstrakurikuler.rekap') },
         { id: 'pengaturan', label: 'Pengaturan Sekolah', href: route('admin.pengaturan.index') },
         { id: 'rapor-wali', label: 'Cetak Rapor Kelas', sectionTitle: 'Cetak Rapor & Sertifikat', href: route('admin.rapor-wali.index') },
@@ -33,6 +34,8 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'nilai', label: 'Input Nilai', href: route('guru.nilai.index') },
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
+        { id: 'presensi-harian-kelas', label: 'Presensi Harian Kelas', sectionTitle: 'Laporan & Pengaturan', href: route('guru.presensi-harian-kelas.index') },
+        { id: 'administrasi-kelas', label: 'Administrasi Kelas', href: route('guru.administrasi-kelas.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
         ...(options.hasPklClass
             ? [{ id: 'rapor-pkl', label: 'Rapor PKL', href: route('walikelas.rapor-pkl.index') }]
@@ -58,6 +61,8 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
     const roleItems = {
         admin: adminItems,
         guru: guruItems
+            .filter((item) => item.id !== 'presensi-harian-kelas' || options.isWaliKelas)
+            .filter((item) => item.id !== 'administrasi-kelas' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
