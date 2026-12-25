@@ -139,14 +139,14 @@ function DashboardFrame({
                 isRoute: true,
                 active: route().current('admin.mapel.*'),
             },
-            {
+            ...(user?.role === 'guru' ? [] : [{
                 id: 'administrasi-kelas',
                 label: 'Administrasi Kelas',
                 sectionTitle: 'Laporan & Pengaturan',
                 href: route('admin.administrasi-kelas.index'),
                 isRoute: true,
                 active: route().current('admin.administrasi-kelas.*'),
-            },
+            }]),
         ]
         : [];
     const curriculumNavigationIds = new Set(curriculumNavigationItems.map((item) => item.id));
@@ -162,7 +162,14 @@ function DashboardFrame({
                     waliKelasName: roleCapabilities.wali_kelas_name,
                     hasPklClass: roleCapabilities.has_rapor_pkl,
                 },
-            )
+            ).map((item) => item.id === 'administrasi-kelas'
+                ? {
+                    ...item,
+                    href: route('admin.administrasi-kelas.index'),
+                    active: route().current('admin.administrasi-kelas.*')
+                        || item.active,
+                }
+                : item)
             : []
         : navigation;
     const managerNavigation = isKurikulumManager
