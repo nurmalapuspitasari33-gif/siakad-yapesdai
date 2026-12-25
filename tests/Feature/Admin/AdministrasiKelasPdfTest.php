@@ -65,6 +65,7 @@ class AdministrasiKelasPdfTest extends TestCase
                 ->assertSee('GANJIL');
 
             $this->assertSame(2, substr_count($response->getContent(), 'class="print-page"'));
+            $this->assertSame(2, substr_count($response->getContent(), 'class="student-name"'));
 
             if ($tab === 'absen-kelas') {
                 $response->assertSee('BULAN ....................')

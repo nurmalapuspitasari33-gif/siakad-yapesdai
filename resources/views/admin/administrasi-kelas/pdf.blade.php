@@ -96,7 +96,7 @@
         }
 
         .attendance-main td {
-            height: 4mm;
+            height: var(--attendance-row-height, 4mm);
             padding: 0 1px;
             font-size: 7.2pt;
         }
@@ -226,7 +226,10 @@
             $isNilai = $tab === 'nilai-akhir';
             $isClassAttendance = $tab === 'absen-kelas';
             $students = $report['siswa'] ?? [];
-            $rowCount = $isBlanko ? 40 : count($students);
+            $rowCount = count($students);
+            $attendanceRowHeight = $rowCount > 0
+                ? min(8, max(3.5, round(160 / $rowCount, 2)))
+                : 4;
             $semester = $report['semester'] ?? '';
             $semesterLabel = strtoupper($semester);
             $tahunAjaran = $report['tahunAjaran'] ?? [];
@@ -264,7 +267,10 @@
                 ? 'Kesugihan, '
                 : 'Kesugihan, '.now()->format('d-m-Y');
         @endphp
-        <main class="print-page" @if (! $loop->last) style="page-break-after: always;" @endif>
+        <main
+            class="print-page"
+            style="--attendance-row-height: {{ $attendanceRowHeight }}mm; @if (! $loop->last) page-break-after: always; @endif"
+        >
             @if ($isNilai)
                 <h1 class="title">
                     <div>FORMAT PENILAIAN SEMESTER {{ $semesterLabel }}</div>
