@@ -342,6 +342,7 @@ export default function AdministrasiKelasIndex({
     const pdfRoute = isAdmin
         ? 'admin.administrasi-kelas.pdf'
         : 'guru.administrasi-kelas.pdf';
+    const isAdminBlanko = isAdmin && mode === 'blanko';
 
     const changeFilter = (field, value) => {
         setFilters((current) => {
@@ -433,8 +434,11 @@ export default function AdministrasiKelasIndex({
         mode,
         tahun_ajaran_id: String(filters.tahun_ajaran_id),
         semester: String(filters.semester),
-        kelas_id: String(filters.kelas_id),
     });
+
+    if (!isAdminBlanko) {
+        downloadParams.set('kelas_id', String(filters.kelas_id));
+    }
 
     if (activeTab === 'absen-kelas') {
         downloadParams.set('bulan', String(filters.bulan));
@@ -448,7 +452,7 @@ export default function AdministrasiKelasIndex({
     const canDownload = Boolean(
         filters.tahun_ajaran_id
         && filters.semester
-        && filters.kelas_id
+        && (isAdminBlanko || filters.kelas_id)
         && (activeTab === 'absen-kelas' || filters.mapel_id),
     );
     const downloadUrl = `${route(pdfRoute)}?${downloadParams.toString()}`;
@@ -495,7 +499,11 @@ export default function AdministrasiKelasIndex({
                                 key={option.id}
                                 type="button"
                                 aria-pressed={mode === option.id}
-                                onClick={() => setMode(option.id)}
+                                onClick={() => {
+                                    setMode(option.id);
+                                    setData(null);
+                                    setErrorMessage('');
+                                }}
                                 className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
                                     mode === option.id
                                         ? 'bg-slate-800 text-white'
@@ -533,7 +541,7 @@ export default function AdministrasiKelasIndex({
                                 <option value="genap">GENAP</option>
                             </select>
                         </label>
-                        {isAdmin && (
+                        {isAdmin && !isAdminBlanko && (
                             <label className="text-sm font-semibold text-slate-700">
                                 Kelas
                                 <select
@@ -548,6 +556,22 @@ export default function AdministrasiKelasIndex({
                                     ))}
                                 </select>
                             </label>
+                        )}
+                        {isAdminBlanko && (
+                            <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+                                <div className="font-bold">Cakupan Blanko</div>
+                                <div className="mt-1">
+                                    {activeTab === 'absen-kelas'
+                                        ? 'Semua kelas pada tahun ajaran dan semester yang dipilih'
+                                        : 'Semua kelas yang memiliki jadwal mata pelajaran ini'}
+                                </div>
+                            </div>
+                        )}
+                        {!isAdmin && mode === 'blanko' && (
+                            <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+                                <div className="font-bold">Kelas Binaan</div>
+                                <div className="mt-1">{kelasOptions[0]?.nama_kelas ?? '-'}</div>
+                            </div>
                         )}
                         {activeTab === 'absen-kelas' ? (
                             <label className="text-sm font-semibold text-slate-700">
@@ -579,20 +603,22 @@ export default function AdministrasiKelasIndex({
                             </label>
                         )}
                         <div className="flex items-end gap-2">
-                            <button
-                                type="button"
-                                onClick={fetchData}
-                                disabled={
-                                    loading
-                                    || !filters.tahun_ajaran_id
-                                    || !filters.semester
-                                    || !filters.kelas_id
-                                    || (activeTab !== 'absen-kelas' && !filters.mapel_id)
-                                }
-                                className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {loading ? 'Memuat...' : 'Tampilkan Data'}
-                            </button>
+                            {!isAdminBlanko && (
+                                <button
+                                    type="button"
+                                    onClick={fetchData}
+                                    disabled={
+                                        loading
+                                        || !filters.tahun_ajaran_id
+                                        || !filters.semester
+                                        || !filters.kelas_id
+                                        || (activeTab !== 'absen-kelas' && !filters.mapel_id)
+                                    }
+                                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {loading ? 'Memuat...' : 'Tampilkan Data'}
+                                </button>
+                            )}
                             <a
                                 href={canDownload ? downloadUrl : undefined}
                                 aria-disabled={!canDownload}
@@ -602,12 +628,20 @@ export default function AdministrasiKelasIndex({
                                         : 'cursor-not-allowed border-slate-200 text-slate-400'
                                 }`}
                             >
-                                Download PDF
+                                {isAdminBlanko
+                                    ? 'Download Blanko Semua Kelas'
+                                    : mode === 'blanko'
+                                        ? 'Download Blanko Kelas Binaan'
+                                        : 'Download PDF'}
                             </a>
                         </div>
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
-                        Mode blanko hanya mengosongkan kolom cetak; data preview tetap menampilkan rekap yang tersimpan.
+                        {isAdminBlanko
+                            ? 'Satu file PDF berisi satu halaman blanko untuk setiap kelas pada tab aktif.'
+                            : mode === 'blanko'
+                                ? 'Kolom data dikosongkan untuk diisi manual; Wali Kelas hanya mencetak kelas binaannya.'
+                                : 'Rekap PDF mengambil data tersimpan untuk kelas dan filter yang dipilih.'}
                     </p>
                     {errorMessage && (
                         <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -616,7 +650,7 @@ export default function AdministrasiKelasIndex({
                     )}
                 </section>
 
-                {!data && (
+                {!data && !isAdminBlanko && (
                     <section className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
                         Pilih filter lalu klik <strong>Tampilkan Data</strong>.
                     </section>

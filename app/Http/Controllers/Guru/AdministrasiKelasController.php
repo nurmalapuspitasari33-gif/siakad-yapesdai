@@ -356,88 +356,142 @@ class AdministrasiKelasController extends Controller
 
     public function pdf(Request $request): HttpResponse
     {
-        $filters = $request->validate([
+        $selection = $request->validate([
             'tab' => ['required', Rule::in(['absen-kelas', 'absen-guru', 'nilai-akhir'])],
             'mode' => ['required', Rule::in(['rekap', 'blanko'])],
         ]);
+        $isAdmin = $request->user()->role === 'admin';
+        $isBulkAdminBlanko = $isAdmin && $selection['mode'] === 'blanko';
+        $rules = [
+            'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['required', Rule::in(['ganjil', 'genap'])],
+            'kelas_id' => $isBulkAdminBlanko
+                ? ['nullable', 'integer', Rule::exists('kelas', 'id')]
+                : ['required', 'integer', Rule::exists('kelas', 'id')],
+        ];
 
-        $response = match ($filters['tab']) {
-            'absen-kelas' => $this->absenKelas($request),
-            'absen-guru' => $this->absenGuru($request),
-            'nilai-akhir' => $this->nilaiAkhir($request),
-        };
-        $data = $response->getData(true);
-
-        if (! is_array($data)) {
-            throw new RuntimeException('Data Administrasi Kelas tidak dapat disiapkan untuk PDF.');
+        if ($selection['tab'] === 'absen-kelas') {
+            $rules['bulan'] = ['required', 'integer', 'between:1,12'];
+        } else {
+            $rules['mapel_id'] = ['required', 'integer', Rule::exists('mata_pelajarans', 'id')];
         }
 
-        $data['tab'] = $filters['tab'];
-        $data['mode'] = $filters['mode'];
+        if ($selection['tab'] === 'absen-guru') {
+            $rules['guru_id'] = $isAdmin
+                ? ['nullable', 'integer', Rule::exists('gurus', 'id')]
+                : ['required', 'integer', Rule::exists('gurus', 'id')];
+        }
 
-        if ($filters['tab'] === 'absen-guru') {
-            $teacherNames = collect($data['gurus'] ?? [])
-                ->pluck('nama_lengkap')
-                ->filter()
-                ->values();
+        $filters = array_merge($selection, $request->validate($rules));
+        $term = $this->validatedTerm((int) $filters['tahun_ajaran_id'], $filters['semester']);
 
-            if (isset($data['guru']['nama_lengkap'])) {
-                $teacherNames = collect([$data['guru']['nama_lengkap']]);
+        if ($isBulkAdminBlanko) {
+            $classQuery = Kelas::query()
+                ->whereIn('tahun_ajaran_id', $term->kelasTahunAjaranIds());
+
+            if ($filters['tab'] !== 'absen-kelas') {
+                $scheduledClassIds = Jadwal::query()
+                    ->publishedForSemester($term->id, $term->semester)
+                    ->where('mapel_id', $filters['mapel_id'])
+                    ->pluck('kelas_id')
+                    ->unique();
+
+                $classQuery->whereIn('id', $scheduledClassIds);
             }
 
-            if ($teacherNames->isEmpty()) {
-                $teacher = Jadwal::query()
-                    ->publishedForSemester(
-                        (int) $data['tahunAjaran']['id'],
-                        (string) $data['semester'],
-                    )
-                    ->where('kelas_id', $data['kelas']['id'])
-                    ->where('mapel_id', $data['mataPelajaran']['id'])
-                    ->with('guru:id,nama_lengkap,nip,kode_guru')
-                    ->first()
-                    ?->guru;
+            $classes = $classQuery->orderBy('nama_kelas')->get();
+            abort_if($classes->isEmpty(), 404, 'Tidak ada kelas untuk filter yang dipilih.');
+        } else {
+            $classes = collect([
+                Kelas::query()->findOrFail($filters['kelas_id']),
+            ]);
+        }
 
-                if ($teacher) {
-                    $teacherNames = collect([$teacher->nama_lengkap]);
+        $reports = $classes->map(function (Kelas $kelas) use ($request, $filters): array {
+            $request->merge(['kelas_id' => $kelas->id]);
+            $response = match ($filters['tab']) {
+                'absen-kelas' => $this->absenKelas($request),
+                'absen-guru' => $this->absenGuru($request),
+                'nilai-akhir' => $this->nilaiAkhir($request),
+            };
+            $data = $response->getData(true);
+
+            if (! is_array($data)) {
+                throw new RuntimeException('Data Administrasi Kelas tidak dapat disiapkan untuk PDF.');
+            }
+
+            $data['tab'] = $filters['tab'];
+            $data['mode'] = $filters['mode'];
+
+            if ($filters['tab'] === 'absen-guru') {
+                $teacherNames = collect($data['gurus'] ?? [])
+                    ->pluck('nama_lengkap')
+                    ->filter()
+                    ->values();
+
+                if (isset($data['guru']['nama_lengkap'])) {
+                    $teacherNames = collect([$data['guru']['nama_lengkap']]);
                 }
+
+                if ($teacherNames->isEmpty()) {
+                    $teacher = Jadwal::query()
+                        ->publishedForSemester(
+                            (int) $data['tahunAjaran']['id'],
+                            (string) $data['semester'],
+                        )
+                        ->where('kelas_id', $data['kelas']['id'])
+                        ->where('mapel_id', $data['mataPelajaran']['id'])
+                        ->with('guru:id,nama_lengkap,nip,kode_guru')
+                        ->first()
+                        ?->guru;
+
+                    if ($teacher) {
+                        $teacherNames = collect([$teacher->nama_lengkap]);
+                    }
+                }
+
+                $data['guruNama'] = $teacherNames->implode(', ') ?: '-';
             }
 
-            $data['guruNama'] = $teacherNames->implode(', ') ?: '-';
-        }
-
-        if ($filters['mode'] === 'blanko') {
-            foreach ($data['siswa'] as &$student) {
-                if ($filters['tab'] === 'nilai-akhir') {
-                    if (is_array($student['penilaian'] ?? null)) {
-                        foreach ($student['penilaian'] as $field => $value) {
-                            $student['penilaian'][$field] = null;
+            if ($filters['mode'] === 'blanko') {
+                foreach ($data['siswa'] as &$student) {
+                    if ($filters['tab'] === 'nilai-akhir') {
+                        if (is_array($student['penilaian'] ?? null)) {
+                            foreach ($student['penilaian'] as $field => $value) {
+                                $student['penilaian'][$field] = null;
+                            }
                         }
+
+                        continue;
                     }
 
-                    continue;
-                }
+                    foreach ($student['matriks'] as &$meeting) {
+                        $meeting['status'] = null;
+                    }
+                    unset($meeting);
 
-                foreach ($student['matriks'] as &$meeting) {
-                    $meeting['status'] = null;
+                    foreach (['total_sakit', 'total_izin', 'total_alpha', 'persentase_hadir'] as $field) {
+                        $student[$field] = null;
+                    }
                 }
-                unset($meeting);
-
-                foreach (['total_sakit', 'total_izin', 'total_alpha', 'persentase_hadir'] as $field) {
-                    $student[$field] = null;
-                }
+                unset($student);
             }
-            unset($student);
-        }
 
+            return $data;
+        })->all();
         $millimetersToPoints = 72 / 25.4;
         $isPortrait = $filters['tab'] === 'nilai-akhir';
         $paperSize = $isPortrait
             ? [0, 0, 215 * $millimetersToPoints, 330 * $millimetersToPoints]
             : [0, 0, 330 * $millimetersToPoints, 215 * $millimetersToPoints];
+        $fileScope = $isBulkAdminBlanko ? 'semua-kelas' : 'kelas';
 
-        return Pdf::loadView('admin.administrasi-kelas.pdf', $data)
+        return Pdf::loadView('admin.administrasi-kelas.pdf', [
+            'tab' => $filters['tab'],
+            'reports' => $reports,
+        ])
             ->setPaper($paperSize)
-            ->download("administrasi-kelas-{$filters['tab']}-{$filters['mode']}.pdf");
+            ->download("administrasi-kelas-{$filters['tab']}-{$filters['mode']}-{$fileScope}.pdf");
     }
 
     private function validatedTerm(int $termId, string $semester): TahunAjaran

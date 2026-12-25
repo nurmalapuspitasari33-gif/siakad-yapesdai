@@ -1,28 +1,5 @@
 @php
-    $isBlanko = $mode === 'blanko';
-    $isNilai = $tab === 'nilai-akhir';
-    $isClassAttendance = $tab === 'absen-kelas';
-    $students = $siswa ?? [];
-    $semesterLabel = strtoupper($semester ?? '');
-    $yearName = $tahunAjaran['nama_tahun'] ?? '-';
-    $headmasterName = $pengaturanSekolah['kepala_sekolah'] ?? null;
-    $headmasterName = $headmasterName ?: 'Mochammad Habibulloh, M.Pd.';
-    $monthNames = [
-        1 => 'JANUARI',
-        2 => 'FEBRUARI',
-        3 => 'MARET',
-        4 => 'APRIL',
-        5 => 'MEI',
-        6 => 'JUNI',
-        7 => 'JULI',
-        8 => 'AGUSTUS',
-        9 => 'SEPTEMBER',
-        10 => 'OKTOBER',
-        11 => 'NOVEMBER',
-        12 => 'DESEMBER',
-    ];
-    $teacherName = $guruNama ?? ($guru['nama_lengkap'] ?? '-');
-    $printedDate = $isBlanko ? 'Kesugihan, ……………… 2027' : 'Kesugihan, '.now()->format('d-m-Y');
+    $isPortrait = $tab === 'nilai-akhir';
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -30,7 +7,7 @@
     <meta charset="utf-8">
     <title>Administrasi Kelas</title>
     <style>
-        @if ($isNilai)
+        @if ($isPortrait)
             @page {
                 size: 215mm 330mm;
                 margin: 6mm;
@@ -74,7 +51,7 @@
         .title {
             margin: 0;
             text-align: center;
-            font-size: 10pt;
+            font-size: 12pt;
             line-height: 1.15;
             font-weight: bold;
         }
@@ -100,6 +77,7 @@
         }
 
         .attendance-layout {
+            width: 297.7mm;
             border: 0;
         }
 
@@ -239,6 +217,48 @@
     </style>
 </head>
 <body>
+    @foreach ($reports as $report)
+        @php
+            $tab = $report['tab'];
+            $mode = $report['mode'];
+            $isBlanko = $mode === 'blanko';
+            $isNilai = $tab === 'nilai-akhir';
+            $isClassAttendance = $tab === 'absen-kelas';
+            $students = $report['siswa'] ?? [];
+            $semester = $report['semester'] ?? '';
+            $semesterLabel = strtoupper($semester);
+            $tahunAjaran = $report['tahunAjaran'] ?? [];
+            $kelas = $report['kelas'] ?? [];
+            $mataPelajaran = $report['mataPelajaran'] ?? [];
+            $pengaturanSekolah = $report['pengaturanSekolah'] ?? [];
+            $jumlah_laki_laki = $report['jumlah_laki_laki'] ?? 0;
+            $jumlah_perempuan = $report['jumlah_perempuan'] ?? 0;
+            $total_siswa = $report['total_siswa'] ?? 0;
+            $bulan = $report['bulan'] ?? null;
+            $pertemuan = $report['pertemuan'] ?? [];
+            $guruNama = $report['guruNama'] ?? null;
+            $guru = $report['guru'] ?? [];
+            $yearName = $tahunAjaran['nama_tahun'] ?? '-';
+            $headmasterName = $pengaturanSekolah['kepala_sekolah'] ?? null;
+            $headmasterName = $headmasterName ?: 'Mochammad Habibulloh, M.Pd.';
+            $monthNames = [
+                1 => 'JANUARI',
+                2 => 'FEBRUARI',
+                3 => 'MARET',
+                4 => 'APRIL',
+                5 => 'MEI',
+                6 => 'JUNI',
+                7 => 'JULI',
+                8 => 'AGUSTUS',
+                9 => 'SEPTEMBER',
+                10 => 'OKTOBER',
+                11 => 'NOVEMBER',
+                12 => 'DESEMBER',
+            ];
+            $teacherName = $guruNama ?? ($guru['nama_lengkap'] ?? '-');
+            $printedDate = $isBlanko ? 'Kesugihan, ……………… 2027' : 'Kesugihan, '.now()->format('d-m-Y');
+        @endphp
+        <main class="pdf-page" @if (! $loop->last) style="page-break-after: always;" @endif>
     @if ($isNilai)
         <h1 class="title">
             <div>FORMAT PENILAIAN SEMESTER {{ $semesterLabel }}</div>
@@ -385,6 +405,10 @@
         </table>
 
         <table class="attendance-layout">
+            <colgroup>
+                <col style="width: 249.7mm;">
+                <col style="width: 48mm;">
+            </colgroup>
             <tr>
                 <td class="attendance-main-cell">
                     <table class="attendance-main {{ count($students) > 40 ? 'attendance-dense' : '' }}">
@@ -488,5 +512,7 @@
             </tr>
         </table>
     @endif
+        </main>
+    @endforeach
 </body>
 </html>
