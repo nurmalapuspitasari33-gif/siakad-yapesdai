@@ -41,8 +41,9 @@ class AdministrasiKelasController extends Controller
             'mapel_id' => ['nullable', 'integer', Rule::exists('mata_pelajarans', 'id')],
             'bulan' => ['nullable', 'integer', 'between:1,12'],
         ]);
-        $selectedTerm = $filters['tahun_ajaran_id']
-            ? $termOptions->firstWhere('id', (int) $filters['tahun_ajaran_id'])
+        $selectedTermId = $filters['tahun_ajaran_id'] ?? null;
+        $selectedTerm = $selectedTermId
+            ? $termOptions->firstWhere('id', (int) $selectedTermId)
             : $activeTerm;
         $selectedTerm ??= $termOptions->first();
         $selectedSemester = $filters['semester'] ?? $selectedTerm?->semester;
