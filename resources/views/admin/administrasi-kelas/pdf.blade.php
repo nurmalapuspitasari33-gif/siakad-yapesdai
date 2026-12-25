@@ -38,6 +38,8 @@
             margin: 0 auto;
             page-break-after: always;
             break-after: page;
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
 
         .print-page:last-of-type {
@@ -89,12 +91,12 @@
         }
 
         .attendance-main th {
-            height: 4.3mm;
+            height: 4mm;
             font-size: 7pt;
         }
 
         .attendance-main td {
-            height: 4.3mm;
+            height: 4mm;
             padding: 0 1px;
             font-size: 7.2pt;
         }
@@ -117,7 +119,7 @@
         }
 
         .attendance-main .meeting-date {
-            height: 4.3mm;
+            height: 4mm;
             font-size: 5.5pt;
         }
 
