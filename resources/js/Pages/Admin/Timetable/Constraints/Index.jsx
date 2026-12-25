@@ -111,20 +111,19 @@ export default function TimetableConstraintsIndex({
             return;
         }
 
-        matrixForm
-            .transform(() => ({
-                ...termPayload(term),
-                entity_type: entityType,
-                entity_id: selectedEntityId,
-                constraints: periods.map((period) => ({
-                    timetable_period_id: period.id,
-                    constraint_type: statuses[period.id] ?? null,
-                })),
-            }))
-            .put(route('admin.timetable.constraints.update'), {
-                preserveScroll: true,
-                onSuccess: () => matrixForm.clearErrors(),
-            });
+        matrixForm.transform(() => ({
+            ...termPayload(term),
+            entity_type: entityType,
+            entity_id: selectedEntityId,
+            constraints: periods.map((period) => ({
+                timetable_period_id: period.id,
+                constraint_type: statuses[period.id] ?? null,
+            })),
+        }));
+        matrixForm.put(route('admin.timetable.constraints.update'), {
+            preserveScroll: true,
+            onSuccess: () => matrixForm.clearErrors(),
+        });
     }
 
     function resetMatrix() {
@@ -132,15 +131,14 @@ export default function TimetableConstraintsIndex({
             return;
         }
 
-        matrixForm
-            .transform(() => ({
-                ...termPayload(term),
-                entity_type: entityType,
-                entity_id: selectedEntityId,
-            }))
-            .delete(route('admin.timetable.constraints.destroy'), {
-                preserveScroll: true,
-            });
+        matrixForm.transform(() => ({
+            ...termPayload(term),
+            entity_type: entityType,
+            entity_id: selectedEntityId,
+        }));
+        matrixForm.delete(route('admin.timetable.constraints.destroy'), {
+            preserveScroll: true,
+        });
     }
 
     function copyMatrix() {
@@ -148,16 +146,15 @@ export default function TimetableConstraintsIndex({
             return;
         }
 
-        matrixForm
-            .transform(() => ({
-                ...termPayload(term),
-                entity_type: entityType,
-                entity_id: selectedEntityId,
-                source_tahun_ajaran_id: matrixSourceTermId,
-            }))
-            .post(route('admin.timetable.constraints.copy'), {
-                preserveScroll: true,
-            });
+        matrixForm.transform(() => ({
+            ...termPayload(term),
+            entity_type: entityType,
+            entity_id: selectedEntityId,
+            source_tahun_ajaran_id: matrixSourceTermId,
+        }));
+        matrixForm.post(route('admin.timetable.constraints.copy'), {
+            preserveScroll: true,
+        });
     }
 
     function saveRules(event) {
@@ -182,16 +179,15 @@ export default function TimetableConstraintsIndex({
             return;
         }
 
-        rulesCopyForm
-            .transform(() => ({
-                ...termPayload(term),
-                entity_type: entityType,
-                entity_id: selectedEntityId,
-                source_tahun_ajaran_id: rulesSourceTermId,
-            }))
-            .post(route('admin.timetable.constraints.rules.copy'), {
-                preserveScroll: true,
-            });
+        rulesCopyForm.transform(() => ({
+            ...termPayload(term),
+            entity_type: entityType,
+            entity_id: selectedEntityId,
+            source_tahun_ajaran_id: rulesSourceTermId,
+        }));
+        rulesCopyForm.post(route('admin.timetable.constraints.rules.copy'), {
+            preserveScroll: true,
+        });
     }
 
     function updateNumber(field, value) {
