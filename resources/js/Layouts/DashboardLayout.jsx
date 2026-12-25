@@ -152,13 +152,17 @@ function DashboardFrame({
     const curriculumNavigationIds = new Set(curriculumNavigationItems.map((item) => item.id));
     const managerBaseNavigation = isKurikulumManager
         ? user?.role === 'guru'
-            ? isKurikulumAdminPage
-                ? roleNavigationItems('guru', curriculumActiveItem, {
+            ? roleNavigationItems(
+                'guru',
+                isKurikulumAdminPage
+                    ? curriculumActiveItem
+                    : navigation.find((item) => item.active)?.id ?? 'dashboard',
+                {
                     isWaliKelas: roleCapabilities.is_wali_kelas,
                     waliKelasName: roleCapabilities.wali_kelas_name,
                     hasPklClass: roleCapabilities.has_rapor_pkl,
-                })
-                : navigation
+                },
+            )
             : []
         : navigation;
     const managerNavigation = isKurikulumManager

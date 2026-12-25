@@ -56,14 +56,26 @@ class AdministrasiKelasController extends Controller
             404,
         );
 
+        $teacherSchedules = $canAccessAllClasses
+            ? collect()
+            : Jadwal::query()
+                ->publishedForSemester($selectedTerm->id, $selectedTerm->semester)
+                ->where('guru_id', $guru->id)
+                ->with('mataPelajaran:id,kode_mapel,nama_mapel,kelompok_mapel')
+                ->get(['kelas_id', 'mapel_id']);
         $classOptions = $canAccessAllClasses
             ? Kelas::query()
                 ->whereIn('tahun_ajaran_id', $selectedTerm->kelasTahunAjaranIds())
                 ->with('waliKelas:id,nama_lengkap,nip')
                 ->orderBy('nama_kelas')
                 ->get()
-            : $guru->kelasWalian()
+            : Kelas::query()
                 ->whereIn('tahun_ajaran_id', $selectedTerm->kelasTahunAjaranIds())
+                ->whereIn('id', $teacherSchedules->pluck('kelas_id')
+                    ->merge($guru->kelasWalian()
+                        ->whereIn('tahun_ajaran_id', $selectedTerm->kelasTahunAjaranIds())
+                        ->pluck('kelas.id'))
+                    ->unique())
                 ->with('waliKelas:id,nama_lengkap,nip')
                 ->orderBy('nama_kelas')
                 ->get();
@@ -76,25 +88,33 @@ class AdministrasiKelasController extends Controller
         abort_unless($selectedClass, 404);
 
         $mapelOptions = $canAccessAllClasses
-            ? MataPelajaran::query()->orderBy('nama_mapel')->get([
-                'id',
-                'kode_mapel',
-                'nama_mapel',
-                'kelompok_mapel',
-            ])
-            : Jadwal::query()
-                ->publishedForSemester($selectedTerm->id, $selectedTerm->semester)
-                ->where('guru_id', $guru->id)
-                ->with('mataPelajaran:id,kode_mapel,nama_mapel,kelompok_mapel')
-                ->get()
-                ->pluck('mataPelajaran')
+            ? MataPelajaran::query()
+                ->orderBy('nama_mapel')
+                ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel'])
+                ->map(fn (MataPelajaran $option): array => [
+                    ...$option->only(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']),
+                    'kelas_id' => null,
+                ])
+            : $teacherSchedules
+                ->map(fn (Jadwal $schedule): ?array => $schedule->mataPelajaran ? [
+                    ...$schedule->mataPelajaran->only([
+                        'id',
+                        'kode_mapel',
+                        'nama_mapel',
+                        'kelompok_mapel',
+                    ]),
+                    'kelas_id' => $schedule->kelas_id,
+                ] : null)
                 ->filter()
-                ->unique('id')
+                ->unique(fn (array $mapel): string => "{$mapel['kelas_id']}:{$mapel['id']}")
                 ->sortBy('nama_mapel')
                 ->values();
-        $selectedMapelId = $filters['mapel_id'] ?? $mapelOptions->first()?->id;
+        $classMapelOptions = $canAccessAllClasses
+            ? $mapelOptions
+            : $mapelOptions->where('kelas_id', $selectedClass->id)->values();
+        $selectedMapelId = $filters['mapel_id'] ?? $classMapelOptions->first()['id'] ?? null;
         $selectedMapel = $selectedMapelId
-            ? $mapelOptions->firstWhere('id', (int) $selectedMapelId)
+            ? $classMapelOptions->firstWhere('id', (int) $selectedMapelId)
             : null;
 
         return Inertia::render('Guru/AdministrasiKelas/Index', [
@@ -114,14 +134,7 @@ class AdministrasiKelasController extends Controller
                     'nip' => $option->waliKelas->nip,
                 ] : null,
             ]),
-            'mapelOptions' => $mapelOptions->map(
-                fn (MataPelajaran $option): array => $option->only([
-                    'id',
-                    'kode_mapel',
-                    'nama_mapel',
-                    'kelompok_mapel',
-                ]),
-            ),
+            'mapelOptions' => $mapelOptions,
             'tahunAjaranOptions' => $termOptions->map(
                 fn (TahunAjaran $option): array => [
                     'id' => $option->id,
@@ -134,7 +147,7 @@ class AdministrasiKelasController extends Controller
                 'tahun_ajaran_id' => $selectedTerm->id,
                 'semester' => $selectedSemester,
                 'kelas_id' => $selectedClass->id,
-                'mapel_id' => $selectedMapel?->id ?? '',
+                'mapel_id' => $selectedMapel['id'] ?? '',
                 'bulan' => $filters['bulan'] ?? (int) now()->format('n'),
             ],
         ]);

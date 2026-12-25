@@ -62,7 +62,6 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         admin: adminItems,
         guru: guruItems
             .filter((item) => item.id !== 'presensi-harian-kelas' || options.isWaliKelas)
-            .filter((item) => item.id !== 'administrasi-kelas' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
             .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)

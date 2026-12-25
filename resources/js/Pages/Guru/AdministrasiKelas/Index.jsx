@@ -315,7 +315,14 @@ export default function AdministrasiKelasIndex({
     tahunAjaranOptions = [],
     selectedFilters = {},
 }) {
-    const [activeTab, setActiveTab] = useState('absen-kelas');
+    const initialClass = kelasOptions.find(
+        (kelas) => String(kelas.id) === String(selectedFilters.kelas_id ?? ''),
+    );
+    const canAccessInitialClassAttendance = canAccessAllClasses
+        || String(initialClass?.wali_kelas?.id ?? '') === String(guruId ?? '');
+    const [activeTab, setActiveTab] = useState(
+        canAccessInitialClassAttendance ? 'absen-kelas' : 'absen-guru',
+    );
     const [mode, setMode] = useState('rekap');
     const [filters, setFilters] = useState({
         tahun_ajaran_id: selectedFilters.tahun_ajaran_id ?? '',
@@ -327,6 +334,19 @@ export default function AdministrasiKelasIndex({
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+    const selectedClass = kelasOptions.find(
+        (kelas) => String(kelas.id) === String(filters.kelas_id),
+    );
+    const canAccessClassAttendance = canAccessAllClasses
+        || String(selectedClass?.wali_kelas?.id ?? '') === String(guruId ?? '');
+    const visibleTabs = tabs.filter(
+        (tab) => tab.id !== 'absen-kelas' || canAccessClassAttendance,
+    );
+    const visibleMapelOptions = canAccessAllClasses
+        ? mapelOptions
+        : mapelOptions.filter(
+            (mapel) => String(mapel.kelas_id) === String(filters.kelas_id),
+        );
     useEffect(() => {
         setFilters({
             tahun_ajaran_id: selectedFilters.tahun_ajaran_id ?? '',
@@ -336,6 +356,13 @@ export default function AdministrasiKelasIndex({
             bulan: selectedFilters.bulan ?? new Date().getMonth() + 1,
         });
     }, [selectedFilters]);
+
+    useEffect(() => {
+        if (!canAccessClassAttendance) {
+            setActiveTab((currentTab) => currentTab === 'absen-kelas' ? 'absen-guru' : currentTab);
+            setMode('rekap');
+        }
+    }, [canAccessClassAttendance]);
 
     const endpointRoute = canAccessAllClasses
         ? `admin.administrasi-kelas.${activeTab}`
@@ -373,6 +400,18 @@ export default function AdministrasiKelasIndex({
                     ...current,
                     tahun_ajaran_id: matchingTerm?.id ?? current.tahun_ajaran_id,
                     semester: value,
+                };
+            }
+
+            if (field === 'kelas_id' && !canAccessAllClasses) {
+                const firstMapel = mapelOptions.find(
+                    (mapel) => String(mapel.kelas_id) === String(value),
+                );
+
+                return {
+                    ...current,
+                    kelas_id: value,
+                    mapel_id: firstMapel?.id ?? '',
                 };
             }
 
@@ -426,8 +465,8 @@ export default function AdministrasiKelasIndex({
     const navigation = canAccessAllClasses
         ? AdminNavigationItems('administrasi-kelas')
         : roleNavigationItems('guru', 'administrasi-kelas', {
-            isWaliKelas: true,
-            waliKelasName: kelasOptions[0]?.wali_kelas?.nama_lengkap ?? '',
+            isWaliKelas: canAccessClassAttendance,
+            waliKelasName: selectedClass?.wali_kelas?.nama_lengkap ?? '',
         });
     const printData = data ?? {};
     const printPengaturan = printData.pengaturanSekolah ?? pengaturanSekolah;
@@ -465,7 +504,7 @@ export default function AdministrasiKelasIndex({
         <DashboardLayout
             title="Administrasi Kelas"
             subtitle="Preview dan cetak absensi serta nilai akhir per kelas."
-            roleLabel={isAdmin ? 'Administrator' : 'Wali Kelas'}
+            roleLabel={isAdmin ? 'Administrator' : canAccessClassAttendance ? 'Wali Kelas' : 'Guru'}
             navigation={navigation}
         >
             <Head title="Administrasi Kelas" />
@@ -473,7 +512,7 @@ export default function AdministrasiKelasIndex({
             <div className="space-y-6 print:hidden">
                 <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                     <div className="flex flex-wrap gap-2">
-                        {tabs.map((tab) => (
+                        {visibleTabs.map((tab) => (
                             <button
                                 key={tab.id}
                                 type="button"
@@ -497,7 +536,9 @@ export default function AdministrasiKelasIndex({
                         <span className="mr-2 text-sm font-bold text-slate-700">Mode Cetak</span>
                         {[
                             { id: 'rekap', label: 'Rekap Online' },
-                            { id: 'blanko', label: 'Blanko Kosong (Hardfile)' },
+                            ...(canAccessClassAttendance
+                                ? [{ id: 'blanko', label: 'Blanko Kosong (Hardfile)' }]
+                                : []),
                         ].map((option) => (
                             <button
                                 key={option.id}
@@ -545,7 +586,7 @@ export default function AdministrasiKelasIndex({
                                 <option value="genap">GENAP</option>
                             </select>
                         </label>
-                        {canAccessAllClasses && !isBulkBlanko && (
+                        {!isBulkBlanko && (canAccessAllClasses || kelasOptions.length > 1) && (
                             <label className="text-sm font-semibold text-slate-700">
                                 Kelas
                                 <select
@@ -572,7 +613,7 @@ export default function AdministrasiKelasIndex({
                         {!canAccessAllClasses && mode === 'blanko' && (
                             <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
                                 <div className="font-bold">Kelas Binaan</div>
-                                <div className="mt-1">{kelasOptions[0]?.nama_kelas ?? '-'}</div>
+                                <div className="mt-1">{selectedClass?.nama_kelas ?? '-'}</div>
                             </div>
                         )}
                         {!isBlanko && (
@@ -597,8 +638,8 @@ export default function AdministrasiKelasIndex({
                                         onChange={(event) => changeFilter('mapel_id', event.target.value)}
                                         className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
                                     >
-                                        {mapelOptions.map((mapel) => (
-                                            <option key={mapel.id} value={mapel.id}>
+                                        {visibleMapelOptions.map((mapel) => (
+                                            <option key={`${mapel.kelas_id ?? 'all'}-${mapel.id}`} value={mapel.id}>
                                                 {mapel.nama_mapel}
                                             </option>
                                         ))}

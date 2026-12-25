@@ -45,6 +45,7 @@ createInertiaApp({
             name === 'Siswa/Spmb/Print'
             || name === 'Kepesantrenan/RaporPrint'
             || name === 'Guru/RaporPkl/Print'
+            || name === 'Admin/Jadwal/Print'
             || name === 'Admin/Siswa/Credentials'
         ) {
             page.default.layout = (page) => page;

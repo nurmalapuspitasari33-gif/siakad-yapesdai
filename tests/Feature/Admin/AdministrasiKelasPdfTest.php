@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Guru;
+use App\Models\Jadwal;
 use App\Models\Kelas;
+use App\Models\MataPelajaran;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
@@ -216,5 +218,100 @@ class AdministrasiKelasPdfTest extends TestCase
                 'kelas_id' => $otherClass->id,
             ]))
             ->assertNotFound();
+    }
+
+    public function test_teacher_can_print_online_recap_for_assigned_classes_but_not_class_attendance(): void
+    {
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $assignedClass = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X IPA 1',
+            'tingkat' => 10,
+        ]);
+        $unassignedClass = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X IPA 2',
+            'tingkat' => 10,
+        ]);
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        $teacher = Guru::create([
+            'user_id' => $teacherUser->id,
+            'nip' => 'GURU-REKAP-001',
+            'nama_lengkap' => 'Guru Pengampu',
+        ]);
+        $mapel = MataPelajaran::create([
+            'kode_mapel' => 'MAT-001',
+            'nama_mapel' => 'Matematika',
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'kelas_id' => $assignedClass->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $teacher->id,
+            'jumlah_jp' => 2,
+            'hari' => 'senin',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '09:20',
+            'status' => 'published',
+        ]);
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.administrasi-kelas.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/AdministrasiKelas/Index')
+                ->where('canAccessAllClasses', false)
+                ->has('kelasOptions', 1)
+                ->where('kelasOptions.0.id', $assignedClass->id)
+                ->where('mapelOptions.0.id', $mapel->id)
+                ->where('mapelOptions.0.kelas_id', $assignedClass->id));
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.administrasi-kelas.absen-guru', [
+                'kelas_id' => $assignedClass->id,
+                'mapel_id' => $mapel->id,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => 'ganjil',
+                'guru_id' => $teacher->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('kelas.nama_kelas', 'X IPA 1');
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.administrasi-kelas.absen-kelas', [
+                'kelas_id' => $assignedClass->id,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => 'ganjil',
+                'bulan' => 1,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.administrasi-kelas.absen-guru', [
+                'kelas_id' => $unassignedClass->id,
+                'mapel_id' => $mapel->id,
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => 'ganjil',
+                'guru_id' => $teacher->id,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($teacherUser)
+            ->get(route('guru.administrasi-kelas.pdf', [
+                'tab' => 'absen-guru',
+                'mode' => 'rekap',
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => 'ganjil',
+                'kelas_id' => $assignedClass->id,
+                'mapel_id' => $mapel->id,
+                'guru_id' => $teacher->id,
+            ]))
+            ->assertOk()
+            ->assertSee('X IPA 1');
     }
 }
