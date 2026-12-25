@@ -18,6 +18,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('presensi-harian-kelas.store');
         Route::get('administrasi-kelas', [AdministrasiKelasController::class, 'index'])
             ->name('administrasi-kelas.index');
+        Route::get('administrasi-kelas/pdf', [AdministrasiKelasController::class, 'pdf'])
+            ->name('administrasi-kelas.pdf');
         Route::get('administrasi-kelas/absen-kelas', [AdministrasiKelasController::class, 'absenKelas'])
             ->name('administrasi-kelas.absen-kelas');
         Route::get('administrasi-kelas/absen-guru', [AdministrasiKelasController::class, 'absenGuru'])

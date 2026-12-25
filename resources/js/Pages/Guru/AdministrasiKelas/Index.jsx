@@ -32,58 +32,10 @@ function statusSummary(student) {
     };
 }
 
-function printCss(activeTab) {
-    const orientation = activeTab === 'nilai-akhir' ? 'portrait' : 'landscape';
-
-    return `
-        @page { size: A4 ${orientation}; margin: 8mm; }
-        @media print {
-            body * { visibility: hidden !important; }
-            .administrasi-print, .administrasi-print * { visibility: visible !important; }
-            .administrasi-print {
-                position: absolute !important;
-                inset: 0 auto auto 0 !important;
-                display: block !important;
-                width: 100% !important;
-                color: #000 !important;
-                background: #fff !important;
-            }
-            .administrasi-print * {
-                color: #000 !important;
-                background: transparent !important;
-                border-color: #000 !important;
-                box-shadow: none !important;
-            }
-            .administrasi-print table {
-                width: 100%;
-                border-collapse: collapse;
-                table-layout: fixed;
-            }
-            .administrasi-print th,
-            .administrasi-print td {
-                border: 0.5pt solid #000 !important;
-                break-inside: avoid;
-                padding: 2pt;
-            }
-            .administrasi-print tr {
-                break-inside: avoid;
-                page-break-inside: avoid;
-            }
-            .administrasi-print .print-title {
-                font-size: 11pt;
-                line-height: 1.25;
-            }
-            .administrasi-print .print-small {
-                font-size: 6.5pt;
-            }
-        }
-    `;
-}
-
 function PrintHeader({ title, yearName, semester, leftInfo, rightInfo = null }) {
     return (
         <>
-            <div className="print-title text-center font-bold">
+            <div className="text-center text-base font-bold leading-tight">
                 <div>{title}</div>
                 <div>SMK AL MU&apos;ALLIM KESUGIHAN</div>
                 <div>TAHUN AJARAN {yearName ?? '-'}</div>
@@ -114,7 +66,7 @@ function AttendancePrint({ data, activeTab, pengaturanSekolah }) {
         || '-';
 
     return (
-        <section className="administrasi-print hidden print:block">
+        <section className="administrasi-print mt-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <PrintHeader
                 title="DAFTAR ABSENSI MURID"
                 yearName={selectedTerm?.nama_tahun}
@@ -138,8 +90,8 @@ function AttendancePrint({ data, activeTab, pengaturanSekolah }) {
                 ) : null}
             />
 
-            <div className="mt-3 overflow-hidden">
-                <table className="print-small border border-black text-center">
+            <div className="mt-3 overflow-x-auto">
+                <table className="min-w-[1120px] border border-black text-center text-xs">
                     <thead>
                         <tr>
                             <th rowSpan="2" className="w-[22px]">NO</th>
@@ -224,7 +176,7 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
     const guruName = data?.guru?.nama_lengkap ?? '-';
 
     return (
-        <section className="administrasi-print hidden print:block">
+        <section className="administrasi-print mt-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <PrintHeader
                 title={`FORMAT PENILAIAN SEMESTER ${data?.semester?.toUpperCase() ?? '-'}`}
                 yearName={data?.tahunAjaran?.nama_tahun}
@@ -272,8 +224,8 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
                 </table>
             </div>
 
-            <div className="mt-3 overflow-hidden">
-                <table className="print-small border border-black text-center">
+            <div className="mt-3 overflow-x-auto">
+                <table className="min-w-[1050px] border border-black text-center text-xs">
                     <thead>
                         <tr>
                             <th rowSpan="3">NO</th>
@@ -363,6 +315,7 @@ export default function AdministrasiKelasIndex({
     selectedFilters = {},
 }) {
     const [activeTab, setActiveTab] = useState('absen-kelas');
+    const [mode, setMode] = useState('rekap');
     const [filters, setFilters] = useState({
         tahun_ajaran_id: selectedFilters.tahun_ajaran_id ?? '',
         semester: selectedFilters.semester ?? '',
@@ -386,6 +339,9 @@ export default function AdministrasiKelasIndex({
     const endpointRoute = isAdmin
         ? `admin.administrasi-kelas.${activeTab}`
         : `guru.administrasi-kelas.${activeTab}`;
+    const pdfRoute = isAdmin
+        ? 'admin.administrasi-kelas.pdf'
+        : 'guru.administrasi-kelas.pdf';
 
     const changeFilter = (field, value) => {
         setFilters((current) => {
@@ -472,6 +428,30 @@ export default function AdministrasiKelasIndex({
         });
     const printData = data ?? {};
     const printPengaturan = printData.pengaturanSekolah ?? pengaturanSekolah;
+    const downloadParams = new URLSearchParams({
+        tab: activeTab,
+        mode,
+        tahun_ajaran_id: String(filters.tahun_ajaran_id),
+        semester: String(filters.semester),
+        kelas_id: String(filters.kelas_id),
+    });
+
+    if (activeTab === 'absen-kelas') {
+        downloadParams.set('bulan', String(filters.bulan));
+    } else {
+        downloadParams.set('mapel_id', String(filters.mapel_id));
+        if (activeTab === 'absen-guru' && !isAdmin && guruId) {
+            downloadParams.set('guru_id', String(guruId));
+        }
+    }
+
+    const canDownload = Boolean(
+        filters.tahun_ajaran_id
+        && filters.semester
+        && filters.kelas_id
+        && (activeTab === 'absen-kelas' || filters.mapel_id),
+    );
+    const downloadUrl = `${route(pdfRoute)}?${downloadParams.toString()}`;
 
     return (
         <DashboardLayout
@@ -481,7 +461,6 @@ export default function AdministrasiKelasIndex({
             navigation={navigation}
         >
             <Head title="Administrasi Kelas" />
-            <style>{printCss(activeTab)}</style>
 
             <div className="space-y-6 print:hidden">
                 <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -502,6 +481,28 @@ export default function AdministrasiKelasIndex({
                                 }`}
                             >
                                 {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center gap-2">
+                        <span className="mr-2 text-sm font-bold text-slate-700">Mode Cetak</span>
+                        {[
+                            { id: 'rekap', label: 'Rekap Online' },
+                            { id: 'blanko', label: 'Blanko Kosong (Hardfile)' },
+                        ].map((option) => (
+                            <button
+                                key={option.id}
+                                type="button"
+                                aria-pressed={mode === option.id}
+                                onClick={() => setMode(option.id)}
+                                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                    mode === option.id
+                                        ? 'bg-slate-800 text-white'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                }`}
+                            >
+                                {option.label}
                             </button>
                         ))}
                     </div>
@@ -592,16 +593,22 @@ export default function AdministrasiKelasIndex({
                             >
                                 {loading ? 'Memuat...' : 'Tampilkan Data'}
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => window.print()}
-                                disabled={!data}
-                                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            <a
+                                href={canDownload ? downloadUrl : undefined}
+                                aria-disabled={!canDownload}
+                                className={`rounded-xl border px-4 py-2.5 text-center text-sm font-semibold ${
+                                    canDownload
+                                        ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                                        : 'cursor-not-allowed border-slate-200 text-slate-400'
+                                }`}
                             >
-                                Cetak / Save PDF
-                            </button>
+                                Download PDF
+                            </a>
                         </div>
                     </div>
+                    <p className="mt-3 text-xs text-slate-500">
+                        Mode blanko hanya mengosongkan kolom cetak; data preview tetap menampilkan rekap yang tersimpan.
+                    </p>
                     {errorMessage && (
                         <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                             {errorMessage}
@@ -616,21 +623,21 @@ export default function AdministrasiKelasIndex({
                 )}
             </div>
 
-            {activeTab === 'absen-kelas' && (
+            {data && activeTab === 'absen-kelas' && (
                 <AttendancePrint
                     data={printData}
                     activeTab="absen-kelas"
                     pengaturanSekolah={printPengaturan}
                 />
             )}
-            {activeTab === 'absen-guru' && (
+            {data && activeTab === 'absen-guru' && (
                 <AttendancePrint
                     data={printData}
                     activeTab="absen-guru"
                     pengaturanSekolah={printPengaturan}
                 />
             )}
-            {activeTab === 'nilai-akhir' && (
+            {data && activeTab === 'nilai-akhir' && (
                 <NilaiAkhirPrint
                     data={printData}
                     pengaturanSekolah={printPengaturan}
