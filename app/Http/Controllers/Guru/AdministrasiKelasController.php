@@ -393,7 +393,7 @@ class AdministrasiKelasController extends Controller
                     'siswas' => static function ($query): void {
                         $query->where('status_siswa', 'aktif')
                             ->orderBy('nama_lengkap')
-                            ->select(['id', 'kelas_id', 'nama_lengkap']);
+                            ->select(['id', 'kelas_id', 'nama_lengkap', 'jenis_kelamin']);
                     },
                 ]);
 
@@ -427,6 +427,8 @@ class AdministrasiKelasController extends Controller
                     $filters['tab'],
                     $kelas->siswas,
                     $blankoSchoolSettings,
+                    $term,
+                    $filters['semester'],
                 );
             }
 
@@ -490,27 +492,30 @@ class AdministrasiKelasController extends Controller
         string $tab,
         Collection $students,
         array $schoolSettings,
+        TahunAjaran $term,
+        string $semester,
     ): array {
         $this->authorizeClass($request, $kelas);
 
         return [
             'tab' => $tab,
             'mode' => 'blanko',
-            'tahunAjaran' => ['nama_tahun' => '....................'],
-            'semester' => '....................',
+            'tahunAjaran' => ['nama_tahun' => $term->nama_tahun],
+            'semester' => $semester,
             'kelas' => [
                 'id' => $kelas->id,
                 'nama_kelas' => $kelas->nama_kelas,
             ],
             'mataPelajaran' => ['nama_mapel' => '................................'],
-            'guruNama' => '................................',
-            'guru' => ['nama_lengkap' => '................................'],
+            'guruNama' => '',
+            'guru' => ['nama_lengkap' => ''],
             'pengaturanSekolah' => $schoolSettings,
             'siswa' => $students
                 ->map(fn (Siswa $student): array => [
                     'nama_lengkap' => $student->nama_lengkap,
                 ])
                 ->all(),
+            ...$this->genderSummary($students),
         ];
     }
 

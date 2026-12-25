@@ -42,6 +42,7 @@ class AdministrasiKelasPdfTest extends TestCase
                 'kelas_id' => $kelas->id,
                 'nisn' => sprintf('%010d', $index + 1),
                 'nama_lengkap' => "Siswa Kelas {$kelas->nama_kelas}",
+                'jenis_kelamin' => $index === 0 ? 'L' : 'P',
                 'status_siswa' => 'aktif',
             ]);
         }
@@ -57,13 +58,21 @@ class AdministrasiKelasPdfTest extends TestCase
             $response->assertOk()
                 ->assertSee('Cetak / Simpan PDF')
                 ->assertSee('Siswa Kelas X AKL')
-                ->assertSee('Siswa Kelas XI AKL');
+                ->assertSee('Siswa Kelas XI AKL')
+                ->assertSee('TAHUN AJARAN 2026/2027')
+                ->assertSee('SEMESTER')
+                ->assertSee('GANJIL');
 
             $this->assertSame(2, substr_count($response->getContent(), 'class="print-page"'));
 
             if ($tab === 'absen-kelas') {
                 $response->assertSee('BULAN ....................')
-                    ->assertSee('Sucipto Aji Wibowo, S.Pd');
+                    ->assertDontSee('Sucipto Aji Wibowo, S.Pd')
+                    ->assertSee('TAHUN AJARAN 2026/2027')
+                    ->assertSee('SEMESTER : GANJIL')
+                    ->assertSee('Jumlah laki-laki : 1')
+                    ->assertSee('Jumlah perempuan : 1')
+                    ->assertSee('Jumlah murid : 1');
             } elseif ($tab === 'absen-guru') {
                 $response->assertSee('TANGGAL/BULAN SETIAP PERTEMUAN')
                     ->assertSee('Samsul Rohman, S.Pd');

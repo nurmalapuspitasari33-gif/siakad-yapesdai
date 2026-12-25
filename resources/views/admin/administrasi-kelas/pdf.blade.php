@@ -1,6 +1,3 @@
-@php
-    $isPortrait = $tab === 'nilai-akhir';
-@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -9,7 +6,7 @@
     <title>Pratinjau Cetak Administrasi Kelas</title>
     <style>
         @page {
-            size: {{ $isPortrait ? '215mm 330mm' : '330mm 215mm' }};
+            size: 315mm 330mm;
             margin: 5mm;
         }
 
@@ -37,7 +34,7 @@
         }
 
         .print-page {
-            width: {{ $isPortrait ? '205mm' : '320mm' }};
+            width: 305mm;
             margin: 0 auto;
             page-break-after: always;
             break-after: page;
@@ -51,7 +48,7 @@
         .title {
             margin: 0 0 2mm;
             text-align: center;
-            font-size: 11pt;
+            font-size: 12pt;
             line-height: 1.15;
         }
 
@@ -61,13 +58,13 @@
             justify-content: space-between;
             width: 100%;
             margin: 0 0 2mm;
-            font-size: 8pt;
+            font-size: 9pt;
         }
 
         .attendance-layout {
             display: grid;
-            grid-template-columns: 266mm 4mm 50mm;
-            width: 320mm;
+            grid-template-columns: 251mm 4mm 50mm;
+            width: 305mm;
             align-items: start;
         }
 
@@ -87,19 +84,19 @@
         }
 
         .attendance-main {
-            width: 266mm;
-            font-size: 6pt;
+            width: 251mm;
+            font-size: 7pt;
         }
 
         .attendance-main th {
             height: 4.2mm;
-            font-size: 6.5pt;
+            font-size: 7pt;
         }
 
         .attendance-main td {
             height: 4mm;
             padding: 0 1px;
-            font-size: 7pt;
+            font-size: 7.2pt;
         }
 
         .attendance-main .student-name,
@@ -111,7 +108,7 @@
         }
 
         .attendance-main .student-name {
-            font-size: 7pt;
+            font-size: 7.5pt;
         }
 
         .attendance-main .day-cell {
@@ -126,7 +123,7 @@
 
         .panel {
             width: 50mm;
-            font-size: 7.2pt;
+            font-size: 8pt;
             line-height: 1.3;
         }
 
@@ -146,36 +143,42 @@
 
         .score-overview,
         .score-table {
-            width: 205mm;
+            width: 305mm;
             margin-top: 2mm;
-            font-size: 6pt;
+            font-size: 7pt;
         }
 
+        .score-overview th,
         .score-overview td {
+            height: 6mm;
+            font-size: 7pt;
+        }
+
+        .score-overview tr {
             height: 6mm;
         }
 
         .score-table th {
             padding: 1px;
-            font-size: 5pt;
+            font-size: 6pt;
             line-height: 1.1;
         }
 
         .score-table td {
             height: 4.1mm;
-            font-size: 5pt;
+            font-size: 6pt;
         }
 
         .score-table .student-name {
-            font-size: 6.5pt;
+            font-size: 7pt;
         }
 
         .score-signatures {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            width: 205mm;
+            width: 305mm;
             margin-top: 8mm;
-            font-size: 8pt;
+            font-size: 9pt;
             text-align: center;
         }
 
@@ -215,19 +218,19 @@
             $students = $report['siswa'] ?? [];
             $rowCount = $isBlanko ? 40 : count($students);
             $semester = $report['semester'] ?? '';
-            $semesterLabel = $isBlanko ? '....................' : strtoupper($semester);
+            $semesterLabel = strtoupper($semester);
             $tahunAjaran = $report['tahunAjaran'] ?? [];
             $kelas = $report['kelas'] ?? [];
             $mataPelajaran = $report['mataPelajaran'] ?? [];
             $pengaturanSekolah = $report['pengaturanSekolah'] ?? [];
-            $jumlah_laki_laki = $isBlanko ? '....................' : ($report['jumlah_laki_laki'] ?? 0);
-            $jumlah_perempuan = $isBlanko ? '....................' : ($report['jumlah_perempuan'] ?? 0);
-            $total_siswa = $isBlanko ? '....................' : ($report['total_siswa'] ?? 0);
+            $jumlah_laki_laki = $report['jumlah_laki_laki'] ?? 0;
+            $jumlah_perempuan = $report['jumlah_perempuan'] ?? 0;
+            $total_siswa = $report['total_siswa'] ?? 0;
             $bulan = $report['bulan'] ?? null;
             $pertemuan = $report['pertemuan'] ?? [];
             $guruNama = $report['guruNama'] ?? null;
             $guru = $report['guru'] ?? [];
-            $yearName = $isBlanko ? '....................' : ($tahunAjaran['nama_tahun'] ?? '-');
+            $yearName = $tahunAjaran['nama_tahun'] ?? '-';
             $headmasterName = $pengaturanSekolah['kepala_sekolah'] ?? null;
             $headmasterName = $headmasterName ?: 'Mochammad Habibulloh, M.Pd.';
             $monthNames = [
@@ -245,10 +248,10 @@
                 12 => 'DESEMBER',
             ];
             $teacherName = $isBlanko
-                ? '................................'
+                ? ''
                 : ($guruNama ?? ($guru['nama_lengkap'] ?? '-'));
             $printedDate = $isBlanko
-                ? 'Kesugihan, ................................'
+                ? 'Kesugihan, '
                 : 'Kesugihan, '.now()->format('d-m-Y');
         @endphp
         <main class="print-page" @if (! $loop->last) style="page-break-after: always;" @endif>
@@ -269,10 +272,10 @@
 
                 <table class="score-overview">
                     <colgroup>
-                        <col style="width: 10mm;">
-                        <col style="width: 92.5mm;">
-                        <col style="width: 10mm;">
-                        <col style="width: 92.5mm;">
+                        <col style="width: 15mm;">
+                        <col style="width: 137.5mm;">
+                        <col style="width: 15mm;">
+                        <col style="width: 137.5mm;">
                     </colgroup>
                     <thead>
                         <tr>
@@ -301,18 +304,18 @@
                 <table class="score-table">
                     <colgroup>
                         <col style="width: 7mm;">
-                        <col style="width: 44mm;">
+                        <col style="width: 50mm;">
                         @for ($index = 0; $index < 5; $index++)
-                            <col style="width: 6.5mm;">
+                            <col style="width: 7.5mm;">
                         @endfor
                         @for ($index = 0; $index < 10; $index++)
-                            <col style="width: 6mm;">
+                            <col style="width: 7.5mm;">
                         @endfor
-                        <col style="width: 9.5mm;">
+                        <col style="width: 12mm;">
+                        <col style="width: 12mm;">
+                        <col style="width: 12mm;">
                         <col style="width: 10.5mm;">
-                        <col style="width: 10.5mm;">
-                        <col style="width: 9mm;">
-                        <col style="width: 22mm;">
+                        <col style="width: 89.5mm;">
                     </colgroup>
                     <thead>
                         <tr>
@@ -413,14 +416,14 @@
                     <table class="attendance-main">
                         <colgroup>
                             <col style="width: 7mm;">
-                            <col style="width: 64mm;">
+                            <col style="width: 60mm;">
                             @for ($index = 0; $index < 31; $index++)
-                                <col style="width: 5.4mm;">
+                                <col style="width: 4.5mm;">
                             @endfor
                             <col style="width: 6.2mm;">
                             <col style="width: 6.2mm;">
                             <col style="width: 6.2mm;">
-                            <col style="width: 9mm;">
+                            <col style="width: 25.9mm;">
                         </colgroup>
                         <thead>
                             <tr>
@@ -503,14 +506,14 @@
                             <div class="signature-space"></div>
                             <div>______________________</div>
                         </div>
-                        <div class="signature-block">
-                            <div>Wakil Kepala Sekolah</div>
-                            <div>{{ $isClassAttendance ? 'Bidang Kesiswaan,' : 'Bidang Kurikulum,' }}</div>
-                            <div class="signature-space"></div>
-                            <div class="signature-name">
-                                {{ $isClassAttendance ? 'Sucipto Aji Wibowo, S.Pd' : 'Samsul Rohman, S.Pd' }}
+                        @if (! $isClassAttendance)
+                            <div class="signature-block">
+                                <div>Wakil Kepala Sekolah</div>
+                                <div>Bidang Kurikulum,</div>
+                                <div class="signature-space"></div>
+                                <div class="signature-name">Samsul Rohman, S.Pd</div>
                             </div>
-                        </div>
+                        @endif
                         <div class="signature-block">
                             <div>Mengetahui,</div>
                             <div>Kepala Sekolah</div>
