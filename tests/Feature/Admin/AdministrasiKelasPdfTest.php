@@ -14,7 +14,7 @@ class AdministrasiKelasPdfTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_admin_blanko_download_combines_one_page_per_class_for_each_tab_without_mapel_or_month(): void
+    public function test_admin_blanko_preview_includes_all_classes_for_each_tab_without_mapel_or_month(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $tahunAjaran = TahunAjaran::create([
@@ -55,17 +55,23 @@ class AdministrasiKelasPdfTest extends TestCase
             ]));
 
             $response->assertOk()
-                ->assertDownload("administrasi-kelas-{$tab}-blanko-semua-kelas.pdf")
-                ->assertHeader('content-type', 'application/pdf');
+                ->assertSee('Cetak / Simpan PDF')
+                ->assertSee('Siswa Kelas X AKL')
+                ->assertSee('Siswa Kelas XI AKL');
 
-            $pdf = $response->getContent();
-            $this->assertStringStartsWith('%PDF-', $pdf);
-            preg_match_all('/\/Type\s*\/Page\b/', $pdf, $pages);
-            $this->assertSame(2, count($pages[0]));
+            $this->assertSame(2, substr_count($response->getContent(), 'class="print-page"'));
+
+            if ($tab === 'absen-kelas') {
+                $response->assertSee('BULAN ....................')
+                    ->assertSee('Sucipto Aji Wibowo, S.Pd');
+            } elseif ($tab === 'absen-guru') {
+                $response->assertSee('TANGGAL/BULAN SETIAP PERTEMUAN')
+                    ->assertSee('Samsul Rohman, S.Pd');
+            }
         }
     }
 
-    public function test_wali_can_download_blanko_for_assigned_class_without_subject_filter(): void
+    public function test_wali_can_preview_blanko_for_assigned_class_without_subject_filter(): void
     {
         $waliUser = User::factory()->create(['role' => 'guru']);
         $wali = Guru::create([
@@ -106,7 +112,8 @@ class AdministrasiKelasPdfTest extends TestCase
                     'kelas_id' => $assignedClass->id,
                 ]))
                 ->assertOk()
-                ->assertDownload("administrasi-kelas-{$tab}-blanko-kelas.pdf");
+                ->assertSee('Cetak / Simpan PDF')
+                ->assertSee('X AKL');
         }
 
         $this->actingAs($waliUser)

@@ -2,15 +2,14 @@
 
 namespace App\Http\Controllers\Guru;
 
-use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\Controller;
 use App\Models\AbsensiHarianKelas;
 use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
-use App\Models\PenilaianAdministrasi;
 use App\Models\PengaturanSekolah;
+use App\Models\PenilaianAdministrasi;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
@@ -440,7 +439,7 @@ class AdministrasiKelasController extends Controller
             $data = $response->getData(true);
 
             if (! is_array($data)) {
-                throw new RuntimeException('Data Administrasi Kelas tidak dapat disiapkan untuk PDF.');
+                throw new RuntimeException('Pratinjau cetak Administrasi Kelas tidak dapat disiapkan.');
             }
 
             $data['tab'] = $filters['tab'];
@@ -478,28 +477,11 @@ class AdministrasiKelasController extends Controller
 
             return $data;
         })->all();
-        $millimetersToPoints = 72 / 25.4;
-        $isPortrait = $filters['tab'] === 'nilai-akhir';
-        $paperSize = $isPortrait
-            ? [0, 0, 215 * $millimetersToPoints, 330 * $millimetersToPoints]
-            : [0, 0, 330 * $millimetersToPoints, 215 * $millimetersToPoints];
 
-        if ($isBulkAdminBlanko) {
-            $fileScope = 'semua-kelas';
-        } else {
-            $fileScope = 'kelas';
-        }
-
-        return Pdf::loadView('admin.administrasi-kelas.pdf', [
+        return response()->view('admin.administrasi-kelas.pdf', [
             'tab' => $filters['tab'],
             'reports' => $reports,
-        ])
-            ->setOptions([
-                'isRemoteEnabled' => false,
-                'isFontSubsettingEnabled' => true,
-            ], true)
-            ->setPaper($paperSize)
-            ->download("administrasi-kelas-{$filters['tab']}-{$filters['mode']}-{$fileScope}.pdf");
+        ]);
     }
 
     private function blankoReport(

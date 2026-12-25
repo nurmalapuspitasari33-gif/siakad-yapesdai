@@ -430,7 +430,7 @@ export default function AdministrasiKelasIndex({
         });
     const printData = data ?? {};
     const printPengaturan = printData.pengaturanSekolah ?? pengaturanSekolah;
-    const downloadParams = new URLSearchParams({
+    const previewParams = new URLSearchParams({
         tab: activeTab,
         mode,
         tahun_ajaran_id: String(filters.tahun_ajaran_id),
@@ -438,27 +438,27 @@ export default function AdministrasiKelasIndex({
     });
 
     if (!isBulkAdminBlanko) {
-        downloadParams.set('kelas_id', String(filters.kelas_id));
+        previewParams.set('kelas_id', String(filters.kelas_id));
     }
 
     if (!isBlanko) {
         if (activeTab === 'absen-kelas') {
-            downloadParams.set('bulan', String(filters.bulan));
+            previewParams.set('bulan', String(filters.bulan));
         } else {
-            downloadParams.set('mapel_id', String(filters.mapel_id));
+            previewParams.set('mapel_id', String(filters.mapel_id));
             if (activeTab === 'absen-guru' && !isAdmin && guruId) {
-                downloadParams.set('guru_id', String(guruId));
+                previewParams.set('guru_id', String(guruId));
             }
         }
     }
 
-    const canDownload = Boolean(
+    const canPrintPreview = Boolean(
         filters.tahun_ajaran_id
         && filters.semester
         && (isBulkAdminBlanko || filters.kelas_id)
         && (isBlanko || activeTab === 'absen-kelas' || filters.mapel_id),
     );
-    const downloadUrl = `${route(pdfRoute)}?${downloadParams.toString()}`;
+    const printPreviewUrl = `${route(pdfRoute)}?${previewParams.toString()}`;
 
     return (
         <DashboardLayout
@@ -623,30 +623,26 @@ export default function AdministrasiKelasIndex({
                                 </button>
                             )}
                             <a
-                                href={canDownload ? downloadUrl : undefined}
-                                aria-disabled={!canDownload}
+                                href={canPrintPreview ? printPreviewUrl : undefined}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-disabled={!canPrintPreview}
                                 className={`rounded-xl border px-4 py-2.5 text-center text-sm font-semibold ${
-                                    canDownload
+                                    canPrintPreview
                                         ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
                                         : 'cursor-not-allowed border-slate-200 text-slate-400'
                                 }`}
                             >
-                                {isBulkAdminBlanko
-                                    ? 'Download Blanko Semua Kelas (PDF)'
-                                    : mode === 'blanko'
-                                        ? isAdmin
-                                            ? 'Download Blanko Kelas'
-                                            : 'Download Blanko Kelas Binaan'
-                                        : 'Download PDF'}
+                                Buka Preview Cetak Ringan
                             </a>
                         </div>
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
                         {isBulkAdminBlanko
-                            ? 'Satu file PDF gabungan berisi satu halaman blanko untuk setiap kelas; hanya nama kelas dan daftar siswa yang diisi.'
+                            ? 'Membuka pratinjau HTML ringan untuk semua kelas. Gunakan tombol Cetak / Simpan PDF di halaman pratinjau.'
                             : mode === 'blanko'
-                                ? 'Blanko kelas binaan hanya memuat nama kelas dan daftar siswa; isian lainnya berupa titik-titik atau ruang kosong.'
-                                : 'Rekap PDF mengambil data tersimpan untuk kelas dan filter yang dipilih.'}
+                                ? 'Pratinjau blanko kelas hanya memuat nama kelas dan daftar siswa; isian lainnya berupa titik-titik atau ruang kosong.'
+                                : 'Pratinjau mengambil data tersimpan untuk kelas dan filter yang dipilih; PDF dapat disimpan dari dialog cetak browser.'}
                     </p>
                     {errorMessage && (
                         <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">

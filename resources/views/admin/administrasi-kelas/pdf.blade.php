@@ -5,148 +5,117 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Administrasi Kelas</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pratinjau Cetak Administrasi Kelas</title>
     <style>
-        @if ($isPortrait)
-            @page {
-                size: 215mm 330mm;
-                margin: 5mm;
-            }
-        @else
-            @page {
-                size: 330mm 215mm;
-                margin: 5mm;
-            }
-        @endif
+        @page {
+            size: {{ $isPortrait ? '215mm 330mm' : '330mm 215mm' }};
+            margin: 5mm;
+        }
 
         * {
             box-sizing: border-box;
         }
 
-        html,
         body {
             margin: 0;
-            padding: 0;
             color: #000;
-            font-family: Helvetica, Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .toolbar {
+            margin: 12px;
+            font-size: 14px;
+        }
+
+        .toolbar button {
+            padding: 8px 12px;
+            color: #000;
+            border: 1px solid #000;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .print-page {
+            width: {{ $isPortrait ? '205mm' : '320mm' }};
+            margin: 0 auto;
+            page-break-after: always;
+            break-after: page;
+        }
+
+        .print-page:last-of-type {
+            page-break-after: auto;
+            break-after: auto;
+        }
+
+        .title {
+            margin: 0 0 2mm;
+            text-align: center;
+            font-size: 11pt;
+            line-height: 1.15;
+        }
+
+        .attendance-meta,
+        .score-meta {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin: 0 0 2mm;
+            font-size: 8pt;
+        }
+
+        .attendance-layout {
+            display: grid;
+            grid-template-columns: 266mm 4mm 50mm;
+            width: 320mm;
+            align-items: start;
         }
 
         table {
-            width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
         }
 
         th,
         td {
-            border: 0.5pt solid #000;
-            color: #000;
+            border: 1px solid #000;
             padding: 1px;
+            color: #000;
             text-align: center;
             vertical-align: middle;
             word-wrap: break-word;
-        }
-
-        tr {
-            page-break-inside: avoid;
-            break-inside: avoid;
-        }
-
-        .title {
-            margin: 0;
-            text-align: center;
-            font-size: 12pt;
-            line-height: 1.15;
-            font-weight: bold;
-        }
-
-        .title div {
-            margin-bottom: 1mm;
-        }
-
-        .meta {
-            margin: 2mm 0 1mm;
-            border: 0;
-            font-size: 8pt;
-        }
-
-        .attendance-meta {
-            width: 320mm;
-        }
-
-        .score-meta {
-            width: 205mm;
-        }
-
-        .meta td {
-            border: 0;
-            padding: 0;
-            vertical-align: top;
-            text-align: left;
-            word-wrap: normal;
-        }
-
-        .meta-right {
-            text-align: right;
-        }
-
-        .attendance-layout {
-            width: 320mm;
-            table-layout: fixed;
-            border-collapse: collapse;
-            border: 0;
-        }
-
-        .attendance-layout > tbody > tr > td {
-            border: 0;
-            padding: 0;
-            vertical-align: top;
-        }
-
-        .attendance-main-cell,
-        .attendance-spacer-cell,
-        .attendance-panel-cell {
-            padding: 0 !important;
         }
 
         .attendance-main {
             width: 266mm;
-            table-layout: fixed;
-            border-collapse: collapse;
             font-size: 6pt;
-            text-align: center;
         }
 
-        .attendance-main th,
-        .attendance-main td {
-            padding: 0;
-            line-height: 1;
-            vertical-align: middle;
-            text-align: center;
-        }
-
-        .attendance-main thead th {
+        .attendance-main th {
             height: 4.2mm;
-            font-weight: bold;
             font-size: 6.5pt;
-            word-wrap: break-word;
         }
 
-        .attendance-main tbody td {
+        .attendance-main td {
             height: 4mm;
             padding: 0 1px;
             font-size: 7pt;
         }
 
-        .attendance-main .student-name {
+        .attendance-main .student-name,
+        .score-table .student-name {
+            overflow: hidden;
             padding-left: 3px;
             text-align: left;
             white-space: nowrap;
-            overflow: hidden;
+        }
+
+        .attendance-main .student-name {
             font-size: 7pt;
         }
 
         .attendance-main .day-cell {
+            padding: 0;
             font-size: 6pt;
         }
 
@@ -159,11 +128,6 @@
             width: 50mm;
             font-size: 7.2pt;
             line-height: 1.3;
-        }
-
-        .panel-title {
-            margin-bottom: 1mm;
-            font-weight: bold;
         }
 
         .signature-block {
@@ -180,78 +144,67 @@
             text-decoration: underline;
         }
 
-        .score-overview {
-            width: 205mm;
-            table-layout: fixed;
-            border-collapse: collapse;
-            margin-top: 3mm;
-            font-size: 7pt;
-        }
-
-        .score-overview th,
-        .score-overview td {
-            height: 5mm;
-            padding: 1mm;
-            text-align: center;
-        }
-
-        .score-overview .blank-cell {
-            height: 7mm;
-        }
-
+        .score-overview,
         .score-table {
             width: 205mm;
-            table-layout: fixed;
-            border-collapse: collapse;
-            margin-top: 3mm;
-            font-size: 5pt;
-            text-align: center;
+            margin-top: 2mm;
+            font-size: 6pt;
         }
 
-        .score-table th,
-        .score-table td {
+        .score-overview td {
+            height: 6mm;
+        }
+
+        .score-table th {
             padding: 1px;
-            vertical-align: middle;
-            text-align: center;
-            word-wrap: break-word;
-        }
-
-        .score-table thead th {
-            font-weight: bold;
+            font-size: 5pt;
             line-height: 1.1;
         }
 
-        .score-table tbody td {
+        .score-table td {
             height: 4.1mm;
+            font-size: 5pt;
         }
 
         .score-table .student-name {
-            padding-left: 3px;
-            text-align: left;
-            white-space: nowrap;
-            overflow: hidden;
             font-size: 6.5pt;
         }
 
-        .score-table .compact-header {
-            font-size: 5pt;
-            line-height: 1.1;
-        }
-
         .score-signatures {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
             width: 205mm;
             margin-top: 8mm;
-            border: 0;
             font-size: 8pt;
+            text-align: center;
         }
 
-        .score-signatures td {
-            border: 0;
-            text-align: center;
+        .score-signatures .signature-space {
+            height: 15mm;
+        }
+
+        @media print {
+            .toolbar {
+                display: none;
+            }
+
+            .print-page {
+                margin: 0;
+            }
+
+            tr {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
         }
     </style>
 </head>
 <body>
+    <div class="toolbar">
+        <button type="button" onclick="window.print()">Cetak / Simpan PDF</button>
+        <span>Gunakan opsi “Simpan sebagai PDF” pada dialog cetak browser untuk membuat file PDF.</span>
+    </div>
+
     @foreach ($reports as $report)
         @php
             $tab = $report['tab'];
@@ -298,169 +251,165 @@
                 ? 'Kesugihan, ................................'
                 : 'Kesugihan, '.now()->format('d-m-Y');
         @endphp
-        <main class="pdf-page" @if (! $loop->last) style="page-break-after: always;" @endif>
-    @if ($isNilai)
-        <h1 class="title">
-            <div>FORMAT PENILAIAN SEMESTER {{ $semesterLabel }}</div>
-            <div>SMK AL MU'ALLIM KESUGIHAN</div>
-            <div>TAHUN AJARAN {{ $yearName }}</div>
-        </h1>
+        <main class="print-page" @if (! $loop->last) style="page-break-after: always;" @endif>
+            @if ($isNilai)
+                <h1 class="title">
+                    <div>FORMAT PENILAIAN SEMESTER {{ $semesterLabel }}</div>
+                    <div>SMK AL MU'ALLIM KESUGIHAN</div>
+                    <div>TAHUN AJARAN {{ $yearName }}</div>
+                </h1>
 
-        <table class="meta score-meta">
-            <tr>
-                <td>
-                    <div>MATA PELAJARAN : {{ $isBlanko ? '................................' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
-                    <div>KELAS : {{ $kelas['nama_kelas'] ?? '-' }}</div>
-                </td>
-                <td class="meta-right">SEMESTER : {{ $semesterLabel }}</td>
-            </tr>
-        </table>
-
-        <table class="score-overview">
-            <colgroup>
-                <col style="width: 10mm;">
-                <col style="width: 92.5mm;">
-                <col style="width: 10mm;">
-                <col style="width: 92.5mm;">
-            </colgroup>
-            <thead>
-                <tr>
-                    <th colspan="2">TUJUAN PEMBELAJARAN</th>
-                    <th colspan="2">LINGKUP MATERI (LM)</th>
-                </tr>
-                <tr>
-                    <th style="width: 10mm;">NO</th>
-                    <th>URAIAN</th>
-                    <th style="width: 10mm;">NO</th>
-                    <th>URAIAN</th>
-                </tr>
-            </thead>
-            <tbody>
-                @for ($index = 1; $index <= 5; $index++)
-                    <tr>
-                        <td>{{ $index }}</td>
-                        <td class="blank-cell"></td>
-                        <td>{{ $index }}</td>
-                        <td class="blank-cell"></td>
-                    </tr>
-                @endfor
-            </tbody>
-        </table>
-
-        <table class="score-table">
-            <colgroup>
-                <col style="width: 7mm;">
-                <col style="width: 44mm;">
-                @for ($index = 0; $index < 5; $index++)
-                    <col style="width: 6.5mm;">
-                @endfor
-                @for ($index = 0; $index < 10; $index++)
-                    <col style="width: 6mm;">
-                @endfor
-                <col style="width: 9.5mm;">
-                <col style="width: 10.5mm;">
-                <col style="width: 10.5mm;">
-                <col style="width: 9mm;">
-                <col style="width: 22mm;">
-            </colgroup>
-            <thead>
-                <tr>
-                    <th rowspan="4">NO</th>
-                    <th rowspan="4">NAMA MURID</th>
-                    <th colspan="5">ASESMEN FORMATIF</th>
-                    <th colspan="13">ASESMEN SUMATIF</th>
-                    <th class="compact-header" rowspan="4">NILAI RAPOR</th>
-                    <th class="compact-header" rowspan="4">DESKRIPSI CAPAIAN KOMPETENSI</th>
-                </tr>
-                <tr>
-                    @for ($index = 1; $index <= 5; $index++)
-                        <th rowspan="3">TP{{ $index }}</th>
-                    @endfor
-                    <th colspan="10">AKHIR LINGKUP MATERI</th>
-                    <th class="compact-header" rowspan="3">RATA-RATA LM</th>
-                    <th class="compact-header" rowspan="3">TENGAH SEMESTER</th>
-                    <th class="compact-header" rowspan="3">AKHIR SEMESTER</th>
-                </tr>
-                <tr>
-                    @for ($index = 1; $index <= 5; $index++)
-                        <th colspan="2">LM{{ $index }}</th>
-                    @endfor
-                </tr>
-                <tr>
-                    @for ($index = 1; $index <= 5; $index++)
-                        <th>TES</th>
-                        <th>NON TES</th>
-                    @endfor
-                </tr>
-            </thead>
-            <tbody>
-                @if ($rowCount === 0)
-                    <tr>
-                        <td colspan="22">Belum ada siswa aktif di kelas ini.</td>
-                    </tr>
-                @else
-                    @for ($studentIndex = 0; $studentIndex < $rowCount; $studentIndex++)
-                        @php
-                            $student = $students[$studentIndex] ?? [];
-                            $score = $student['penilaian'] ?? [];
-                        @endphp
-                        <tr>
-                            <td>{{ $studentIndex + 1 }}</td>
-                            <td class="student-name">{{ $student['nama_lengkap'] ?? '' }}</td>
-                            @for ($index = 1; $index <= 5; $index++)
-                                <td>{{ $isBlanko ? '' : ($score["tp{$index}"] ?? '') }}</td>
-                            @endfor
-                            @for ($index = 1; $index <= 5; $index++)
-                                <td>{{ $isBlanko ? '' : ($score["lm{$index}_tes"] ?? '') }}</td>
-                                <td>{{ $isBlanko ? '' : ($score["lm{$index}_nontes"] ?? '') }}</td>
-                            @endfor
-                            <td>{{ $isBlanko ? '' : ($score['rata_rata_lm'] ?? '') }}</td>
-                            <td>{{ $isBlanko ? '' : ($score['tengah_semester'] ?? '') }}</td>
-                            <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
-                            <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
-                            <td>{{ $isBlanko ? '' : ($score['deskripsi_capaian'] ?? '') }}</td>
-                        </tr>
-                    @endfor
-                @endif
-            </tbody>
-        </table>
-
-        <table class="score-signatures">
-            <tr>
-                <td>Guru Mata Pelajaran,<div class="signature-space"></div>{{ $teacherName }}</td>
-                <td>{{ $printedDate }}<br>Kepala Sekolah,<div class="signature-space"></div>{{ $headmasterName }}</td>
-            </tr>
-        </table>
-    @else
-        <h1 class="title">
-            <div>DAFTAR ABSENSI MURID</div>
-            <div>SMK AL MU'ALLIM KESUGIHAN</div>
-            <div>TAHUN AJARAN {{ $yearName }}</div>
-        </h1>
-
-        <table class="meta attendance-meta">
-            <tr>
-                <td>
-                    <div>KELAS : {{ $kelas['nama_kelas'] ?? '-' }}</div>
+                <div class="score-meta">
+                    <div>
+                        <div>MATA PELAJARAN : {{ $isBlanko ? '................................' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
+                        <div>KELAS : {{ $kelas['nama_kelas'] ?? '-' }}</div>
+                    </div>
                     <div>SEMESTER : {{ $semesterLabel }}</div>
-                </td>
-                @if (! $isClassAttendance)
-                    <td class="meta-right">
-                        <div>Mata Pelajaran : {{ $isBlanko ? '______________________' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
-                        <div>Guru Mapel : {{ $isBlanko ? '______________________' : $teacherName }}</div>
-                    </td>
-                @endif
-            </tr>
-        </table>
+                </div>
 
-        <table class="attendance-layout">
-            <colgroup>
-                <col style="width: 266mm;">
-                <col style="width: 4mm;">
-                <col style="width: 50mm;">
-            </colgroup>
-            <tr>
-                <td class="attendance-main-cell">
+                <table class="score-overview">
+                    <colgroup>
+                        <col style="width: 10mm;">
+                        <col style="width: 92.5mm;">
+                        <col style="width: 10mm;">
+                        <col style="width: 92.5mm;">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th colspan="2">TUJUAN PEMBELAJARAN</th>
+                            <th colspan="2">LINGKUP MATERI (LM)</th>
+                        </tr>
+                        <tr>
+                            <th>NO</th>
+                            <th>URAIAN</th>
+                            <th>NO</th>
+                            <th>URAIAN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for ($index = 1; $index <= 5; $index++)
+                            <tr>
+                                <td>{{ $index }}</td>
+                                <td></td>
+                                <td>{{ $index }}</td>
+                                <td></td>
+                            </tr>
+                        @endfor
+                    </tbody>
+                </table>
+
+                <table class="score-table">
+                    <colgroup>
+                        <col style="width: 7mm;">
+                        <col style="width: 44mm;">
+                        @for ($index = 0; $index < 5; $index++)
+                            <col style="width: 6.5mm;">
+                        @endfor
+                        @for ($index = 0; $index < 10; $index++)
+                            <col style="width: 6mm;">
+                        @endfor
+                        <col style="width: 9.5mm;">
+                        <col style="width: 10.5mm;">
+                        <col style="width: 10.5mm;">
+                        <col style="width: 9mm;">
+                        <col style="width: 22mm;">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th rowspan="4">NO</th>
+                            <th rowspan="4">NAMA MURID</th>
+                            <th colspan="5">ASESMEN FORMATIF</th>
+                            <th colspan="13">ASESMEN SUMATIF</th>
+                            <th rowspan="4">NILAI RAPOR</th>
+                            <th rowspan="4">DESKRIPSI CAPAIAN KOMPETENSI</th>
+                        </tr>
+                        <tr>
+                            @for ($index = 1; $index <= 5; $index++)
+                                <th rowspan="3">TP{{ $index }}</th>
+                            @endfor
+                            <th colspan="10">AKHIR LINGKUP MATERI</th>
+                            <th rowspan="3">RATA-RATA LM</th>
+                            <th rowspan="3">TENGAH SEMESTER</th>
+                            <th rowspan="3">AKHIR SEMESTER</th>
+                        </tr>
+                        <tr>
+                            @for ($index = 1; $index <= 5; $index++)
+                                <th colspan="2">LM{{ $index }}</th>
+                            @endfor
+                        </tr>
+                        <tr>
+                            @for ($index = 1; $index <= 5; $index++)
+                                <th>TES</th>
+                                <th>NON TES</th>
+                            @endfor
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if ($rowCount === 0)
+                            <tr>
+                                <td colspan="22">Belum ada siswa aktif di kelas ini.</td>
+                            </tr>
+                        @else
+                            @for ($studentIndex = 0; $studentIndex < $rowCount; $studentIndex++)
+                                @php
+                                    $student = $students[$studentIndex] ?? [];
+                                    $score = $student['penilaian'] ?? [];
+                                @endphp
+                                <tr>
+                                    <td>{{ $studentIndex + 1 }}</td>
+                                    <td class="student-name">{{ $student['nama_lengkap'] ?? '' }}</td>
+                                    @for ($index = 1; $index <= 5; $index++)
+                                        <td>{{ $isBlanko ? '' : ($score["tp{$index}"] ?? '') }}</td>
+                                    @endfor
+                                    @for ($index = 1; $index <= 5; $index++)
+                                        <td>{{ $isBlanko ? '' : ($score["lm{$index}_tes"] ?? '') }}</td>
+                                        <td>{{ $isBlanko ? '' : ($score["lm{$index}_nontes"] ?? '') }}</td>
+                                    @endfor
+                                    <td>{{ $isBlanko ? '' : ($score['rata_rata_lm'] ?? '') }}</td>
+                                    <td>{{ $isBlanko ? '' : ($score['tengah_semester'] ?? '') }}</td>
+                                    <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
+                                    <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
+                                    <td>{{ $isBlanko ? '' : ($score['deskripsi_capaian'] ?? '') }}</td>
+                                </tr>
+                            @endfor
+                        @endif
+                    </tbody>
+                </table>
+
+                <div class="score-signatures">
+                    <div>
+                        Guru Mata Pelajaran,
+                        <div class="signature-space"></div>
+                        {{ $teacherName }}
+                    </div>
+                    <div>
+                        {{ $printedDate }}<br>
+                        Kepala Sekolah,
+                        <div class="signature-space"></div>
+                        {{ $headmasterName }}
+                    </div>
+                </div>
+            @else
+                <h1 class="title">
+                    <div>DAFTAR ABSENSI MURID</div>
+                    <div>SMK AL MU'ALLIM KESUGIHAN</div>
+                    <div>TAHUN AJARAN {{ $yearName }}</div>
+                </h1>
+
+                <div class="attendance-meta">
+                    <div>
+                        <div>KELAS : {{ $kelas['nama_kelas'] ?? '-' }}</div>
+                        <div>SEMESTER : {{ $semesterLabel }}</div>
+                    </div>
+                    @if (! $isClassAttendance)
+                        <div>
+                            <div>Mata Pelajaran : {{ $isBlanko ? '______________________' : ($mataPelajaran['nama_mapel'] ?? '-') }}</div>
+                            <div>Guru Mapel : {{ $isBlanko ? '______________________' : $teacherName }}</div>
+                        </div>
+                    @endif
+                </div>
+
+                <div class="attendance-layout">
                     <table class="attendance-main">
                         <colgroup>
                             <col style="width: 7mm;">
@@ -502,9 +451,7 @@
                             @endif
                             <tr>
                                 @for ($index = 0; $index < 31; $index++)
-                                    <th class="day-cell">
-                                        {{ $index + 1 }}
-                                    </th>
+                                    <th class="day-cell">{{ $index + 1 }}</th>
                                 @endfor
                                 <th>S</th>
                                 <th>I</th>
@@ -544,11 +491,9 @@
                             @endif
                         </tbody>
                     </table>
-                </td>
-                <td class="attendance-spacer-cell"></td>
-                <td class="attendance-panel-cell">
+                    <div></div>
                     <aside class="panel">
-                        <div class="panel-title">Keterangan :</div>
+                        <strong>Keterangan :</strong>
                         <div>Jumlah laki-laki : {{ $jumlah_laki_laki }}</div>
                         <div>Jumlah perempuan : {{ $jumlah_perempuan }}</div>
                         <div>Jumlah murid : {{ $total_siswa }}</div>
@@ -573,10 +518,8 @@
                             <div class="signature-name">{{ $headmasterName }}</div>
                         </div>
                     </aside>
-                </td>
-            </tr>
-        </table>
-    @endif
+                </div>
+            @endif
         </main>
     @endforeach
 </body>
