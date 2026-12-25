@@ -89,12 +89,12 @@
         }
 
         .attendance-main th {
-            height: 4.2mm;
+            height: 4.3mm;
             font-size: 7pt;
         }
 
         .attendance-main td {
-            height: 4mm;
+            height: 4.3mm;
             padding: 0 1px;
             font-size: 7.2pt;
         }
@@ -117,7 +117,7 @@
         }
 
         .attendance-main .meeting-date {
-            height: 6mm;
+            height: 4.3mm;
             font-size: 5.5pt;
         }
 
@@ -132,8 +132,16 @@
             text-align: center;
         }
 
+        .panel .signature-block {
+            margin-top: 2mm;
+        }
+
         .signature-space {
             height: 13mm;
+        }
+
+        .panel .signature-space {
+            height: 8mm;
         }
 
         .signature-name {
