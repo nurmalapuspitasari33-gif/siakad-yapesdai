@@ -632,7 +632,7 @@ export default function AdministrasiKelasIndex({
                                 }`}
                             >
                                 {isBulkAdminBlanko
-                                    ? 'Download Blanko Semua Kelas (ZIP)'
+                                    ? 'Download Blanko Semua Kelas (PDF)'
                                     : mode === 'blanko'
                                         ? isAdmin
                                             ? 'Download Blanko Kelas'
@@ -643,7 +643,7 @@ export default function AdministrasiKelasIndex({
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
                         {isBulkAdminBlanko
-                            ? 'Unduhan ZIP berisi satu file PDF blanko per kelas; hanya nama kelas dan daftar siswa yang diisi.'
+                            ? 'Satu file PDF gabungan berisi satu halaman blanko untuk setiap kelas; hanya nama kelas dan daftar siswa yang diisi.'
                             : mode === 'blanko'
                                 ? 'Blanko kelas binaan hanya memuat nama kelas dan daftar siswa; isian lainnya berupa titik-titik atau ruang kosong.'
                                 : 'Rekap PDF mengambil data tersimpan untuk kelas dan filter yang dipilih.'}

@@ -14,7 +14,7 @@ class AdministrasiKelasPdfTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_admin_blanko_download_creates_one_pdf_per_class_for_each_tab_without_mapel_or_month(): void
+    public function test_admin_blanko_download_combines_one_page_per_class_for_each_tab_without_mapel_or_month(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $tahunAjaran = TahunAjaran::create([
@@ -55,32 +55,13 @@ class AdministrasiKelasPdfTest extends TestCase
             ]));
 
             $response->assertOk()
-                ->assertDownload("administrasi-kelas-{$tab}-blanko-semua-kelas.zip")
-                ->assertHeader('content-type', 'application/zip')
-                ->assertStreamed();
+                ->assertDownload("administrasi-kelas-{$tab}-blanko-semua-kelas.pdf")
+                ->assertHeader('content-type', 'application/pdf');
 
-            $temporaryFile = tempnam(sys_get_temp_dir(), 'administrasi-kelas-blanko-');
-            file_put_contents($temporaryFile, $response->streamedContent());
-
-            $archive = new \ZipArchive;
-
-            try {
-                $this->assertSame(true, $archive->open($temporaryFile));
-                $this->assertSame(2, $archive->numFiles);
-
-                foreach ($classes as $kelas) {
-                    $classSlug = strtolower(str_replace(' ', '-', $kelas->nama_kelas));
-                    $pdf = $archive->getFromName(
-                        "administrasi-kelas-{$tab}-{$classSlug}-{$kelas->id}.pdf",
-                    );
-
-                    $this->assertIsString($pdf);
-                    $this->assertStringStartsWith('%PDF-', $pdf);
-                }
-            } finally {
-                $archive->close();
-                unlink($temporaryFile);
-            }
+            $pdf = $response->getContent();
+            $this->assertStringStartsWith('%PDF-', $pdf);
+            preg_match_all('/\/Type\s*\/Page\b/', $pdf, $pages);
+            $this->assertSame(2, count($pages[0]));
         }
     }
 
