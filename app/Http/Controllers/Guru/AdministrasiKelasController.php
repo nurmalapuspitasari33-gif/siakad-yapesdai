@@ -13,6 +13,7 @@ use App\Models\PenilaianAdministrasi;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -29,7 +30,8 @@ class AdministrasiKelasController extends Controller
         $user = $request->user();
         $guru = $user->guru;
         $isAdmin = $user->role === 'admin';
-        abort_unless($isAdmin || $guru, 403);
+        $canAccessAllClasses = $this->canAccessAllClasses($user);
+        abort_unless($canAccessAllClasses || $guru, 403);
 
         $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         $termOptions = TahunAjaran::query()
@@ -54,7 +56,7 @@ class AdministrasiKelasController extends Controller
             404,
         );
 
-        $classOptions = $isAdmin
+        $classOptions = $canAccessAllClasses
             ? Kelas::query()
                 ->whereIn('tahun_ajaran_id', $selectedTerm->kelasTahunAjaranIds())
                 ->with('waliKelas:id,nama_lengkap,nip')
@@ -65,7 +67,7 @@ class AdministrasiKelasController extends Controller
                 ->with('waliKelas:id,nama_lengkap,nip')
                 ->orderBy('nama_kelas')
                 ->get();
-        abort_unless($isAdmin || $classOptions->isNotEmpty(), 403);
+        abort_unless($canAccessAllClasses || $classOptions->isNotEmpty(), 403);
 
         $selectedClassId = $filters['kelas_id'] ?? $classOptions->first()?->id;
         $selectedClass = $selectedClassId
@@ -73,7 +75,7 @@ class AdministrasiKelasController extends Controller
             : null;
         abort_unless($selectedClass, 404);
 
-        $mapelOptions = $isAdmin
+        $mapelOptions = $canAccessAllClasses
             ? MataPelajaran::query()->orderBy('nama_mapel')->get([
                 'id',
                 'kode_mapel',
@@ -97,6 +99,7 @@ class AdministrasiKelasController extends Controller
 
         return Inertia::render('Guru/AdministrasiKelas/Index', [
             'isAdmin' => $isAdmin,
+            'canAccessAllClasses' => $canAccessAllClasses,
             'guruId' => $guru?->id,
             'pengaturanSekolah' => $this->schoolSettings(),
             'kelasOptions' => $classOptions->map(fn (Kelas $option): array => [
@@ -196,13 +199,13 @@ class AdministrasiKelasController extends Controller
 
     public function absenGuru(Request $request): JsonResponse
     {
-        $isAdmin = $request->user()->role === 'admin';
+        $canAccessAllClasses = $this->canAccessAllClasses($request->user());
         $filters = $request->validate([
             'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
             'mapel_id' => ['required', 'integer', Rule::exists('mata_pelajarans', 'id')],
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
-            'guru_id' => $isAdmin
+            'guru_id' => $canAccessAllClasses
                 ? ['nullable', 'integer', Rule::exists('gurus', 'id')]
                 : ['required', 'integer', Rule::exists('gurus', 'id')],
         ]);
@@ -211,7 +214,7 @@ class AdministrasiKelasController extends Controller
         $term = $this->validatedTerm($filters['tahun_ajaran_id'], $filters['semester']);
         $guruId = isset($filters['guru_id']) ? (int) $filters['guru_id'] : null;
 
-        if (! $isAdmin) {
+        if (! $canAccessAllClasses) {
             $guru = $request->user()->guru;
             abort_unless($guru && $guruId === $guru->id, 404);
             $this->authorizeTeachingAssignment($term, $kelas, $mapel, $guruId);
@@ -359,13 +362,13 @@ class AdministrasiKelasController extends Controller
             'tab' => ['required', Rule::in(['absen-kelas', 'absen-guru', 'nilai-akhir'])],
             'mode' => ['required', Rule::in(['rekap', 'blanko'])],
         ]);
-        $isAdmin = $request->user()->role === 'admin';
+        $canAccessAllClasses = $this->canAccessAllClasses($request->user());
         $isBlanko = $selection['mode'] === 'blanko';
-        $isBulkAdminBlanko = $isAdmin && $isBlanko;
+        $isBulkBlanko = $canAccessAllClasses && $isBlanko;
         $rules = [
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
-            'kelas_id' => $isBulkAdminBlanko
+            'kelas_id' => $isBulkBlanko
                 ? ['nullable', 'integer', Rule::exists('kelas', 'id')]
                 : ['required', 'integer', Rule::exists('kelas', 'id')],
         ];
@@ -378,7 +381,7 @@ class AdministrasiKelasController extends Controller
             }
 
             if ($selection['tab'] === 'absen-guru') {
-                $rules['guru_id'] = $isAdmin
+                $rules['guru_id'] = $canAccessAllClasses
                     ? ['nullable', 'integer', Rule::exists('gurus', 'id')]
                     : ['required', 'integer', Rule::exists('gurus', 'id')];
             }
@@ -398,7 +401,7 @@ class AdministrasiKelasController extends Controller
                     },
                 ]);
 
-            if ($isBulkAdminBlanko) {
+            if ($isBulkBlanko) {
                 $classesQuery->whereIn('tahun_ajaran_id', $term->kelasTahunAjaranIds());
             } else {
                 $classesQuery->whereKey($filters['kelas_id']);
@@ -534,7 +537,7 @@ class AdministrasiKelasController extends Controller
 
     private function authorizeClass(Request $request, Kelas $kelas): void
     {
-        if ($request->user()->role === 'admin') {
+        if ($this->canAccessAllClasses($request->user())) {
             return;
         }
 
@@ -562,7 +565,7 @@ class AdministrasiKelasController extends Controller
         Kelas $kelas,
         MataPelajaran $mapel,
     ): void {
-        if ($request->user()->role === 'admin') {
+        if ($this->canAccessAllClasses($request->user())) {
             return;
         }
 
@@ -578,6 +581,13 @@ class AdministrasiKelasController extends Controller
             ->exists();
 
         abort_unless($isWaliKelas || $isTeaching, 404);
+    }
+
+    private function canAccessAllClasses(User $user): bool
+    {
+        return $user->role === 'admin'
+            || $user->isWakaKurikulum()
+            || $user->isAsistenKurikulum();
     }
 
     private function activeStudents(int $classId): Collection

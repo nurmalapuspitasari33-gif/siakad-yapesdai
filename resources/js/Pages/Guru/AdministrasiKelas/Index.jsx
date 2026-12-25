@@ -307,6 +307,7 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
 
 export default function AdministrasiKelasIndex({
     isAdmin = false,
+    canAccessAllClasses = false,
     guruId = null,
     pengaturanSekolah = {},
     kelasOptions = [],
@@ -336,14 +337,14 @@ export default function AdministrasiKelasIndex({
         });
     }, [selectedFilters]);
 
-    const endpointRoute = isAdmin
+    const endpointRoute = canAccessAllClasses
         ? `admin.administrasi-kelas.${activeTab}`
         : `guru.administrasi-kelas.${activeTab}`;
-    const pdfRoute = isAdmin
+    const pdfRoute = canAccessAllClasses
         ? 'admin.administrasi-kelas.pdf'
         : 'guru.administrasi-kelas.pdf';
     const isBlanko = mode === 'blanko';
-    const isBulkAdminBlanko = isAdmin && isBlanko;
+    const isBulkBlanko = canAccessAllClasses && isBlanko;
 
     const changeFilter = (field, value) => {
         setFilters((current) => {
@@ -396,7 +397,7 @@ export default function AdministrasiKelasIndex({
                 params.set('bulan', filters.bulan);
             } else {
                 params.set('mapel_id', filters.mapel_id);
-                if (!isAdmin && guruId) {
+                if (!canAccessAllClasses && guruId) {
                     params.set('guru_id', guruId);
                 }
             }
@@ -422,7 +423,7 @@ export default function AdministrasiKelasIndex({
         }
     };
 
-    const navigation = isAdmin
+    const navigation = canAccessAllClasses
         ? AdminNavigationItems('administrasi-kelas')
         : roleNavigationItems('guru', 'administrasi-kelas', {
             isWaliKelas: true,
@@ -437,7 +438,7 @@ export default function AdministrasiKelasIndex({
         semester: String(filters.semester),
     });
 
-    if (!isBulkAdminBlanko) {
+    if (!isBulkBlanko) {
         previewParams.set('kelas_id', String(filters.kelas_id));
     }
 
@@ -446,7 +447,7 @@ export default function AdministrasiKelasIndex({
             previewParams.set('bulan', String(filters.bulan));
         } else {
             previewParams.set('mapel_id', String(filters.mapel_id));
-            if (activeTab === 'absen-guru' && !isAdmin && guruId) {
+            if (activeTab === 'absen-guru' && !canAccessAllClasses && guruId) {
                 previewParams.set('guru_id', String(guruId));
             }
         }
@@ -455,7 +456,7 @@ export default function AdministrasiKelasIndex({
     const canPrintPreview = Boolean(
         filters.tahun_ajaran_id
         && filters.semester
-        && (isBulkAdminBlanko || filters.kelas_id)
+        && (isBulkBlanko || filters.kelas_id)
         && (isBlanko || activeTab === 'absen-kelas' || filters.mapel_id),
     );
     const printPreviewUrl = `${route(pdfRoute)}?${previewParams.toString()}`;
@@ -544,7 +545,7 @@ export default function AdministrasiKelasIndex({
                                 <option value="genap">GENAP</option>
                             </select>
                         </label>
-                        {isAdmin && !isBulkAdminBlanko && (
+                        {canAccessAllClasses && !isBulkBlanko && (
                             <label className="text-sm font-semibold text-slate-700">
                                 Kelas
                                 <select
@@ -560,7 +561,7 @@ export default function AdministrasiKelasIndex({
                                 </select>
                             </label>
                         )}
-                        {isBulkAdminBlanko && (
+                        {isBulkBlanko && (
                             <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
                                 <div className="font-bold">Cakupan Blanko</div>
                                 <div className="mt-1">
@@ -568,7 +569,7 @@ export default function AdministrasiKelasIndex({
                                 </div>
                             </div>
                         )}
-                        {!isAdmin && mode === 'blanko' && (
+                        {!canAccessAllClasses && mode === 'blanko' && (
                             <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
                                 <div className="font-bold">Kelas Binaan</div>
                                 <div className="mt-1">{kelasOptions[0]?.nama_kelas ?? '-'}</div>
@@ -638,7 +639,7 @@ export default function AdministrasiKelasIndex({
                         </div>
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
-                        {isBulkAdminBlanko
+                        {isBulkBlanko
                             ? 'Membuka pratinjau HTML ringan untuk semua kelas. Gunakan tombol Cetak / Simpan PDF di halaman pratinjau.'
                             : mode === 'blanko'
                                 ? 'Pratinjau blanko kelas hanya memuat nama kelas dan daftar siswa; isian lainnya berupa titik-titik atau ruang kosong.'

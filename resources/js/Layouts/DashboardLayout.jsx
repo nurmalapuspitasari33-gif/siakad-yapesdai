@@ -83,6 +83,7 @@ function DashboardFrame({
     const isKurikulumManager = user?.role !== 'admin' && roleCapabilities.can_manage_kurikulum;
     const isKurikulumAdminPage = route().current('admin.tugas-mengajar.*')
         || route().current('admin.jadwal.*')
+        || route().current('admin.administrasi-kelas.*')
         || route().current('admin.timetable.master.*')
         || route().current('admin.timetable.constraints.*')
         || route().current('admin.mapel.*')
@@ -91,11 +92,13 @@ function DashboardFrame({
         ? 'tugas-mengajar'
         : route().current('admin.jadwal.*')
             ? 'jadwal'
-            : route().current('admin.timetable.master.*')
-                ? 'timetable-masters'
-                : route().current('admin.timetable.constraints.*')
-                    ? 'timetable-constraints'
-                    : 'susunan-mapel-rapor';
+            : route().current('admin.administrasi-kelas.*')
+                ? 'administrasi-kelas'
+                : route().current('admin.timetable.master.*')
+                    ? 'timetable-masters'
+                    : route().current('admin.timetable.constraints.*')
+                        ? 'timetable-constraints'
+                        : 'susunan-mapel-rapor';
     const curriculumNavigationItems = isKurikulumManager
         ? [
             {
@@ -135,6 +138,14 @@ function DashboardFrame({
                 href: route('admin.mapel.index', { tab: 'urutan-rapor' }),
                 isRoute: true,
                 active: route().current('admin.mapel.*'),
+            },
+            {
+                id: 'administrasi-kelas',
+                label: 'Administrasi Kelas',
+                sectionTitle: 'Laporan & Pengaturan',
+                href: route('admin.administrasi-kelas.index'),
+                isRoute: true,
+                active: route().current('admin.administrasi-kelas.*'),
             },
         ]
         : [];

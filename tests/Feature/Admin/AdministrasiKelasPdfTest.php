@@ -8,6 +8,7 @@ use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class AdministrasiKelasPdfTest extends TestCase
@@ -82,6 +83,77 @@ class AdministrasiKelasPdfTest extends TestCase
                     ->assertSee('Samsul Rohman, S.Pd');
             }
         }
+    }
+
+    public function test_curriculum_role_accounts_can_open_and_print_administrasi_kelas(): void
+    {
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+        $kelas = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+
+        $waka = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $waka->id,
+            'nip' => 'WAKA-KURIKULUM-001',
+            'nama_lengkap' => 'Waka Kurikulum',
+            'jabatan_kurikulum' => 'waka_kurikulum',
+        ]);
+        $staff = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $staff->id,
+            'nip' => 'STAFF-KURIKULUM-001',
+            'nama_lengkap' => 'Staf Kurikulum',
+            'jabatan_kurikulum' => 'asisten_waka_kurikulum',
+        ]);
+
+        foreach ([$waka, $staff] as $user) {
+            $this->actingAs($user)
+                ->get(route('admin.administrasi-kelas.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Guru/AdministrasiKelas/Index')
+                    ->where('canAccessAllClasses', true)
+                    ->has('kelasOptions', 1));
+
+            $this->actingAs($user)
+                ->get(route('admin.administrasi-kelas.absen-kelas', [
+                    'kelas_id' => $kelas->id,
+                    'tahun_ajaran_id' => $tahunAjaran->id,
+                    'semester' => 'ganjil',
+                    'bulan' => 1,
+                ]))
+                ->assertOk()
+                ->assertJsonPath('kelas.nama_kelas', 'X AKL');
+
+            foreach (['absen-kelas', 'absen-guru', 'nilai-akhir'] as $tab) {
+                $this->actingAs($user)
+                    ->get(route('admin.administrasi-kelas.pdf', [
+                        'tab' => $tab,
+                        'mode' => 'blanko',
+                        'tahun_ajaran_id' => $tahunAjaran->id,
+                        'semester' => 'ganjil',
+                    ]))
+                    ->assertOk()
+                    ->assertSee('X AKL');
+            }
+        }
+
+        $unassignedGuru = User::factory()->create(['role' => 'guru']);
+
+        $this->actingAs($unassignedGuru)
+            ->get(route('admin.administrasi-kelas.index'))
+            ->assertForbidden();
+
+        $this->actingAs($waka)
+            ->get(route('admin.pengaturan.index'))
+            ->assertForbidden();
     }
 
     public function test_wali_can_preview_blanko_for_assigned_class_without_subject_filter(): void
