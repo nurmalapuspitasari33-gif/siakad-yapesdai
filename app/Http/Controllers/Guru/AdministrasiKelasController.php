@@ -14,7 +14,7 @@ use App\Models\PengaturanSekolah;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -392,7 +392,7 @@ class AdministrasiKelasController extends Controller
         if ($isBlanko) {
             $classesQuery = Kelas::query()
                 ->with([
-                    'siswas' => static function (Builder $query): void {
+                    'siswas' => static function (HasMany $query): void {
                         $query->where('status_siswa', 'aktif')
                             ->orderBy('nama_lengkap')
                             ->select(['id', 'kelas_id', 'nama_lengkap']);
