@@ -6,7 +6,7 @@
     <title>Pratinjau Cetak Administrasi Kelas</title>
     <style>
         @page {
-            size: 315mm 330mm;
+            size: 330mm 215mm;
             margin: 5mm;
         }
 
@@ -34,7 +34,7 @@
         }
 
         .print-page {
-            width: 305mm;
+            width: 320mm;
             margin: 0 auto;
             page-break-after: always;
             break-after: page;
@@ -63,8 +63,8 @@
 
         .attendance-layout {
             display: grid;
-            grid-template-columns: 251mm 4mm 50mm;
-            width: 305mm;
+            grid-template-columns: 266mm 4mm 50mm;
+            width: 320mm;
             align-items: start;
         }
 
@@ -84,7 +84,7 @@
         }
 
         .attendance-main {
-            width: 251mm;
+            width: 266mm;
             font-size: 7pt;
         }
 
@@ -143,19 +143,19 @@
 
         .score-overview,
         .score-table {
-            width: 305mm;
+            width: 320mm;
             margin-top: 2mm;
             font-size: 7pt;
         }
 
         .score-overview th,
         .score-overview td {
-            height: 6mm;
-            font-size: 7pt;
+            height: 3.5mm;
+            font-size: 6.5pt;
         }
 
         .score-overview tr {
-            height: 6mm;
+            height: 3.5mm;
         }
 
         .score-table th {
@@ -165,8 +165,8 @@
         }
 
         .score-table td {
-            height: 4.1mm;
-            font-size: 6pt;
+            height: 2.8mm;
+            font-size: 5.5pt;
         }
 
         .score-table .student-name {
@@ -176,14 +176,14 @@
         .score-signatures {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            width: 305mm;
-            margin-top: 8mm;
-            font-size: 9pt;
+            width: 320mm;
+            margin-top: 3mm;
+            font-size: 8pt;
             text-align: center;
         }
 
         .score-signatures .signature-space {
-            height: 15mm;
+            height: 8mm;
         }
 
         @media print {
@@ -273,9 +273,9 @@
                 <table class="score-overview">
                     <colgroup>
                         <col style="width: 15mm;">
-                        <col style="width: 137.5mm;">
+                        <col style="width: 145mm;">
                         <col style="width: 15mm;">
-                        <col style="width: 137.5mm;">
+                        <col style="width: 145mm;">
                     </colgroup>
                     <thead>
                         <tr>
@@ -315,7 +315,7 @@
                         <col style="width: 12mm;">
                         <col style="width: 12mm;">
                         <col style="width: 10.5mm;">
-                        <col style="width: 89.5mm;">
+                        <col style="width: 104mm;">
                     </colgroup>
                     <thead>
                         <tr>
@@ -416,14 +416,14 @@
                     <table class="attendance-main">
                         <colgroup>
                             <col style="width: 7mm;">
-                            <col style="width: 60mm;">
+                            <col style="width: 64mm;">
                             @for ($index = 0; $index < 31; $index++)
-                                <col style="width: 4.5mm;">
+                                <col style="width: 5.4mm;">
                             @endfor
                             <col style="width: 6.2mm;">
                             <col style="width: 6.2mm;">
                             <col style="width: 6.2mm;">
-                            <col style="width: 25.9mm;">
+                            <col style="width: 9mm;">
                         </colgroup>
                         <thead>
                             <tr>

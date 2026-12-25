@@ -59,6 +59,7 @@ class AdministrasiKelasPdfTest extends TestCase
                 ->assertSee('Cetak / Simpan PDF')
                 ->assertSee('Siswa Kelas X AKL')
                 ->assertSee('Siswa Kelas XI AKL')
+                ->assertSee('size: 330mm 215mm;', false)
                 ->assertSee('TAHUN AJARAN 2026/2027')
                 ->assertSee('SEMESTER')
                 ->assertSee('GANJIL');
