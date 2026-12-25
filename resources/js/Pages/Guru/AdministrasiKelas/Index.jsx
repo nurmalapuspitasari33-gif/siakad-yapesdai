@@ -1,7 +1,7 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
 
 const tabs = [
@@ -201,7 +201,7 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
                         {Array.from({ length: 5 }, (_, index) => (
                             <tr key={index}>
                                 <td>{index + 1}</td>
-                                <td>TP{index + 1}</td>
+                                <td>{data?.tujuanPembelajaran?.[index] ?? ''}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -217,7 +217,7 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
                         {Array.from({ length: 5 }, (_, index) => (
                             <tr key={index}>
                                 <td>{index + 1}</td>
-                                <td>LM{index + 1}</td>
+                                <td>{data?.lingkupMateri?.[index] ?? ''}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -280,7 +280,7 @@ function NilaiAkhirPrint({ data, pengaturanSekolah }) {
                                     ))}
                                     <td>{score?.rata_rata_lm ?? ''}</td>
                                     <td>{score?.tengah_semester ?? ''}</td>
-                                    <td>{score?.akhir_semester ?? ''}</td>
+                                    <td>{score?.nilai_rapor ?? ''}</td>
                                     <td>{score?.akhir_semester ?? ''}</td>
                                     <td className="text-left">{score?.deskripsi_capaian ?? ''}</td>
                                 </tr>
@@ -510,6 +510,17 @@ export default function AdministrasiKelasIndex({
             <Head title="Administrasi Kelas" />
 
             <div className="space-y-6 print:hidden">
+                {!canAccessAllClasses && guruId && filters.kelas_id && filters.mapel_id && (
+                    <Link
+                        href={route('guru.administrasi-kelas.penilaian.index', {
+                            kelas_id: filters.kelas_id,
+                            mapel_id: filters.mapel_id,
+                        })}
+                        className="inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                    >
+                        Input Nilai TP &amp; Lingkup Materi
+                    </Link>
+                )}
                 <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                     <div className="flex flex-wrap gap-2">
                         {visibleTabs.map((tab) => (

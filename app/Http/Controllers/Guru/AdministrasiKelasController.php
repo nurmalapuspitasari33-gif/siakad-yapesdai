@@ -8,8 +8,10 @@ use App\Models\Guru;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
+use App\Models\Nilai;
 use App\Models\PengaturanSekolah;
 use App\Models\PenilaianAdministrasi;
+use App\Models\PenilaianAdministrasiMateri;
 use App\Models\PresensiKelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
@@ -323,8 +325,29 @@ class AdministrasiKelasController extends Controller
             ->where('mapel_id', $mapel->id)
             ->get()
             ->keyBy('siswa_id');
-        $studentRows = $students->map(function (Siswa $student) use ($scores): array {
+        $reportScores = Nilai::query()
+            ->where('tahun_ajaran_id', $term->id)
+            ->where('mapel_id', $mapel->id)
+            ->whereIn('siswa_id', $students->pluck('id'))
+            ->get(['siswa_id', 'nilai_akhir', 'capaian_kompetensi'])
+            ->keyBy('siswa_id');
+        $material = PenilaianAdministrasiMateri::query()
+            ->where('tahun_ajaran_id', $term->id)
+            ->where('semester', $filters['semester'])
+            ->where('kelas_id', $kelas->id)
+            ->where('mapel_id', $mapel->id)
+            ->first();
+        $objectives = [];
+        $learningScopes = [];
+
+        foreach (range(1, 5) as $number) {
+            $objectives[] = $material?->{"tp{$number}_deskripsi"} ?? '';
+            $learningScopes[] = $material?->{"lm{$number}_deskripsi"} ?? '';
+        }
+
+        $studentRows = $students->map(function (Siswa $student) use ($scores, $reportScores): array {
             $score = $scores->get($student->id);
+            $reportScore = $reportScores->get($student->id);
 
             return [
                 'id' => $student->id,
@@ -332,27 +355,29 @@ class AdministrasiKelasController extends Controller
                 'nisn' => $student->nisn,
                 'nama_lengkap' => $student->nama_lengkap,
                 'jenis_kelamin' => $student->jenis_kelamin,
-                'penilaian' => $score ? [
-                    'tp1' => $score->tp1,
-                    'tp2' => $score->tp2,
-                    'tp3' => $score->tp3,
-                    'tp4' => $score->tp4,
-                    'tp5' => $score->tp5,
-                    'lm1_tes' => $score->lm1_tes,
-                    'lm1_nontes' => $score->lm1_nontes,
-                    'lm2_tes' => $score->lm2_tes,
-                    'lm2_nontes' => $score->lm2_nontes,
-                    'lm3_tes' => $score->lm3_tes,
-                    'lm3_nontes' => $score->lm3_nontes,
-                    'lm4_tes' => $score->lm4_tes,
-                    'lm4_nontes' => $score->lm4_nontes,
-                    'lm5_tes' => $score->lm5_tes,
-                    'lm5_nontes' => $score->lm5_nontes,
-                    'rata_rata_lm' => $this->averageLm($score),
-                    'tengah_semester' => $score->tengah_semester,
-                    'akhir_semester' => $score->akhir_semester,
-                    'deskripsi_capaian' => $score->deskripsi_capaian,
-                ] : null,
+                'penilaian' => [
+                    'tp1' => $score?->tp1,
+                    'tp2' => $score?->tp2,
+                    'tp3' => $score?->tp3,
+                    'tp4' => $score?->tp4,
+                    'tp5' => $score?->tp5,
+                    'lm1_tes' => $score?->lm1_tes,
+                    'lm1_nontes' => $score?->lm1_nontes,
+                    'lm2_tes' => $score?->lm2_tes,
+                    'lm2_nontes' => $score?->lm2_nontes,
+                    'lm3_tes' => $score?->lm3_tes,
+                    'lm3_nontes' => $score?->lm3_nontes,
+                    'lm4_tes' => $score?->lm4_tes,
+                    'lm4_nontes' => $score?->lm4_nontes,
+                    'lm5_tes' => $score?->lm5_tes,
+                    'lm5_nontes' => $score?->lm5_nontes,
+                    'rata_rata_lm' => $score?->averageLm(),
+                    'tengah_semester' => $score?->tengah_semester,
+                    'akhir_semester' => $score?->akhir_semester,
+                    'nilai_rapor' => $reportScore?->nilai_akhir,
+                    'deskripsi_capaian' => $reportScore?->capaian_kompetensi
+                        ?? $score?->deskripsi_capaian,
+                ],
             ];
         });
         $guru = $this->resolveGuru($request, $term, $kelas, $mapel, $scores);
@@ -364,6 +389,8 @@ class AdministrasiKelasController extends Controller
             'guru' => $guru ? $this->guruPayload($guru) : null,
             'tahunAjaran' => $term->only(['id', 'nama_tahun', 'semester']),
             'semester' => $filters['semester'],
+            'tujuanPembelajaran' => $objectives,
+            'lingkupMateri' => $learningScopes,
             'siswa' => $studentRows,
             ...$this->genderSummary($students),
         ]);
@@ -647,26 +674,6 @@ class AdministrasiKelasController extends Controller
             'jumlah_perempuan' => $students->where('jenis_kelamin', 'P')->count(),
             'total_siswa' => $students->count(),
         ];
-    }
-
-    private function averageLm(PenilaianAdministrasi $score): ?float
-    {
-        $values = collect([
-            $score->lm1_tes,
-            $score->lm1_nontes,
-            $score->lm2_tes,
-            $score->lm2_nontes,
-            $score->lm3_tes,
-            $score->lm3_nontes,
-            $score->lm4_tes,
-            $score->lm4_nontes,
-            $score->lm5_tes,
-            $score->lm5_nontes,
-        ])
-            ->filter(fn ($value): bool => $value !== null)
-            ->map(fn ($value): float => (float) $value);
-
-        return $values->isEmpty() ? null : round($values->avg(), 2);
     }
 
     private function resolveGuru(

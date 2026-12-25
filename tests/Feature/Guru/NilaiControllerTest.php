@@ -8,6 +8,7 @@ use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
 use App\Models\Nilai;
+use App\Models\PenilaianAdministrasi;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\Ujian;
@@ -531,6 +532,50 @@ class NilaiControllerTest extends TestCase
             ->assertNotFound();
 
         $this->assertDatabaseCount('nilais', 0);
+    }
+
+    public function test_teacher_imports_the_average_of_filled_tp_lm_scores_including_zero_into_the_report(): void
+    {
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        [$guru, $tahunAjaran, $kelas, $mapel, $student] = $this->createAssignment($teacherUser);
+        PenilaianAdministrasi::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'siswa_id' => $student->id,
+            'tp1' => 0,
+            'tp2' => 80,
+            'lm1_tes' => 100,
+            'tengah_semester' => 20,
+            'akhir_semester' => 30,
+        ]);
+
+        $this->actingAs($teacherUser)
+            ->post(route('guru.nilai.import-rata-rata-tp-lm'), [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+            ])
+            ->assertRedirect(route('guru.nilai.index', [
+                'kelas_id' => $kelas->id,
+                'mapel_id' => $mapel->id,
+            ], absolute: false));
+
+        $this->assertDatabaseHas('nilai_gurus', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'nilai_akhir' => 60,
+        ]);
+        $this->assertDatabaseHas('nilais', [
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'siswa_id' => $student->id,
+            'mapel_id' => $mapel->id,
+            'nilai_akhir' => 60,
+        ]);
     }
 
     /**

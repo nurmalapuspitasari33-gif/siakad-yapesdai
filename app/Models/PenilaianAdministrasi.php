@@ -83,4 +83,53 @@ class PenilaianAdministrasi extends Model
     {
         return $this->belongsTo(Siswa::class);
     }
+
+    public function averageForRapor(): ?float
+    {
+        return $this->average([
+            $this->tp1,
+            $this->tp2,
+            $this->tp3,
+            $this->tp4,
+            $this->tp5,
+            $this->lm1_tes,
+            $this->lm1_nontes,
+            $this->lm2_tes,
+            $this->lm2_nontes,
+            $this->lm3_tes,
+            $this->lm3_nontes,
+            $this->lm4_tes,
+            $this->lm4_nontes,
+            $this->lm5_tes,
+            $this->lm5_nontes,
+        ]);
+    }
+
+    public function averageLm(): ?float
+    {
+        return $this->average([
+            $this->lm1_tes,
+            $this->lm1_nontes,
+            $this->lm2_tes,
+            $this->lm2_nontes,
+            $this->lm3_tes,
+            $this->lm3_nontes,
+            $this->lm4_tes,
+            $this->lm4_nontes,
+            $this->lm5_tes,
+            $this->lm5_nontes,
+        ]);
+    }
+
+    /**
+     * @param  array<int, int|null>  $scores
+     */
+    private function average(array $scores): ?float
+    {
+        $filledScores = collect($scores)
+            ->filter(fn (?int $score): bool => $score !== null)
+            ->map(fn (int $score): float => (float) $score);
+
+        return $filledScores->isEmpty() ? null : round($filledScores->avg(), 2);
+    }
 }

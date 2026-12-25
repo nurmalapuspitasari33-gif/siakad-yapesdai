@@ -4,6 +4,7 @@ use App\Http\Controllers\Guru\AbsensiHarianKelasController;
 use App\Http\Controllers\Guru\AdministrasiKelasController;
 use App\Http\Controllers\Guru\NilaiController;
 use App\Http\Controllers\Guru\PresensiController;
+use App\Http\Controllers\Guru\PenilaianAdministrasiController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
@@ -26,6 +27,14 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:guru'])
             ->name('administrasi-kelas.absen-guru');
         Route::get('administrasi-kelas/nilai-akhir', [AdministrasiKelasController::class, 'nilaiAkhir'])
             ->name('administrasi-kelas.nilai-akhir');
+        Route::get('administrasi-kelas/penilaian', [PenilaianAdministrasiController::class, 'index'])
+            ->name('administrasi-kelas.penilaian.index');
+        Route::post('administrasi-kelas/penilaian', [PenilaianAdministrasiController::class, 'store'])
+            ->name('administrasi-kelas.penilaian.store');
+        Route::post('administrasi-kelas/penilaian/tarik-ujian', [PenilaianAdministrasiController::class, 'importExamResults'])
+            ->name('administrasi-kelas.penilaian.import-ujian');
         Route::post('nilai/tarik-ujian', [NilaiController::class, 'importExamResults'])
             ->name('nilai.import-ujian');
+        Route::post('nilai/tarik-rata-rata-tp-lm', [NilaiController::class, 'importAdministrativeAssessmentAverages'])
+            ->name('nilai.import-rata-rata-tp-lm');
     });

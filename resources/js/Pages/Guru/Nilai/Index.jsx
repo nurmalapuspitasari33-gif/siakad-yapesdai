@@ -34,6 +34,8 @@ export default function GuruNilaiIndex({
     const [selectedStudentIds, setSelectedStudentIds] = useState([]);
     const [isImporting, setIsImporting] = useState(false);
     const [importError, setImportError] = useState('');
+    const [isImportingAssessment, setIsImportingAssessment] = useState(false);
+    const [assessmentImportError, setAssessmentImportError] = useState('');
     const [isPrintingArchive, setIsPrintingArchive] = useState(false);
     const [archiveDate, setArchiveDate] = useState('');
     const form = useForm({
@@ -135,10 +137,25 @@ export default function GuruNilaiIndex({
         });
     };
 
+    const importAssessmentAverages = () => {
+        setAssessmentImportError('');
+        setIsImportingAssessment(true);
+        router.post(route('guru.nilai.import-rata-rata-tp-lm'), {
+            kelas_id: selectedAssignment.kelas_id,
+            mapel_id: selectedAssignment.mapel_id,
+        }, {
+            preserveScroll: true,
+            onError: (errors) => setAssessmentImportError(
+                Object.values(errors)[0] ?? 'Rata-rata TP/LM gagal ditarik.',
+            ),
+            onFinish: () => setIsImportingAssessment(false),
+        });
+    };
+
     return (
         <DashboardLayout
             title="Input Nilai"
-            subtitle="Masukkan nilai akhir dan capaian kompetensi untuk mata pelajaran yang Anda ampu."
+            subtitle="Masukkan nilai rapor, atau tarik rata-rata nilai TP dan Lingkup Materi."
             roleLabel="Guru"
             navigation={roleNavigationItems('guru', 'nilai', { isWaliKelas, waliKelasName })}
         >
@@ -309,7 +326,7 @@ export default function GuruNilaiIndex({
                                         <LoadingSpinner />
                                         Menarik Nilai...
                                     </>
-                                ) : 'Tarik Nilai Ujian'}
+                                ) : 'Tarik CBT Langsung ke Rapor'}
                             </button>
                         </section>
 
@@ -320,9 +337,30 @@ export default function GuruNilaiIndex({
                                     <p className="mt-1 text-sm text-slate-500">
                                         {siswas.length} siswa · Nilai akhir bilangan bulat 0–100
                                     </p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Tarik rata-rata TP/LM akan memperbarui nilai rapor siswa yang sudah memiliki nilai TP/LM.
+                                    </p>
                                 </div>
                                 <div className="flex flex-col gap-1">
-                                    <div className="flex flex-col gap-3 sm:flex-row">
+                                    <div className="flex flex-wrap gap-3">
+                                        <Link
+                                            href={route('guru.administrasi-kelas.penilaian.index', {
+                                                kelas_id: selectedAssignment.kelas_id,
+                                                mapel_id: selectedAssignment.mapel_id,
+                                            })}
+                                            className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                                        >
+                                            Input TP &amp; LM
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={importAssessmentAverages}
+                                            disabled={isImportingAssessment || siswas.length === 0}
+                                            aria-busy={isImportingAssessment}
+                                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {isImportingAssessment ? <><LoadingSpinner /> Menghitung...</> : 'Tarik Rata-rata TP/LM'}
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={printGradeArchive}
@@ -346,6 +384,9 @@ export default function GuruNilaiIndex({
                                         </button>
                                     </div>
                                     <p className="text-xs text-slate-500 sm:text-right">Pilih “Simpan sebagai PDF” pada dialog cetak.</p>
+                                    {assessmentImportError && (
+                                        <p role="alert" className="text-sm text-red-600 sm:text-right">{assessmentImportError}</p>
+                                    )}
                                 </div>
                             </div>
                             <InputError message={form.errors.nilai} className="px-5 pt-3 sm:px-7" />

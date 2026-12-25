@@ -235,6 +235,8 @@
             $tahunAjaran = $report['tahunAjaran'] ?? [];
             $kelas = $report['kelas'] ?? [];
             $mataPelajaran = $report['mataPelajaran'] ?? [];
+            $tujuanPembelajaran = $report['tujuanPembelajaran'] ?? [];
+            $lingkupMateri = $report['lingkupMateri'] ?? [];
             $pengaturanSekolah = $report['pengaturanSekolah'] ?? [];
             $jumlah_laki_laki = $report['jumlah_laki_laki'] ?? 0;
             $jumlah_perempuan = $report['jumlah_perempuan'] ?? 0;
@@ -309,9 +311,9 @@
                         @for ($index = 1; $index <= 5; $index++)
                             <tr>
                                 <td>{{ $index }}</td>
-                                <td></td>
+                                <td>{{ $isBlanko ? '' : ($tujuanPembelajaran[$index - 1] ?? '') }}</td>
                                 <td>{{ $index }}</td>
-                                <td></td>
+                                <td>{{ $isBlanko ? '' : ($lingkupMateri[$index - 1] ?? '') }}</td>
                             </tr>
                         @endfor
                     </tbody>
@@ -387,7 +389,7 @@
                                     <td>{{ $isBlanko ? '' : ($score['rata_rata_lm'] ?? '') }}</td>
                                     <td>{{ $isBlanko ? '' : ($score['tengah_semester'] ?? '') }}</td>
                                     <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
-                                    <td>{{ $isBlanko ? '' : ($score['akhir_semester'] ?? '') }}</td>
+                                    <td>{{ $isBlanko ? '' : ($score['nilai_rapor'] ?? '') }}</td>
                                     <td>{{ $isBlanko ? '' : ($score['deskripsi_capaian'] ?? '') }}</td>
                                 </tr>
                             @endfor

@@ -8,6 +8,7 @@ use App\Models\Jadwal;
 use App\Models\Nilai;
 use App\Models\NilaiGuru;
 use App\Models\MataPelajaran;
+use App\Models\PenilaianAdministrasi;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\Ujian;
@@ -397,6 +398,95 @@ class NilaiController extends Controller
             'kelas_id' => $validated['kelas_id'],
             'mapel_id' => $validated['mapel_id'],
         ])->with('success', count($rows).' nilai CBT berhasil ditarik.');
+    }
+
+    public function importAdministrativeAssessmentAverages(Request $request): RedirectResponse
+    {
+        $guru = $request->user()->guru;
+        abort_unless($guru, 404);
+
+        $validated = $request->validate([
+            'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
+            'mapel_id' => ['required', 'integer', Rule::exists('mata_pelajarans', 'id')],
+        ]);
+
+        $term = TahunAjaran::query()->where('is_aktif', true)->first();
+        $isAssigned = $term && Jadwal::query()
+            ->publishedForSemester($term->id, $term->semester)
+            ->where('guru_id', $guru->id)
+            ->where('kelas_id', $validated['kelas_id'])
+            ->where('mapel_id', $validated['mapel_id'])
+            ->exists()
+            && $this->isGeneralReportMapel((int) $validated['mapel_id']);
+
+        if (! $isAssigned) {
+            throw ValidationException::withMessages([
+                'kelas_id' => 'Anda hanya dapat menarik rata-rata untuk kelas dan mata pelajaran yang Anda ampu.',
+            ]);
+        }
+
+        $assessments = PenilaianAdministrasi::query()
+            ->where('tahun_ajaran_id', $term->id)
+            ->where('semester', $term->semester)
+            ->where('kelas_id', $validated['kelas_id'])
+            ->where('mapel_id', $validated['mapel_id'])
+            ->whereHas('siswa', fn ($query) => $query
+                ->where('kelas_id', $validated['kelas_id'])
+                ->where('status_siswa', 'aktif'))
+            ->get();
+
+        $now = now();
+        $rows = $assessments
+            ->map(function (PenilaianAdministrasi $assessment) use ($term, $validated, $guru, $now): ?array {
+                $average = $assessment->averageForRapor();
+
+                if ($average === null) {
+                    return null;
+                }
+
+                return [
+                    'tahun_ajaran_id' => $term->id,
+                    'siswa_id' => $assessment->siswa_id,
+                    'kelas_id' => $validated['kelas_id'],
+                    'mapel_id' => $validated['mapel_id'],
+                    'guru_id' => $guru->id,
+                    'nilai_akhir' => (int) round($average),
+                    'capaian_kompetensi' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($rows === []) {
+            throw ValidationException::withMessages([
+                'nilai' => 'Belum ada nilai TP atau lingkup materi yang dapat dirata-ratakan.',
+            ]);
+        }
+
+        DB::transaction(function () use ($rows, $term, $validated): void {
+            NilaiGuru::query()->upsert(
+                $rows,
+                ['tahun_ajaran_id', 'siswa_id', 'kelas_id', 'mapel_id', 'guru_id'],
+                ['nilai_akhir', 'updated_at'],
+            );
+            $this->syncFinalScores(
+                $term->id,
+                $validated['kelas_id'],
+                $validated['mapel_id'],
+                collect($rows)->pluck('siswa_id')->all(),
+            );
+        });
+
+        return to_route('guru.nilai.index', [
+            'kelas_id' => $validated['kelas_id'],
+            'mapel_id' => $validated['mapel_id'],
+        ])->with(
+            'success',
+            count($rows).' nilai rapor diperbarui dari rata-rata TP/LM. Hasil dibulatkan ke bilangan bulat terdekat.',
+        );
     }
 
     /**
