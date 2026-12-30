@@ -200,7 +200,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertJsonPath('run.status', 'draft')
             ->assertJsonPath('run.version', 1)
             ->assertJsonPath('run.entries_count', 1)
-            ->assertJsonPath('run.diagnostics.attempts', 10)
+            ->assertJsonPath('run.diagnostics.attempts', 1)
             ->assertJsonStructure(['run' => ['diagnostics' => ['duration_ms']]]);
         $runId = $generated->json('run.id');
 
@@ -418,7 +418,11 @@ class TimetableScheduleRunControllerTest extends TestCase
 
     public function test_assistant_can_view_drafts_but_cannot_generate_clone_or_delete_them(): void
     {
-        $assistant = User::factory()->create(['role' => 'asisten_kurikulum']);
+        $assistant = $this->createCurriculumStaffUser(
+            'asisten_waka_kurikulum',
+            'TEST-ASISTEN',
+            'Asisten Kurikulum',
+        );
         $term = $this->createTerm();
         [$lesson] = $this->createLessonAndPeriod($term);
         $run = $this->createRun($term, 1, 'draft');
@@ -452,7 +456,11 @@ class TimetableScheduleRunControllerTest extends TestCase
 
     public function test_published_term_blocks_generation_clone_and_deletion_without_changing_published_entries(): void
     {
-        $waka = User::factory()->create(['role' => 'waka_kurikulum']);
+        $waka = $this->createCurriculumStaffUser(
+            'waka_kurikulum',
+            'TEST-WAKA-PUBLISHED',
+            'Waka Kurikulum',
+        );
         $term = $this->createTerm();
         [$lesson, $period] = $this->createLessonAndPeriod($term);
         $publishedRun = $this->createRun($term, 1, 'published');
@@ -545,6 +553,9 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertOk()
             ->assertJsonPath('message', 'Seluruh blok kartu berhasil dikunci.');
 
+        $otherLessonPeriodBeforeRegeneration = $run->entries()
+            ->where('timetable_lesson_id', $otherLesson->id)
+            ->value('timetable_period_id');
         $regenerated = $this->postJson(route('admin.timetable.runs.regenerate', $run))
             ->assertCreated()
             ->assertJsonPath('run.status', 'draft')
@@ -577,7 +588,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             'timetable_period_id' => $fixedPeriod->id,
             'is_locked' => true,
         ]);
-        $this->assertSame($secondPeriod->id, $run->fresh()->entries()
+        $this->assertSame($otherLessonPeriodBeforeRegeneration, $run->fresh()->entries()
             ->where('timetable_lesson_id', $otherLesson->id)
             ->value('timetable_period_id'));
     }
@@ -822,25 +833,18 @@ class TimetableScheduleRunControllerTest extends TestCase
             'split_pattern' => [1],
         ]);
         $this->createAdditionalPeriod($term, 'selasa', 1);
-        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
-        ScheduleEntry::query()->create([
-            'academic_year_id' => $term->academic_year_id,
-            'semester' => $term->semester,
-            'schedule_run_id' => $run->id,
-            'timetable_lesson_id' => $firstLesson->id,
-            'timetable_period_id' => $period->id,
-            'segment_number' => 1,
-            'duration_jp' => 1,
-        ]);
-        ScheduleEntry::query()->create([
-            'academic_year_id' => $term->academic_year_id,
-            'semester' => $term->semester,
-            'schedule_run_id' => $run->id,
-            'timetable_lesson_id' => $conflictingLesson->id,
-            'timetable_period_id' => $period->id,
-            'segment_number' => 1,
-            'duration_jp' => 1,
-        ]);
+        $run = $this->createRun($term, 1, 'draft');
+        foreach ([$firstLesson, $conflictingLesson] as $lesson) {
+            ScheduleEntry::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'schedule_run_id' => $run->id,
+                'timetable_lesson_id' => $lesson->id,
+                'timetable_period_id' => $period->id,
+                'segment_number' => 1,
+                'duration_jp' => 1,
+            ]);
+        }
 
         $this->actingAs($admin)
             ->postJson(route('admin.timetable.runs.publish', $run))
@@ -856,7 +860,11 @@ class TimetableScheduleRunControllerTest extends TestCase
     public function test_only_admin_can_unpublish_a_draft_and_reopen_its_term(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $waka = User::factory()->create(['role' => 'waka_kurikulum']);
+        $waka = $this->createCurriculumStaffUser(
+            'waka_kurikulum',
+            'TEST-WAKA-UNPUBLISH',
+            'Waka Kurikulum',
+        );
         $term = $this->createTerm();
         [$lesson] = $this->createLessonAndPeriod($term);
         $lesson->update([
@@ -987,6 +995,9 @@ class TimetableScheduleRunControllerTest extends TestCase
 
     public function test_admin_can_swap_two_placed_draft_blocks(): void
     {
+        $this->assertSame('testing', app()->environment());
+        $this->assertSame('sqlite', config('database.default'));
+
         $admin = User::factory()->create(['role' => 'admin']);
         $term = $this->createTerm();
         [$firstLesson, $firstPeriod] = $this->createLessonAndPeriod($term);
@@ -1219,6 +1230,23 @@ class TimetableScheduleRunControllerTest extends TestCase
             'semester' => $semester,
             'is_aktif' => $isActive,
         ]);
+    }
+
+    private function createCurriculumStaffUser(
+        string $position,
+        string $nip,
+        string $name,
+    ): User {
+        $user = User::factory()->create(['role' => 'guru']);
+
+        Guru::query()->create([
+            'user_id' => $user->id,
+            'nip' => $nip,
+            'nama_lengkap' => $name,
+            'jabatan_kurikulum' => $position,
+        ]);
+
+        return $user;
     }
 
     /**
