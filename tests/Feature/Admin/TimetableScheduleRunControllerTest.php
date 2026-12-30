@@ -199,7 +199,9 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('run.status', 'draft')
             ->assertJsonPath('run.version', 1)
-            ->assertJsonPath('run.entries_count', 1);
+            ->assertJsonPath('run.entries_count', 1)
+            ->assertJsonPath('run.diagnostics.attempts', 10)
+            ->assertJsonStructure(['run' => ['diagnostics' => ['duration_ms']]]);
         $runId = $generated->json('run.id');
 
         $this->getJson(route('admin.timetable.runs.index', $this->termPayload($term)))
@@ -913,6 +915,14 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
         $this->createAdditionalPeriod($term, 'senin', 2);
         $secondPeriod = $this->createAdditionalPeriod($term, 'selasa', 1);
+        $blockedTeacherPeriod = TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'teacher',
+            'entity_id' => $firstLesson->guru_id,
+            'timetable_period_id' => $secondPeriod->id,
+            'constraint_type' => 'forbidden',
+        ]);
         $run = app(AscSchedulerService::class)->generate($term, $admin->id);
         $unplacedLessonId = (int) $run->diagnostics['unplaced_cards'][0]['timetable_lesson_id'];
 
@@ -920,7 +930,6 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->getJson(route('admin.timetable.runs.show', $run))
             ->assertOk()
             ->assertJsonPath('run.diagnostics.unplaced_cards.0.timetable_lesson_id', $unplacedLessonId)
-            ->assertJsonPath('run.diagnostics.unplaced_cards.0.reason', 'deferred_1jp')
             ->assertJsonFragment([
                 'timetable_lesson_id' => $unplacedLessonId,
                 'teacher_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->guru_id,
@@ -928,6 +937,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             ])
             ->assertJsonCount(3, 'period_options');
 
+        $blockedTeacherPeriod->delete();
         $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [
             'timetable_lesson_id' => $unplacedLessonId,
             'segment_number' => 1,
@@ -971,6 +981,74 @@ class TimetableScheduleRunControllerTest extends TestCase
         $this->assertDatabaseHas('schedule_entries', [
             'schedule_run_id' => $run->id,
             'timetable_lesson_id' => $firstLesson->id,
+            'timetable_period_id' => $firstPeriod->id,
+        ]);
+    }
+
+    public function test_admin_can_swap_two_placed_draft_blocks(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$firstLesson, $firstPeriod] = $this->createLessonAndPeriod($term);
+        $secondClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'X TKR 2',
+            'tingkat' => 10,
+        ]);
+        $secondTeacherUser = User::factory()->create(['role' => 'guru']);
+        $secondTeacher = Guru::query()->create([
+            'user_id' => $secondTeacherUser->id,
+            'nip' => '19870002',
+            'nama_lengkap' => 'Guru Pengujian 2',
+        ]);
+        $secondLesson = TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $secondClass->id,
+            'guru_id' => $secondTeacher->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $secondPeriod = $this->createAdditionalPeriod($term, 'selasa', 1);
+        $run = $this->createRun($term, 1, 'draft');
+
+        foreach ([
+            [$firstLesson, $firstPeriod],
+            [$secondLesson, $secondPeriod],
+        ] as [$lesson, $period]) {
+            ScheduleEntry::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'schedule_run_id' => $run->id,
+                'timetable_lesson_id' => $lesson->id,
+                'timetable_period_id' => $period->id,
+                'segment_number' => 1,
+                'duration_jp' => 1,
+                'is_locked' => false,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $firstLesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $secondPeriod->id,
+                'swap_timetable_lesson_id' => $secondLesson->id,
+                'swap_segment_number' => 1,
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'Penempatan draft berhasil diperbarui.');
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $firstLesson->id,
+            'timetable_period_id' => $secondPeriod->id,
+        ]);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $secondLesson->id,
             'timetable_period_id' => $firstPeriod->id,
         ]);
     }

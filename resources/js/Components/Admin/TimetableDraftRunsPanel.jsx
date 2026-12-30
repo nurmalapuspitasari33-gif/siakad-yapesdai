@@ -39,6 +39,13 @@ const verificationItems = [
     ['unplaced_count', 'Kartu belum lengkap'],
 ];
 
+const warningLabels = {
+    same_lesson_card_day: 'Blok lesson card yang sama berada di hari yang sama',
+    teacher_consecutive_jp: 'Guru mengajar minimal 5 JP berurutan',
+    class_subject_daily_jp: 'Kelas dan mapel menumpuk minimal 5 JP sehari',
+    class_teacher_daily_jp: 'Kelas dan guru menumpuk minimal 5 JP sehari',
+};
+
 async function requestJson(url, method = 'GET', body = null, signal) {
     const headers = {
         Accept: 'application/json',
@@ -103,6 +110,15 @@ function cardIdentity(card) {
     return Number(card.timetable_lesson_id ?? card.id);
 }
 
+function subjectColor(code = '') {
+    let hash = 0;
+    for (const character of String(code || 'mapel')) {
+        hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
+    }
+
+    return `hsl(${Math.abs(hash) % 360} 75% 88%)`;
+}
+
 export default function TimetableDraftRunsPanel({ term, isTermFilterPending = false }) {
     const [runList, setRunList] = useState(null);
     const [review, setReview] = useState(null);
@@ -123,6 +139,16 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [placedSort, setPlacedSort] = useState('class-day-period');
     const [placedSearch, setPlacedSearch] = useState('');
     const [noticeTone, setNoticeTone] = useState('success');
+    const [gridView, setGridView] = useState('all');
+    const [gridClassFilter, setGridClassFilter] = useState('');
+    const [gridTeacherFilter, setGridTeacherFilter] = useState('');
+    const [draggedBlock, setDraggedBlock] = useState(null);
+    const [gridHover, setGridHover] = useState(null);
+    const [focusedGridEntry, setFocusedGridEntry] = useState(null);
+    const [isMasterDataOpen, setIsMasterDataOpen] = useState(false);
+    const [masterDataType, setMasterDataType] = useState('teachers');
+    const [masterEntityId, setMasterEntityId] = useState('');
+    const [availabilitySaving, setAvailabilitySaving] = useState(false);
 
     const loadRuns = useCallback(async (signal) => {
         if (!term?.id || !term?.semester) {
@@ -423,6 +449,145 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         }
     };
 
+    const gridDropAvailability = (card, segmentNumber, entry, durationJp, periodId) => {
+        const options = getTimetablePlacementOptions(
+            review,
+            {
+                card,
+                segmentNumber,
+                entry,
+                duration_jp: durationJp,
+            },
+            entry?.room_name ?? card?.room_names?.[0] ?? '',
+        );
+
+        return options.find(({ period }) => Number(period.id) === Number(periodId));
+    };
+
+    const handleGridDragStart = (event, card, segmentNumber, entry = null, durationJp = null) => {
+        const block = {
+            timetable_lesson_id: cardIdentity(card),
+            segment_number: Number(segmentNumber),
+            duration_jp: Number(entry?.duration_jp ?? durationJp ?? 1),
+            room_name_snapshot: entry?.room_name ?? card?.room_names?.[0] ?? '',
+            entry_id: entry?.id ?? null,
+        };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/json', JSON.stringify(block));
+        setDraggedBlock({ card, ...block, entry });
+    };
+
+    const handleGridDrop = async (event, rowClassId, period) => {
+        event.preventDefault();
+        setGridHover(null);
+
+        let block = draggedBlock;
+        try {
+            block = JSON.parse(event.dataTransfer.getData('application/json')) ?? block;
+        } catch {
+            block = draggedBlock;
+        }
+
+        const cardId = Number(block?.timetable_lesson_id);
+        const card = (review?.cards ?? []).find((item) => cardIdentity(item) === cardId);
+        if (!block || !card || Number(card.class_id) !== Number(rowClassId)) {
+            setError('Pindahkan kartu ke baris kelas yang sama.');
+            setDraggedBlock(null);
+            return;
+        }
+
+        const swapEntry = (review?.run?.entries ?? []).find((entry) => (
+            Number(entry.class_id) === Number(rowClassId)
+            && Number(entry.timetable_period_id) === Number(period.id)
+            && Number(entry.id) !== Number(block.entry_id)
+        ));
+        const availability = gridDropAvailability(
+            card,
+            block.segment_number,
+            block.entry_id
+                ? (review?.run?.entries ?? []).find((item) => Number(item.id) === Number(block.entry_id))
+                : null,
+            block.duration_jp,
+            period.id,
+        );
+        const canAttemptSwap = Boolean(block.entry_id && swapEntry);
+        if (!availability?.isAvailable && !canAttemptSwap) {
+            setError(availability?.conflicts?.[0] ?? 'Slot tidak tersedia untuk seluruh rentang blok.');
+            setDraggedBlock(null);
+            return;
+        }
+
+        setBusyAction('move-block');
+        setError('');
+        setNotice('');
+        try {
+            const payload = await requestJson(
+                route('admin.timetable.runs.blocks.move', review.run.id),
+                'PATCH',
+                {
+                    timetable_lesson_id: cardId,
+                    segment_number: Number(block.segment_number),
+                    timetable_period_id: Number(period.id),
+                    room_name_snapshot: block.room_name_snapshot || null,
+                    ...(canAttemptSwap ? {
+                        swap_timetable_lesson_id: Number(swapEntry.timetable_lesson_id),
+                        swap_segment_number: Number(swapEntry.segment_number),
+                    } : {}),
+                },
+            );
+            setNotice(payload.message ?? 'Blok tersimpan pada draft.');
+            await loadRuns();
+            await openReview(review.run.id);
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setBusyAction('');
+            setDraggedBlock(null);
+        }
+    };
+
+    const saveMasterAvailability = async (entityType, entityId, periodId) => {
+        if (!canMutate || availabilitySaving) {
+            return;
+        }
+
+        const periodOptions = (review?.period_options ?? []).filter((period) => (
+            period.is_active
+            && period.slot_type === 'lesson'
+            && period.period_type === 'lesson'
+        ));
+        const currentConstraints = new Map((review?.constraints ?? [])
+            .filter((constraint) => (
+                constraint.entity_type === entityType
+                && Number(constraint.entity_id) === Number(entityId)
+            ))
+            .map((constraint) => [Number(constraint.timetable_period_id), constraint.constraint_type]));
+        const current = currentConstraints.get(Number(periodId));
+        currentConstraints.set(Number(periodId), current === 'forbidden' ? null : 'forbidden');
+
+        setAvailabilitySaving(true);
+        setError('');
+        try {
+            await requestJson(route('admin.timetable.constraints.update'), 'PUT', {
+                tahun_ajaran_id: term.id,
+                semester: term.semester,
+                entity_type: entityType,
+                entity_id: Number(entityId),
+                constraints: periodOptions.map((period) => ({
+                    timetable_period_id: Number(period.id),
+                    constraint_type: currentConstraints.get(Number(period.id)) ?? null,
+                })),
+            });
+            const payload = await requestJson(route('admin.timetable.runs.show', review.run.id));
+            setReview(payload);
+            setNotice('Waktu kosong tersimpan. Slot merah ditandai sebagai terlarang.');
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setAvailabilitySaving(false);
+        }
+    };
+
     const isLocked = Boolean(runList?.term?.is_locked);
     const canMutate = Boolean(runList?.can_manage) && !isLocked && !isTermFilterPending;
     const reviewedRun = review?.run;
@@ -499,6 +664,31 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const selectedPlacementOption = placementSlotOptions.find(
         ({ period }) => Number(period.id) === Number(placementData.timetable_period_id),
     );
+    const matrixPeriods = review?.period_options ?? [];
+    const masterClasses = review?.master_data?.classes ?? [];
+    const masterTeachers = review?.master_data?.teachers ?? [];
+    const masterSubjects = review?.master_data?.subjects ?? [];
+    const masterRooms = review?.master_data?.rooms ?? [];
+    const matrixRows = masterClasses.filter((classItem) => (
+        gridView !== 'class' || !gridClassFilter || String(classItem.id) === String(gridClassFilter)
+    ));
+    const matrixTeacherOptions = masterTeachers;
+    const masterLists = {
+        teachers: masterTeachers,
+        classes: masterClasses,
+        subjects: masterSubjects,
+        rooms: masterRooms,
+    };
+    const matrixDayGroups = matrixPeriods.reduce((groups, period, index) => {
+        const previous = groups[groups.length - 1];
+        if (previous?.day === period.day_of_week) {
+            previous.count += 1;
+        } else {
+            groups.push({ day: period.day_of_week, count: 1, startIndex: index });
+        }
+
+        return groups;
+    }, []);
 
     return (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -509,14 +699,60 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                         Kandidat jadwal terisolasi per tahun ajaran dan semester; jadwal Terbit tidak diubah.
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={generateDraft}
-                    disabled={!canMutate || isLoadingRuns || busyAction !== ''}
-                    className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {busyAction === 'generate' ? 'Membuat draft...' : 'Generate Draft Baru'}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                    {reviewedRun && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setIsMasterDataOpen(true)}
+                                disabled={busyAction !== ''}
+                                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                                Master Data
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => document.getElementById('draft-verification')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                            >
+                                Verifikasi
+                            </button>
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    try {
+                                        const latest = await requestJson(route('admin.timetable.runs.show', reviewedRun.id));
+                                        setReview(latest);
+                                        setNotice('Draft tersimpan otomatis dan verifikasi telah diperbarui.');
+                                        setError('');
+                                    } catch (requestError) {
+                                        setError(requestError.message);
+                                    }
+                                }}
+                                disabled={!canMutate || busyAction !== ''}
+                                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                            >
+                                Simpan Draft
+                            </button>
+                            <a
+                                href={route('admin.timetable.runs.preview', reviewedRun.id)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                Pratinjau Cetak
+                            </a>
+                        </>
+                    )}
+                    <button
+                        type="button"
+                        onClick={generateDraft}
+                        disabled={!canMutate || isLoadingRuns || busyAction !== ''}
+                        className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {busyAction === 'generate' ? 'Membuat draft...' : 'Generate Draft Baru'}
+                    </button>
+                </div>
             </div>
 
             {isLocked && (
@@ -597,7 +833,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             Draft
                                         </span>
                                     </div>
-                                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 lg:grid-cols-6">
                                         <div>
                                             <dt className="text-xs text-slate-500">Skor</dt>
                                             <dd className="font-semibold text-slate-800">
@@ -620,7 +856,29 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             <dt className="text-xs text-slate-500">Arah skor</dt>
                                             <dd className="font-semibold text-slate-800">Lebih rendah lebih baik</dd>
                                         </div>
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Percobaan</dt>
+                                            <dd className="font-semibold text-slate-800">{run.diagnostics?.attempts ?? '—'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-slate-500">Durasi generate</dt>
+                                            <dd className="font-semibold text-slate-800">
+                                                {run.diagnostics?.duration_ms === undefined
+                                                    ? '—'
+                                                    : `${(Number(run.diagnostics.duration_ms) / 1000).toFixed(1)} dtk`}
+                                            </dd>
+                                        </div>
                                     </dl>
+                                    {Object.keys(run.diagnostics?.soft_warnings ?? {}).length > 0 && (
+                                        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                            <p className="font-semibold">Peringatan beban (tidak memblokir)</p>
+                                            <ul className="mt-1 list-inside list-disc">
+                                                {Object.entries(run.diagnostics.soft_warnings).map(([key, count]) => (
+                                                    <li key={key}>{warningLabels[key] ?? key}: {count}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
                                     {Object.keys(runSummary.penalties ?? {}).length > 0 && (
                                         <details className="mt-3 text-xs text-slate-600">
                                             <summary className="cursor-pointer font-semibold">Rincian penalti</summary>
@@ -700,6 +958,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     <p className="mt-1 text-sm text-slate-600">
                                         Skor penalti {Number(reviewedRun.score ?? 0).toLocaleString('id-ID')} · {summary.placed_blocks ?? reviewedRun.entries.length} blok terpasang · {unplacedCards.length} kartu belum lengkap
                                     </p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        {reviewedRun.diagnostics?.attempts ?? '—'} percobaan · {reviewedRun.diagnostics?.duration_ms === undefined
+                                            ? 'durasi tidak tersedia'
+                                            : `${(Number(reviewedRun.diagnostics.duration_ms) / 1000).toFixed(1)} detik generate`}
+                                    </p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     <button
@@ -744,6 +1007,16 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         Tutup Review
                                     </button>
                                 </div>
+                                {Object.keys(reviewedRun.diagnostics?.soft_warnings ?? {}).length > 0 && (
+                                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                        <p className="font-semibold">Peringatan beban (tidak memblokir)</p>
+                                        <ul className="mt-1 list-inside list-disc">
+                                            {Object.entries(reviewedRun.diagnostics.soft_warnings).map(([key, count]) => (
+                                                <li key={key}>{warningLabels[key] ?? key}: {count}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                             </div>
 
                             <section className={`rounded-xl border p-4 ${
@@ -833,6 +1106,266 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                             ) : null}
 
                             <section className="space-y-3">
+                                <div className="flex flex-wrap items-end justify-between gap-3">
+                                    <div>
+                                        <h4 className="font-semibold text-slate-900">Matriks Jadwal Interaktif</h4>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Seret blok ke slot lain pada kelas yang sama. Server akan memvalidasi guru, kelas, ruang, dan rentang JP sebelum menyimpan.
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        <label className="sr-only" htmlFor="timetable-grid-view">Filter tampilan</label>
+                                        <select
+                                            id="timetable-grid-view"
+                                            value={gridView}
+                                            onChange={(event) => setGridView(event.target.value)}
+                                            className="rounded-lg border-slate-300 text-xs"
+                                        >
+                                            <option value="all">Semua Kelas</option>
+                                            <option value="class">Per Kelas</option>
+                                            <option value="teacher">Per Guru</option>
+                                        </select>
+                                        {gridView === 'class' && (
+                                            <select
+                                                aria-label="Pilih kelas"
+                                                value={gridClassFilter}
+                                                onChange={(event) => setGridClassFilter(event.target.value)}
+                                                className="rounded-lg border-slate-300 text-xs"
+                                            >
+                                                <option value="">Pilih kelas</option>
+                                                {masterClasses.map((classItem) => (
+                                                    <option key={classItem.id} value={classItem.id}>{classItem.name}</option>
+                                                ))}
+                                            </select>
+                                        )}
+                                        {gridView === 'teacher' && (
+                                            <select
+                                                aria-label="Pilih guru"
+                                                value={gridTeacherFilter}
+                                                onChange={(event) => setGridTeacherFilter(event.target.value)}
+                                                className="rounded-lg border-slate-300 text-xs"
+                                            >
+                                                <option value="">Pilih guru</option>
+                                                {matrixTeacherOptions.map((teacher) => (
+                                                    <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
+                                                ))}
+                                            </select>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="overflow-auto rounded-xl border border-slate-200 bg-white">
+                                    <table className="min-w-max border-separate border-spacing-0 text-center text-xs">
+                                        <thead className="sticky top-0 z-20 bg-slate-100">
+                                            <tr>
+                                                <th rowSpan={2} className="sticky left-0 z-30 min-w-36 border-b border-r border-slate-200 bg-slate-100 px-3 py-2 text-left font-semibold text-slate-700">
+                                                    Kelas
+                                                </th>
+                                                {matrixDayGroups.map((group) => (
+                                                    <th
+                                                        key={group.day}
+                                                        colSpan={group.count}
+                                                        className="border-b border-r border-slate-200 px-2 py-2 font-semibold text-slate-700"
+                                                    >
+                                                        {dayLabels[group.day] ?? group.day}
+                                                    </th>
+                                                ))}
+                                            </tr>
+                                            <tr>
+                                                {matrixPeriods.map((period) => (
+                                                    <th
+                                                        key={period.id}
+                                                        className={`min-w-16 border-b border-r border-slate-200 px-1 py-1 font-medium ${
+                                                            !period.is_active || period.slot_type !== 'lesson' || period.period_type !== 'lesson'
+                                                                ? 'bg-slate-200 text-slate-500'
+                                                                : 'bg-slate-50 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        <span className="block">{period.is_active && period.slot_type === 'lesson' ? `Jam ${period.period_number}` : 'X'}</span>
+                                                        <span className="block text-[10px] font-normal text-slate-500">
+                                                            {period.start_time}–{period.end_time}
+                                                        </span>
+                                                    </th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {matrixRows.map((classItem) => {
+                                                const rowEntries = (reviewedRun.entries ?? []).filter((entry) => (
+                                                    Number(entry.class_id) === Number(classItem.id)
+                                                    && (gridView !== 'teacher'
+                                                        || !gridTeacherFilter
+                                                        || Number(entry.teacher_id) === Number(gridTeacherFilter))
+                                                ));
+                                                const entriesByPeriod = new Map(
+                                                    rowEntries.map((entry) => [Number(entry.timetable_period_id), entry]),
+                                                );
+                                                const cells = [];
+                                                let periodIndex = 0;
+
+                                                while (periodIndex < matrixPeriods.length) {
+                                                    const period = matrixPeriods[periodIndex];
+                                                    const entry = entriesByPeriod.get(Number(period.id));
+                                                    if (entry) {
+                                                        let span = 1;
+                                                        while (span < Number(entry.duration_jp)) {
+                                                            const nextPeriod = matrixPeriods[periodIndex + span];
+                                                            const previousPeriod = matrixPeriods[periodIndex + span - 1];
+                                                            if (
+                                                                !nextPeriod
+                                                                || nextPeriod.day_of_week !== period.day_of_week
+                                                                || !nextPeriod.is_active
+                                                                || nextPeriod.slot_type !== 'lesson'
+                                                                || nextPeriod.period_type !== 'lesson'
+                                                                || Number(nextPeriod.slot_order) !== Number(previousPeriod.slot_order) + 1
+                                                            ) {
+                                                                break;
+                                                            }
+                                                            span += 1;
+                                                        }
+                                                        const card = cardsById.get(Number(entry.timetable_lesson_id));
+                                                        const colors = subjectColor(entry.kode_mapel ?? entry.mata_pelajaran);
+                                                        cells.push(
+                                                            <td
+                                                                key={`entry-${entry.id}`}
+                                                                colSpan={span}
+                                                                className="border-b border-r border-slate-200 p-0.5"
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    draggable={canMutate && !entry.is_locked}
+                                                                    onDragStart={(event) => handleGridDragStart(
+                                                                        event,
+                                                                        card,
+                                                                        entry.segment_number,
+                                                                        entry,
+                                                                        entry.duration_jp,
+                                                                    )}
+                                                                    onDragEnd={() => {
+                                                                        setDraggedBlock(null);
+                                                                        setGridHover(null);
+                                                                    }}
+                                                                    onMouseEnter={() => setFocusedGridEntry(entry)}
+                                                                    onFocus={() => setFocusedGridEntry(entry)}
+                                                                    onClick={() => setFocusedGridEntry(entry)}
+                                                                    title={`${entry.kode_mapel ?? entry.mata_pelajaran} · ${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
+                                                                    className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
+                                                                        entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
+                                                                    }`}
+                                                                    style={{ backgroundColor: colors }}
+                                                                >
+                                                                    <span>{entry.kode_mapel || entry.mata_pelajaran || 'Mapel'}</span>
+                                                                    {Number(entry.duration_jp) > 1 && (
+                                                                        <span className="text-[9px] font-medium">{entry.duration_jp} JP</span>
+                                                                    )}
+                                                                </button>
+                                                            </td>,
+                                                        );
+                                                        periodIndex += span;
+                                                        continue;
+                                                    }
+
+                                                    const isLessonSlot = period.is_active
+                                                        && period.slot_type === 'lesson'
+                                                        && period.period_type === 'lesson';
+                                                    const option = draggedBlock
+                                                        ? gridDropAvailability(
+                                                            draggedBlock.card,
+                                                            draggedBlock.segment_number,
+                                                            draggedBlock.entry,
+                                                            draggedBlock.duration_jp,
+                                                            period.id,
+                                                        )
+                                                        : null;
+                                                    const isHovered = Number(gridHover?.periodId) === Number(period.id)
+                                                        && Number(gridHover?.classId) === Number(classItem.id);
+                                                    const targetClassMatches = !draggedBlock
+                                                        || Number(draggedBlock.card?.class_id) === Number(classItem.id);
+                                                    const statusClass = isHovered
+                                                        ? (gridHover.allowed ? 'bg-emerald-100 ring-2 ring-inset ring-emerald-500' : 'bg-rose-100 ring-2 ring-inset ring-rose-500')
+                                                        : '';
+                                                    cells.push(
+                                                        <td
+                                                            key={`slot-${classItem.id}-${period.id}`}
+                                                            onDragOver={(event) => {
+                                                                if (isLessonSlot && targetClassMatches) {
+                                                                    event.preventDefault();
+                                                                    const slotOption = draggedBlock
+                                                                        ? gridDropAvailability(
+                                                                            draggedBlock.card,
+                                                                            draggedBlock.segment_number,
+                                                                            draggedBlock.entry,
+                                                                            draggedBlock.duration_jp,
+                                                                            period.id,
+                                                                        )
+                                                                        : null;
+                                                                    const swapTarget = (reviewedRun?.entries ?? []).find((entry) => (
+                                                                        Number(entry.class_id) === Number(classItem.id)
+                                                                        && Number(entry.timetable_period_id) === Number(period.id)
+                                                                        && Number(entry.id) !== Number(draggedBlock?.entry_id)
+                                                                    ));
+                                                                    setGridHover({
+                                                                        periodId: period.id,
+                                                                        classId: classItem.id,
+                                                                        allowed: Boolean(slotOption?.isAvailable || (draggedBlock?.entry_id && swapTarget)),
+                                                                    });
+                                                                }
+                                                            }}
+                                                            onDragLeave={() => {
+                                                                if (isHovered) {
+                                                                    setGridHover(null);
+                                                                }
+                                                            }}
+                                                            onDrop={(event) => handleGridDrop(event, classItem.id, period)}
+                                                            title={isLessonSlot
+                                                                ? (option?.conflicts?.join(' ') || (option?.isAvailable ? 'Slot tersedia' : 'Slot tidak tersedia'))
+                                                                : 'Slot non-pelajaran'}
+                                                            className={`h-12 min-w-16 border-b border-r border-slate-200 transition-colors ${statusClass} ${
+                                                                isLessonSlot ? 'bg-white' : 'bg-slate-200 text-slate-500'
+                                                            }`}
+                                                        >
+                                                            {isLessonSlot ? '' : <span aria-label="Slot non-pelajaran">X</span>}
+                                                        </td>,
+                                                    );
+                                                    periodIndex += 1;
+                                                }
+
+                                                return (
+                                                    <tr key={classItem.id}>
+                                                        <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left font-semibold text-slate-800">
+                                                            {classItem.name}
+                                                        </th>
+                                                        {cells}
+                                                    </tr>
+                                                );
+                                            })}
+                                            {!matrixRows.length && (
+                                                <tr>
+                                                    <td colSpan={matrixPeriods.length + 1} className="px-4 py-8 text-slate-500">
+                                                        {gridView === 'class' && !gridClassFilter
+                                                            ? 'Pilih kelas untuk menampilkan matriks.'
+                                                            : 'Tidak ada kelas untuk filter ini.'}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="sticky bottom-0 z-20 min-h-16 rounded-xl border border-indigo-200 bg-slate-900 px-4 py-3 text-white shadow-lg" aria-live="polite">
+                                    {focusedGridEntry ? (
+                                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+                                            <strong className="text-sm">{focusedGridEntry.kode_mapel || 'Mapel'} · {focusedGridEntry.mata_pelajaran}</strong>
+                                            <span>{focusedGridEntry.kelas}</span>
+                                            <span>{focusedGridEntry.kode_guru ? `${focusedGridEntry.kode_guru} · ` : ''}{focusedGridEntry.guru}</span>
+                                            <span>{focusedGridEntry.room_name || 'Tanpa ruang khusus'}</span>
+                                            <span>{dayLabels[focusedGridEntry.hari] ?? focusedGridEntry.hari} · Jam {focusedGridEntry.period_number} · {focusedGridEntry.jam_mulai?.slice(0, 5)}–{focusedGridEntry.jam_selesai?.slice(0, 5)}</span>
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-slate-200">Arahkan atau pilih blok jadwal untuk melihat detailnya.</p>
+                                    )}
+                                </div>
+                            </section>
+
+                            <section className="space-y-3">
                                 <h4 className="font-semibold text-slate-900">Unplaced Cards Report</h4>
                                 {unplacedCards.length ? (
                                     <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -858,7 +1391,20 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                     </p>
                                                     <div className="mt-3 flex flex-col gap-2">
                                                         {(report.blocks ?? []).map((block) => (
-                                                            <div key={block.block_number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2">
+                                                            <div
+                                                                key={block.block_number}
+                                                                draggable={canMutate && Boolean(card)}
+                                                                onDragStart={(event) => {
+                                                                    if (card) {
+                                                                        handleGridDragStart(event, card, block.block_number, null, block.duration_jp);
+                                                                    }
+                                                                }}
+                                                                onDragEnd={() => {
+                                                                    setDraggedBlock(null);
+                                                                    setGridHover(null);
+                                                                }}
+                                                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2"
+                                                            >
                                                                 <span className="text-xs text-slate-700">
                                                                     Blok {block.block_number} · {block.duration_jp} JP — {reasonLabels[block.reason] ?? reasonLabels[report.reason]}
                                                                 </span>
@@ -985,6 +1531,201 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     </p>
                                 )}
                             </section>
+
+                            {isMasterDataOpen && (
+                                <div
+                                    className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4"
+                                    role="dialog"
+                                    aria-modal="true"
+                                    aria-labelledby="timetable-master-data-title"
+                                    onMouseDown={(event) => {
+                                        if (event.target === event.currentTarget) {
+                                            setIsMasterDataOpen(false);
+                                        }
+                                    }}
+                                >
+                                    <div className="max-h-[90vh] w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+                                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                                            <div>
+                                                <h4 id="timetable-master-data-title" className="font-bold text-slate-900">Master Data · aSc</h4>
+                                                <p className="mt-1 text-xs text-slate-500">Ringkasan entitas draft dan akses cepat ke editor master yang sudah tersedia.</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsMasterDataOpen(false)}
+                                                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Tutup
+                                            </button>
+                                        </div>
+                                        <div className="grid max-h-[calc(90vh-76px)] grid-cols-1 overflow-y-auto md:grid-cols-[170px_1fr]">
+                                            <nav className="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 p-3 md:flex-col md:border-b-0 md:border-r">
+                                                {[
+                                                    ['teachers', 'Guru'],
+                                                    ['classes', 'Kelas'],
+                                                    ['subjects', 'Mata Pelajaran'],
+                                                    ['rooms', 'Ruang'],
+                                                ].map(([type, label]) => (
+                                                    <button
+                                                        key={type}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setMasterDataType(type);
+                                                            setMasterEntityId('');
+                                                        }}
+                                                        className={`rounded-lg px-3 py-2 text-left text-xs font-semibold ${
+                                                            masterDataType === type
+                                                                ? 'bg-indigo-100 text-indigo-800'
+                                                                : 'text-slate-600 hover:bg-white'
+                                                        }`}
+                                                    >
+                                                        {label}
+                                                    </button>
+                                                ))}
+                                                <div className="mt-auto hidden border-t border-slate-200 pt-3 md:block">
+                                                    <a
+                                                        href={route('admin.timetable.master.index')}
+                                                        className="block rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                                                    >
+                                                        Pelajaran / Lesson Cards
+                                                    </a>
+                                                    <a
+                                                        href={route('admin.timetable.constraints.index', {
+                                                            tahun_ajaran_id: term?.id,
+                                                            semester: term?.semester,
+                                                        })}
+                                                        className="block rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                                                    >
+                                                        Waktu Kosong & Pembatasan
+                                                    </a>
+                                                </div>
+                                            </nav>
+                                            <div className="space-y-4 p-4 sm:p-5">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <h5 className="font-semibold text-slate-900">
+                                                        {masterDataType === 'teachers' ? 'Guru' : masterDataType === 'classes' ? 'Kelas' : masterDataType === 'subjects' ? 'Mata Pelajaran' : 'Ruang'}
+                                                    </h5>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {masterDataType === 'teachers' && (
+                                                            <a href={route('admin.guru.index')} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Kelola Guru</a>
+                                                        )}
+                                                        {masterDataType === 'classes' && (
+                                                            <a href={route('admin.kelas.index')} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Kelola Kelas</a>
+                                                        )}
+                                                        {masterDataType === 'subjects' && (
+                                                            <a href={route('admin.mapel.index')} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Kelola Mata Pelajaran</a>
+                                                        )}
+                                                        {masterDataType === 'rooms' && (
+                                                            <a href={route('admin.timetable.master.index')} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Kelola Ruang</a>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                                                    <table className="w-full min-w-[460px] text-left text-xs">
+                                                        <thead className="bg-slate-50 text-slate-600">
+                                                            <tr>
+                                                                <th className="px-3 py-2">Nama</th>
+                                                                <th className="px-3 py-2">Kode</th>
+                                                                <th className="px-3 py-2 text-right">Jumlah JP</th>
+                                                                <th className="px-3 py-2">Indikator</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {(masterLists[masterDataType] ?? []).map((item) => (
+                                                                <tr
+                                                                    key={item.id}
+                                                                    onClick={() => setMasterEntityId(String(item.id))}
+                                                                    className={`cursor-pointer border-t border-slate-100 ${
+                                                                        String(masterEntityId || (masterLists[masterDataType]?.[0]?.id ?? '')) === String(item.id)
+                                                                            ? 'bg-indigo-50'
+                                                                            : 'hover:bg-slate-50'
+                                                                    }`}
+                                                                >
+                                                                    <td className="px-3 py-2 font-medium text-slate-800">{item.name}</td>
+                                                                    <td className="px-3 py-2 text-slate-600">{item.code || '—'}</td>
+                                                                    <td className="px-3 py-2 text-right text-slate-600">{item.jp ?? 0}</td>
+                                                                    <td className="px-3 py-2">
+                                                                        <span className="inline-block h-3 w-3 rounded-sm border border-slate-300" style={{ backgroundColor: subjectColor(item.code || item.name) }} />
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                            {!(masterLists[masterDataType] ?? []).length && (
+                                                                <tr><td colSpan={4} className="px-3 py-6 text-center text-slate-500">Belum ada data untuk filter semester ini.</td></tr>
+                                                            )}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                {masterDataType !== 'subjects' && (masterLists[masterDataType] ?? []).length > 0 && (
+                                                    <div>
+                                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                            <div>
+                                                                <p className="text-sm font-semibold text-slate-800">Waktu Kosong</p>
+                                                                <p className="text-[11px] text-slate-500">Klik slot untuk memblokir atau membuka slot. Hijau tersedia, merah terlarang.</p>
+                                                            </div>
+                                                            {availabilitySaving && <span className="text-xs text-indigo-700">Menyimpan...</span>}
+                                                        </div>
+                                                        {(() => {
+                                                            const entity = (masterLists[masterDataType] ?? []).find((item) => (
+                                                                Number(item.id) === Number(masterEntityId || masterLists[masterDataType]?.[0]?.id)
+                                                            ));
+                                                            const entityType = masterDataType === 'teachers'
+                                                                ? 'teacher'
+                                                                : masterDataType === 'classes' ? 'class' : 'room';
+                                                            const existing = new Map((review?.constraints ?? [])
+                                                                .filter((constraint) => (
+                                                                    constraint.entity_type === entityType
+                                                                    && Number(constraint.entity_id) === Number(entity?.id)
+                                                                ))
+                                                                .map((constraint) => [
+                                                                    Number(constraint.timetable_period_id),
+                                                                    constraint.constraint_type,
+                                                                ]));
+
+                                                            return (
+                                                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                                                                    {matrixPeriods
+                                                                        .filter((period) => (
+                                                                            period.is_active
+                                                                            && period.slot_type === 'lesson'
+                                                                            && period.period_type === 'lesson'
+                                                                        ))
+                                                                        .map((period) => {
+                                                                            const constraint = existing.get(Number(period.id));
+                                                                            const blocked = constraint === 'forbidden';
+                                                                            return (
+                                                                                <button
+                                                                                    key={period.id}
+                                                                                    type="button"
+                                                                                    onClick={() => saveMasterAvailability(entityType, entity?.id, period.id)}
+                                                                                    disabled={!canMutate || availabilitySaving || !entity}
+                                                                                    title={`${dayLabels[period.day_of_week] ?? period.day_of_week} Jam ${period.period_number} · ${blocked ? 'Terlarang' : constraint === 'avoid' ? 'Hindari' : 'Tersedia'}`}
+                                                                                    className={`rounded-md border px-2 py-1.5 text-[10px] font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
+                                                                                        blocked
+                                                                                            ? 'border-rose-300 bg-rose-100 text-rose-800'
+                                                                                            : constraint === 'avoid'
+                                                                                                ? 'border-amber-300 bg-amber-100 text-amber-800'
+                                                                                                : 'border-emerald-300 bg-emerald-100 text-emerald-800'
+                                                                                    }`}
+                                                                                >
+                                                                                    {dayLabels[period.day_of_week]?.slice(0, 3)} · {period.period_number}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </div>
+                                                )}
+                                                {masterDataType === 'subjects' && (
+                                                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                                        Pembatasan waktu saat ini dikelola pada level guru, kelas, dan ruang. Untuk pola kartu/blok pelajaran, gunakan Master Penjadwalan.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             {placementTarget && (
                                 <div

@@ -12,6 +12,7 @@ use App\Models\TahunAjaran;
 use App\Models\TimetableConstraint;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
+use App\Models\TimetableRoomGroup;
 use App\Models\TugasMengajar;
 use App\Services\Timetable\AscSchedulerService;
 use App\Support\JadwalPrintData;
@@ -75,14 +76,14 @@ class TimetableScheduleRunController extends Controller
         $data = $request->validate([
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
-            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:25'],
+            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:10'],
             'max_iterations' => ['nullable', 'integer', 'min:1', 'max:30000'],
         ]);
         $term = $this->termFromData($data);
         $run = $scheduler->generate(
             $term,
             (int) $request->user()->id,
-            (int) ($data['max_seconds'] ?? 25),
+            (int) ($data['max_seconds'] ?? 10),
             (int) ($data['max_iterations'] ?? 12000),
         );
 
@@ -107,9 +108,9 @@ class TimetableScheduleRunController extends Controller
         ];
         $scheduleRun->load([
             'entries.timetableLesson.kelas:id,nama_kelas',
-            'entries.timetableLesson.guru:id,nama_lengkap',
-            'entries.timetableLesson.mataPelajaran:id,nama_mapel',
-            'entries.timetableLesson.mapelPesantren:id,nama_mapel',
+            'entries.timetableLesson.guru:id,nama_lengkap,kode_guru',
+            'entries.timetableLesson.mataPelajaran:id,kode_mapel,nama_mapel',
+            'entries.timetableLesson.mapelPesantren:id,kode_mapel,nama_mapel',
             'entries.timetablePeriod:id,day_of_week,period_number,slot_order,start_time,end_time',
             'entries.roomGroup:id,name',
         ]);
@@ -117,9 +118,9 @@ class TimetableScheduleRunController extends Controller
             ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
             ->with([
                 'kelas:id,nama_kelas',
-                'guru:id,nama_lengkap',
-                'mataPelajaran:id,nama_mapel',
-                'mapelPesantren:id,nama_mapel',
+                'guru:id,nama_lengkap,kode_guru',
+                'mataPelajaran:id,kode_mapel,nama_mapel',
+                'mapelPesantren:id,kode_mapel,nama_mapel',
                 'requiredRoomGroup:id,name,room_names,is_active',
             ])
             ->orderBy('kelas_id')
@@ -175,8 +176,11 @@ class TimetableScheduleRunController extends Controller
                         'joint_group_type' => $entry->timetableLesson?->joint_group_type,
                         'kelas' => $entry->timetableLesson?->kelas?->nama_kelas,
                         'guru' => $entry->timetableLesson?->guru?->nama_lengkap,
+                        'kode_guru' => $entry->timetableLesson?->guru?->kode_guru,
                         'mata_pelajaran' => $entry->timetableLesson?->mataPelajaran?->nama_mapel
                             ?? $entry->timetableLesson?->mapelPesantren?->nama_mapel,
+                        'kode_mapel' => $entry->timetableLesson?->mataPelajaran?->kode_mapel
+                            ?? $entry->timetableLesson?->mapelPesantren?->kode_mapel,
                         'hari' => $entry->timetablePeriod?->day_of_week,
                         'period_number' => $entry->timetablePeriod?->period_number
                             ?? $entry->timetablePeriod?->slot_order,
@@ -195,8 +199,11 @@ class TimetableScheduleRunController extends Controller
                 'class_id' => $lesson->kelas_id,
                 'kelas' => $lesson->kelas?->nama_kelas,
                 'guru' => $lesson->guru?->nama_lengkap,
+                'kode_guru' => $lesson->guru?->kode_guru,
                 'mata_pelajaran' => $lesson->mataPelajaran?->nama_mapel
                     ?? $lesson->mapelPesantren?->nama_mapel,
+                'kode_mapel' => $lesson->mataPelajaran?->kode_mapel
+                    ?? $lesson->mapelPesantren?->kode_mapel,
                 'jp_per_week' => $lesson->jp_per_week,
                 'required_room_group_id' => $lesson->required_room_group_id,
                 'required_room_group' => $lesson->requiredRoomGroup?->name,
@@ -209,6 +216,48 @@ class TimetableScheduleRunController extends Controller
             'period_options' => $periodOptions,
             'constraints' => $constraints,
             'class_load_summary' => $classLoadSummary,
+            'master_data' => [
+                'teachers' => $lessons
+                    ->unique('guru_id')
+                    ->map(fn (TimetableLesson $lesson): array => [
+                        'id' => (int) $lesson->guru_id,
+                        'name' => $lesson->guru?->nama_lengkap ?? 'Guru',
+                        'code' => $lesson->guru?->kode_guru,
+                        'jp' => (int) $lessons
+                            ->where('guru_id', $lesson->guru_id)
+                            ->sum('jp_per_week'),
+                    ])
+                    ->values(),
+                'classes' => collect($classLoadSummary['classes'])->map(fn (array $class): array => [
+                    'id' => $class['class_id'],
+                    'name' => $class['class_name'],
+                    'code' => $class['class_name'],
+                    'jp' => $class['assigned_jp'],
+                ])->values(),
+                'subjects' => $lessons
+                    ->map(fn (TimetableLesson $lesson): array => [
+                        'id' => $lesson->mapel_id ?? $lesson->mapel_pesantren_id,
+                        'name' => $lesson->mataPelajaran?->nama_mapel
+                            ?? $lesson->mapelPesantren?->nama_mapel
+                            ?? 'Mata pelajaran',
+                        'code' => $lesson->mataPelajaran?->kode_mapel
+                            ?? $lesson->mapelPesantren?->kode_mapel,
+                        'jp' => (int) $lesson->jp_per_week,
+                    ])
+                    ->unique('id')
+                    ->values(),
+                'rooms' => TimetableRoomGroup::query()
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'room_type', 'is_active', 'room_names'])
+                    ->map(fn ($room): array => [
+                        'id' => (int) $room->id,
+                        'name' => $room->name,
+                        'code' => strtoupper(substr($room->name, 0, 3)),
+                        'jp' => 0,
+                        'active' => (bool) $room->is_active,
+                        'room_names' => $room->room_names ?? [],
+                    ]),
+            ],
             'verification' => $scheduler->verifyDraft($scheduleRun),
         ]);
     }
@@ -579,6 +628,15 @@ class TimetableScheduleRunController extends Controller
                     ->where('semester', $scheduleRun->semester)),
             ],
             'room_name_snapshot' => ['nullable', 'string', 'max:255'],
+            'swap_timetable_lesson_id' => [
+                'nullable',
+                'required_with:swap_segment_number',
+                'integer',
+                Rule::exists('timetable_lessons', 'id')->where(fn ($query) => $query
+                    ->where('academic_year_id', $scheduleRun->academic_year_id)
+                    ->where('semester', $scheduleRun->semester)),
+            ],
+            'swap_segment_number' => ['nullable', 'required_with:swap_timetable_lesson_id', 'integer', 'min:1', 'max:255'],
         ]);
 
         $updatedRun = DB::transaction(function () use ($data, $scheduleRun, $scheduler): ScheduleRun {
@@ -605,6 +663,24 @@ class TimetableScheduleRunController extends Controller
                 ->where('semester', $term->semester)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if (isset($data['swap_timetable_lesson_id'], $data['swap_segment_number'])) {
+                $swapLesson = TimetableLesson::query()
+                    ->whereKey($data['swap_timetable_lesson_id'])
+                    ->where('academic_year_id', $term->academic_year_id)
+                    ->where('semester', $term->semester)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                return $scheduler->swapDraftBlocks(
+                    $run,
+                    $lesson,
+                    (int) $data['segment_number'],
+                    $period,
+                    $swapLesson,
+                    (int) $data['swap_segment_number'],
+                );
+            }
 
             return $scheduler->moveDraftBlock(
                 $run,

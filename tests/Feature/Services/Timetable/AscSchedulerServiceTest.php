@@ -47,6 +47,35 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame([], $run->diagnostics['unplaced_cards']);
     }
 
+    public function test_missing_lesson_split_pattern_uses_the_defined_five_jp_fallback(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'fallback-five', [3, 2]);
+        $lesson->update([
+            'min_block' => 1,
+            'max_block' => 3,
+            'split_pattern' => null,
+        ]);
+        foreach (['senin', 'selasa'] as $day) {
+            for ($slotOrder = 1; $slotOrder <= 3; $slotOrder++) {
+                $this->createPeriod($term, $day, $slotOrder);
+            }
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+        $durations = $run->entries()
+            ->orderBy('segment_number')
+            ->pluck('duration_jp')
+            ->map(fn (int $duration): int => $duration)
+            ->all();
+
+        $this->assertSame([3, 2], $durations);
+        $this->assertSame(5, $run->diagnostics['summary']['placed_jp']);
+        $this->assertArrayHasKey('teacher_days_off', $run->diagnostics);
+        $this->assertGreaterThan(0, $run->diagnostics['attempts']);
+        $this->assertGreaterThan(0, $run->diagnostics['duration_ms']);
+    }
+
     public function test_forbidden_teacher_period_is_never_used(): void
     {
         $term = $this->createTerm();
@@ -64,8 +93,12 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertDatabaseCount('schedule_entries', 0);
-        $this->assertSame('deferred_1jp', $run->diagnostics['unplaced_cards'][0]['reason']);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lesson->id,
+            'timetable_period_id' => $allowedPeriod->id,
+        ]);
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
     }
 
     public function test_avoid_status_is_soft_and_solver_prefers_an_unmarked_period(): void
@@ -85,8 +118,12 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertDatabaseCount('schedule_entries', 0);
-        $this->assertSame('deferred_1jp', $run->diagnostics['unplaced_cards'][0]['reason']);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lesson->id,
+            'timetable_period_id' => $preferredPeriod->id,
+        ]);
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
     }
 
     public function test_teacher_gap_settings_are_reflected_in_the_soft_penalty_score(): void
@@ -125,12 +162,12 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(0, $run->entries()->count());
+        $this->assertSame(2, $run->entries()->count());
         $this->assertDatabaseMissing('schedule_entries', [
             'schedule_run_id' => $run->id,
             'timetable_period_id' => $gapPeriod->id,
         ]);
-        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
     }
 
     public function test_four_jp_subject_is_spread_across_two_days_when_an_alternative_exists(): void
@@ -155,6 +192,84 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame(2, $entries->count());
         $this->assertSame(2, $entries->pluck('timetablePeriod.day_of_week')->unique()->count());
         $this->assertSame(0, $run->diagnostics['summary']['penalties']['subject_distribution']);
+    }
+
+    public function test_split_blocks_for_the_same_lesson_are_spread_across_days_when_possible(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'same-card-days', [3, 3]);
+        foreach (['senin', 'selasa'] as $day) {
+            for ($slotOrder = 1; $slotOrder <= 3; $slotOrder++) {
+                $this->createPeriod($term, $day, $slotOrder);
+            }
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+        $days = $run->entries()
+            ->where('timetable_lesson_id', $lesson->id)
+            ->with('timetablePeriod:id,day_of_week')
+            ->get()
+            ->pluck('timetablePeriod.day_of_week');
+
+        $this->assertSame(2, $days->unique()->count());
+        $this->assertSame(0, $run->diagnostics['summary']['penalties']['same_lesson_card_day']);
+        $this->assertGreaterThan(0, $run->diagnostics['attempts']);
+        $this->assertArrayHasKey('duration_ms', $run->diagnostics);
+    }
+
+    public function test_generate_reports_consecutive_teacher_load_warnings_without_hard_conflicts(): void
+    {
+        $term = $this->createTerm();
+        $longLesson = $this->createLesson($term, 'five-consecutive-long', [4]);
+        $shortLesson = $this->createLesson($term, 'five-consecutive-short', [1]);
+        $shortLesson->update([
+            'kelas_id' => $longLesson->kelas_id,
+            'guru_id' => $longLesson->guru_id,
+        ]);
+        for ($slotOrder = 1; $slotOrder <= 5; $slotOrder++) {
+            $this->createPeriod($term, 'senin', $slotOrder);
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+        $verification = app(AscSchedulerService::class)->verifyDraft($run);
+
+        $this->assertSame(2, $run->entries()->count());
+        $this->assertGreaterThan(
+            0,
+            $run->diagnostics['summary']['penalties']['teacher_consecutive_jp'],
+        );
+        $this->assertGreaterThan(0, $run->diagnostics['soft_warnings']['teacher_consecutive_jp']);
+        $this->assertSame(0, $verification['class_conflicts']);
+        $this->assertSame(0, $verification['teacher_conflicts']);
+        $this->assertSame(0, $verification['room_conflicts']);
+        $this->assertSame(0, $verification['blocked_slot_violations']);
+    }
+
+    public function test_daily_class_subject_load_is_not_reset_by_a_break(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'daily-subject-load', [3, 2]);
+        $subject = MataPelajaran::query()->create([
+            'kode_mapel' => 'DAILY-LOAD',
+            'nama_mapel' => 'Produktif',
+            'kelompok_mapel' => 'kejuruan',
+        ]);
+        $lesson->update(['mapel_id' => $subject->id]);
+        for ($slotOrder = 1; $slotOrder <= 3; $slotOrder++) {
+            $this->createPeriod($term, 'senin', $slotOrder);
+        }
+        $this->createPeriod($term, 'senin', 4, 'break');
+        $this->createPeriod($term, 'senin', 5);
+        $this->createPeriod($term, 'senin', 6);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame(2, $run->entries()->count());
+        $this->assertGreaterThan(
+            0,
+            $run->diagnostics['summary']['penalties']['daily_concentration'],
+        );
+        $this->assertSame(1, $run->diagnostics['soft_warnings']['class_subject_daily_jp']);
     }
 
     public function test_daily_jp_override_spreads_a_teacher_schedule_ahead_of_the_global_limit(): void
@@ -195,9 +310,9 @@ class AscSchedulerServiceTest extends TestCase
             ->get()
             ->pluck('timetablePeriod.day_of_week');
 
-        $this->assertSame(0, $globalDays->count());
-        $this->assertSame(0, $overrideDays->count());
-        $this->assertSame('deferred_1jp', collect($overrideRun->diagnostics['unplaced_cards'])->pluck('reason')->first());
+        $this->assertSame(2, $globalDays->count());
+        $this->assertSame(2, $overrideDays->count());
+        $this->assertSame([], $overrideRun->diagnostics['unplaced_cards']);
     }
 
     public function test_teaching_days_override_is_included_in_the_solver_penalty(): void
@@ -225,8 +340,8 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(0, $run->entries()->count());
-        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
+        $this->assertSame(2, $run->entries()->count());
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
     }
 
     public function test_room_group_conflict_leaves_one_card_unplaced_with_a_specific_reason(): void
@@ -244,10 +359,13 @@ class AscSchedulerServiceTest extends TestCase
 
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(0, $run->entries()->count());
-        $this->assertSame(0, $run->diagnostics['summary']['placed_cards']);
-        $this->assertSame(2, $run->diagnostics['summary']['unplaced_cards']);
-        $this->assertSame(['deferred_1jp'], array_values(array_unique(array_column($run->diagnostics['unplaced_cards'], 'reason'))));
+        $this->assertSame(1, $run->entries()->count());
+        $this->assertSame(1, $run->diagnostics['summary']['placed_cards']);
+        $this->assertSame(1, $run->diagnostics['summary']['unplaced_cards']);
+        $this->assertSame(
+            ['room_conflict'],
+            array_values(array_unique(array_column($run->diagnostics['unplaced_cards'], 'reason'))),
+        );
     }
 
     public function test_joint_class_with_different_room_requirements_is_unplaced(): void
@@ -541,6 +659,56 @@ class AscSchedulerServiceTest extends TestCase
             'schedule_run_id' => $run->id,
             'timetable_lesson_id' => $blockerLesson->id,
             'timetable_period_id' => $periods[0]->id,
+        ]);
+    }
+
+    public function test_swap_draft_blocks_moves_both_validated_blocks(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'swap-first', [1]);
+        $secondLesson = $this->createLesson($term, 'swap-second', [1]);
+        $firstPeriod = $this->createPeriod($term, 'senin', 1);
+        $secondPeriod = $this->createPeriod($term, 'selasa', 1);
+        $run = ScheduleRun::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'version' => 1,
+            'status' => 'draft',
+        ]);
+        foreach ([
+            [$firstLesson, $firstPeriod],
+            [$secondLesson, $secondPeriod],
+        ] as [$lesson, $period]) {
+            ScheduleEntry::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'schedule_run_id' => $run->id,
+                'timetable_lesson_id' => $lesson->id,
+                'timetable_period_id' => $period->id,
+                'segment_number' => 1,
+                'duration_jp' => 1,
+                'is_locked' => false,
+            ]);
+        }
+
+        app(AscSchedulerService::class)->swapDraftBlocks(
+            $run,
+            $firstLesson,
+            1,
+            $secondPeriod,
+            $secondLesson,
+            1,
+        );
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $firstLesson->id,
+            'timetable_period_id' => $secondPeriod->id,
+        ]);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $secondLesson->id,
+            'timetable_period_id' => $firstPeriod->id,
         ]);
     }
 
