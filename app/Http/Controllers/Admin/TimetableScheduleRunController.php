@@ -9,6 +9,7 @@ use App\Models\PenugasanGuruPesantren;
 use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
+use App\Models\TimetableConstraint;
 use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
@@ -127,12 +128,9 @@ class TimetableScheduleRunController extends Controller
             ->get();
         $periodOptions = TimetablePeriod::query()
             ->forAcademicTerm($termScope['academic_year_id'], $termScope['semester'])
-            ->where('is_active', true)
-            ->where('slot_type', 'lesson')
-            ->where('period_type', 'lesson')
             ->orderByRaw("CASE day_of_week WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
             ->orderBy('slot_order')
-            ->get(['id', 'day_of_week', 'period_number', 'slot_order', 'start_time', 'end_time'])
+            ->get(['id', 'day_of_week', 'period_number', 'slot_order', 'start_time', 'end_time', 'slot_type', 'period_type', 'is_active'])
             ->map(fn (TimetablePeriod $period): array => [
                 'id' => $period->id,
                 'day_of_week' => $period->day_of_week,
@@ -140,7 +138,20 @@ class TimetableScheduleRunController extends Controller
                 'slot_order' => $period->slot_order,
                 'start_time' => substr((string) $period->start_time, 0, 5),
                 'end_time' => substr((string) $period->end_time, 0, 5),
+                'slot_type' => $period->slot_type,
+                'period_type' => $period->period_type,
+                'is_active' => $period->is_active,
             ]);
+        $constraints = TimetableConstraint::query()
+            ->where($termScope)
+            ->get(['entity_type', 'entity_id', 'timetable_period_id', 'constraint_type'])
+            ->map(fn (TimetableConstraint $constraint): array => [
+                'entity_type' => $constraint->entity_type,
+                'entity_id' => (int) $constraint->entity_id,
+                'timetable_period_id' => (int) $constraint->timetable_period_id,
+                'constraint_type' => $constraint->constraint_type,
+            ])
+            ->values();
         $classLoadSummary = $this->classLoadSummary($term, $scheduleRun);
 
         return response()->json([
@@ -160,6 +171,8 @@ class TimetableScheduleRunController extends Controller
                         'segment_number' => $entry->segment_number,
                         'teacher_id' => $entry->timetableLesson?->guru_id,
                         'class_id' => $entry->timetableLesson?->kelas_id,
+                        'joint_group_key' => $entry->timetableLesson?->joint_group_key,
+                        'joint_group_type' => $entry->timetableLesson?->joint_group_type,
                         'kelas' => $entry->timetableLesson?->kelas?->nama_kelas,
                         'guru' => $entry->timetableLesson?->guru?->nama_lengkap,
                         'mata_pelajaran' => $entry->timetableLesson?->mataPelajaran?->nama_mapel
@@ -194,6 +207,7 @@ class TimetableScheduleRunController extends Controller
                 'joint_group_type' => $lesson->joint_group_type,
             ]),
             'period_options' => $periodOptions,
+            'constraints' => $constraints,
             'class_load_summary' => $classLoadSummary,
             'verification' => $scheduler->verifyDraft($scheduleRun),
         ]);

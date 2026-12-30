@@ -637,14 +637,30 @@ class AscSchedulerService
                         ->whereIn('timetable_lesson_id', array_column($blockerUnit['members'], 'id'))
                         ->where('is_locked', false)
                         ->delete();
-                    $this->persistUnitEntries($run, $blockerUnit, $blockerPlan, $scope);
                 }
                 $run->entries()
                     ->whereIn('timetable_lesson_id', array_column($unit['members'], 'id'))
                     ->where('is_locked', false)
                     ->delete();
-                $assignments[$unitId] = $plan;
-                $this->persistUnitEntries($run, $unit, $plan, $scope);
+
+                $plansToPersist = [$unitId => $plan] + $changedBlockerPlans;
+                $stableAssignments = $assignments;
+                foreach (array_keys($plansToPersist) as $replacedUnitId) {
+                    unset($stableAssignments[$replacedUnitId]);
+                }
+                $occupancy = $this->occupancyFor($stableAssignments, $units);
+
+                foreach ($plansToPersist as $plannedUnitId => $unitPlan) {
+                    $this->persistValidatedPlan(
+                        $run,
+                        $units[$plannedUnitId],
+                        $unitPlan,
+                        $scope,
+                        $occupancy,
+                    );
+                    $assignments[$plannedUnitId] = $unitPlan;
+                }
+
                 $improved += count($unit['members']);
                 $placedBlocksNow += count($plan);
             }
@@ -717,6 +733,36 @@ class AscSchedulerService
                     'is_locked' => false,
                 ]);
             }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $unit
+     * @param  array<int, array<string, mixed>>  $plan
+     * @param  array<string, int|string>  $scope
+     * @param  array<string, array<string, array<int, true>>>  $occupancy
+     */
+    private function persistValidatedPlan(
+        ScheduleRun $run,
+        array $unit,
+        array $plan,
+        array $scope,
+        array &$occupancy,
+    ): void {
+        $placedJp = 0;
+
+        foreach ($plan as $blockIndex => $placement) {
+            $result = $this->canPlace($unit, $placement, $occupancy, $placedJp, (int) $blockIndex);
+
+            if (! $result['allowed']) {
+                throw ValidationException::withMessages([
+                    'schedule_run' => 'Penempatan otomatis dihentikan karena blok '.$blockIndex.' melanggar hard constraint: '.implode(', ', $result['violations']).'.',
+                ]);
+            }
+
+            $this->applyPlacement($unit, $placement, $occupancy);
+            $this->persistUnitEntries($run, $unit, [(int) $blockIndex => $placement], $scope);
+            $placedJp += (int) $placement['duration_jp'];
         }
     }
 

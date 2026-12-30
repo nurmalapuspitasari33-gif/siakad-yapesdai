@@ -471,9 +471,18 @@ class AscSchedulerServiceTest extends TestCase
     public function test_auto_place_unplaced_does_not_duplicate_a_class_slot_or_delete_the_old_plan(): void
     {
         $term = $this->createTerm();
-        $blockerLesson = $this->createLesson($term, 'auto-place-blocker', [2]);
-        $targetLesson = $this->createLesson($term, 'auto-place-target', [2]);
-        $targetLesson->update(['kelas_id' => $blockerLesson->kelas_id]);
+        $roomGroup = TimetableRoomGroup::query()->create([
+            'name' => 'Lab Auto Place',
+            'room_type' => 'lab',
+            'room_names' => ['Lab 1'],
+            'is_active' => true,
+        ]);
+        $blockerLesson = $this->createLesson($term, 'auto-place-blocker', [2], $roomGroup->id);
+        $targetLesson = $this->createLesson($term, 'auto-place-target', [2], $roomGroup->id);
+        $targetLesson->update([
+            'kelas_id' => $blockerLesson->kelas_id,
+            'guru_id' => $blockerLesson->guru_id,
+        ]);
         $periods = collect([
             $this->createPeriod($term, 'senin', 1),
             $this->createPeriod($term, 'senin', 2),
@@ -503,15 +512,31 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame(1, $result['placed_now']);
         $this->assertModelExists($blockerEntry);
         $this->assertSame(2, $entries->count());
-        $occupiedClassSlots = [];
+        $occupiedResourceSlots = [
+            'class' => [],
+            'teacher' => [],
+            'room' => [],
+        ];
         foreach ($entries as $entry) {
             $startOrder = (int) $entry->timetablePeriod->slot_order;
             foreach (range($startOrder, $startOrder + (int) $entry->duration_jp - 1) as $slotOrder) {
-                $this->assertArrayNotHasKey($slotOrder, $occupiedClassSlots);
-                $occupiedClassSlots[$slotOrder] = (int) $entry->timetable_lesson_id;
+                $periodId = (int) $periods->firstWhere('slot_order', $slotOrder)->id;
+                $lesson = $entry->timetableLesson;
+                $resourceIds = [
+                    'class' => (int) $lesson->kelas_id,
+                    'teacher' => (int) $lesson->guru_id,
+                    'room' => (string) $entry->room_name_snapshot,
+                ];
+
+                foreach ($resourceIds as $resourceType => $resourceId) {
+                    $this->assertArrayNotHasKey($periodId, $occupiedResourceSlots[$resourceType]);
+                    $occupiedResourceSlots[$resourceType][$periodId] = $resourceId;
+                }
             }
         }
-        $this->assertCount(4, $occupiedClassSlots);
+        $this->assertCount(4, $occupiedResourceSlots['class']);
+        $this->assertCount(4, $occupiedResourceSlots['teacher']);
+        $this->assertCount(4, $occupiedResourceSlots['room']);
         $this->assertDatabaseHas('schedule_entries', [
             'schedule_run_id' => $run->id,
             'timetable_lesson_id' => $blockerLesson->id,

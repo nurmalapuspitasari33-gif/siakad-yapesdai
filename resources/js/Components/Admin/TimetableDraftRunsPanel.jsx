@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { getTimetablePlacementOptions } from './timetablePlacementOptions';
 
 const dayLabels = {
     senin: 'Senin',
@@ -329,36 +330,69 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         );
     };
 
-    const openPlacement = (card, segmentNumber, entry = null, durationJp = null) => {
+    const openPlacement = async (card, segmentNumber, entry = null, durationJp = null) => {
         if (!review) {
             setError('Detail draft belum tersedia. Muat ulang review draft.');
             return;
         }
 
-        const safeCard = card ?? {
-            timetable_lesson_id: placementTarget?.card?.timetable_lesson_id,
-            kelas: 'Kartu',
-            mata_pelajaran: '',
-            guru: '',
-            room_names: [],
-        };
-        setPlacementTarget({
-            card: safeCard,
-            segmentNumber,
-            entry,
-            duration_jp: entry?.duration_jp ?? durationJp ?? 1,
-        });
-        setPlacementData({
-            timetable_period_id: String(entry?.timetable_period_id ?? review.period_options?.[0]?.id ?? ''),
-            room_name_snapshot: entry?.room_name ?? safeCard.room_names?.[0] ?? '',
-        });
+        setIsLoadingReview(true);
         setError('');
+
+        try {
+            const latestReview = await requestJson(route('admin.timetable.runs.show', review.run.id));
+            const safeCard = latestReview.cards.find(
+                (latestCard) => cardIdentity(latestCard) === cardIdentity(card ?? {}),
+            ) ?? card ?? {
+                timetable_lesson_id: placementTarget?.card?.timetable_lesson_id,
+                kelas: 'Kartu',
+                mata_pelajaran: '',
+                guru: '',
+                room_names: [],
+            };
+            const latestEntry = entry
+                ? latestReview.run.entries.find((runEntry) => Number(runEntry.id) === Number(entry.id)) ?? null
+                : null;
+            const target = {
+                card: safeCard,
+                segmentNumber,
+                entry: latestEntry,
+                duration_jp: latestEntry?.duration_jp ?? durationJp ?? 1,
+            };
+            const roomName = latestEntry?.room_name ?? safeCard.room_names?.[0] ?? '';
+            const options = getTimetablePlacementOptions(latestReview, target, roomName);
+            const preferredPeriodId = latestEntry?.timetable_period_id
+                ?? options.find((option) => option.isAvailable)?.period.id
+                ?? '';
+
+            setReview(latestReview);
+            setPlacementTarget(target);
+            setPlacementData({
+                timetable_period_id: String(preferredPeriodId),
+                room_name_snapshot: roomName,
+            });
+        } catch (requestError) {
+            setError(requestError.message);
+        } finally {
+            setIsLoadingReview(false);
+        }
     };
 
     const submitPlacement = async (event) => {
         event.preventDefault();
 
         if (!review || !placementTarget) {
+            return;
+        }
+
+        const selectedOption = getTimetablePlacementOptions(
+            review,
+            placementTarget,
+            placementData.room_name_snapshot,
+        ).find(({ period }) => Number(period.id) === Number(placementData.timetable_period_id));
+
+        if (!selectedOption?.isAvailable) {
+            setError('Pilih slot mulai yang tersedia untuk seluruh durasi blok.');
             return;
         }
 
@@ -459,67 +493,12 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         ));
     const placedTeachers = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.guru).filter(Boolean))]
         .sort((left, right) => left.localeCompare(right, 'id'));
-    const periodLabel = (period) => (
-        `${dayLabels[period.day_of_week] ?? period.day_of_week}, jam ${period.period_number} · ${period.start_time}–${period.end_time}`
+    const placementSlotOptions = placementTarget
+        ? getTimetablePlacementOptions(review, placementTarget, placementData.room_name_snapshot)
+        : [];
+    const selectedPlacementOption = placementSlotOptions.find(
+        ({ period }) => Number(period.id) === Number(placementData.timetable_period_id),
     );
-    const placementSlotOptions = (review?.period_options ?? []).map((period) => {
-        if (!placementTarget) {
-            return { period, conflicts: [] };
-        }
-
-        const conflicts = [];
-        const conflictDetails = [];
-        const targetCard = cardsById.get(cardIdentity(placementTarget.card))
-            ?? placementTarget.card;
-        const durationJp = Number(placementTarget.duration_jp ?? 1);
-        const periodsForDay = (review.period_options ?? [])
-            .filter((option) => option.day_of_week === period.day_of_week)
-            .sort((left, right) => Number(left.slot_order) - Number(right.slot_order));
-        const startIndex = periodsForDay.findIndex((option) => Number(option.id) === Number(period.id));
-        const spanPeriods = periodsForDay.slice(startIndex, startIndex + durationJp);
-        const isContiguous = startIndex >= 0
-            && spanPeriods.length === durationJp
-            && spanPeriods.every((option, index) => (
-                index === 0
-                || Number(option.slot_order) === Number(spanPeriods[index - 1].slot_order) + 1
-            ));
-        const spanPeriodIds = new Set(spanPeriods.map((option) => Number(option.id)));
-        const occupiedEntries = (reviewedRun?.entries ?? []).filter(
-            (entry) => spanPeriodIds.has(Number(entry.timetable_period_id)),
-        );
-
-        if (!isContiguous) {
-            conflicts.push('Rentang');
-            conflictDetails.push('Rentang slot berurutan tidak cukup');
-        }
-
-        const teacherConflicts = occupiedEntries.filter(
-            (entry) => Number(entry.teacher_id) === Number(targetCard.teacher_id),
-        );
-        if (teacherConflicts.length) {
-            conflicts.push('Guru');
-            conflictDetails.push(...teacherConflicts.map((entry) => (
-                `Guru ${entry.guru || targetCard.guru || '—'}${entry.mata_pelajaran ? ` menabrak ${entry.mata_pelajaran}` : ''}`
-            )));
-        }
-        const classConflicts = occupiedEntries.filter(
-            (entry) => Number(entry.class_id) === Number(targetCard.class_id),
-        );
-        if (classConflicts.length) {
-            conflicts.push('Kelas');
-            conflictDetails.push(...classConflicts.map((entry) => (
-                `Kelas ${entry.kelas || targetCard.kelas || '—'}${entry.mata_pelajaran ? ` terisi ${entry.mata_pelajaran}${entry.guru ? ` oleh ${entry.guru}` : ''}` : ''}`
-            )));
-        }
-        if (
-            placementData.room_name_snapshot
-            && occupiedEntries.some((entry) => entry.room_name === placementData.room_name_snapshot)
-        ) {
-            conflicts.push('Ruang');
-        }
-
-        return { period, conflicts: [...new Set(conflicts)], conflictDetails: [...new Set(conflictDetails)] };
-    });
 
     return (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1049,26 +1028,18 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                 className="rounded-xl border-slate-300 text-sm"
                                             >
                                                 <option value="">Pilih slot</option>
-                                                {placementSlotOptions.map(({ period, conflicts, conflictDetails }) => (
-                                                    <option key={period.id} value={period.id}>
-                                                        {periodLabel(period)}{conflicts.length ? ` — Bentrok ${conflicts.join(' / ')}` : ' — Tersedia'}
+                                                {placementSlotOptions.map(({ period, isAvailable, label }) => (
+                                                    <option key={period.id} value={period.id} disabled={!isAvailable}>
+                                                        {label}
                                                     </option>
                                                 ))}
                                             </select>
-                                            {placementSlotOptions
-                                                .filter(({ period, conflicts }) => Number(period.id) === Number(placementData.timetable_period_id) && conflicts.length)
-                                                .flatMap(({ conflictDetails }) => conflictDetails)
-                                                .map((detail) => (
+                                            {(selectedPlacementOption?.conflicts ?? []).map((detail) => (
                                                     <span key={detail} className="text-xs text-rose-700">{detail}</span>
-                                                ))}
+                                            ))}
                                             {(review.period_options ?? []).length === 0 && (
                                                 <span className="text-xs text-rose-700">
-                                                    Tidak ada opsi slot aktif pada semester ini.
-                                                </span>
-                                            )}
-                                            {placementSlotOptions.some(({ conflicts }) => conflicts.length > 0) && (
-                                                <span className="text-xs text-slate-500">
-                                                    Slot dengan bentrok tetap ditampilkan agar alasan Guru/Kelas/Ruang dapat ditinjau.
+                                                    Tidak ada opsi slot pada semester ini.
                                                 </span>
                                             )}
                                         </label>
@@ -1099,7 +1070,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     <div className="flex flex-wrap gap-2">
                                         <button
                                             type="submit"
-                                            disabled={!canMutate || busyAction !== '' || !placementData.timetable_period_id}
+                                            disabled={!canMutate
+                                                || isLoadingReview
+                                                || busyAction !== ''
+                                                || !placementData.timetable_period_id
+                                                || !selectedPlacementOption?.isAvailable}
                                             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             {busyAction === 'move-block' ? 'Menyimpan...' : 'Simpan Penempatan'}

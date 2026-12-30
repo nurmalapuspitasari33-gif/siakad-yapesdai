@@ -86,6 +86,43 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_draft_review_includes_inactive_periods_and_resource_constraints_for_block_placement(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $lessonPeriod] = $this->createLessonAndPeriod($term);
+        $breakPeriod = TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 2,
+            'period_number' => null,
+            'slot_type' => 'break',
+            'period_type' => 'break',
+            'start_time' => '07:40:00',
+            'end_time' => '08:00:00',
+            'is_active' => false,
+        ]);
+        TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'teacher',
+            'entity_id' => $lesson->guru_id,
+            'timetable_period_id' => $lessonPeriod->id,
+            'constraint_type' => 'available',
+        ]);
+        $run = $this->createRun($term, 1, 'draft');
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.show', $run))
+            ->assertOk()
+            ->assertJsonPath('period_options.0.slot_type', 'lesson')
+            ->assertJsonPath('period_options.1.id', $breakPeriod->id)
+            ->assertJsonPath('period_options.1.is_active', false)
+            ->assertJsonPath('constraints.0.entity_type', 'teacher')
+            ->assertJsonPath('constraints.0.entity_id', $lesson->guru_id);
+    }
+
     public function test_admin_can_auto_place_unplaced_cards_without_moving_locked_entries(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
