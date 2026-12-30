@@ -18,11 +18,71 @@ use App\Models\TugasMengajar;
 use App\Models\User;
 use App\Services\Timetable\AscSchedulerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class TimetableScheduleRunControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_admin_can_preview_saved_draft_entries_without_publishing_them(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $period] = $this->createLessonAndPeriod($term);
+        $run = $this->createRun($term, 1, 'draft');
+        ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lesson->id,
+            'timetable_period_id' => $period->id,
+            'segment_number' => 1,
+            'duration_jp' => 1,
+        ]);
+        Jadwal::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'kelas_id' => $lesson->kelas_id,
+            'guru_id' => $lesson->guru_id,
+            'hari' => 'selasa',
+            'jam_mulai' => '07:40:00',
+            'jam_selesai' => '08:20:00',
+            'jumlah_jp' => 1,
+            'status' => 'published',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.timetable.runs.preview', $run))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Jadwal/Print')
+                ->where('preview', true)
+                ->where('draftInfo.version', 1)
+                ->where('draftInfo.status', 'draft')
+                ->where('draftInfo.placed_blocks', 1)
+                ->has('jadwals', 1)
+                ->where('jadwals.0.hari', 'senin')
+                ->where('jadwals.0.jam_ke_mulai', 1)
+                ->where('jadwals.0.kelas_id', $lesson->kelas_id));
+
+        $this->assertDatabaseCount('jadwals', 1);
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $run->id,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_teacher_cannot_preview_a_schedule_run(): void
+    {
+        $teacher = User::factory()->create(['role' => 'guru']);
+        $term = $this->createTerm();
+        $run = $this->createRun($term, 1, 'draft');
+
+        $this->actingAs($teacher)
+            ->get(route('admin.timetable.runs.preview', $run))
+            ->assertForbidden();
+    }
 
     public function test_admin_can_auto_place_unplaced_cards_without_moving_locked_entries(): void
     {

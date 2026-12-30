@@ -621,6 +621,14 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         >
                                             Buka / Review Draft
                                         </button>
+                                        <a
+                                            href={route('admin.timetable.runs.preview', run.id)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+                                        >
+                                            Preview Draft
+                                        </a>
                                         <button
                                             type="button"
                                             onClick={() => cloneDraft(run.id)}

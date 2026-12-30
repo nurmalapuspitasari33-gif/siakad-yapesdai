@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePoll } from '@inertiajs/react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 
 const DAYS = [
@@ -854,11 +854,13 @@ export default function JadwalPrint({
     totalJpPerKelas,
     totalJpKeseluruhan,
     preview = false,
+    draftInfo = null,
 }) {
     const [mode, setMode] = useState(initialPrintMode);
     const [selectedClassId, setSelectedClassId] = useState('all');
     const [selectedTeacherId, setSelectedTeacherId] = useState('all');
     const [teachersPerPage, setTeachersPerPage] = useState('1');
+    usePoll(5000, { only: ['jadwals', 'draftInfo'] }, { autoStart: Boolean(draftInfo) });
     const scheduleGrid = useMemo(() => ({
         ...createScheduleGrid(jadwals),
         tahunAjaran,
@@ -934,7 +936,7 @@ export default function JadwalPrint({
                 '--entry-font-size': denseClassLayout ? '3.8pt' : '5.4pt',
             }}
         >
-            <Head title="Cetak Jadwal Pelajaran" />
+            <Head title={draftInfo ? 'Pratinjau Draft Jadwal' : 'Cetak Jadwal Pelajaran'} />
             <style>{`
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
@@ -1057,6 +1059,28 @@ export default function JadwalPrint({
                 .assignment-footer { display: flex; justify-content: flex-end; }
                 .timetable-dense .class-heading { font-size: 4.1pt; }
                 .mode-assignments .assignments-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+                .draft-preview-banner {
+                    background: #fff7ed;
+                    border: 2px solid #c2410c;
+                    color: #7c2d12;
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 6px 16px;
+                    justify-content: center;
+                    margin: 0 auto 16px;
+                    max-width: 1400px;
+                    padding: 10px 14px;
+                    text-align: center;
+                }
+                .draft-preview-banner strong { font-weight: 800; }
+                @media print {
+                    .draft-preview-banner {
+                        break-after: avoid;
+                        font-size: 9pt;
+                        margin-bottom: 4mm;
+                        padding: 2mm;
+                    }
+                }
                 @media screen {
                     .jadwal-print-app, .jadwal-print-app * {
                         font-family: Arial, Inter, system-ui, sans-serif;
@@ -1694,6 +1718,18 @@ export default function JadwalPrint({
                     .individual-schedule-empty { display: none !important; }
                 }
             `}</style>
+            {draftInfo && (
+                <aside className="draft-preview-banner" role="status" aria-live="polite">
+                    <strong>
+                        {draftInfo.status === 'draft'
+                            ? `PRATINJAU DRAFT v${draftInfo.version} · BELUM DIPUBLIKASIKAN`
+                            : `JADWAL TERBIT v${draftInfo.version}`}
+                    </strong>
+                    <span>{draftInfo.placed_blocks} blok terjadwal</span>
+                    <span>{draftInfo.unplaced_cards} kartu belum ditempatkan</span>
+                    <span>Data diperbarui otomatis setelah draft tersimpan.</span>
+                </aside>
+            )}
             <PrintToolbar
                 mode={mode}
                 onModeChange={setMode}

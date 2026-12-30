@@ -339,6 +339,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::post('timetable/runs/{scheduleRun}/auto-place-unplaced', [TimetableScheduleRunController::class, 'autoPlaceUnplaced'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.auto-place-unplaced');
+        Route::get('timetable/runs/{scheduleRun}/preview', [TimetableScheduleRunController::class, 'preview'])
+            ->whereNumber('scheduleRun')
+            ->name('timetable.runs.preview');
         Route::get('timetable/runs/{scheduleRun}', [TimetableScheduleRunController::class, 'show'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.show');

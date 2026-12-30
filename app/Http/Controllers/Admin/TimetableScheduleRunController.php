@@ -13,6 +13,7 @@ use App\Models\TimetableLesson;
 use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
 use App\Services\Timetable\AscSchedulerService;
+use App\Support\JadwalPrintData;
 use App\Support\JadwalTimeCalculator;
 use App\Support\TimetableTermGuard;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 class TimetableScheduleRunController extends Controller
@@ -190,6 +193,120 @@ class TimetableScheduleRunController extends Controller
             ]),
             'period_options' => $periodOptions,
             'class_load_summary' => $classLoadSummary,
+        ]);
+    }
+
+    public function preview(ScheduleRun $scheduleRun): InertiaResponse
+    {
+        Gate::authorize('view', $scheduleRun);
+
+        $term = TahunAjaran::query()
+            ->where('academic_year_id', $scheduleRun->academic_year_id)
+            ->where('semester', $scheduleRun->semester)
+            ->firstOrFail();
+        $printData = JadwalPrintData::make($term);
+
+        $scheduleRun->load([
+            'entries.timetableLesson.kelas:id,nama_kelas,tingkat,wali_kelas_id',
+            'entries.timetableLesson.kelas.waliKelas:id,nama_lengkap',
+            'entries.timetableLesson.guru:id,nama_lengkap,kode_guru',
+            'entries.timetableLesson.mataPelajaran:id,kode_mapel,nama_mapel',
+            'entries.timetableLesson.mapelPesantren:id,kode_mapel,nama_mapel',
+            'entries.timetablePeriod:id,day_of_week,period_number,slot_order,start_time,end_time',
+            'entries.roomGroup:id,name',
+        ]);
+        $periodsByDay = TimetablePeriod::query()
+            ->forAcademicTerm((int) $term->academic_year_id, (string) $term->semester)
+            ->where('is_active', true)
+            ->where('slot_type', 'lesson')
+            ->where('period_type', 'lesson')
+            ->orderBy('slot_order')
+            ->get(['id', 'day_of_week', 'slot_order', 'period_number', 'start_time', 'end_time'])
+            ->groupBy('day_of_week')
+            ->map(fn ($periods) => $periods->values());
+        $teacherCodes = collect($printData['guruGroups'])
+            ->mapWithKeys(fn (array $group): array => [(string) $group['id'] => $group['kode_guru']]);
+        $entries = $scheduleRun->entries
+            ->filter(fn (ScheduleEntry $entry): bool => $entry->timetablePeriod !== null)
+            ->map(function (ScheduleEntry $entry) use ($periodsByDay, $teacherCodes): array {
+                $lesson = $entry->timetableLesson;
+                $period = $entry->timetablePeriod;
+                $dayPeriods = $periodsByDay->get($period->day_of_week, collect());
+                $periodIndex = $dayPeriods->search(
+                    fn (TimetablePeriod $dayPeriod): bool => $dayPeriod->is($period),
+                );
+                $endPeriod = is_int($periodIndex)
+                    ? $dayPeriods->get($periodIndex + (int) $entry->duration_jp - 1)
+                    : null;
+                $teacher = $lesson?->guru;
+                $subject = $lesson?->mataPelajaran ?? $lesson?->mapelPesantren;
+
+                return [
+                    'id' => $entry->id,
+                    'kelas_id' => $lesson?->kelas_id,
+                    'kelas' => $lesson?->kelas?->nama_kelas,
+                    'guru' => [
+                        'id' => $lesson?->guru_id,
+                        'nama_lengkap' => $teacher?->nama_lengkap,
+                        'kode_guru' => $teacherCodes->get((string) $teacher?->id) ?? $teacher?->kode_guru,
+                    ],
+                    'mataPelajaran' => [
+                        'kode_mapel' => $subject?->kode_mapel,
+                        'nama_mapel' => $subject?->nama_mapel,
+                    ],
+                    'hari' => $period->day_of_week,
+                    'jam_mulai' => substr((string) $period->start_time, 0, 5),
+                    'jam_selesai' => substr((string) ($endPeriod?->end_time ?? $period->end_time), 0, 5),
+                    'jam_ke_mulai' => $period->period_number ?? $period->slot_order,
+                    'jumlah_jp' => max(1, (int) $entry->duration_jp),
+                    'ruang' => $entry->room_name_snapshot ?: $entry->roomGroup?->name,
+                ];
+            })
+            ->sortBy(fn (array $entry): string => sprintf(
+                '%s-%02d-%010d',
+                $entry['hari'],
+                $entry['jam_ke_mulai'],
+                $entry['id'],
+            ))
+            ->values();
+        $entryClassIds = $scheduleRun->entries
+            ->map(fn (ScheduleEntry $entry): ?int => $entry->timetableLesson?->kelas?->id)
+            ->filter()
+            ->unique()
+            ->values();
+        $existingClassIds = collect($printData['kelas'])->pluck('id');
+        $draftClasses = $scheduleRun->entries
+            ->map(fn (ScheduleEntry $entry) => $entry->timetableLesson?->kelas)
+            ->filter()
+            ->unique('id')
+            ->reject(fn ($kelas): bool => $existingClassIds->contains($kelas->id))
+            ->map(fn ($kelas): array => [
+                'id' => $kelas->id,
+                'nama_kelas' => $kelas->nama_kelas,
+                'tingkat' => $kelas->tingkat,
+                'wali_kelas' => $kelas->waliKelas?->nama_lengkap,
+            ]);
+        $printData['kelas'] = collect($printData['kelas'])
+            ->concat($draftClasses)
+            ->values()
+            ->all();
+
+        foreach ($entryClassIds as $classId) {
+            $printData['totalJpPerKelas'][$classId] ??= 0;
+        }
+
+        $printData['jadwals'] = $entries->all();
+        $unplacedCards = $scheduleRun->diagnostics['unplaced_cards'] ?? [];
+
+        return Inertia::render('Admin/Jadwal/Print', [
+            ...$printData,
+            'preview' => true,
+            'draftInfo' => [
+                'version' => $scheduleRun->version,
+                'status' => $scheduleRun->status,
+                'placed_blocks' => $entries->count(),
+                'unplaced_cards' => count($unplacedCards),
+            ],
         ]);
     }
 
