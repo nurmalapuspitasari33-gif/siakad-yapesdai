@@ -245,6 +245,25 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame(0, $verification['blocked_slot_violations']);
     }
 
+    public function test_consecutive_teacher_load_across_different_classes_has_no_five_jp_penalty(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'cross-class-consecutive-first', [3]);
+        $secondLesson = $this->createLesson($term, 'cross-class-consecutive-second', [2]);
+        $secondLesson->update(['guru_id' => $firstLesson->guru_id]);
+        for ($slotOrder = 1; $slotOrder <= 5; $slotOrder++) {
+            $this->createPeriod($term, 'senin', $slotOrder);
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame(5, $run->entries()->sum('duration_jp'));
+        $this->assertSame(
+            0,
+            $run->diagnostics['summary']['penalties']['teacher_consecutive_jp'],
+        );
+    }
+
     public function test_daily_class_subject_load_is_not_reset_by_a_break(): void
     {
         $term = $this->createTerm();

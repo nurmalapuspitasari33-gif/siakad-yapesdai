@@ -3134,6 +3134,7 @@ class AscSchedulerService
         $subjectJpByDay = [];
         $classPeriods = [];
         $classTeacherJpByDay = [];
+        $classTeacherPeriods = [];
         $cardBlocksByDay = [];
         $crossBreakPenalty = 0;
         $teacherOverrides = collect($settings?->teacher_overrides ?? [])
@@ -3191,6 +3192,10 @@ class AscSchedulerService
                     $classTeacherJpByDay[$member['class_id']][$member['teacher_id']][$candidate['day']] =
                         ($classTeacherJpByDay[$member['class_id']][$member['teacher_id']][$candidate['day']] ?? 0)
                         + (int) $candidate['duration_jp'];
+
+                    foreach ($candidate['period_ids'] as $periodId) {
+                        $classTeacherPeriods[$member['teacher_id']][$member['class_id']][$candidate['day']][$periodId] = true;
+                    }
                 }
 
                 foreach ($this->resourceIds($units[$unitId], 'class') as $classId) {
@@ -3293,15 +3298,54 @@ class AscSchedulerService
                     }
 
                     $maxConsecutive = (int) ($teacherOverride['max_consecutive_teacher_jp'] ?? 4);
+                    $longestClassConsecutive = 0;
                     if ($longestConsecutive >= 5) {
-                        $teacherConsecutivePenalty += 75 + (($longestConsecutive - 5) * 25);
+                        foreach ($classTeacherPeriods[$teacherId] ?? [] as $classPeriodsByDay) {
+                            $classPeriodIds = $classPeriodsByDay[$day] ?? [];
+                            $classOrders = collect($classPeriodIds)
+                                ->keys()
+                                ->map(fn (int $periodId): int => $periodOrderById[$periodId] ?? 0)
+                                ->sort()
+                                ->values();
+                            $classConsecutiveCount = 0;
+                            $classPreviousOrder = null;
+                            $classLongestConsecutive = 0;
+
+                            foreach ($classOrders as $order) {
+                                $hasBreak = $classPreviousOrder !== null
+                                    && collect($breakOrders[$day] ?? [])
+                                        ->contains(fn (int $breakOrder): bool => (
+                                            $breakOrder > $classPreviousOrder && $breakOrder < $order
+                                        ));
+                                if ($classPreviousOrder === null || $order !== $classPreviousOrder + 1 || $hasBreak) {
+                                    $classConsecutiveCount = 0;
+                                }
+                                $classConsecutiveCount++;
+                                $classLongestConsecutive = max($classLongestConsecutive, $classConsecutiveCount);
+                                $classPreviousOrder = $order;
+                            }
+
+                            $longestClassConsecutive = max($longestClassConsecutive, $classLongestConsecutive);
+                        }
+
+                        if ($longestClassConsecutive >= 5) {
+                            $teacherConsecutivePenalty += 75 + (($longestClassConsecutive - 5) * 25);
+                        }
                     } elseif ($longestConsecutive === 4) {
                         $teacherConsecutivePenalty += 30;
                     } elseif ($longestConsecutive === 3) {
                         $teacherConsecutivePenalty += 10;
                     }
-                    if ($maxConsecutive < 4 && $longestConsecutive > $maxConsecutive) {
-                        $teacherConsecutivePenalty += ($longestConsecutive - $maxConsecutive) * 25;
+                    if (
+                        $maxConsecutive < 4
+                        && ($longestConsecutive < 5
+                            ? $longestConsecutive > $maxConsecutive
+                            : $longestClassConsecutive > $maxConsecutive)
+                    ) {
+                        $penaltyConsecutiveCount = $longestConsecutive < 5
+                            ? $longestConsecutive
+                            : $longestClassConsecutive;
+                        $teacherConsecutivePenalty += ($penaltyConsecutiveCount - $maxConsecutive) * 25;
                     }
                 }
 
