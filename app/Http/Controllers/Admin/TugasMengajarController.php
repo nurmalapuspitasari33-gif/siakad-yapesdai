@@ -13,6 +13,7 @@ use App\Models\TugasMengajar;
 use App\Models\User;
 use App\Support\MataPelajaranMatcher;
 use App\Support\TugasMengajarSpreadsheet;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,13 +43,7 @@ class TugasMengajarController extends Controller
             ))
             ->pluck('id')
             ->all();
-        $counselingMapelIds = $allMapelOptions
-            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isCounselingSubject(
-                (string) $mapel->nama_mapel,
-                (string) $mapel->kode_mapel,
-            ))
-            ->pluck('id')
-            ->all();
+        $counselingMapelIds = $this->counselingMapelIds($allMapelOptions);
         $generalMapelOptions = $allMapelOptions
             ->reject(fn (MataPelajaran $mapel): bool => in_array($mapel->id, $excludedMapelIds, true))
             ->values();
@@ -332,6 +327,75 @@ class TugasMengajarController extends Controller
         return $this->redirectToTerm($term)->with('success', 'Tugas mengajar berhasil dihapus.');
     }
 
+    public function destroyAll(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'tahun_ajaran_id' => [
+                'required',
+                'integer',
+                Rule::exists('tahun_ajarans', 'id')->where('semester', $request->input('semester')),
+            ],
+            'semester' => ['required', Rule::in(['ganjil', 'genap'])],
+            'confirmation' => ['required', Rule::in(['HAPUS'])],
+        ], [
+            'confirmation.in' => 'Ketik HAPUS untuk mengonfirmasi penghapusan.',
+        ]);
+        $term = TahunAjaran::query()
+            ->whereKey($validated['tahun_ajaran_id'])
+            ->where('semester', $validated['semester'])
+            ->firstOrFail();
+        $counselingMapelIds = $this->counselingMapelIds(
+            MataPelajaran::query()->get(['id', 'kode_mapel', 'nama_mapel']),
+        );
+
+        $deletedCount = DB::transaction(function () use ($term, $counselingMapelIds): int {
+            $lockedTerm = TahunAjaran::query()
+                ->whereKey($term->id)
+                ->where('semester', $term->semester)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $generalAssignmentIds = TugasMengajar::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->whereNotIn('mapel_id', $counselingMapelIds)
+                ->lockForUpdate()
+                ->pluck('id');
+            $pesantrenAssignmentIds = PenugasanGuruPesantren::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->lockForUpdate()
+                ->pluck('id');
+
+            $hasSchedules = DB::table('jadwals')
+                ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds)
+                ->exists();
+            $hasTimetableLessons = DB::table('timetable_lessons')
+                ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds)
+                ->exists();
+
+            if ($hasSchedules || $hasTimetableLessons) {
+                throw ValidationException::withMessages([
+                    'assignments' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal atau kartu jadwal. Hapus atau atur ulang jadwal terkait terlebih dahulu.',
+                ]);
+            }
+
+            $deletedGeneralCount = TugasMengajar::query()
+                ->whereIn('id', $generalAssignmentIds)
+                ->delete();
+            $deletedPesantrenCount = PenugasanGuruPesantren::query()
+                ->whereIn('id', $pesantrenAssignmentIds)
+                ->delete();
+
+            return $deletedGeneralCount + $deletedPesantrenCount;
+        });
+
+        return $this->redirectToTerm($term)
+            ->with('deleted_count', $deletedCount)
+            ->with('success', "{$deletedCount} penugasan berhasil dihapus.");
+    }
+
     public function copySemester(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -573,5 +637,19 @@ class TugasMengajarController extends Controller
             (string) $mapel->kode_mapel,
             (string) $mapel->kelompok_mapel,
         );
+    }
+
+    /**
+     * @param  Collection<int, MataPelajaran>  $mapels
+     * @return array<int, int>
+     */
+    private function counselingMapelIds(Collection $mapels): array
+    {
+        return $mapels
+            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isCounselingSubject(
+                (string) $mapel->nama_mapel,
+                (string) $mapel->kode_mapel,
+            ))
+            ->modelKeys();
     }
 }

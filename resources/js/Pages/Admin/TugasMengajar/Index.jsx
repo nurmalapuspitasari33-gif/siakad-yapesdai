@@ -6,6 +6,8 @@ import {
 } from '@/Components/AdminResourceModal';
 import InputError from '@/Components/InputError';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import Modal from '@/Components/Modal';
+import SecondaryButton from '@/Components/SecondaryButton';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
@@ -26,6 +28,7 @@ export default function TugasMengajarIndex({
     const [editingTugasMengajar, setEditingTugasMengajar] = useState(null);
     const [editingPesantrenAssignment, setEditingPesantrenAssignment] = useState(null);
     const [deletingAssignment, setDeletingAssignment] = useState(null);
+    const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
     const [importError, setImportError] = useState('');
     const importInput = useRef(null);
@@ -38,6 +41,11 @@ export default function TugasMengajarIndex({
         semester: tahunAjaranAktif?.semester ?? '',
     });
     const deleteForm = useForm({});
+    const deleteAllForm = useForm({
+        tahun_ajaran_id: '',
+        semester: '',
+        confirmation: '',
+    });
     const filterForm = useForm({
         tahun_ajaran_id: filters.tahun_ajaran_id ?? '',
         semester: filters.semester ?? '',
@@ -185,6 +193,36 @@ export default function TugasMengajarIndex({
         });
     };
 
+    const openDeleteAllModal = () => {
+        deleteAllForm.setData({
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
+            confirmation: '',
+        });
+        deleteAllForm.clearErrors();
+        setIsDeleteAllOpen(true);
+    };
+
+    const closeDeleteAllModal = () => {
+        if (deleteAllForm.processing) {
+            return;
+        }
+
+        setIsDeleteAllOpen(false);
+        deleteAllForm.reset();
+        deleteAllForm.clearErrors();
+    };
+
+    const deleteAllAssignments = () => {
+        deleteAllForm.delete(route('admin.tugas-mengajar.destroy-all'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsDeleteAllOpen(false);
+                deleteAllForm.reset();
+            },
+        });
+    };
+
     const applyTermFilter = (event) => {
         event.preventDefault();
         filterForm.get(route('admin.tugas-mengajar.index'), {
@@ -284,7 +322,7 @@ export default function TugasMengajarIndex({
                         <h2 className="font-bold text-slate-900">Daftar penugasan</h2>
                         <p className="mt-1 text-sm text-slate-500">
                             {tahunAjaranAktif
-                                ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester} · ${tugasMengajars.total} penugasan`
+                                ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester === 'ganjil' ? 'Ganjil' : 'Genap'} · ${tugasMengajars.total} penugasan`
                                 : 'Belum ada tahun ajaran aktif'}
                         </p>
                     </div>
@@ -304,6 +342,14 @@ export default function TugasMengajarIndex({
                             className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {isImporting ? 'Mengimpor...' : 'Impor Excel'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openDeleteAllModal}
+                            disabled={!tahunAjaranAktif || deleteAllForm.processing || isTermFilterPending || tugasMengajars.total === 0}
+                            className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Hapus Semua
                         </button>
                         <a
                             href={route('admin.tugas-mengajar.template')}
@@ -672,6 +718,76 @@ export default function TugasMengajarIndex({
                 onClose={() => setDeletingAssignment(null)}
                 onConfirm={deleteTugasMengajar}
             />
+
+            <Modal
+                show={isDeleteAllOpen}
+                onClose={closeDeleteAllModal}
+                closeable={!deleteAllForm.processing}
+                maxWidth="md"
+                labelledBy="delete-all-assignments-title"
+            >
+                <div className="p-6">
+                    <h2 id="delete-all-assignments-title" className="text-lg font-bold text-slate-900">
+                        Hapus semua penugasan?
+                    </h2>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">
+                        Tindakan ini menghapus penugasan umum dan kepesantrenan pada semester yang dipilih dan tidak dapat dibatalkan.
+                    </p>
+                    <dl className="mt-4 space-y-2 rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm">
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-slate-600">Tahun ajaran</dt>
+                            <dd className="font-semibold text-slate-900">{tahunAjaranAktif?.nama_tahun ?? '—'}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-slate-600">Semester yang dipilih</dt>
+                            <dd className="font-semibold text-slate-900">
+                                {tahunAjaranAktif?.semester === 'ganjil' ? 'Ganjil' : tahunAjaranAktif?.semester === 'genap' ? 'Genap' : '—'}
+                            </dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-slate-600">Jumlah penugasan</dt>
+                            <dd className="font-semibold text-rose-700">{tugasMengajars.total}</dd>
+                        </div>
+                    </dl>
+                    <div className="mt-5">
+                        <label htmlFor="delete-all-confirmation" className="mb-2 block text-sm font-semibold text-slate-700">
+                            Ketik HAPUS untuk melanjutkan
+                        </label>
+                        <input
+                            id="delete-all-confirmation"
+                            type="text"
+                            value={deleteAllForm.data.confirmation}
+                            onChange={(event) => deleteAllForm.setData('confirmation', event.target.value)}
+                            autoComplete="off"
+                            disabled={deleteAllForm.processing}
+                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-rose-500 focus:ring-rose-500 disabled:bg-slate-100"
+                        />
+                        {deleteAllForm.errors.confirmation && (
+                            <p className="mt-2 text-sm text-rose-700" role="alert">{deleteAllForm.errors.confirmation}</p>
+                        )}
+                        {deleteAllForm.errors.assignments && (
+                            <p className="mt-2 text-sm text-rose-700" role="alert">{deleteAllForm.errors.assignments}</p>
+                        )}
+                    </div>
+                    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <SecondaryButton
+                            onClick={closeDeleteAllModal}
+                            disabled={deleteAllForm.processing}
+                            className="justify-center rounded-xl px-5 py-2.5 text-xs"
+                        >
+                            Batal
+                        </SecondaryButton>
+                        <button
+                            type="button"
+                            onClick={deleteAllAssignments}
+                            disabled={deleteAllForm.processing || deleteAllForm.data.confirmation !== 'HAPUS'}
+                            className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {deleteAllForm.processing ? 'Menghapus...' : 'Hapus Semua Penugasan'}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
         </DashboardLayout>
     );
 }

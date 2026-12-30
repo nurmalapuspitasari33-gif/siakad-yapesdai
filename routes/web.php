@@ -202,6 +202,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('tugas-mengajar.import');
         Route::post('tugas-mengajar/salin-semester', [AdminTugasMengajarController::class, 'copySemester'])
             ->name('tugas-mengajar.copy-semester');
+        Route::delete('tugas-mengajar/hapus-semua', [AdminTugasMengajarController::class, 'destroyAll'])
+            ->middleware('role:admin')
+            ->name('tugas-mengajar.destroy-all');
         Route::resource('tugas-mengajar', AdminTugasMengajarController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['tugas-mengajar' => 'tugasMengajar']);

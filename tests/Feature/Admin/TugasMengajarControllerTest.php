@@ -11,6 +11,7 @@ use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
+use App\Models\TimetableLesson;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -210,6 +211,164 @@ class TugasMengajarControllerTest extends TestCase
             ->assertRedirectToRoute('admin.tugas-mengajar.index');
 
         $this->assertModelMissing($tugasMengajar);
+    }
+
+    public function test_admin_can_delete_all_visible_assignments_for_only_the_selected_term(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createAssignmentData();
+        $generalAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        $anotherMapel = MataPelajaran::create([
+            'kode_mapel' => 'ENG-001',
+            'nama_mapel' => 'Bahasa Inggris',
+        ]);
+        $anotherGeneralAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $anotherMapel->id,
+            'jp_per_minggu' => 2,
+        ]);
+        $pesantrenMapel = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+            'is_active' => true,
+        ]);
+        $pesantrenAssignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 1,
+        ]);
+        $otherYear = TahunAjaran::create([
+            'nama_tahun' => '2027/2028',
+            'semester' => 'ganjil',
+            'is_aktif' => false,
+        ]);
+        $otherClass = Kelas::create([
+            'tahun_ajaran_id' => $otherYear->id,
+            'nama_kelas' => 'XI IPA 1',
+            'tingkat' => 11,
+        ]);
+        $otherTermAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $otherYear->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $otherClass->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tugas-mengajar.destroy-all'), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+                'confirmation' => 'HAPUS',
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index')
+            ->assertSessionHas('deleted_count', 3);
+
+        $this->assertModelMissing($generalAssignment);
+        $this->assertModelMissing($anotherGeneralAssignment);
+        $this->assertModelMissing($pesantrenAssignment);
+        $this->assertModelExists($otherTermAssignment);
+    }
+
+    public function test_bulk_delete_requires_a_year_semester_and_typed_confirmation(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran] = $this->createAssignmentData();
+
+        $this->actingAs($admin)
+            ->from(route('admin.tugas-mengajar.index'))
+            ->delete(route('admin.tugas-mengajar.destroy-all'), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+                'confirmation' => 'hapus',
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', absolute: false))
+            ->assertSessionHasErrors([
+                'confirmation' => 'Ketik HAPUS untuk mengonfirmasi penghapusan.',
+            ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.tugas-mengajar.index'))
+            ->delete(route('admin.tugas-mengajar.destroy-all'), [
+                'confirmation' => 'HAPUS',
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', absolute: false))
+            ->assertSessionHasErrors(['tahun_ajaran_id', 'semester']);
+
+        $this->assertDatabaseCount('tugas_mengajars', 0);
+    }
+
+    public function test_bulk_delete_keeps_assignments_used_by_schedules_or_timetable_cards(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, $kelas, $guru, $mapel] = $this->createAssignmentData();
+        $generalAssignment = TugasMengajar::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 4,
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'tugas_mengajar_id' => $generalAssignment->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'jumlah_jp' => 2,
+            'status' => 'published',
+            'hari' => 'senin',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '09:20',
+        ]);
+        $pesantrenMapel = MapelPesantren::create([
+            'nama_mapel' => 'BTQ',
+            'kode_mapel' => 'BTQ',
+            'is_active' => true,
+        ]);
+        $pesantrenAssignment = PenugasanGuruPesantren::create([
+            'user_id' => $guru->user_id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaran->id,
+            'semester' => $tahunAjaran->semester,
+            'jp_per_minggu' => 1,
+        ]);
+        TimetableLesson::create([
+            'academic_year_id' => $tahunAjaran->academic_year_id,
+            'semester' => $tahunAjaran->semester,
+            'penugasan_guru_pesantren_id' => $pesantrenAssignment->id,
+            'kelas_id' => $kelas->id,
+            'guru_id' => $guru->id,
+            'mapel_pesantren_id' => $pesantrenMapel->id,
+            'jp_per_week' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.tugas-mengajar.index'))
+            ->delete(route('admin.tugas-mengajar.destroy-all'), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+                'confirmation' => 'HAPUS',
+            ])
+            ->assertRedirect(route('admin.tugas-mengajar.index', absolute: false))
+            ->assertSessionHasErrors([
+                'assignments' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal atau kartu jadwal. Hapus atau atur ulang jadwal terkait terlebih dahulu.',
+            ]);
+
+        $this->assertModelExists($generalAssignment);
+        $this->assertModelExists($pesantrenAssignment);
     }
 
     public function test_assignment_class_must_belong_to_the_active_academic_year(): void
@@ -947,6 +1106,25 @@ class TugasMengajarControllerTest extends TestCase
 
         $this->actingAs($guru)
             ->post(route('admin.tugas-mengajar.import'))
+            ->assertForbidden();
+    }
+
+    public function test_curriculum_manager_cannot_bulk_delete_assignments(): void
+    {
+        $user = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $user->id,
+            'nip' => '19870013',
+            'nama_lengkap' => 'Guru Kurikulum',
+            'jabatan_kurikulum' => 'waka_kurikulum',
+        ]);
+
+        $this->actingAs($user)
+            ->delete(route('admin.tugas-mengajar.destroy-all'), [
+                'tahun_ajaran_id' => 1,
+                'semester' => 'ganjil',
+                'confirmation' => 'HAPUS',
+            ])
             ->assertForbidden();
     }
 
