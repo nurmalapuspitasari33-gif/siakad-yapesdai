@@ -1028,7 +1028,9 @@ class TimetableScheduleRunControllerTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('run.diagnostics.summary.placed_jp', 2)
-            ->assertJsonPath('run.diagnostics.summary.unplaced_cards', 0);
+            ->assertJsonPath('run.diagnostics.summary.unplaced_cards', 0)
+            ->assertJsonCount(1, 'blocks')
+            ->assertJsonMissingPath('run.diagnostics.unplaced_cards');
 
         $this->assertDatabaseHas('schedule_entries', [
             'schedule_run_id' => $run->id,
@@ -1095,7 +1097,9 @@ class TimetableScheduleRunControllerTest extends TestCase
                 'swap_segment_number' => 1,
             ])
             ->assertOk()
-            ->assertJsonPath('message', 'Penempatan draft berhasil diperbarui.');
+            ->assertJsonPath('message', 'Penempatan draft berhasil diperbarui.')
+            ->assertJsonCount(2, 'blocks')
+            ->assertJsonMissingPath('run.diagnostics.unplaced_cards');
 
         $this->assertDatabaseHas('schedule_entries', [
             'schedule_run_id' => $run->id,

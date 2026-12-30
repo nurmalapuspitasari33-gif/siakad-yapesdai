@@ -906,17 +906,7 @@ class AscSchedulerService
             'academic_year_id' => (int) $run->academic_year_id,
             'semester' => (string) $run->semester,
         ];
-        $lessons = TimetableLesson::query()
-            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
-            ->with([
-                'kelas:id,nama_kelas',
-                'guru:id,nama_lengkap',
-                'mataPelajaran:id,nama_mapel',
-                'mapelPesantren:id,nama_mapel',
-                'requiredRoomGroup:id,name,room_names,is_active',
-            ])
-            ->orderBy('id')
-            ->get();
+        $lessons = $this->lessonsForTouchedUnits($scope, [$lesson]);
         $unitData = $this->buildUnits($lessons);
         $units = $unitData['units'];
         $unitIdByLessonId = [];
@@ -982,7 +972,13 @@ class AscSchedulerService
             ]);
         }
 
+        $unitLessonIds = array_column($unit['members'], 'id');
+        $collisionPeriodIds = $this->potentiallyOverlappingPeriodIds([$candidate], $periodsByDay);
         $entries = $run->entries()
+            ->where(function ($query) use ($unitLessonIds, $collisionPeriodIds): void {
+                $query->whereIn('timetable_lesson_id', $unitLessonIds)
+                    ->orWhereIn('timetable_period_id', $collisionPeriodIds);
+            })
             ->with([
                 'timetableLesson.kelas:id,nama_kelas',
                 'timetableLesson.guru:id,nama_lengkap',
@@ -992,7 +988,6 @@ class AscSchedulerService
             ])
             ->lockForUpdate()
             ->get();
-        $unitLessonIds = array_column($unit['members'], 'id');
         $targetEntries = $entries->filter(fn (ScheduleEntry $entry): bool => (
             in_array((int) $entry->timetable_lesson_id, $unitLessonIds, true)
             && (int) $entry->segment_number === $segmentNumber
@@ -1142,6 +1137,9 @@ class AscSchedulerService
             ]);
         }
 
+        $newEntryCount = 0;
+        $newJpCount = 0;
+
         foreach ($unit['members'] as $member) {
             $entry = $entries->first(fn (ScheduleEntry $existingEntry): bool => (
                 (int) $existingEntry->timetable_lesson_id === (int) $member['id']
@@ -1164,83 +1162,44 @@ class AscSchedulerService
                 $entry->update($entryData);
             } else {
                 $run->entries()->create($entryData);
+                $newEntryCount++;
+                $newJpCount += (int) $candidate['duration_jp'];
             }
         }
 
-        $assignments[$unitId][$blockIndex] = $candidate;
-        foreach ($assignments as &$plan) {
-            ksort($plan);
-        }
-        unset($plan);
-
-        $settings = TimetableRuleSetting::query()
-            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
-            ->first();
-        $score = $this->scoreAssignments(
-            $assignments,
-            $units,
-            $periods,
-            $periodsByDay,
-            $settings,
-        );
-        $updatedEntries = $run->entries()->get([
-            'timetable_lesson_id',
-            'segment_number',
-            'duration_jp',
-        ]);
-        $segmentsByLesson = $updatedEntries
-            ->groupBy('timetable_lesson_id')
-            ->map(fn (Collection $lessonEntries): array => $lessonEntries
-                ->pluck('segment_number')
-                ->map(fn (int $number): int => $number)
-                ->unique()
-                ->values()
-                ->all());
-        $existingReports = collect($run->diagnostics['unplaced_cards'] ?? [])
+        $diagnostics = $run->diagnostics ?? [];
+        $summary = $diagnostics['summary'] ?? [];
+        $reportsByLesson = collect($diagnostics['unplaced_cards'] ?? [])
             ->keyBy(fn (array $report): int => (int) ($report['timetable_lesson_id'] ?? $report['id'] ?? 0));
-        $unplacedCards = [];
-        $placedCards = 0;
+        $resolvedCardIds = [];
 
-        foreach ($lessons as $termLesson) {
-            $lessonId = (int) $termLesson->id;
-            $lessonUnitId = $unitIdByLessonId[$lessonId] ?? null;
-            $presentSegments = $segmentsByLesson->get($lessonId, []);
-
-            if ($lessonUnitId === null) {
-                $report = $unitData['unplaced'][$lessonId] ?? $existingReports->get($lessonId);
-
-                if ($report !== null) {
-                    $report['timetable_lesson_id'] = $lessonId;
-                    $unplacedCards[] = $report;
-                }
-
+        foreach ($unit['members'] as $member) {
+            $lessonId = (int) $member['id'];
+            $report = $reportsByLesson->get($lessonId);
+            if ($report === null) {
                 continue;
             }
 
-            $requiredBlocks = $units[$lessonUnitId]['blocks'];
+            $presentSegments = $entries
+                ->where('timetable_lesson_id', $lessonId)
+                ->pluck('segment_number')
+                ->map(fn (int $number): int => $number)
+                ->push($segmentNumber)
+                ->unique()
+                ->values()
+                ->all();
             $missingSegments = array_values(array_diff(
-                range(1, count($requiredBlocks)),
+                range(1, count($unit['blocks'])),
                 $presentSegments,
             ));
 
             if ($missingSegments === []) {
-                $placedCards++;
+                $reportsByLesson->forget($lessonId);
+                $resolvedCardIds[] = $lessonId;
 
                 continue;
             }
 
-            $report = $existingReports->get($lessonId) ?? [
-                'id' => $lessonId,
-                'timetable_lesson_id' => $lessonId,
-                'teacher_id' => $termLesson->guru_id,
-                'class_id' => $termLesson->kelas_id,
-                'teacher_name' => $termLesson->guru?->nama_lengkap,
-                'class_name' => $termLesson->kelas?->nama_kelas,
-                'subject_name' => $termLesson->mataPelajaran?->nama_mapel
-                    ?? $termLesson->mapelPesantren?->nama_mapel,
-                'reason' => 'resource_conflict',
-                'blocks' => [],
-            ];
             $blockReports = collect($report['blocks'] ?? [])
                 ->filter(fn (array $block): bool => in_array(
                     (int) $block['block_number'],
@@ -1248,44 +1207,29 @@ class AscSchedulerService
                     true,
                 ))
                 ->values();
-
             if ($blockReports->isEmpty()) {
                 $blockReports = collect($missingSegments)
                     ->map(fn (int $number): array => [
                         'block_number' => $number,
-                        'duration_jp' => $requiredBlocks[$number - 1],
+                        'duration_jp' => $unit['blocks'][$number - 1],
                         'reason' => $report['reason'] ?? 'resource_conflict',
                     ]);
             }
 
-            $report['timetable_lesson_id'] = $lessonId;
             $report['blocks'] = $blockReports->all();
             $report['reason'] = $report['blocks'][0]['reason'] ?? $report['reason'];
-            $unplacedCards[] = $report;
+            $reportsByLesson->put($lessonId, $report);
         }
 
-        $diagnostics = $run->diagnostics ?? [];
-        $summary = $diagnostics['summary'] ?? [];
-        $totalJp = (int) $lessons->sum('jp_per_week');
-        $placedJp = (int) $updatedEntries->sum('duration_jp');
-        $summary = [
-            ...$summary,
-            'total_cards' => $lessons->count(),
-            'placed_cards' => $placedCards,
-            'unplaced_cards' => count($unplacedCards),
-            'total_jp' => $totalJp,
-            'placed_jp' => $placedJp,
-            'unplaced_jp' => max(0, $totalJp - $placedJp),
-            'placed_blocks' => $updatedEntries->count(),
-            'penalty_score' => $score['total'],
-            'penalties' => $score['penalties'],
-        ];
+        $summary['placed_cards'] = (int) ($summary['placed_cards'] ?? 0) + count($resolvedCardIds);
+        $summary['unplaced_cards'] = $reportsByLesson->count();
+        $summary['placed_blocks'] = (int) ($summary['placed_blocks'] ?? 0) + $newEntryCount;
+        $summary['placed_jp'] = (int) ($summary['placed_jp'] ?? 0) + $newJpCount;
+        $summary['unplaced_jp'] = max(0, (int) ($summary['unplaced_jp'] ?? 0) - $newJpCount);
         $diagnostics['summary'] = $summary;
-        $diagnostics['unplaced_cards'] = $unplacedCards;
-        $run->update([
-            'score' => $score['total'],
-            'diagnostics' => $diagnostics,
-        ]);
+        $diagnostics['unplaced_cards'] = $reportsByLesson->values()->all();
+        $diagnostics['schedule_metrics_stale'] = true;
+        $run->update(['diagnostics' => $diagnostics]);
 
         return $run->loadCount('entries');
     }
@@ -1318,17 +1262,7 @@ class AscSchedulerService
             'academic_year_id' => (int) $run->academic_year_id,
             'semester' => (string) $run->semester,
         ];
-        $lessons = TimetableLesson::query()
-            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
-            ->with([
-                'kelas:id,nama_kelas',
-                'guru:id,nama_lengkap',
-                'mataPelajaran:id,nama_mapel',
-                'mapelPesantren:id,nama_mapel',
-                'requiredRoomGroup:id,name,room_names,is_active',
-            ])
-            ->orderBy('id')
-            ->get();
+        $lessons = $this->lessonsForTouchedUnits($scope, [$firstLesson, $secondLesson]);
         $unitData = $this->buildUnits($lessons);
         $units = $unitData['units'];
         $unitIdByLessonId = [];
@@ -1369,7 +1303,12 @@ class AscSchedulerService
             'timed_out' => false,
         ];
         [$domains] = $this->buildDomains($units, $periodsByDay, $constraints, $domainState);
+        $unitLessonIds = array_values(array_unique([
+            ...array_map('intval', array_column($units[$firstUnitId]['members'], 'id')),
+            ...array_map('intval', array_column($units[$secondUnitId]['members'], 'id')),
+        ]));
         $entries = $run->entries()
+            ->whereIn('timetable_lesson_id', $unitLessonIds)
             ->with([
                 'timetableLesson',
                 'timetablePeriod',
@@ -1427,6 +1366,25 @@ class AscSchedulerService
             ]);
         }
 
+        $collisionPeriodIds = $this->potentiallyOverlappingPeriodIds(
+            [$firstCandidate, $secondCandidate],
+            $periodsByDay,
+        );
+        $entries = $entries->merge($run->entries()
+            ->whereIn('timetable_period_id', $collisionPeriodIds)
+            ->with([
+                'timetableLesson',
+                'timetablePeriod',
+                'timetableLesson.kelas:id,nama_kelas',
+                'timetableLesson.guru:id,nama_lengkap',
+                'timetableLesson.mataPelajaran:id,nama_mapel',
+                'timetableLesson.mapelPesantren:id,nama_mapel',
+            ])
+            ->lockForUpdate()
+            ->get())
+            ->unique('id')
+            ->values();
+
         $excludedBlocks = [
             $firstUnitId.':'.$firstBlockIndex => true,
             $secondUnitId.':'.$secondBlockIndex => true,
@@ -1440,7 +1398,7 @@ class AscSchedulerService
                 continue;
             }
 
-            $entryUnitId = $unitIdByLessonId[(int) $entryLesson->id] ?? null;
+            $entryUnitId = $unitIdByLessonId[(int) $entryLesson->id] ?? 'lesson:'.$entryLesson->id;
             $entryBlockIndex = (int) $entry->segment_number - 1;
             $blockKey = $entryUnitId.':'.$entryBlockIndex;
             if (isset($excludedBlocks[$blockKey]) || isset($processed[$blockKey])) {
@@ -1454,7 +1412,7 @@ class AscSchedulerService
 
             $processed[$blockKey] = true;
             $this->applyPlacement($entryUnit, $placement, $occupancy);
-            if ($entryUnitId !== null) {
+            if (isset($units[$entryUnitId])) {
                 $assignments[$entryUnitId][$entryBlockIndex] = $placement;
             }
         }
@@ -1510,22 +1468,9 @@ class AscSchedulerService
             }
         }
 
-        foreach ($assignments as &$plan) {
-            ksort($plan);
-        }
-        unset($plan);
-        $settings = TimetableRuleSetting::query()
-            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
-            ->first();
-        $score = $this->scoreAssignments($assignments, $units, $periods, $periodsByDay, $settings);
         $diagnostics = $run->diagnostics ?? [];
-        $diagnostics['summary']['penalty_score'] = $score['total'];
-        $diagnostics['summary']['penalties'] = $score['penalties'];
-        $diagnostics['soft_warnings'] = $this->schedulingWarnings($assignments, $units, $periods);
-        $run->update([
-            'score' => $score['total'],
-            'diagnostics' => $diagnostics,
-        ]);
+        $diagnostics['schedule_metrics_stale'] = true;
+        $run->update(['diagnostics' => $diagnostics]);
 
         return $run->loadCount('entries');
     }
@@ -2670,6 +2615,63 @@ class AscSchedulerService
             'avoid_count' => $avoidCount,
             'cross_break_penalty' => $spanData === null ? 0 : $this->crossBreakPenalty($spanData['breaks']),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $scope
+     * @param  array<int, TimetableLesson>  $touchedLessons
+     * @return EloquentCollection<int, TimetableLesson>
+     */
+    private function lessonsForTouchedUnits(array $scope, array $touchedLessons): EloquentCollection
+    {
+        $lessonIds = collect($touchedLessons)
+            ->map(fn (TimetableLesson $lesson): int => (int) $lesson->id)
+            ->all();
+        $jointGroupKeys = collect($touchedLessons)
+            ->pluck('joint_group_key')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return TimetableLesson::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->where(function ($query) use ($lessonIds, $jointGroupKeys): void {
+                $query->whereIn('id', $lessonIds);
+
+                if ($jointGroupKeys !== []) {
+                    $query->orWhereIn('joint_group_key', $jointGroupKeys);
+                }
+            })
+            ->with([
+                'guru:id,nama_lengkap',
+                'kelas:id,nama_kelas',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @return array<int>
+     */
+    private function potentiallyOverlappingPeriodIds(array $candidates, array $periodsByDay): array
+    {
+        $targetDays = collect($candidates)
+            ->pluck('day')
+            ->filter()
+            ->unique()
+            ->all();
+
+        return collect($targetDays)
+            ->flatMap(fn (string $day): Collection => $periodsByDay[$day] ?? collect())
+            ->pluck('id')
+            ->map(fn (int $id): int => $id)
+            ->all();
     }
 
     /**

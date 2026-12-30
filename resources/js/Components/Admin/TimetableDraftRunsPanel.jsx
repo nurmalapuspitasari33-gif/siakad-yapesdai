@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { getTimetablePlacementOptions } from './timetablePlacementOptions';
+import {
+    buildTimetableGridOccupancy,
+    getTimetableGridPlacementAvailability,
+    getTimetableGridSwapTarget,
+} from './timetableGridOccupancy';
 
 const dayLabels = {
     senin: 'Senin',
@@ -145,6 +150,252 @@ function placementOptionsForReview(review, target, roomName = '') {
     );
 }
 
+function blockKey(entry) {
+    return `${Number(entry.timetable_lesson_id)}:${Number(entry.segment_number)}`;
+}
+
+function updateReviewBlocks(review, blocks, runPayload = null) {
+    if (!review?.run || !blocks?.length) {
+        return review;
+    }
+
+    const updates = new Map(blocks.map((block) => [blockKey(block), block]));
+    const appliedKeys = new Set();
+    const entries = (review.run.entries ?? []).map((entry) => {
+        const key = blockKey(entry);
+        const updatedBlock = updates.get(key);
+        if (!updatedBlock) {
+            return entry;
+        }
+
+        appliedKeys.add(key);
+
+        return { ...entry, ...updatedBlock };
+    });
+
+    updates.forEach((block, key) => {
+        if (!appliedKeys.has(key)) {
+            entries.push(block);
+        }
+    });
+
+    const nextRun = {
+        ...review.run,
+        entries,
+    };
+    if (runPayload?.entries_count !== undefined) {
+        nextRun.entries_count = runPayload.entries_count;
+    }
+    if (runPayload?.diagnostics) {
+        const diagnostics = { ...nextRun.diagnostics };
+        const summary = runPayload.diagnostics.summary;
+        if (summary) {
+            diagnostics.summary = { ...diagnostics.summary, ...summary };
+        }
+        diagnostics.schedule_metrics_stale = runPayload.diagnostics.schedule_metrics_stale ?? true;
+        nextRun.diagnostics = diagnostics;
+    }
+
+    const resolvedIds = new Set((runPayload?.resolved_card_ids ?? []).map(Number));
+    const updatedReports = (nextRun.diagnostics?.unplaced_cards ?? [])
+        .filter((report) => !resolvedIds.has(Number(report.timetable_lesson_id ?? report.id)))
+        .flatMap((report) => {
+            const updatedSegments = new Set(blocks
+                .filter((block) => Number(block.timetable_lesson_id) === Number(report.timetable_lesson_id ?? report.id))
+                .map((block) => Number(block.segment_number)));
+            if (!updatedSegments.size) {
+                return report;
+            }
+
+            const remainingBlocks = (report.blocks ?? [])
+                .filter((block) => !updatedSegments.has(Number(block.block_number)));
+            if (!remainingBlocks.length) {
+                return [];
+            }
+
+            return {
+                ...report,
+                blocks: remainingBlocks,
+                reason: remainingBlocks[0]?.reason ?? report.reason,
+            };
+        });
+    if (nextRun.diagnostics) {
+        nextRun.diagnostics = {
+            ...nextRun.diagnostics,
+            unplaced_cards: updatedReports,
+        };
+    }
+
+    return {
+        ...review,
+        run: nextRun,
+    };
+}
+
+function createLocalEntry(card, period, endPeriod, block, previousEntry = null) {
+    return {
+        ...previousEntry,
+        id: previousEntry?.id ?? `optimistic-${block.timetable_lesson_id}-${block.segment_number}`,
+        timetable_lesson_id: Number(block.timetable_lesson_id),
+        timetable_period_id: Number(period.id),
+        segment_number: Number(block.segment_number),
+        teacher_id: Number(card.teacher_id ?? card.guru_id),
+        class_id: Number(card.class_id ?? card.kelas_id),
+        joint_group_key: card.joint_group_key,
+        joint_group_type: card.joint_group_type,
+        kelas: card.kelas,
+        guru: card.guru,
+        kode_guru: card.kode_guru,
+        mata_pelajaran: card.mata_pelajaran,
+        kode_mapel: card.kode_mapel,
+        hari: period.day_of_week,
+        period_number: period.period_number ?? period.slot_order,
+        jam_mulai: period.start_time,
+        jam_selesai: endPeriod?.end_time ?? period.end_time,
+        duration_jp: Number(block.duration_jp),
+        room_group_id: card.required_room_group_id ?? previousEntry?.room_group_id ?? null,
+        room_group: card.required_room_group ?? previousEntry?.room_group ?? null,
+        room_name: block.room_name_snapshot ?? '',
+        is_locked: false,
+    };
+}
+
+const TimetableMatrixRow = memo(function TimetableMatrixRow({
+    classItem,
+    matrixPeriods,
+    rowEntries,
+    cardsById,
+    draggedBlock,
+    gridHover,
+    canMutate,
+    onDragStart,
+    onDragEnd,
+    onCellDragOver,
+    onCellDragLeave,
+    onCellDrop,
+    onFocusEntry,
+}) {
+    const entriesByPeriod = new Map(
+        rowEntries.map((entry) => [Number(entry.timetable_period_id), entry]),
+    );
+    const cells = [];
+    let periodIndex = 0;
+    const isTargetClass = !draggedBlock
+        || Number(draggedBlock.card?.class_id ?? draggedBlock.card?.kelas_id) === Number(classItem.id);
+
+    while (periodIndex < matrixPeriods.length) {
+        const period = matrixPeriods[periodIndex];
+        const entry = entriesByPeriod.get(Number(period.id));
+        if (entry) {
+            let span = 1;
+            while (span < Number(entry.duration_jp)) {
+                const nextPeriod = matrixPeriods[periodIndex + span];
+                const previousPeriod = matrixPeriods[periodIndex + span - 1];
+                if (
+                    !nextPeriod
+                    || nextPeriod.day_of_week !== period.day_of_week
+                    || !nextPeriod.is_active
+                    || nextPeriod.slot_type !== 'lesson'
+                    || nextPeriod.period_type !== 'lesson'
+                    || Number(nextPeriod.slot_order) !== Number(previousPeriod.slot_order) + 1
+                ) {
+                    break;
+                }
+                span += 1;
+            }
+
+            const card = cardsById.get(Number(entry.timetable_lesson_id));
+            const colors = subjectColor(entry.kode_mapel ?? entry.mata_pelajaran);
+            const isHovered = Number(gridHover?.periodId) === Number(period.id);
+            const statusClass = isHovered
+                ? (gridHover.allowed
+                    ? 'bg-emerald-100 ring-2 ring-inset ring-emerald-500'
+                    : 'bg-rose-100 ring-2 ring-inset ring-rose-500')
+                : '';
+            cells.push(
+                <td
+                    key={`entry-${entry.id}`}
+                    colSpan={span}
+                    onDragOver={(event) => {
+                        if (isTargetClass) {
+                            onCellDragOver(event, classItem.id, period.id);
+                        }
+                    }}
+                    onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
+                    onDrop={(event) => onCellDrop(event, classItem.id, period)}
+                    className={`border-b border-r border-slate-200 p-0.5 ${statusClass}`}
+                >
+                    <button
+                        type="button"
+                        draggable={canMutate && !entry.is_locked}
+                        onDragStart={(event) => onDragStart(
+                            event,
+                            card,
+                            entry.segment_number,
+                            entry,
+                            entry.duration_jp,
+                        )}
+                        onDragEnd={onDragEnd}
+                        onMouseEnter={() => onFocusEntry(entry)}
+                        onFocus={() => onFocusEntry(entry)}
+                        onClick={() => onFocusEntry(entry)}
+                        title={`${entry.kode_mapel ?? entry.mata_pelajaran} · ${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
+                        className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
+                            entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
+                        }`}
+                        style={{ backgroundColor: colors }}
+                    >
+                        <span>{entry.kode_mapel || entry.mata_pelajaran || 'Mapel'}</span>
+                        {Number(entry.duration_jp) > 1 && (
+                            <span className="text-[9px] font-medium">{entry.duration_jp} JP</span>
+                        )}
+                    </button>
+                </td>,
+            );
+            periodIndex += span;
+            continue;
+        }
+
+        const isLessonSlot = period.is_active
+            && period.slot_type === 'lesson'
+            && period.period_type === 'lesson';
+        const isHovered = Number(gridHover?.periodId) === Number(period.id);
+        const statusClass = isHovered
+            ? (gridHover.allowed
+                ? 'bg-emerald-100 ring-2 ring-inset ring-emerald-500'
+                : 'bg-rose-100 ring-2 ring-inset ring-rose-500')
+            : '';
+        cells.push(
+            <td
+                key={`slot-${classItem.id}-${period.id}`}
+                onDragOver={(event) => {
+                    if (isLessonSlot && isTargetClass) {
+                        onCellDragOver(event, classItem.id, period.id);
+                    }
+                }}
+                onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
+                onDrop={(event) => onCellDrop(event, classItem.id, period)}
+                title={isLessonSlot ? 'Slot aktif; lepaskan blok untuk memindahkan atau menukar.' : 'Slot non-pelajaran'}
+                className={`h-12 min-w-16 border-b border-r border-slate-200 transition-colors ${statusClass} ${
+                    isLessonSlot ? 'bg-white' : 'bg-slate-200 text-slate-500'
+                }`}
+            >
+                {isLessonSlot ? '' : <span aria-label="Slot non-pelajaran">X</span>}
+            </td>,
+        );
+        periodIndex += 1;
+    }
+
+    return (
+        <tr>
+            <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left font-semibold text-slate-800">
+                {classItem.name}
+            </th>
+            {cells}
+        </tr>
+    );
+});
+
 export default function TimetableDraftRunsPanel({ term, isTermFilterPending = false }) {
     const [runList, setRunList] = useState(null);
     const [review, setReview] = useState(null);
@@ -175,6 +426,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [masterDataType, setMasterDataType] = useState('teachers');
     const [masterEntityId, setMasterEntityId] = useState('');
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
+    const gridOccupancy = useMemo(() => buildTimetableGridOccupancy(review), [review]);
 
     const loadRuns = useCallback(async (signal) => {
         if (!term?.id || !term?.semester) {
@@ -430,6 +682,146 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         }
     };
 
+    const persistBlockMutation = useCallback(async ({
+        card,
+        entry = null,
+        segmentNumber,
+        durationJp,
+        periodId,
+        roomName = '',
+        swapEntry = null,
+    }) => {
+        if (!review || busyAction) {
+            return false;
+        }
+
+        const period = gridOccupancy.periodById.get(Number(periodId));
+        const span = gridOccupancy.spans.get(`${periodId}:${durationJp}`) ?? [];
+        const endPeriod = gridOccupancy.periodById.get(span.at(-1)) ?? period;
+        if (!period || span.length !== Number(durationJp)) {
+            setError('Slot tujuan sudah tidak tersedia. Muat ulang draft lalu coba kembali.');
+            return false;
+        }
+
+        const movingEntry = entry ?? (review.run.entries ?? []).find((item) => (
+            Number(item.timetable_lesson_id) === cardIdentity(card)
+            && Number(item.segment_number) === Number(segmentNumber)
+        ));
+        const block = {
+            timetable_lesson_id: cardIdentity(card),
+            segment_number: Number(segmentNumber),
+            duration_jp: Number(durationJp),
+            room_name_snapshot: roomName || movingEntry?.room_name || '',
+        };
+        const optimisticBlocks = [
+            createLocalEntry(card, period, endPeriod, block, movingEntry),
+        ];
+        const requestBody = {
+            timetable_lesson_id: block.timetable_lesson_id,
+            segment_number: block.segment_number,
+            timetable_period_id: Number(period.id),
+            room_name_snapshot: block.room_name_snapshot || null,
+        };
+
+        if (swapEntry && movingEntry) {
+            const oldPeriod = gridOccupancy.periodById.get(Number(movingEntry.timetable_period_id));
+            const swapCard = (review.cards ?? []).find(
+                (item) => cardIdentity(item) === Number(swapEntry.timetable_lesson_id),
+            );
+            const swapSpan = oldPeriod
+                ? gridOccupancy.spans.get(`${oldPeriod.id}:${Number(swapEntry.duration_jp)}`) ?? []
+                : [];
+            const swapEndPeriod = gridOccupancy.periodById.get(swapSpan.at(-1)) ?? oldPeriod;
+
+            if (!swapCard || !oldPeriod || swapSpan.length !== Number(swapEntry.duration_jp)) {
+                setError('Blok tujuan tidak lagi tersedia untuk ditukar. Muat ulang draft lalu coba kembali.');
+                return false;
+            }
+
+            optimisticBlocks.push(createLocalEntry(
+                swapCard,
+                oldPeriod,
+                swapEndPeriod,
+                {
+                    timetable_lesson_id: Number(swapEntry.timetable_lesson_id),
+                    segment_number: Number(swapEntry.segment_number),
+                    duration_jp: Number(swapEntry.duration_jp),
+                    room_name_snapshot: swapEntry.room_name ?? '',
+                },
+                swapEntry,
+            ));
+            requestBody.swap_timetable_lesson_id = Number(swapEntry.timetable_lesson_id);
+            requestBody.swap_segment_number = Number(swapEntry.segment_number);
+        }
+
+        if (
+            movingEntry
+            && !swapEntry
+            && Number(movingEntry.timetable_period_id) === Number(period.id)
+            && (movingEntry.room_name ?? '') === block.room_name_snapshot
+        ) {
+            return true;
+        }
+
+        const previousReview = review;
+        setReview(updateReviewBlocks(previousReview, optimisticBlocks));
+        setBusyAction('move-block');
+        setError('');
+        setNotice('');
+
+        try {
+            const payload = await requestJson(
+                route('admin.timetable.runs.blocks.move', review.run.id),
+                'PATCH',
+                requestBody,
+            );
+            if (!Array.isArray(payload.blocks) || payload.blocks.length === 0) {
+                throw new Error('Server tidak mengembalikan blok jadwal terbaru.');
+            }
+
+            const runPayload = {
+                ...payload.run,
+                resolved_card_ids: payload.resolved_card_ids,
+            };
+            setReview((current) => updateReviewBlocks(current, payload.blocks, runPayload));
+            setRunList((current) => {
+                if (!current || !payload.run?.id) {
+                    return current;
+                }
+
+                return {
+                    ...current,
+                    runs: current.runs.map((run) => (
+                        Number(run.id) === Number(payload.run.id)
+                            ? {
+                                ...run,
+                                entries_count: payload.run.entries_count,
+                                diagnostics: {
+                                    ...run.diagnostics,
+                                    ...payload.run.diagnostics,
+                                    summary: {
+                                        ...run.diagnostics?.summary,
+                                        ...payload.run.diagnostics?.summary,
+                                    },
+                                },
+                            }
+                            : run
+                    )),
+                };
+            });
+            setNotice(payload.message ?? 'Blok tersimpan pada draft.');
+            return true;
+        } catch (requestError) {
+            setReview(previousReview);
+            setError(requestError.message);
+            return false;
+        } finally {
+            setBusyAction('');
+            setDraggedBlock(null);
+            setGridHover(null);
+        }
+    }, [busyAction, gridOccupancy, review]);
+
     const submitPlacement = async (event) => {
         event.preventDefault();
 
@@ -448,49 +840,31 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             return;
         }
 
-        const runId = review.run.id;
-        setBusyAction('move-block');
-        setError('');
-        setNotice('');
-
-        try {
-            const payload = await requestJson(
-                route('admin.timetable.runs.blocks.move', runId),
-                'PATCH',
-                {
-                    timetable_lesson_id: cardIdentity(placementTarget.card),
-                    segment_number: placementTarget.segmentNumber,
-                    timetable_period_id: Number(placementData.timetable_period_id),
-                    room_name_snapshot: placementData.room_name_snapshot || null,
-                },
-            );
-            setNotice(payload.message ?? 'Penempatan draft berhasil diperbarui.');
+        const success = await persistBlockMutation({
+            card: placementTarget.card,
+            entry: placementTarget.entry,
+            segmentNumber: placementTarget.segmentNumber,
+            durationJp: placementTarget.duration_jp,
+            periodId: placementData.timetable_period_id,
+            roomName: placementData.room_name_snapshot,
+        });
+        if (success) {
             setPlacementTarget(null);
-            await loadRuns();
-            await openReview(runId);
-        } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setBusyAction('');
         }
     };
 
-    const gridDropAvailability = (card, segmentNumber, entry, durationJp, periodId) => {
-        const options = placementOptionsForReview(
-            review,
-            {
-                card,
-                segmentNumber,
-                entry,
-                duration_jp: durationJp,
-            },
-            entry?.room_name ?? card?.room_names?.[0] ?? '',
-        );
+    const gridDropAvailability = useCallback((block, periodId) => (
+        getTimetableGridPlacementAvailability(
+            gridOccupancy,
+            block?.card,
+            Number(periodId),
+            Number(block?.duration_jp ?? 1),
+            block?.room_name_snapshot ?? '',
+            block?.entry_id,
+        )
+    ), [gridOccupancy]);
 
-        return options.find(({ period }) => Number(period.id) === Number(periodId));
-    };
-
-    const handleGridDragStart = (event, card, segmentNumber, entry = null, durationJp = null) => {
+    const handleGridDragStart = useCallback((event, card, segmentNumber, entry = null, durationJp = null) => {
         const block = {
             timetable_lesson_id: cardIdentity(card),
             segment_number: Number(segmentNumber),
@@ -501,76 +875,110 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('application/json', JSON.stringify(block));
         setDraggedBlock({ card, ...block, entry });
-    };
+    }, []);
 
-    const handleGridDrop = async (event, rowClassId, period) => {
-        event.preventDefault();
+    const handleGridDragEnd = useCallback(() => {
+        setDraggedBlock(null);
         setGridHover(null);
+    }, []);
 
-        let block = draggedBlock;
-        try {
-            block = JSON.parse(event.dataTransfer.getData('application/json')) ?? block;
-        } catch {
-            block = draggedBlock;
+    const handleCellDragOver = useCallback((event, rowClassId, periodId) => {
+        if (
+            !draggedBlock
+            || busyAction
+            || Number(draggedBlock.card?.class_id ?? draggedBlock.card?.kelas_id) !== Number(rowClassId)
+        ) {
+            return;
         }
 
-        const cardId = Number(block?.timetable_lesson_id);
+        event.preventDefault();
+        const availability = gridDropAvailability(draggedBlock, periodId);
+        const swapTarget = getTimetableGridSwapTarget(
+            gridOccupancy,
+            rowClassId,
+            periodId,
+            draggedBlock.entry_id,
+        );
+        const allowed = availability.isAvailable || Boolean(draggedBlock.entry_id && swapTarget);
+
+        setGridHover((current) => (
+            current
+            && Number(current.periodId) === Number(periodId)
+            && Number(current.classId) === Number(rowClassId)
+            && current.allowed === allowed
+                ? current
+                : { periodId, classId: rowClassId, allowed }
+        ));
+    }, [busyAction, draggedBlock, gridDropAvailability, gridOccupancy]);
+
+    const handleCellDragLeave = useCallback((rowClassId, periodId) => {
+        setGridHover((current) => (
+            current
+            && Number(current.periodId) === Number(periodId)
+            && Number(current.classId) === Number(rowClassId)
+                ? null
+                : current
+        ));
+    }, []);
+
+    const handleGridDrop = useCallback(async (event, rowClassId, period) => {
+        event.preventDefault();
+        let dragData = draggedBlock;
+        try {
+            dragData = { ...dragData, ...JSON.parse(event.dataTransfer.getData('application/json')) };
+        } catch {
+            dragData = draggedBlock;
+        }
+
+        const cardId = Number(dragData?.timetable_lesson_id);
         const card = (review?.cards ?? []).find((item) => cardIdentity(item) === cardId);
-        if (!block || !card || Number(card.class_id) !== Number(rowClassId)) {
+        if (!dragData || !card || Number(card.class_id ?? card.kelas_id) !== Number(rowClassId)) {
             setError('Pindahkan kartu ke baris kelas yang sama.');
             setDraggedBlock(null);
             return;
         }
 
-        const swapEntry = (review?.run?.entries ?? []).find((entry) => (
-            Number(entry.class_id) === Number(rowClassId)
-            && Number(entry.timetable_period_id) === Number(period.id)
-            && Number(entry.id) !== Number(block.entry_id)
+        const movingEntry = (review?.run?.entries ?? []).find((entry) => (
+            Number(entry.id) === Number(dragData.entry_id)
+            || (
+                Number(entry.timetable_lesson_id) === cardId
+                && Number(entry.segment_number) === Number(dragData.segment_number)
+            )
         ));
-        const availability = gridDropAvailability(
-            card,
-            block.segment_number,
-            block.entry_id
-                ? (review?.run?.entries ?? []).find((item) => Number(item.id) === Number(block.entry_id))
-                : null,
-            block.duration_jp,
+        const swapEntry = getTimetableGridSwapTarget(
+            gridOccupancy,
+            rowClassId,
             period.id,
+            dragData.entry_id,
         );
-        const canAttemptSwap = Boolean(block.entry_id && swapEntry);
-        if (!availability?.isAvailable && !canAttemptSwap) {
-            setError(availability?.conflicts?.[0] ?? 'Slot tidak tersedia untuk seluruh rentang blok.');
+        const availability = gridDropAvailability({
+            card,
+            ...dragData,
+            entry_id: dragData.entry_id,
+        }, period.id);
+        const canAttemptSwap = Boolean(dragData.entry_id && swapEntry);
+        if (!availability.isAvailable && !canAttemptSwap) {
+            setError(availability.conflicts[0] ?? 'Slot tidak tersedia untuk seluruh rentang blok.');
             setDraggedBlock(null);
             return;
         }
 
-        setBusyAction('move-block');
-        setError('');
-        setNotice('');
-        try {
-            const payload = await requestJson(
-                route('admin.timetable.runs.blocks.move', review.run.id),
-                'PATCH',
-                {
-                    timetable_lesson_id: cardId,
-                    segment_number: Number(block.segment_number),
-                    timetable_period_id: Number(period.id),
-                    room_name_snapshot: block.room_name_snapshot || null,
-                    ...(canAttemptSwap ? {
-                        swap_timetable_lesson_id: Number(swapEntry.timetable_lesson_id),
-                        swap_segment_number: Number(swapEntry.segment_number),
-                    } : {}),
-                },
-            );
-            setNotice(payload.message ?? 'Blok tersimpan pada draft.');
-            await loadRuns();
-            await openReview(review.run.id);
-        } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setBusyAction('');
-            setDraggedBlock(null);
-        }
-    };
+        await persistBlockMutation({
+            card,
+            entry: movingEntry,
+            segmentNumber: dragData.segment_number,
+            durationJp: dragData.duration_jp,
+            periodId: period.id,
+            roomName: dragData.room_name_snapshot,
+            swapEntry: canAttemptSwap ? swapEntry : null,
+        });
+    }, [
+        draggedBlock,
+        gridDropAvailability,
+        gridOccupancy,
+        persistBlockMutation,
+        review,
+    ]);
 
     const saveMasterAvailability = async (entityType, entityId, periodId) => {
         if (!canMutate || availabilitySaving) {
@@ -634,7 +1042,10 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const summary = reviewedRun?.diagnostics?.summary ?? {};
     const unplacedCards = reviewedRun?.diagnostics?.unplaced_cards ?? [];
     const classLoadSummary = review?.class_load_summary;
-    const cardsById = new Map((review?.cards ?? []).map((card) => [cardIdentity(card), card]));
+    const cardsById = useMemo(
+        () => new Map((review?.cards ?? []).map((card) => [cardIdentity(card), card])),
+        [review?.cards],
+    );
     const dayOrder = { senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, sabtu: 6 };
     const classNamesInDisplayOrder = classLoadSummary?.classes?.length
         ? classLoadSummary.classes.map((classLoad) => classLoad.class_name)
@@ -695,9 +1106,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const masterTeachers = review?.master_data?.teachers ?? [];
     const masterSubjects = review?.master_data?.subjects ?? [];
     const masterRooms = review?.master_data?.rooms ?? [];
-    const matrixRows = masterClasses.filter((classItem) => (
+    const matrixRows = useMemo(() => masterClasses.filter((classItem) => (
         gridView !== 'class' || !gridClassFilter || String(classItem.id) === String(gridClassFilter)
-    ));
+    )), [gridClassFilter, gridView, masterClasses]);
     const matrixTeacherOptions = masterTeachers;
     const masterLists = {
         teachers: masterTeachers,
@@ -715,6 +1126,21 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
         return groups;
     }, []);
+    const matrixEntriesByClass = useMemo(() => {
+        const entriesByClass = new Map();
+        const entries = reviewedRun?.entries ?? [];
+
+        matrixRows.forEach((classItem) => {
+            entriesByClass.set(Number(classItem.id), entries.filter((entry) => (
+                Number(entry.class_id) === Number(classItem.id)
+                && (gridView !== 'teacher'
+                    || !gridTeacherFilter
+                    || Number(entry.teacher_id) === Number(gridTeacherFilter))
+            )));
+        });
+
+        return entriesByClass;
+    }, [gridTeacherFilter, gridView, matrixRows, reviewedRun?.entries]);
 
     return (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1215,155 +1641,24 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {matrixRows.map((classItem) => {
-                                                const rowEntries = (reviewedRun.entries ?? []).filter((entry) => (
-                                                    Number(entry.class_id) === Number(classItem.id)
-                                                    && (gridView !== 'teacher'
-                                                        || !gridTeacherFilter
-                                                        || Number(entry.teacher_id) === Number(gridTeacherFilter))
-                                                ));
-                                                const entriesByPeriod = new Map(
-                                                    rowEntries.map((entry) => [Number(entry.timetable_period_id), entry]),
-                                                );
-                                                const cells = [];
-                                                let periodIndex = 0;
-
-                                                while (periodIndex < matrixPeriods.length) {
-                                                    const period = matrixPeriods[periodIndex];
-                                                    const entry = entriesByPeriod.get(Number(period.id));
-                                                    if (entry) {
-                                                        let span = 1;
-                                                        while (span < Number(entry.duration_jp)) {
-                                                            const nextPeriod = matrixPeriods[periodIndex + span];
-                                                            const previousPeriod = matrixPeriods[periodIndex + span - 1];
-                                                            if (
-                                                                !nextPeriod
-                                                                || nextPeriod.day_of_week !== period.day_of_week
-                                                                || !nextPeriod.is_active
-                                                                || nextPeriod.slot_type !== 'lesson'
-                                                                || nextPeriod.period_type !== 'lesson'
-                                                                || Number(nextPeriod.slot_order) !== Number(previousPeriod.slot_order) + 1
-                                                            ) {
-                                                                break;
-                                                            }
-                                                            span += 1;
-                                                        }
-                                                        const card = cardsById.get(Number(entry.timetable_lesson_id));
-                                                        const colors = subjectColor(entry.kode_mapel ?? entry.mata_pelajaran);
-                                                        cells.push(
-                                                            <td
-                                                                key={`entry-${entry.id}`}
-                                                                colSpan={span}
-                                                                className="border-b border-r border-slate-200 p-0.5"
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    draggable={canMutate && !entry.is_locked}
-                                                                    onDragStart={(event) => handleGridDragStart(
-                                                                        event,
-                                                                        card,
-                                                                        entry.segment_number,
-                                                                        entry,
-                                                                        entry.duration_jp,
-                                                                    )}
-                                                                    onDragEnd={() => {
-                                                                        setDraggedBlock(null);
-                                                                        setGridHover(null);
-                                                                    }}
-                                                                    onMouseEnter={() => setFocusedGridEntry(entry)}
-                                                                    onFocus={() => setFocusedGridEntry(entry)}
-                                                                    onClick={() => setFocusedGridEntry(entry)}
-                                                                    title={`${entry.kode_mapel ?? entry.mata_pelajaran} · ${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
-                                                                    className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
-                                                                        entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
-                                                                    }`}
-                                                                    style={{ backgroundColor: colors }}
-                                                                >
-                                                                    <span>{entry.kode_mapel || entry.mata_pelajaran || 'Mapel'}</span>
-                                                                    {Number(entry.duration_jp) > 1 && (
-                                                                        <span className="text-[9px] font-medium">{entry.duration_jp} JP</span>
-                                                                    )}
-                                                                </button>
-                                                            </td>,
-                                                        );
-                                                        periodIndex += span;
-                                                        continue;
-                                                    }
-
-                                                    const isLessonSlot = period.is_active
-                                                        && period.slot_type === 'lesson'
-                                                        && period.period_type === 'lesson';
-                                                    const option = draggedBlock
-                                                        ? gridDropAvailability(
-                                                            draggedBlock.card,
-                                                            draggedBlock.segment_number,
-                                                            draggedBlock.entry,
-                                                            draggedBlock.duration_jp,
-                                                            period.id,
-                                                        )
-                                                        : null;
-                                                    const isHovered = Number(gridHover?.periodId) === Number(period.id)
-                                                        && Number(gridHover?.classId) === Number(classItem.id);
-                                                    const targetClassMatches = !draggedBlock
-                                                        || Number(draggedBlock.card?.class_id) === Number(classItem.id);
-                                                    const statusClass = isHovered
-                                                        ? (gridHover.allowed ? 'bg-emerald-100 ring-2 ring-inset ring-emerald-500' : 'bg-rose-100 ring-2 ring-inset ring-rose-500')
-                                                        : '';
-                                                    cells.push(
-                                                        <td
-                                                            key={`slot-${classItem.id}-${period.id}`}
-                                                            onDragOver={(event) => {
-                                                                if (isLessonSlot && targetClassMatches) {
-                                                                    event.preventDefault();
-                                                                    const slotOption = draggedBlock
-                                                                        ? gridDropAvailability(
-                                                                            draggedBlock.card,
-                                                                            draggedBlock.segment_number,
-                                                                            draggedBlock.entry,
-                                                                            draggedBlock.duration_jp,
-                                                                            period.id,
-                                                                        )
-                                                                        : null;
-                                                                    const swapTarget = (reviewedRun?.entries ?? []).find((entry) => (
-                                                                        Number(entry.class_id) === Number(classItem.id)
-                                                                        && Number(entry.timetable_period_id) === Number(period.id)
-                                                                        && Number(entry.id) !== Number(draggedBlock?.entry_id)
-                                                                    ));
-                                                                    setGridHover({
-                                                                        periodId: period.id,
-                                                                        classId: classItem.id,
-                                                                        allowed: Boolean(slotOption?.isAvailable || (draggedBlock?.entry_id && swapTarget)),
-                                                                    });
-                                                                }
-                                                            }}
-                                                            onDragLeave={() => {
-                                                                if (isHovered) {
-                                                                    setGridHover(null);
-                                                                }
-                                                            }}
-                                                            onDrop={(event) => handleGridDrop(event, classItem.id, period)}
-                                                            title={isLessonSlot
-                                                                ? (option?.conflicts?.join(' ') || (option?.isAvailable ? 'Slot tersedia' : 'Slot tidak tersedia'))
-                                                                : 'Slot non-pelajaran'}
-                                                            className={`h-12 min-w-16 border-b border-r border-slate-200 transition-colors ${statusClass} ${
-                                                                isLessonSlot ? 'bg-white' : 'bg-slate-200 text-slate-500'
-                                                            }`}
-                                                        >
-                                                            {isLessonSlot ? '' : <span aria-label="Slot non-pelajaran">X</span>}
-                                                        </td>,
-                                                    );
-                                                    periodIndex += 1;
-                                                }
-
-                                                return (
-                                                    <tr key={classItem.id}>
-                                                        <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left font-semibold text-slate-800">
-                                                            {classItem.name}
-                                                        </th>
-                                                        {cells}
-                                                    </tr>
-                                                );
-                                            })}
+                                            {matrixRows.map((classItem) => (
+                                                <TimetableMatrixRow
+                                                    key={classItem.id}
+                                                    classItem={classItem}
+                                                    matrixPeriods={matrixPeriods}
+                                                    rowEntries={matrixEntriesByClass.get(Number(classItem.id)) ?? []}
+                                                    cardsById={cardsById}
+                                                    draggedBlock={draggedBlock}
+                                                    gridHover={Number(gridHover?.classId) === Number(classItem.id) ? gridHover : null}
+                                                    canMutate={canMutate}
+                                                    onDragStart={handleGridDragStart}
+                                                    onDragEnd={handleGridDragEnd}
+                                                    onCellDragOver={handleCellDragOver}
+                                                    onCellDragLeave={handleCellDragLeave}
+                                                    onCellDrop={handleGridDrop}
+                                                    onFocusEntry={setFocusedGridEntry}
+                                                />
+                                            ))}
                                             {!matrixRows.length && (
                                                 <tr>
                                                     <td colSpan={matrixPeriods.length + 1} className="px-4 py-8 text-slate-500">

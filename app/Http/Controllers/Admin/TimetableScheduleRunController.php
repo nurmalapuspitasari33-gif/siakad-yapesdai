@@ -691,8 +691,48 @@ class TimetableScheduleRunController extends Controller
             );
         });
 
+        $requestedLessonIds = array_values(array_filter([
+            (int) $data['timetable_lesson_id'],
+            isset($data['swap_timetable_lesson_id']) ? (int) $data['swap_timetable_lesson_id'] : null,
+        ]));
+        $touchedLessons = TimetableLesson::query()
+            ->whereIn('id', $requestedLessonIds)
+            ->get(['id', 'joint_group_key']);
+        $jointGroupKeys = $touchedLessons->pluck('joint_group_key')->filter()->unique()->values();
+        $touchedLessonIds = TimetableLesson::query()
+            ->forAcademicTerm((int) $updatedRun->academic_year_id, (string) $updatedRun->semester)
+            ->where(function ($query) use ($requestedLessonIds, $jointGroupKeys): void {
+                $query->whereIn('id', $requestedLessonIds);
+
+                if ($jointGroupKeys->isNotEmpty()) {
+                    $query->orWhereIn('joint_group_key', $jointGroupKeys);
+                }
+            })
+            ->pluck('id');
+        $blocks = $updatedRun->entries()
+            ->whereIn('timetable_lesson_id', $touchedLessonIds)
+            ->with([
+                'timetableLesson.kelas:id,nama_kelas',
+                'timetableLesson.guru:id,nama_lengkap,kode_guru',
+                'timetableLesson.mataPelajaran:id,kode_mapel,nama_mapel',
+                'timetableLesson.mapelPesantren:id,kode_mapel,nama_mapel',
+                'timetablePeriod:id,day_of_week,period_number,slot_order,start_time,end_time',
+                'roomGroup:id,name',
+            ])
+            ->get()
+            ->map(fn (ScheduleEntry $entry): array => $this->draftBlockData($entry));
+        $diagnostics = $updatedRun->diagnostics ?? [];
+
         return response()->json([
-            'run' => $this->runData($updatedRun),
+            'run' => [
+                'id' => $updatedRun->id,
+                'entries_count' => $updatedRun->entries_count ?? $updatedRun->entries()->count(),
+                'diagnostics' => [
+                    'summary' => $diagnostics['summary'] ?? [],
+                    'schedule_metrics_stale' => true,
+                ],
+            ],
+            'blocks' => $blocks,
             'message' => 'Penempatan draft berhasil diperbarui.',
         ]);
     }
@@ -801,6 +841,40 @@ class TimetableScheduleRunController extends Controller
             'entries_count' => $run->entries_count ?? $run->entries()->count(),
             'created_at' => $run->created_at?->toISOString(),
             'published_at' => $run->published_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function draftBlockData(ScheduleEntry $entry): array
+    {
+        return [
+            'id' => $entry->id,
+            'timetable_lesson_id' => $entry->timetable_lesson_id,
+            'timetable_period_id' => $entry->timetable_period_id,
+            'segment_number' => $entry->segment_number,
+            'teacher_id' => $entry->timetableLesson?->guru_id,
+            'class_id' => $entry->timetableLesson?->kelas_id,
+            'joint_group_key' => $entry->timetableLesson?->joint_group_key,
+            'joint_group_type' => $entry->timetableLesson?->joint_group_type,
+            'kelas' => $entry->timetableLesson?->kelas?->nama_kelas,
+            'guru' => $entry->timetableLesson?->guru?->nama_lengkap,
+            'kode_guru' => $entry->timetableLesson?->guru?->kode_guru,
+            'mata_pelajaran' => $entry->timetableLesson?->mataPelajaran?->nama_mapel
+                ?? $entry->timetableLesson?->mapelPesantren?->nama_mapel,
+            'kode_mapel' => $entry->timetableLesson?->mataPelajaran?->kode_mapel
+                ?? $entry->timetableLesson?->mapelPesantren?->kode_mapel,
+            'hari' => $entry->timetablePeriod?->day_of_week,
+            'period_number' => $entry->timetablePeriod?->period_number
+                ?? $entry->timetablePeriod?->slot_order,
+            'jam_mulai' => $entry->timetablePeriod?->start_time,
+            'jam_selesai' => $entry->timetablePeriod?->end_time,
+            'duration_jp' => $entry->duration_jp,
+            'room_group_id' => $entry->room_group_id,
+            'room_group' => $entry->roomGroup?->name,
+            'room_name' => $entry->room_name_snapshot,
+            'is_locked' => $entry->is_locked,
         ];
     }
 
