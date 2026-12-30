@@ -88,11 +88,12 @@ class AscSchedulerService
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
         $maxDurationNs = $maxSeconds * 1_000_000_000;
-        $repairReserveNs = min(2_000_000_000, (int) ($maxDurationNs * 0.3));
+        $repairReserveNs = min(8_000_000_000, (int) ($maxDurationNs * 0.4));
+        $fillReserveNs = min(2_000_000_000, (int) ($maxDurationNs * 0.1));
         $overallDeadline = $generationStartedAt + $maxDurationNs;
         $multiStartDeadline = $generationStartedAt + min(
             (int) ($maxDurationNs * 0.7),
-            $maxDurationNs - $repairReserveNs,
+            $maxDurationNs - $repairReserveNs - $fillReserveNs,
         );
         $state = [
             'deadline' => $multiStartDeadline,
@@ -173,8 +174,16 @@ class AscSchedulerService
                 ->first();
             $periodsByDay = $this->periodsByDay($periods);
             $unitData = $this->buildUnits($lessons, $controlledSplitPatterns);
+            $this->assertTeacherWeeklyCapacity($unitData['units'], $periods, $constraints);
             [$domains, $domainReasons] = $this->buildDomains(
                 $unitData['units'],
+                $periodsByDay,
+                $constraints,
+                $state,
+            );
+            $this->assertValidBlockDomains(
+                $unitData['units'],
+                $domains,
                 $periodsByDay,
                 $constraints,
                 $state,
@@ -297,10 +306,14 @@ class AscSchedulerService
 
             $state['iterations'] = $totalIterations;
             $remainingRepairFillNs = max(0, $overallDeadline - hrtime(true));
+            $fillReserveNs = min(2_000_000_000, (int) ($remainingRepairFillNs * 0.2));
             $repairState = $state;
             $repairState['deadline'] = min(
                 $overallDeadline,
-                hrtime(true) + (int) ($remainingRepairFillNs * 0.5),
+                hrtime(true) + min(
+                    8_000_000_000,
+                    max(0, $remainingRepairFillNs - $fillReserveNs),
+                ),
             );
             $repairState['timed_out'] = false;
             $repairResult = $this->autoRepair(
@@ -926,6 +939,13 @@ class AscSchedulerService
                         array_keys($assignments[$unitId] ?? []),
                         fn (int $placedIndex): bool => $placedIndex > $missingIndex,
                     ) !== []) {
+                        continue;
+                    }
+
+                    if (
+                        ! array_key_exists($missingIndex, $domains[$unitId] ?? [])
+                        || $domains[$unitId][$missingIndex] !== []
+                    ) {
                         continue;
                     }
 
@@ -2038,6 +2058,162 @@ class AscSchedulerService
         if ($overCapacity !== []) {
             throw ValidationException::withMessages([
                 'timetable_lesson' => $overCapacity,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<string, array<int, true>>>  $constraints
+     */
+    private function assertTeacherWeeklyCapacity(array $units, Collection $periods, array $constraints): void
+    {
+        $activePeriodIds = $periods
+            ->filter(fn (TimetablePeriod $period): bool => (
+                $period->is_active
+                && $period->slot_type === 'lesson'
+                && $period->period_type === 'lesson'
+            ))
+            ->map(fn (TimetablePeriod $period): int => (int) $period->id)
+            ->all();
+        $weeklyJpByTeacher = [];
+        $teacherNames = [];
+
+        foreach ($units as $unit) {
+            $unitJp = (int) collect($unit['members'])->max('jp_per_week');
+            foreach ($this->resourceIds($unit, 'teacher') as $teacherId) {
+                $weeklyJpByTeacher[$teacherId] = ($weeklyJpByTeacher[$teacherId] ?? 0) + $unitJp;
+
+                foreach ($unit['members'] as $member) {
+                    if ((int) $member['teacher_id'] === $teacherId) {
+                        $teacherNames[$teacherId] = $member['teacher_name'] ?? "Guru {$teacherId}";
+                        break;
+                    }
+                }
+            }
+        }
+
+        $overCapacity = [];
+        foreach ($weeklyJpByTeacher as $teacherId => $weeklyJp) {
+            $forbiddenPeriods = $constraints['teacher'][$teacherId]['forbidden'] ?? [];
+            $availableSlots = count(array_filter(
+                $activePeriodIds,
+                fn (int $periodId): bool => ! isset($forbiddenPeriods[$periodId]),
+            ));
+
+            if ($weeklyJp > $availableSlots) {
+                $overCapacity[] = sprintf(
+                    '%s: %d JP mingguan, tetapi hanya %d slot aktif yang tidak diblokir.',
+                    $teacherNames[$teacherId] ?? "Guru {$teacherId}",
+                    $weeklyJp,
+                    $availableSlots,
+                );
+            }
+        }
+
+        if ($overCapacity !== []) {
+            throw ValidationException::withMessages([
+                'timetable_lesson' => $overCapacity,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $units
+     * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
+     * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
+     * @param  array<string, array<int, array<string, array<int, true>>>>  $constraints
+     * @param  array<string, mixed>  $state
+     */
+    private function assertValidBlockDomains(
+        array $units,
+        array $domains,
+        array $periodsByDay,
+        array $constraints,
+        array &$state,
+    ): void {
+        $splitDomainsByUnit = [];
+
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                if (! array_key_exists($blockIndex, $domains[$unitId] ?? [])) {
+                    return;
+                }
+
+                if (($domains[$unitId][$blockIndex] ?? []) !== []) {
+                    continue;
+                }
+
+                $splitPatterns = $this->flexibleSplitPatterns((int) $duration);
+                if ($splitPatterns === []) {
+                    $splitDomainsByUnit[$unitId][$blockIndex] = false;
+
+                    continue;
+                }
+
+                $splitDurations = array_values(array_unique(array_merge(...$splitPatterns)));
+                $trialUnit = $unit;
+                $trialUnit['blocks'] = array_combine(array_keys($splitDurations), $splitDurations);
+                $domainState = $state;
+                [$trialDomains] = $this->buildDomains(
+                    [$unitId => $trialUnit],
+                    $periodsByDay,
+                    $constraints,
+                    $domainState,
+                );
+
+                if ($domainState['timed_out']) {
+                    return;
+                }
+
+                $hasUsableSplit = false;
+                foreach ($splitPatterns as $splitPattern) {
+                    $hasUsableSplit = true;
+                    foreach ($splitPattern as $splitDuration) {
+                        $splitIndex = array_search($splitDuration, $splitDurations, true);
+                        if (($trialDomains[$unitId][$splitIndex] ?? []) === []) {
+                            $hasUsableSplit = false;
+
+                            break;
+                        }
+                    }
+
+                    if ($hasUsableSplit) {
+                        break;
+                    }
+                }
+
+                $splitDomainsByUnit[$unitId][$blockIndex] = $hasUsableSplit;
+            }
+        }
+
+        $invalidBlocks = [];
+        foreach ($units as $unitId => $unit) {
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                if (
+                    ($domains[$unitId][$blockIndex] ?? []) !== []
+                    || ($splitDomainsByUnit[$unitId][$blockIndex] ?? false)
+                ) {
+                    continue;
+                }
+
+                $members = collect($unit['members']);
+                $classNames = $members->pluck('class_name')->filter()->unique()->implode(', ');
+                $subjectNames = $members->pluck('subject_name')->filter()->unique()->implode(', ');
+                $teacherNames = $members->pluck('teacher_name')->filter()->unique()->implode(', ');
+                $invalidBlocks[] = sprintf(
+                    '%s / %s / %s: blok utuh %d JP dan pola pecahan fleksibelnya tidak memiliki rentang slot aktif yang valid.',
+                    $classNames !== '' ? $classNames : 'Kelas tidak diketahui',
+                    $subjectNames !== '' ? $subjectNames : 'Mapel tidak diketahui',
+                    $teacherNames !== '' ? $teacherNames : 'Guru tidak diketahui',
+                    $duration,
+                );
+            }
+        }
+
+        if ($invalidBlocks !== []) {
+            throw ValidationException::withMessages([
+                'timetable_lesson' => $invalidBlocks,
             ]);
         }
     }
@@ -4182,6 +4358,75 @@ class AscSchedulerService
         $singleUnitRepairDeadline = hrtime(true) + (int) (
             max(0, $repairDeadline - hrtime(true)) * 0.5
         );
+        $findBlockerIds = function (
+            array $candidateUnit,
+            array $candidateDomains,
+            array $currentAssignments,
+            array $visitedUnitIds,
+        ) use ($units, $fixedUnitIds, $repairDeadline): array {
+            $excludedUnitIds = array_fill_keys(
+                array_merge(array_keys($fixedUnitIds), $visitedUnitIds),
+                true,
+            );
+            $owners = ['teacher' => [], 'class' => [], 'room' => []];
+            foreach ($currentAssignments as $assignedUnitId => $plan) {
+                if (isset($excludedUnitIds[$assignedUnitId]) || ! isset($units[$assignedUnitId])) {
+                    continue;
+                }
+
+                $assignedUnit = $units[$assignedUnitId];
+                $teacherIds = $this->resourceIds($assignedUnit, 'teacher');
+                $classIds = $this->resourceIds($assignedUnit, 'class');
+                foreach ($plan as $placement) {
+                    $roomKey = $this->roomKey($placement['room_name'] ?? null);
+                    foreach ($placement['period_ids'] as $periodId) {
+                        foreach ($teacherIds as $teacherId) {
+                            $owners['teacher'][$teacherId][$periodId][$assignedUnitId] = true;
+                        }
+                        foreach ($classIds as $classId) {
+                            $owners['class'][$classId][$periodId][$assignedUnitId] = true;
+                        }
+                        if ($roomKey !== null) {
+                            $owners['room'][$roomKey][$periodId][$assignedUnitId] = true;
+                        }
+                    }
+                }
+            }
+
+            $hits = [];
+            $teacherIds = $this->resourceIds($candidateUnit, 'teacher');
+            $classIds = $this->resourceIds($candidateUnit, 'class');
+            foreach ($candidateDomains as $candidates) {
+                foreach ($candidates as $candidate) {
+                    if (hrtime(true) >= $repairDeadline) {
+                        break 2;
+                    }
+
+                    $roomKey = $this->roomKey($candidate['room_name'] ?? null);
+                    foreach ($candidate['period_ids'] as $periodId) {
+                        foreach ($teacherIds as $teacherId) {
+                            foreach (array_keys($owners['teacher'][$teacherId][$periodId] ?? []) as $blockerId) {
+                                $hits[$blockerId] = ($hits[$blockerId] ?? 0) + 1;
+                            }
+                        }
+                        foreach ($classIds as $classId) {
+                            foreach (array_keys($owners['class'][$classId][$periodId] ?? []) as $blockerId) {
+                                $hits[$blockerId] = ($hits[$blockerId] ?? 0) + 1;
+                            }
+                        }
+                        if ($roomKey !== null) {
+                            foreach (array_keys($owners['room'][$roomKey][$periodId] ?? []) as $blockerId) {
+                                $hits[$blockerId] = ($hits[$blockerId] ?? 0) + 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            arsort($hits);
+
+            return array_slice(array_keys($hits), 0, 20);
+        };
         $round = 0;
         do {
             $improved = false;
@@ -4210,58 +4455,13 @@ class AscSchedulerService
                     continue;
                 }
 
-                $owners = ['teacher' => [], 'class' => [], 'room' => []];
-                foreach ($assignments as $assignedUnitId => $plan) {
-                    if (isset($fixedUnitIds[$assignedUnitId])) {
-                        continue;
-                    }
-                    $assignedUnit = $units[$assignedUnitId];
-                    $tIds = $this->resourceIds($assignedUnit, 'teacher');
-                    $cIds = $this->resourceIds($assignedUnit, 'class');
-                    foreach ($plan as $placed) {
-                        $rKey = $this->roomKey($placed['room_name'] ?? null);
-                        foreach ($placed['period_ids'] as $pId) {
-                            foreach ($tIds as $tId) {
-                                $owners['teacher'][$tId][$pId][$assignedUnitId] = true;
-                            }
-                            foreach ($cIds as $cId) {
-                                $owners['class'][$cId][$pId][$assignedUnitId] = true;
-                            }
-                            if ($rKey !== null) {
-                                $owners['room'][$rKey][$pId][$assignedUnitId] = true;
-                            }
-                        }
-                    }
-                }
-
-                $blockerHits = [];
-                $uTeachers = $this->resourceIds($units[$unitId], 'teacher');
-                $uClasses = $this->resourceIds($units[$unitId], 'class');
-                foreach ($domains[$unitId] ?? [] as $candidates) {
-                    foreach ($candidates as $candidate) {
-                        $rKey = $this->roomKey($candidate['room_name'] ?? null);
-                        foreach ($candidate['period_ids'] as $pId) {
-                            foreach ($uTeachers as $tId) {
-                                foreach (array_keys($owners['teacher'][$tId][$pId] ?? []) as $bid) {
-                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                                }
-                            }
-                            foreach ($uClasses as $cId) {
-                                foreach (array_keys($owners['class'][$cId][$pId] ?? []) as $bid) {
-                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                                }
-                            }
-                            if ($rKey !== null) {
-                                foreach (array_keys($owners['room'][$rKey][$pId] ?? []) as $bid) {
-                                    $blockerHits[$bid] = ($blockerHits[$bid] ?? 0) + 1;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                arsort($blockerHits);
-                foreach (array_slice(array_keys($blockerHits), 0, 20) as $blockerUnitId) {
+                $blockerUnitIds = $findBlockerIds(
+                    $units[$unitId],
+                    $domains[$unitId] ?? [],
+                    $assignments,
+                    [$unitId],
+                );
+                foreach ($blockerUnitIds as $blockerUnitId) {
                     if (hrtime(true) >= $singleUnitRepairDeadline) {
                         break 2;
                     }
@@ -4302,6 +4502,61 @@ class AscSchedulerService
                             $swaps++;
                             $improved = true;
                             break 2;
+                        }
+
+                        $visitedUnitIds = [
+                            $unitId => true,
+                            $blockerUnitId => true,
+                        ];
+                        $secondBlockerIds = $findBlockerIds(
+                            $blockerUnit,
+                            $domains[$blockerUnitId] ?? [],
+                            $withFailed,
+                            array_keys($visitedUnitIds),
+                        );
+                        foreach ($secondBlockerIds as $secondBlockerId) {
+                            if (
+                                isset($visitedUnitIds[$secondBlockerId])
+                                || hrtime(true) >= $singleUnitRepairDeadline
+                            ) {
+                                break 4;
+                            }
+
+                            $visitedUnitIds[$secondBlockerId] = true;
+                            $withoutSecondBlocker = $withFailed;
+                            unset($withoutSecondBlocker[$secondBlockerId]);
+                            $secondBlockerOccupancy = $this->occupancyFor($withoutSecondBlocker, $units);
+                            $blockerPlans = $this->enumerateUnitPlansWithoutState(
+                                $blockerUnit,
+                                $domains[$blockerUnitId] ?? [],
+                                $secondBlockerOccupancy,
+                                8,
+                            );
+
+                            foreach ($blockerPlans as $blockerPlan) {
+                                if (hrtime(true) >= $singleUnitRepairDeadline) {
+                                    break 5;
+                                }
+
+                                $withFirstBlocker = $withoutSecondBlocker;
+                                $withFirstBlocker[$blockerUnitId] = $blockerPlan;
+                                $secondBlockerOccupancy = $this->occupancyFor($withFirstBlocker, $units);
+                                $secondBlockerPlan = $this->greedyUnitPlan(
+                                    $units[$secondBlockerId],
+                                    $domains[$secondBlockerId] ?? [],
+                                    $secondBlockerOccupancy,
+                                    300,
+                                );
+                                if ($secondBlockerPlan === null) {
+                                    continue;
+                                }
+
+                                $withFirstBlocker[$secondBlockerId] = $secondBlockerPlan;
+                                $assignments = $withFirstBlocker;
+                                $swaps += 2;
+                                $improved = true;
+                                break 4;
+                            }
                         }
                     }
                 }

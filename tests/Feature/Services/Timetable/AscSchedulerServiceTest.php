@@ -16,6 +16,7 @@ use App\Models\TimetableRuleSetting;
 use App\Models\User;
 use App\Services\Timetable\AscSchedulerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AscSchedulerServiceTest extends TestCase
@@ -537,7 +538,7 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame([2, 1], $run->diagnostics['controlled_split_patterns']['lesson:'.$lesson->id]);
     }
 
-    public function test_multi_start_stops_after_twenty_attempts_without_reducing_unplaced_cards(): void
+    public function test_generate_rejects_a_teacher_without_enough_available_slots(): void
     {
         $term = $this->createTerm();
         $lesson = $this->createLesson($term, 'stagnant', [1]);
@@ -551,12 +552,40 @@ class AscSchedulerServiceTest extends TestCase
             'constraint_type' => 'forbidden',
         ]);
 
+        try {
+            app(AscSchedulerService::class)->generate($term, null);
+            $this->fail('Expected validation to reject a teacher with no available slots.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('hanya 0 slot aktif', $exception->getMessage());
+        }
+    }
+
+    public function test_multi_start_stops_after_twenty_attempts_without_reducing_unplaced_cards(): void
+    {
+        $term = $this->createTerm();
+        $firstLesson = $this->createLesson($term, 'stagnant-first', [1]);
+        $secondLesson = $this->createLesson($term, 'stagnant-second', [1]);
+        $secondLesson->update(['kelas_id' => $firstLesson->kelas_id]);
+        $sharedPeriod = $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'senin', 2);
+
+        foreach ([$firstLesson, $secondLesson] as $lesson) {
+            TimetableConstraint::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'entity_type' => 'teacher',
+                'entity_id' => $lesson->guru_id,
+                'timetable_period_id' => $sharedPeriod->id,
+                'constraint_type' => 'available',
+            ]);
+        }
+
         $run = app(AscSchedulerService::class)->generate($term, null);
 
-        $this->assertSame(20, $run->diagnostics['attempts']);
+        $this->assertSame(21, $run->diagnostics['attempts']);
         $this->assertSame(20, $run->diagnostics['attempts_without_improvement']);
         $this->assertSame('no_unplaced_improvement', $run->diagnostics['termination']);
-        $this->assertSame(6, $run->diagnostics['limits']['max_seconds']);
+        $this->assertSame(15, $run->diagnostics['limits']['max_seconds']);
         $this->assertSame(1, $run->diagnostics['summary']['unplaced_cards']);
     }
 
@@ -732,6 +761,67 @@ class AscSchedulerServiceTest extends TestCase
         );
     }
 
+    public function test_auto_repair_ejects_two_blockers_in_a_chain_to_place_an_unplaced_card(): void
+    {
+        $units = [];
+        foreach ([
+            'lesson:first-blocker' => [1, 1],
+            'lesson:second-blocker' => [2, 3],
+            'lesson:failed' => [3, 2],
+        ] as $unitId => [$lessonId, $teacherId]) {
+            $units[$unitId] = [
+                'members' => [[
+                    'id' => $lessonId,
+                    'teacher_id' => $teacherId,
+                    'class_id' => 1,
+                    'jp_per_week' => 2,
+                ]],
+                'blocks' => [1 => 2],
+                'room_group_id' => 1,
+                'joint_group_key' => null,
+            ];
+        }
+
+        $makeCandidate = static fn (int $startPeriodId): array => [
+            'start_period_id' => $startPeriodId,
+            'block_index' => 1,
+            'period_ids' => [$startPeriodId, $startPeriodId + 1],
+            'valid_slot' => true,
+            'constraints_permitted' => true,
+            'duration_jp' => 2,
+            'room_name' => 'Ruang 1',
+            'room_group_id' => 1,
+        ];
+        $candidateOne = $makeCandidate(1);
+        $candidateTwo = $makeCandidate(3);
+        $candidateThree = $makeCandidate(5);
+        $domains = [
+            'lesson:first-blocker' => [1 => [$candidateOne, $candidateTwo]],
+            'lesson:second-blocker' => [1 => [$candidateTwo, $candidateThree]],
+            'lesson:failed' => [1 => [$candidateOne]],
+        ];
+        $assignments = [
+            'lesson:first-blocker' => [$candidateOne],
+            'lesson:second-blocker' => [$candidateTwo],
+        ];
+
+        $method = (new \ReflectionClass(AscSchedulerService::class))
+            ->getMethod('autoRepair');
+        $method->setAccessible(true);
+        $state = [
+            'deadline' => hrtime(true) + 6_000_000_000,
+        ];
+        $repaired = $method->invokeArgs(
+            app(AscSchedulerService::class),
+            [$assignments, $units, $domains, [], &$state],
+        );
+
+        $this->assertSame(2, $repaired['swaps']);
+        $this->assertSame(1, $repaired['assignments']['lesson:failed'][1]['start_period_id']);
+        $this->assertSame(3, $repaired['assignments']['lesson:first-blocker'][1]['start_period_id']);
+        $this->assertSame(5, $repaired['assignments']['lesson:second-blocker'][1]['start_period_id']);
+    }
+
     public function test_auto_place_unplaced_does_not_duplicate_a_class_slot_or_delete_the_old_plan(): void
     {
         $term = $this->createTerm();
@@ -813,9 +903,10 @@ class AscSchedulerServiceTest extends TestCase
         $term = $this->createTerm();
         $lesson = $this->createLesson($term, 'auto-place-partial', [3]);
         $firstPeriod = $this->createPeriod($term, 'senin', 1);
-        $this->createPeriod($term, 'senin', 2);
+        $secondPeriod = $this->createPeriod($term, 'senin', 2);
         $this->createPeriod($term, 'senin', 3, 'ceremony');
         $lastPeriod = $this->createPeriod($term, 'senin', 4);
+        $alternateDayPeriod = $this->createPeriod($term, 'selasa', 1);
         $constraint = TimetableConstraint::query()->create([
             'academic_year_id' => $term->academic_year_id,
             'semester' => $term->semester,
@@ -824,6 +915,16 @@ class AscSchedulerServiceTest extends TestCase
             'timetable_period_id' => $lastPeriod->id,
             'constraint_type' => 'forbidden',
         ]);
+        $availableConstraints = collect([$firstPeriod, $secondPeriod])->map(
+            fn (TimetablePeriod $period): TimetableConstraint => TimetableConstraint::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'entity_type' => 'teacher',
+                'entity_id' => $lesson->guru_id,
+                'timetable_period_id' => $period->id,
+                'constraint_type' => 'available',
+            ]),
+        );
         $run = app(AscSchedulerService::class)->generate($term, null);
         $originalEntry = $run->entries()->firstOrFail();
 
@@ -832,6 +933,7 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame(1, count($run->diagnostics['unplaced_cards']));
 
         $constraint->delete();
+        $availableConstraints->each->delete();
         $result = app(AscSchedulerService::class)->autoPlaceUnplaced($run);
         $entries = $run->entries()->orderBy('segment_number')->get();
 
@@ -839,7 +941,10 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame(0, $result['remaining_unplaced']);
         $this->assertModelExists($originalEntry);
         $this->assertSame([2, 1], $entries->pluck('duration_jp')->all());
-        $this->assertSame($lastPeriod->id, $entries[1]->timetable_period_id);
+        $this->assertContains($entries[1]->timetable_period_id, [
+            $lastPeriod->id,
+            $alternateDayPeriod->id,
+        ]);
         $this->assertSame([], $run->fresh()->diagnostics['unplaced_cards']);
     }
 
