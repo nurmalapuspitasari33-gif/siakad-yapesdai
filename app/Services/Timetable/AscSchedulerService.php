@@ -32,9 +32,9 @@ class AscSchedulerService
         'minggu' => 7,
     ];
 
-    private const DEFAULT_MAX_SECONDS = 6;
+    private const DEFAULT_MAX_SECONDS = 15;
 
-    private const MAX_SECONDS = 6;
+    private const MAX_SECONDS = 20;
 
     private const MAX_ATTEMPTS = 40;
 
@@ -4179,6 +4179,9 @@ class AscSchedulerService
     ): array {
         $swaps = 0;
         $repairDeadline = min(hrtime(true) + 10_000_000_000, $state['deadline']);
+        $singleUnitRepairDeadline = hrtime(true) + (int) (
+            max(0, $repairDeadline - hrtime(true)) * 0.5
+        );
         $round = 0;
         do {
             $improved = false;
@@ -4188,7 +4191,7 @@ class AscSchedulerService
             ));
 
             foreach ($unplaced as $unitId) {
-                if (hrtime(true) >= $repairDeadline) {
+                if (hrtime(true) >= $singleUnitRepairDeadline) {
                     break;
                 }
 
@@ -4259,7 +4262,7 @@ class AscSchedulerService
 
                 arsort($blockerHits);
                 foreach (array_slice(array_keys($blockerHits), 0, 20) as $blockerUnitId) {
-                    if (hrtime(true) >= $repairDeadline) {
+                    if (hrtime(true) >= $singleUnitRepairDeadline) {
                         break 2;
                     }
 
@@ -4280,7 +4283,7 @@ class AscSchedulerService
                     }
 
                     foreach ($failedPlans as $failedPlan) {
-                        if (hrtime(true) >= $repairDeadline) {
+                        if (hrtime(true) >= $singleUnitRepairDeadline) {
                             break 3;
                         }
                         $withFailed = $reducedAssignments;
@@ -4305,7 +4308,56 @@ class AscSchedulerService
             }
 
             $round++;
-        } while ($improved && $round < 5 && hrtime(true) < $repairDeadline);
+        } while ($improved && $round < 5 && hrtime(true) < $singleUnitRepairDeadline);
+
+        $partialRepairUnits = array_values(array_filter(
+            array_keys($units),
+            fn (string $unitId): bool => (
+                ! isset($fixedUnitIds[$unitId])
+                && count($assignments[$unitId] ?? []) < count($units[$unitId]['blocks'])
+            ),
+        ));
+        $metrics = $state['unit_priority_metrics']
+            ?? $this->unitPriorityMetrics($units, $domains, []);
+        $partialRepairUnits = $this->prioritizeUnits($partialRepairUnits, $metrics);
+
+        foreach ($partialRepairUnits as $unitId) {
+            if (hrtime(true) >= $repairDeadline) {
+                break;
+            }
+
+            $occupancy = $this->occupancyFor($assignments, $units);
+            $placedJp = array_sum(array_column($assignments[$unitId] ?? [], 'duration_jp'));
+
+            foreach (array_keys($units[$unitId]['blocks']) as $blockIndex) {
+                if (isset($assignments[$unitId][$blockIndex])) {
+                    continue;
+                }
+
+                foreach ($domains[$unitId][$blockIndex] ?? [] as $candidate) {
+                    if (hrtime(true) >= $repairDeadline) {
+                        break 2;
+                    }
+
+                    if (! $this->canPlace(
+                        $units[$unitId],
+                        $candidate,
+                        $occupancy,
+                        $placedJp,
+                        $blockIndex,
+                    )['allowed']) {
+                        continue;
+                    }
+
+                    $this->applyPlacement($units[$unitId], $candidate, $occupancy);
+                    $assignments[$unitId][$blockIndex] = $candidate;
+                    $placedJp += (int) $candidate['duration_jp'];
+                    $swaps++;
+
+                    break;
+                }
+            }
+        }
 
         if ($periods !== null) {
             $assignments = $this->balanceAssignments(
