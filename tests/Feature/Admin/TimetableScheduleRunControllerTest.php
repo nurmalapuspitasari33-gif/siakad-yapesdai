@@ -201,7 +201,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertJsonPath('run.version', 1)
             ->assertJsonPath('run.entries_count', 1)
             ->assertJsonPath('run.diagnostics.attempts', 1)
-            ->assertJsonPath('run.diagnostics.limits.max_seconds', 6)
+            ->assertJsonPath('run.diagnostics.limits.max_seconds', 20)
             ->assertJsonStructure(['run' => ['diagnostics' => ['duration_ms']]]);
         $runId = $generated->json('run.id');
 
@@ -535,9 +535,9 @@ class TimetableScheduleRunControllerTest extends TestCase
         $this->createAdditionalPeriod($term, 'senin', 2);
         $secondPeriod = $this->createAdditionalPeriod($term, 'senin', 3);
         $this->createAdditionalPeriod($term, 'senin', 4);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
         $fixedPeriod = $this->createAdditionalPeriod($term, 'senin', 5);
         $this->createAdditionalPeriod($term, 'senin', 6);
-        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
 
         $this->actingAs($admin)
             ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
@@ -560,7 +560,8 @@ class TimetableScheduleRunControllerTest extends TestCase
         $regenerated = $this->postJson(route('admin.timetable.runs.regenerate', $run))
             ->assertCreated()
             ->assertJsonPath('run.status', 'draft')
-            ->assertJsonPath('run.version', 2);
+            ->assertJsonPath('run.version', 2)
+            ->assertJsonPath('run.diagnostics.limits.max_seconds', 20);
         $regeneratedRunId = (int) $regenerated->json('run.id');
         $entries = ScheduleEntry::query()
             ->where('schedule_run_id', $regeneratedRunId)
@@ -924,12 +925,21 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
         $this->createAdditionalPeriod($term, 'senin', 2);
         $secondPeriod = $this->createAdditionalPeriod($term, 'selasa', 1);
+        $classBlockedPeriod = $this->createAdditionalPeriod($term, 'rabu', 1);
         $blockedTeacherPeriod = TimetableConstraint::query()->create([
             'academic_year_id' => $term->academic_year_id,
             'semester' => $term->semester,
             'entity_type' => 'teacher',
             'entity_id' => $firstLesson->guru_id,
             'timetable_period_id' => $secondPeriod->id,
+            'constraint_type' => 'forbidden',
+        ]);
+        TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'class',
+            'entity_id' => $firstLesson->kelas_id,
+            'timetable_period_id' => $classBlockedPeriod->id,
             'constraint_type' => 'forbidden',
         ]);
         $run = app(AscSchedulerService::class)->generate($term, $admin->id);
@@ -944,7 +954,7 @@ class TimetableScheduleRunControllerTest extends TestCase
                 'teacher_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->guru_id,
                 'class_id' => TimetableLesson::query()->findOrFail($unplacedLessonId)->kelas_id,
             ])
-            ->assertJsonCount(3, 'period_options');
+            ->assertJsonCount(4, 'period_options');
 
         $blockedTeacherPeriod->delete();
         $this->patchJson(route('admin.timetable.runs.blocks.move', $run), [
