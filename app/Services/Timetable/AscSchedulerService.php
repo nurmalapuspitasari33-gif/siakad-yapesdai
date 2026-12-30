@@ -87,8 +87,15 @@ class AscSchedulerService
         ];
         $maxSeconds = max(1, min(self::MAX_SECONDS, $maxSeconds));
         $maxIterations = max(1, min(self::MAX_ITERATIONS, $maxIterations));
+        $maxDurationNs = $maxSeconds * 1_000_000_000;
+        $repairReserveNs = min(2_000_000_000, (int) ($maxDurationNs * 0.3));
+        $overallDeadline = $generationStartedAt + $maxDurationNs;
+        $multiStartDeadline = $generationStartedAt + min(
+            (int) ($maxDurationNs * 0.7),
+            $maxDurationNs - $repairReserveNs,
+        );
         $state = [
-            'deadline' => hrtime(true) + ($maxSeconds * 1_000_000_000),
+            'deadline' => $multiStartDeadline,
             'iterations' => 0,
             'max_iterations' => $maxIterations,
             'timed_out' => false,
@@ -108,6 +115,7 @@ class AscSchedulerService
             $maxIterations,
             $sourceRun,
             $generationStartedAt,
+            $overallDeadline,
             &$state,
         ): ScheduleRun {
             $term = TahunAjaran::query()->findOrFail($term->id);
@@ -218,7 +226,7 @@ class AscSchedulerService
                 $attemptState['iterations'] = 0;
                 $attemptState['timed_out'] = false;
                 $attemptState['iteration_limit_reached'] = false;
-                $attemptState['max_iterations'] = max(1, (int) ceil($maxIterations / $attemptCount));
+                $attemptState['max_iterations'] = max(1500, (int) ceil($maxIterations / 8));
                 $attemptState['best_assignments'] = $fixedAssignments;
                 $attemptState['best_card_count'] = $this->placedCardCount($fixedAssignments, $unitData['units']);
                 $attemptState['best_score'] = PHP_INT_MAX;
@@ -245,6 +253,7 @@ class AscSchedulerService
                     $unitData['units'],
                     $domains,
                     $constraints,
+                    $attemptState['deadline'],
                 );
                 $attemptPlacedCards = $this->placedCardCount(
                     $attemptState['best_assignments'],
@@ -287,17 +296,24 @@ class AscSchedulerService
             }
 
             $state['iterations'] = $totalIterations;
+            $remainingRepairFillNs = max(0, $overallDeadline - hrtime(true));
+            $repairState = $state;
+            $repairState['deadline'] = min(
+                $overallDeadline,
+                hrtime(true) + (int) ($remainingRepairFillNs * 0.5),
+            );
+            $repairState['timed_out'] = false;
             $repairResult = $this->autoRepair(
                 $bestAssignments,
                 $unitData['units'],
                 $domains,
                 $fixedUnitIds,
-                $state,
+                $repairState,
                 $periods,
                 $periodsByDay,
                 $settings,
             );
-            $state['best_assignments'] = $repairResult['assignments'];
+            $repairState['best_assignments'] = $repairResult['assignments'];
             $state['auto_repair_swaps'] = $repairResult['swaps'];
             $assignments = $this->improveAssignments(
                 $unitData['units'],
@@ -305,9 +321,12 @@ class AscSchedulerService
                 $periods,
                 $periodsByDay,
                 $settings,
-                $state,
+                $repairState,
                 $fixedUnitIds,
             );
+            $fillState = $state;
+            $fillState['deadline'] = $overallDeadline;
+            $fillState['timed_out'] = false;
             $fillResult = $this->fillRemainingBlocks(
                 $assignments,
                 $unitData['units'],
@@ -317,7 +336,7 @@ class AscSchedulerService
                 $domainReasons,
                 $state['controlled_split_patterns'],
                 $fixedUnitIds,
-                $state,
+                $fillState,
             );
             $assignments = $fillResult['assignments'];
             $unitData['units'] = $fillResult['units'];
@@ -788,6 +807,78 @@ class AscSchedulerService
     ): array {
         $metrics = $this->unitPriorityMetrics($units, $domains, $constraints);
         $orderedUnitIds = $this->prioritizeUnits(array_keys($units), $metrics);
+        $prioritizeCandidates = function (
+            array $candidates,
+            string $unitId,
+            array $currentAssignments,
+            array $currentUnits,
+        ): array {
+            $unitSubjectKeys = [];
+            foreach ($currentUnits[$unitId]['members'] as $member) {
+                $unitSubjectKeys[$member['class_id'].'|'.$member['subject_key']] = true;
+            }
+
+            $dailySubjectJp = [];
+            foreach ($currentAssignments as $assignedUnitId => $plan) {
+                $assignedSubjectKeys = [];
+                foreach ($currentUnits[$assignedUnitId]['members'] as $member) {
+                    $subjectKey = $member['class_id'].'|'.$member['subject_key'];
+                    if (isset($unitSubjectKeys[$subjectKey])) {
+                        $assignedSubjectKeys[$subjectKey] = true;
+                    }
+                }
+
+                foreach ($plan as $placement) {
+                    if (! isset($placement['day'])) {
+                        continue;
+                    }
+
+                    foreach (array_keys($assignedSubjectKeys) as $subjectKey) {
+                        $dailySubjectJp[$subjectKey][$placement['day']] =
+                            ($dailySubjectJp[$subjectKey][$placement['day']] ?? 0)
+                            + (int) $placement['duration_jp'];
+                    }
+                }
+            }
+
+            $unitDays = [];
+            foreach ($currentAssignments[$unitId] ?? [] as $placement) {
+                if (isset($placement['day'])) {
+                    $unitDays[$placement['day']] = true;
+                }
+            }
+
+            $rankedCandidates = [];
+            foreach ($candidates as $index => $candidate) {
+                $candidateDay = $candidate['day'] ?? null;
+                $alreadyScheduled = $candidateDay !== null && isset($unitDays[$candidateDay]);
+                $reachesDailyLimit = false;
+                foreach (array_keys($unitSubjectKeys) as $subjectKey) {
+                    $dailyJp = $candidateDay === null
+                        ? 0
+                        : (int) ($dailySubjectJp[$subjectKey][$candidateDay] ?? 0);
+                    $alreadyScheduled = $alreadyScheduled || $dailyJp > 0;
+                    $reachesDailyLimit = $reachesDailyLimit
+                        || $dailyJp + (int) $candidate['duration_jp'] >= 5;
+                }
+
+                $rankedCandidates[] = [
+                    'candidate' => $candidate,
+                    'priority' => [
+                        $reachesDailyLimit ? 1 : 0,
+                        $alreadyScheduled ? 1 : 0,
+                        $index,
+                    ],
+                ];
+            }
+
+            usort(
+                $rankedCandidates,
+                fn (array $left, array $right): int => $left['priority'] <=> $right['priority'],
+            );
+
+            return array_column($rankedCandidates, 'candidate');
+        };
 
         foreach ($orderedUnitIds as $unitId) {
             if (isset($fixedUnitIds[$unitId]) || hrtime(true) >= $state['deadline']) {
@@ -801,7 +892,17 @@ class AscSchedulerService
 
                 $occupancy = $this->occupancyFor($assignments, $units);
                 $placedJp = array_sum(array_column($assignments[$unitId] ?? [], 'duration_jp'));
-                foreach ($domains[$unitId][$blockIndex] ?? [] as $candidate) {
+                $candidates = $prioritizeCandidates(
+                    $domains[$unitId][$blockIndex] ?? [],
+                    $unitId,
+                    $assignments,
+                    $units,
+                );
+                foreach ($candidates as $candidate) {
+                    if (hrtime(true) >= $state['deadline']) {
+                        break;
+                    }
+
                     if (! $this->canPlace($units[$unitId], $candidate, $occupancy, $placedJp, $blockIndex)['allowed']) {
                         continue;
                     }
@@ -888,7 +989,17 @@ class AscSchedulerService
 
                         foreach ($newIndexes as $newIndex) {
                             $placedJp = array_sum(array_column($trialAssignments[$unitId], 'duration_jp'));
-                            foreach ($trialDomains[$unitId][$newIndex] ?? [] as $candidate) {
+                            $candidates = $prioritizeCandidates(
+                                $trialDomains[$unitId][$newIndex] ?? [],
+                                $unitId,
+                                $trialAssignments,
+                                $trialUnits,
+                            );
+                            foreach ($candidates as $candidate) {
+                                if (hrtime(true) >= $state['deadline']) {
+                                    break;
+                                }
+
                                 if (! $this->canPlace(
                                     $trialUnit,
                                     $candidate,
@@ -3874,8 +3985,13 @@ class AscSchedulerService
      * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
      * @return array<string, array<int, array<string, mixed>>>
      */
-    private function greedyFill(array $assignments, array $units, array $domains, array $constraints): array
-    {
+    private function greedyFill(
+        array $assignments,
+        array $units,
+        array $domains,
+        array $constraints,
+        int $deadline,
+    ): array {
         $remaining = array_values(array_filter(
             array_keys($units),
             fn (string $unitId): bool => ! isset($assignments[$unitId]),
@@ -3885,12 +4001,17 @@ class AscSchedulerService
         $remaining = $this->prioritizeUnits($remaining, $metrics);
 
         foreach ($remaining as $unitId) {
+            if (hrtime(true) >= $deadline) {
+                break;
+            }
+
             $occupancy = $this->occupancyFor($assignments, $units);
             $plan = $this->greedyUnitPlan(
                 $units[$unitId],
                 $domains[$unitId] ?? [],
                 $occupancy,
                 500,
+                $deadline,
             );
 
             if ($plan !== null) {
@@ -4362,6 +4483,7 @@ class AscSchedulerService
         array $blockDomains,
         array $occupancy,
         int $nodeLimit,
+        ?int $deadline = null,
     ): ?array {
         $plan = [];
         $nodes = 0;
@@ -4374,8 +4496,9 @@ class AscSchedulerService
             $blockDomains,
             &$occupancy,
             $nodeLimit,
+            $deadline,
         ): ?array {
-            if (++$nodes > $nodeLimit) {
+            if (++$nodes > $nodeLimit || ($deadline !== null && hrtime(true) >= $deadline)) {
                 return null;
             }
 
@@ -4425,6 +4548,18 @@ class AscSchedulerService
                 $remaining,
                 fn (int $blockIndex): bool => $blockIndex !== $selectedBlock,
             ));
+            $usedDays = array_fill_keys(array_column($plan, 'day'), true);
+            $selectedCandidates = array_merge(
+                array_values(array_filter(
+                    $selectedCandidates,
+                    fn (array $candidate): bool => ! isset($candidate['day'])
+                        || ! isset($usedDays[$candidate['day']]),
+                )),
+                array_values(array_filter(
+                    $selectedCandidates,
+                    fn (array $candidate): bool => isset($candidate['day'], $usedDays[$candidate['day']]),
+                )),
+            );
 
             foreach ($selectedCandidates as $candidate) {
                 $plan[$selectedBlock] = $candidate;
