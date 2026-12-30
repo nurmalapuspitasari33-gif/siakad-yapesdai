@@ -76,14 +76,14 @@ class TimetableScheduleRunController extends Controller
         $data = $request->validate([
             'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
             'semester' => ['required', Rule::in(['ganjil', 'genap'])],
-            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:6'],
             'max_iterations' => ['nullable', 'integer', 'min:1', 'max:30000'],
         ]);
         $term = $this->termFromData($data);
         $run = $scheduler->generate(
             $term,
             (int) $request->user()->id,
-            (int) ($data['max_seconds'] ?? 10),
+            (int) ($data['max_seconds'] ?? 6),
             (int) ($data['max_iterations'] ?? 12000),
         );
 
@@ -514,7 +514,7 @@ class TimetableScheduleRunController extends Controller
     ): JsonResponse {
         Gate::authorize('updateDraft', $scheduleRun);
         $data = $request->validate([
-            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'max_seconds' => ['nullable', 'integer', 'min:1', 'max:6'],
             'max_iterations' => ['nullable', 'integer', 'min:1', 'max:5000'],
         ]);
         $term = TahunAjaran::query()

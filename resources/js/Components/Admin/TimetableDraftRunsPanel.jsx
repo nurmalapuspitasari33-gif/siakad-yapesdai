@@ -119,6 +119,32 @@ function subjectColor(code = '') {
     return `hsl(${Math.abs(hash) % 360} 75% 88%)`;
 }
 
+function placementOptionsForReview(review, target, roomName = '') {
+    const nextOrderByDay = new Map();
+    const periods = (review?.period_options ?? [])
+        .filter((period) => {
+            const type = String(period.period_type ?? '').toLowerCase();
+
+            return !(period.slot_type === 'break'
+                && ['break', 'prayer', 'rest', 'istirahat', 'duha', 'dzuhur'].includes(type));
+        })
+        .map((period) => {
+            const nextOrder = (nextOrderByDay.get(period.day_of_week) ?? 0) + 1;
+            nextOrderByDay.set(period.day_of_week, nextOrder);
+
+            return {
+                ...period,
+                slot_order: nextOrder,
+            };
+        });
+
+    return getTimetablePlacementOptions(
+        { ...review, period_options: periods },
+        target,
+        roomName,
+    );
+}
+
 export default function TimetableDraftRunsPanel({ term, isTermFilterPending = false }) {
     const [runList, setRunList] = useState(null);
     const [review, setReview] = useState(null);
@@ -386,7 +412,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                 duration_jp: latestEntry?.duration_jp ?? durationJp ?? 1,
             };
             const roomName = latestEntry?.room_name ?? safeCard.room_names?.[0] ?? '';
-            const options = getTimetablePlacementOptions(latestReview, target, roomName);
+            const options = placementOptionsForReview(latestReview, target, roomName);
             const preferredPeriodId = latestEntry?.timetable_period_id
                 ?? options.find((option) => option.isAvailable)?.period.id
                 ?? '';
@@ -411,7 +437,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             return;
         }
 
-        const selectedOption = getTimetablePlacementOptions(
+        const selectedOption = placementOptionsForReview(
             review,
             placementTarget,
             placementData.room_name_snapshot,
@@ -450,7 +476,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     };
 
     const gridDropAvailability = (card, segmentNumber, entry, durationJp, periodId) => {
-        const options = getTimetablePlacementOptions(
+        const options = placementOptionsForReview(
             review,
             {
                 card,
@@ -659,7 +685,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const placedTeachers = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.guru).filter(Boolean))]
         .sort((left, right) => left.localeCompare(right, 'id'));
     const placementSlotOptions = placementTarget
-        ? getTimetablePlacementOptions(review, placementTarget, placementData.room_name_snapshot)
+        ? placementOptionsForReview(review, placementTarget, placementData.room_name_snapshot)
         : [];
     const selectedPlacementOption = placementSlotOptions.find(
         ({ period }) => Number(period.id) === Number(placementData.timetable_period_id),

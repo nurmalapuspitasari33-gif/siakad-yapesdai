@@ -201,6 +201,7 @@ class TimetableScheduleRunControllerTest extends TestCase
             ->assertJsonPath('run.version', 1)
             ->assertJsonPath('run.entries_count', 1)
             ->assertJsonPath('run.diagnostics.attempts', 1)
+            ->assertJsonPath('run.diagnostics.limits.max_seconds', 6)
             ->assertJsonStructure(['run' => ['diagnostics' => ['duration_ms']]]);
         $runId = $generated->json('run.id');
 
@@ -990,6 +991,50 @@ class TimetableScheduleRunControllerTest extends TestCase
             'schedule_run_id' => $run->id,
             'timetable_lesson_id' => $firstLesson->id,
             'timetable_period_id' => $firstPeriod->id,
+        ]);
+    }
+
+    public function test_admin_can_place_a_two_jp_block_across_a_prayer_break(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $startPeriod] = $this->createLessonAndPeriod($term);
+        $lesson->update([
+            'jp_per_week' => 2,
+            'min_block' => 2,
+            'max_block' => 2,
+            'split_pattern' => [2],
+        ]);
+        TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 2,
+            'period_number' => null,
+            'slot_type' => 'break',
+            'period_type' => 'prayer',
+            'start_time' => '09:40:00',
+            'end_time' => '10:00:00',
+            'is_active' => false,
+        ]);
+        $this->createAdditionalPeriod($term, 'senin', 3);
+        $run = $this->createRun($term, 1, 'draft');
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.timetable.runs.blocks.move', $run), [
+                'timetable_lesson_id' => $lesson->id,
+                'segment_number' => 1,
+                'timetable_period_id' => $startPeriod->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('run.diagnostics.summary.placed_jp', 2)
+            ->assertJsonPath('run.diagnostics.summary.unplaced_cards', 0);
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $lesson->id,
+            'timetable_period_id' => $startPeriod->id,
+            'duration_jp' => 2,
         ]);
     }
 

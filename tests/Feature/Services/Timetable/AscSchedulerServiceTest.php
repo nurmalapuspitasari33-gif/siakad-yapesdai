@@ -399,12 +399,57 @@ class AscSchedulerServiceTest extends TestCase
         );
     }
 
-    public function test_a_split_block_cannot_cross_a_break_slot(): void
+    public function test_two_jp_blocks_can_cross_duha_and_dzuhur_breaks_with_different_penalties(): void
     {
         $term = $this->createTerm();
-        $lesson = $this->createLesson($term, 'break', [2]);
+        $duhaLesson = $this->createLesson($term, 'duha-crossing', [2]);
+        $dzuhurLesson = $this->createLesson($term, 'dzuhur-crossing', [2]);
+        $duhaStart = $this->createPeriod($term, 'senin', 1);
+        $duhaBreak = $this->createPeriod($term, 'senin', 2, 'prayer');
+        $duhaEnd = $this->createPeriod($term, 'senin', 3);
+        $dzuhurStart = $this->createPeriod($term, 'senin', 4);
+        $dzuhurBreak = $this->createPeriod($term, 'senin', 5, 'prayer');
+        $dzuhurEnd = $this->createPeriod($term, 'senin', 6);
+        $duhaBreak->update(['start_time' => '09:40:00', 'end_time' => '10:00:00']);
+        $dzuhurBreak->update(['start_time' => '12:00:00', 'end_time' => '12:30:00']);
+
+        foreach ([
+            [$duhaLesson, $duhaStart],
+            [$duhaLesson, $duhaEnd],
+            [$dzuhurLesson, $dzuhurStart],
+            [$dzuhurLesson, $dzuhurEnd],
+        ] as [$lesson, $period]) {
+            TimetableConstraint::query()->create([
+                'academic_year_id' => $term->academic_year_id,
+                'semester' => $term->semester,
+                'entity_type' => 'teacher',
+                'entity_id' => $lesson->guru_id,
+                'timetable_period_id' => $period->id,
+                'constraint_type' => 'available',
+            ]);
+        }
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame(2, $run->entries()->count());
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
+        $this->assertSame(30, $run->diagnostics['summary']['penalties']['cross_breaks']);
+        $this->assertDatabaseMissing('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_period_id' => $duhaBreak->id,
+        ]);
+        $this->assertDatabaseMissing('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_period_id' => $dzuhurBreak->id,
+        ]);
+    }
+
+    public function test_split_block_cannot_cross_a_ceremony_slot(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'ceremony', [2]);
         $this->createPeriod($term, 'senin', 1);
-        $this->createPeriod($term, 'senin', 2, 'break');
+        $this->createPeriod($term, 'senin', 2, 'ceremony');
         $this->createPeriod($term, 'senin', 3);
 
         $run = app(AscSchedulerService::class)->generate($term, null);
@@ -412,6 +457,63 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertDatabaseCount('schedule_entries', 0);
         $this->assertSame($lesson->id, $run->diagnostics['unplaced_cards'][0]['timetable_lesson_id']);
         $this->assertSame('no_contiguous_lesson_slot', $run->diagnostics['unplaced_cards'][0]['reason']);
+    }
+
+    public function test_final_fallback_splits_two_jp_into_single_jp_blocks(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'fallback-two', [2]);
+        $lesson->update(['min_block' => 1, 'max_block' => 2]);
+        $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'senin', 2, 'ceremony');
+        $this->createPeriod($term, 'senin', 3);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame([1, 1], $run->entries()->orderBy('segment_number')->pluck('duration_jp')->all());
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
+        $this->assertSame([1, 1], $run->diagnostics['controlled_split_patterns']['lesson:'.$lesson->id]);
+    }
+
+    public function test_final_fallback_can_split_three_jp_into_single_jp_blocks(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'fallback-three', [3]);
+        $lesson->update(['min_block' => 1, 'max_block' => 3]);
+        $this->createPeriod($term, 'senin', 1);
+        $this->createPeriod($term, 'senin', 2, 'ceremony');
+        $this->createPeriod($term, 'senin', 3);
+        $this->createPeriod($term, 'senin', 4, 'ceremony');
+        $this->createPeriod($term, 'senin', 5);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame([1, 1, 1], $run->entries()->orderBy('segment_number')->pluck('duration_jp')->all());
+        $this->assertSame([], $run->diagnostics['unplaced_cards']);
+        $this->assertSame([1, 1, 1], $run->diagnostics['controlled_split_patterns']['lesson:'.$lesson->id]);
+    }
+
+    public function test_multi_start_stops_after_eight_attempts_without_reducing_unplaced_cards(): void
+    {
+        $term = $this->createTerm();
+        $lesson = $this->createLesson($term, 'stagnant', [1]);
+        $period = $this->createPeriod($term, 'senin', 1);
+        TimetableConstraint::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'entity_type' => 'teacher',
+            'entity_id' => $lesson->guru_id,
+            'timetable_period_id' => $period->id,
+            'constraint_type' => 'forbidden',
+        ]);
+
+        $run = app(AscSchedulerService::class)->generate($term, null);
+
+        $this->assertSame(8, $run->diagnostics['attempts']);
+        $this->assertSame(8, $run->diagnostics['attempts_without_improvement']);
+        $this->assertSame('no_unplaced_improvement', $run->diagnostics['termination']);
+        $this->assertSame(6, $run->diagnostics['limits']['max_seconds']);
+        $this->assertSame(1, $run->diagnostics['summary']['unplaced_cards']);
     }
 
     public function test_published_run_in_ganjil_is_unchanged_when_generating_genap(): void

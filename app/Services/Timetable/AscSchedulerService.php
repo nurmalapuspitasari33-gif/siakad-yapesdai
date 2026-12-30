@@ -32,9 +32,9 @@ class AscSchedulerService
         'minggu' => 7,
     ];
 
-    private const DEFAULT_MAX_SECONDS = 10;
+    private const DEFAULT_MAX_SECONDS = 6;
 
-    private const MAX_SECONDS = 10;
+    private const MAX_SECONDS = 6;
 
     private const MAX_ATTEMPTS = 40;
 
@@ -45,6 +45,14 @@ class AscSchedulerService
     private const MAX_PLANS_PER_BRANCH = 4;
 
     private const CONSECUTIVE_SUBJECT_DAYS_PENALTY = 25;
+
+    private const DUHA_CROSSING_PENALTY = 10;
+
+    private const DZUHUR_CROSSING_PENALTY = 20;
+
+    private const ISOLATED_GAP_PENALTY = 15;
+
+    private const MAX_STAGNANT_ATTEMPTS = 8;
 
     public function __construct(private TimetableTermGuard $termGuard)
     {
@@ -89,6 +97,8 @@ class AscSchedulerService
             'best_card_count' => -1,
             'best_score' => PHP_INT_MAX,
             'score_samples' => 0,
+            'attempts_without_improvement' => 0,
+            'early_stopped' => false,
         ];
 
         $generateInMemory = function () use (
@@ -186,7 +196,7 @@ class AscSchedulerService
             $state['best_assignments'] = $fixedAssignments;
             $state['best_card_count'] = $this->placedCardCount($fixedAssignments, $unitData['units']);
             $state['best_score'] = PHP_INT_MAX;
-            $bestPlacedCards = -1;
+            $bestPlacedCards = $this->placedCardCount($fixedAssignments, $unitData['units']);
             $bestScore = PHP_INT_MAX;
             $bestAssignments = $fixedAssignments;
             $totalIterations = 0;
@@ -249,8 +259,9 @@ class AscSchedulerService
                 $state['iteration_limit_reached'] = $state['iteration_limit_reached']
                     || $attemptState['iteration_limit_reached'];
 
+                $placedCardCountImproved = $attemptPlacedCards > $bestPlacedCards;
                 if (
-                    $attemptPlacedCards > $bestPlacedCards
+                    $placedCardCountImproved
                     || ($attemptPlacedCards === $bestPlacedCards && $attemptScore < $bestScore)
                 ) {
                     $bestPlacedCards = $attemptPlacedCards;
@@ -261,6 +272,14 @@ class AscSchedulerService
                 }
 
                 if ($bestPlacedCards >= count($unitData['units'])) {
+                    break;
+                }
+
+                $state['attempts_without_improvement'] = $placedCardCountImproved
+                    ? 0
+                    : $state['attempts_without_improvement'] + 1;
+                if ($state['attempts_without_improvement'] >= self::MAX_STAGNANT_ATTEMPTS) {
+                    $state['early_stopped'] = true;
                     break;
                 }
             }
@@ -284,6 +303,7 @@ class AscSchedulerService
                 $domains,
                 $periodsByDay,
                 $constraints,
+                $fixedUnitIds,
                 $domainReasons,
                 $state,
             );
@@ -342,6 +362,7 @@ class AscSchedulerService
                     'max_iterations' => $state['max_iterations'],
                 ],
                 'attempts' => $state['attempts'],
+                'attempts_without_improvement' => $state['attempts_without_improvement'],
                 'teacher_days_off' => $teacherDaysOff,
                 'auto_repair_swaps' => $state['auto_repair_swaps'] ?? 0,
                 'iterations' => $state['iterations'],
@@ -2047,36 +2068,24 @@ class AscSchedulerService
     ): array {
         $domains = [];
         $reasons = [];
-        $lessonPeriodsByDay = [];
-
-        foreach ($periodsByDay as $day => $periods) {
-            $lessonPeriodsByDay[$day] = $periods
-                ->filter(fn (TimetablePeriod $period): bool => (
-                    $period->is_active
-                    && $period->slot_type === 'lesson'
-                    && $period->period_type === 'lesson'
-                ))
-                ->values();
-        }
-
         foreach ($units as $unitId => $unit) {
             foreach ($unit['blocks'] as $blockIndex => $duration) {
                 $candidates = [];
                 $foundWindow = false;
                 $foundAllowedWindow = false;
 
-                foreach ($lessonPeriodsByDay as $day => $dayPeriods) {
-                    for ($startIndex = 0; $startIndex <= $dayPeriods->count() - $duration; $startIndex++) {
+                foreach ($periodsByDay as $day => $dayPeriods) {
+                    for ($startIndex = 0; $startIndex < $dayPeriods->count(); $startIndex++) {
                         if (! $this->hasTimeRemaining($state)) {
                             break 2;
                         }
 
-                        $span = $dayPeriods->slice($startIndex, $duration)->values();
-
-                        if (! $this->isContiguous($span, $duration)) {
+                        $spanData = $this->lessonSpanAcrossBreaks($dayPeriods, $startIndex, $duration);
+                        if ($spanData === null) {
                             continue;
                         }
 
+                        $span = $spanData['periods'];
                         $foundWindow = true;
                         $periodIds = $span->map(fn (TimetablePeriod $period): int => (int) $period->id)->all();
                         $avoidCount = 0;
@@ -2101,15 +2110,28 @@ class AscSchedulerService
                                 'room_group_id' => $unit['room_group_id'],
                                 'room_name' => $roomName,
                                 'avoid_count' => $avoidCount,
+                                'cross_break_penalty' => $this->crossBreakPenalty($spanData['breaks']),
                             ];
                         }
                     }
                 }
 
                 usort($candidates, fn (array $left, array $right): int => (
-                    [$left['avoid_count'], self::DAY_ORDER[$left['day']] ?? 99, $left['start_order'], $left['room_name'] ?? '']
+                    [
+                        $left['avoid_count'],
+                        $left['cross_break_penalty'],
+                        self::DAY_ORDER[$left['day']] ?? 99,
+                        $left['start_order'],
+                        $left['room_name'] ?? '',
+                    ]
                     <=>
-                    [$right['avoid_count'], self::DAY_ORDER[$right['day']] ?? 99, $right['start_order'], $right['room_name'] ?? '']
+                    [
+                        $right['avoid_count'],
+                        $right['cross_break_penalty'],
+                        self::DAY_ORDER[$right['day']] ?? 99,
+                        $right['start_order'],
+                        $right['room_name'] ?? '',
+                    ]
                 ));
                 $domains[$unitId][$blockIndex] = $candidates;
 
@@ -2125,21 +2147,85 @@ class AscSchedulerService
     }
 
     /**
-     * @param  Collection<int, TimetablePeriod>  $span
+     * @param  Collection<int, TimetablePeriod>  $dayPeriods
+     * @return array{periods: Collection<int, TimetablePeriod>, breaks: Collection<int, TimetablePeriod>}|null
      */
-    private function isContiguous(Collection $span, int $duration): bool
+    private function lessonSpanAcrossBreaks(Collection $dayPeriods, int $startIndex, int $duration): ?array
     {
-        if ($span->count() !== $duration) {
-            return false;
+        $startPeriod = $dayPeriods->get($startIndex);
+        if (! $startPeriod instanceof TimetablePeriod || ! $this->isActiveLessonPeriod($startPeriod)) {
+            return null;
         }
 
-        for ($index = 1; $index < $span->count(); $index++) {
-            if ((int) $span[$index]->slot_order !== (int) $span[$index - 1]->slot_order + 1) {
-                return false;
+        $lessonPeriods = collect();
+        $crossedBreaks = collect();
+        $previousOrder = null;
+
+        foreach ($dayPeriods->slice($startIndex) as $period) {
+            $currentOrder = (int) $period->slot_order;
+            if ($previousOrder !== null && $currentOrder !== $previousOrder + 1) {
+                return null;
+            }
+
+            if ($this->isActiveLessonPeriod($period)) {
+                $lessonPeriods->push($period);
+            } elseif ($this->isCrossableBreak($period)) {
+                $crossedBreaks->push($period);
+            } else {
+                return null;
+            }
+
+            $previousOrder = $currentOrder;
+            if ($lessonPeriods->count() === $duration) {
+                return [
+                    'periods' => $lessonPeriods,
+                    'breaks' => $crossedBreaks,
+                ];
             }
         }
 
-        return true;
+        return null;
+    }
+
+    private function isActiveLessonPeriod(TimetablePeriod $period): bool
+    {
+        return $period->is_active
+            && $period->slot_type === 'lesson'
+            && $period->period_type === 'lesson';
+    }
+
+    private function isCrossableBreak(TimetablePeriod $period): bool
+    {
+        return $period->slot_type === 'break'
+            && in_array(strtolower((string) $period->period_type), ['break', 'prayer', 'rest', 'istirahat', 'duha', 'dzuhur'], true);
+    }
+
+    /**
+     * @param  Collection<int, TimetablePeriod>  $breaks
+     */
+    private function crossBreakPenalty(Collection $breaks): int
+    {
+        return $breaks->sum(function (TimetablePeriod $period): int {
+            $periodType = strtolower((string) $period->period_type);
+            $startMinute = $this->minutesOfDay($period->start_time);
+            $endMinute = $this->minutesOfDay($period->end_time);
+            $isLongBreak = $endMinute - $startMinute > 20;
+            $isDzuhur = in_array($periodType, ['dzuhur'], true)
+                || ($periodType === 'prayer' && $startMinute >= 11 * 60)
+                || $isLongBreak;
+
+            return $isDzuhur ? self::DZUHUR_CROSSING_PENALTY : self::DUHA_CROSSING_PENALTY;
+        });
+    }
+
+    private function minutesOfDay(mixed $time): int
+    {
+        $parts = explode(':', substr((string) $time, 0, 5));
+        if (count($parts) !== 2 || ! ctype_digit($parts[0]) || ! ctype_digit($parts[1])) {
+            return 0;
+        }
+
+        return ((int) $parts[0] * 60) + (int) $parts[1];
     }
 
     /**
@@ -2551,19 +2637,14 @@ class AscSchedulerService
             return null;
         }
 
-        $dayPeriods = collect($periodsByDay[$startPeriod->day_of_week] ?? [])
-            ->filter(fn (TimetablePeriod $period): bool => (
-                $period->is_active
-                && $period->slot_type === 'lesson'
-                && $period->period_type === 'lesson'
-            ))
-            ->values();
+        $dayPeriods = collect($periodsByDay[$startPeriod->day_of_week] ?? []);
         $startIndex = $dayPeriods->search(
             fn (TimetablePeriod $period): bool => (int) $period->id === (int) $startPeriod->id,
         );
-        $span = $startIndex === false
-            ? collect([$startPeriod])
-            : $dayPeriods->slice($startIndex, (int) $entry->duration_jp)->values();
+        $spanData = $startIndex === false
+            ? null
+            : $this->lessonSpanAcrossBreaks($dayPeriods, $startIndex, (int) $entry->duration_jp);
+        $span = $spanData['periods'] ?? collect([$startPeriod]);
 
         if ($span->isEmpty()) {
             return null;
@@ -2572,9 +2653,7 @@ class AscSchedulerService
         $periodIds = $span->map(fn (TimetablePeriod $period): int => (int) $period->id)->all();
         $avoidCount = 0;
         $constraintsPermitted = $this->constraintsPermit($unit, $periodIds, $constraints, $avoidCount);
-        $validSlot = $startIndex !== false
-            && $span->count() === (int) $entry->duration_jp
-            && $this->isContiguous($span, (int) $entry->duration_jp);
+        $validSlot = $spanData !== null;
 
         return [
             'day' => $startPeriod->day_of_week,
@@ -2589,6 +2668,7 @@ class AscSchedulerService
             'room_group_id' => $entry->room_group_id === null ? null : (int) $entry->room_group_id,
             'room_name' => $entry->room_name_snapshot,
             'avoid_count' => $avoidCount,
+            'cross_break_penalty' => $spanData === null ? 0 : $this->crossBreakPenalty($spanData['breaks']),
         ];
     }
 
@@ -2861,6 +2941,8 @@ class AscSchedulerService
                 fn (array $plan): array => array_map(
                     fn (array $placement): array => [
                         $placement['start_period_id'] ?? null,
+                        $placement['duration_jp'] ?? null,
+                        $placement['period_ids'] ?? [],
                         $placement['room_name'] ?? null,
                     ],
                     $plan,
@@ -2882,6 +2964,7 @@ class AscSchedulerService
         $classPeriods = [];
         $classTeacherJpByDay = [];
         $cardBlocksByDay = [];
+        $crossBreakPenalty = 0;
         $teacherOverrides = collect($settings?->teacher_overrides ?? [])
             ->keyBy(fn (array $override): int => (int) ($override['guru_id'] ?? 0));
         $periodOrderById = $periods->mapWithKeys(fn (TimetablePeriod $period): array => [
@@ -2904,6 +2987,7 @@ class AscSchedulerService
 
             foreach ($plan as $candidate) {
                 $avoidPenalty += (int) $candidate['avoid_count'] * 100;
+                $crossBreakPenalty += (int) ($candidate['cross_break_penalty'] ?? 0);
                 $cardBlocksByDay[$unitId][$candidate['day']] =
                     ($cardBlocksByDay[$unitId][$candidate['day']] ?? 0) + 1;
 
@@ -2966,6 +3050,7 @@ class AscSchedulerService
         $productiveWeight = (int) ($settings?->productive_block_weight ?? 50);
         $gapPenalty = 0;
         $classGapPenalty = 0;
+        $isolatedGapPenalty = 0;
         $gapLimitPenalty = 0;
         $dailyJpLimitPenalty = 0;
         $teachingDaysPenalty = 0;
@@ -3108,6 +3193,10 @@ class AscSchedulerService
                     ->count();
 
                 $classGapPenalty += $gaps * $productiveWeight;
+                $isolatedGapPenalty += $this->isolatedLessonGapCount(
+                    $periodsByDay[$day] ?? collect(),
+                    $occupiedPeriods,
+                ) * self::ISOLATED_GAP_PENALTY;
             }
         }
 
@@ -3169,6 +3258,8 @@ class AscSchedulerService
             'teacher_no_day_off' => $noDayOffPenalty,
             'daily_load_balance' => $balancePenalty,
             'break_cutting' => $breakCuttingPenalty,
+            'cross_breaks' => $crossBreakPenalty,
+            'isolated_class_gaps' => $isolatedGapPenalty,
             'consecutive_subject_days' => $consecutiveSubjectDaysPenalty,
             'subject_distribution' => $subjectDistributionPenalty,
             'teacher_consecutive_jp' => $teacherConsecutivePenalty,
@@ -3184,6 +3275,60 @@ class AscSchedulerService
         $this->scoreCache[$cacheKey] = $result;
 
         return $result;
+    }
+
+    /**
+     * @param  Collection<int, TimetablePeriod>  $dayPeriods
+     * @param  array<int, true>  $occupiedPeriods
+     */
+    private function isolatedLessonGapCount(Collection $dayPeriods, array $occupiedPeriods): int
+    {
+        $orderedPeriods = $dayPeriods->values();
+        $occupiedOrders = $orderedPeriods
+            ->filter(fn (TimetablePeriod $period): bool => isset($occupiedPeriods[$period->id]))
+            ->map(fn (TimetablePeriod $period): int => (int) $period->slot_order)
+            ->values();
+
+        if ($occupiedOrders->count() < 2) {
+            return 0;
+        }
+
+        $firstOrder = $occupiedOrders->min();
+        $lastOrder = $occupiedOrders->max();
+        $isolatedGaps = 0;
+
+        foreach ($orderedPeriods as $index => $period) {
+            $order = (int) $period->slot_order;
+            if (
+                ! $this->isActiveLessonPeriod($period)
+                || isset($occupiedPeriods[$period->id])
+                || $order <= $firstOrder
+                || $order >= $lastOrder
+            ) {
+                continue;
+            }
+
+            $previous = $orderedPeriods->get($index - 1);
+            $next = $orderedPeriods->get($index + 1);
+            $previousOccupied = $previous instanceof TimetablePeriod
+                && $this->isActiveLessonPeriod($previous)
+                && isset($occupiedPeriods[$previous->id]);
+            $nextOccupied = $next instanceof TimetablePeriod
+                && $this->isActiveLessonPeriod($next)
+                && isset($occupiedPeriods[$next->id]);
+            $previousIsBreak = $previous instanceof TimetablePeriod && $this->isCrossableBreak($previous);
+            $nextIsBreak = $next instanceof TimetablePeriod && $this->isCrossableBreak($next);
+
+            if (
+                ($previousOccupied && $nextOccupied)
+                || ($previousOccupied && $nextIsBreak)
+                || ($previousIsBreak && $nextOccupied)
+            ) {
+                $isolatedGaps++;
+            }
+        }
+
+        return $isolatedGaps;
     }
 
     /**
@@ -3903,6 +4048,7 @@ class AscSchedulerService
      * @param  array<string, array<int, array<int, array<string, mixed>>>>  $domains
      * @param  array<string, Collection<int, TimetablePeriod>>  $periodsByDay
      * @param  array<string, array<int, array<string, array<int, true>>>>  $constraints
+     * @param  array<string, true>  $fixedUnitIds
      * @param  array<string, mixed>  $state
      * @return array{
      *     assignments: array<string, array<int, array<string, mixed>>>,
@@ -3918,61 +4064,77 @@ class AscSchedulerService
         array $domains,
         array $periodsByDay,
         array $constraints,
+        array $fixedUnitIds,
         array $reasons,
         array &$state,
     ): array {
         $patterns = $state['controlled_split_patterns'] ?? [];
 
         foreach ($units as $unitId => $unit) {
-            if (isset($assignments[$unitId]) || hrtime(true) >= $state['deadline']) {
+            if (isset($fixedUnitIds[$unitId]) || hrtime(true) >= $state['deadline']) {
                 continue;
             }
 
             $totalJp = (int) collect($unit['members'])->max('jp_per_week');
-            $pattern = match ($totalJp) {
-                3 => [2, 1],
-                4 => [2, 2],
+            $patternsToTry = match ($totalJp) {
+                2 => [[1, 1]],
+                3 => [[2, 1], [1, 1, 1]],
+                4 => [[2, 2]],
                 default => [],
             };
-            if ($pattern === [] || collect($unit['members'])->contains(
-                fn (array $member): bool => collect($pattern)->contains(
-                    fn (int $duration): bool => (
-                        $duration < $member['min_block'] || $duration > $member['max_block']
+            if ($patternsToTry === []) {
+                continue;
+            }
+
+            foreach ($patternsToTry as $pattern) {
+                if (hrtime(true) >= $state['deadline']) {
+                    break 2;
+                }
+                if (collect($unit['members'])->contains(
+                    fn (array $member): bool => collect($pattern)->contains(
+                        fn (int $duration): bool => (
+                            $duration < $member['min_block'] || $duration > $member['max_block']
+                        ),
                     ),
-                ),
-            )) {
-                continue;
+                )) {
+                    continue;
+                }
+
+                $trialUnits = $units;
+                $trialUnits[$unitId]['blocks'] = $pattern;
+                [$trialDomains, $trialReasons] = $this->buildDomains(
+                    $trialUnits,
+                    $periodsByDay,
+                    $constraints,
+                    $state,
+                );
+                $trialAssignments = $assignments;
+                unset($trialAssignments[$unitId]);
+                $occupancy = $this->occupancyFor($trialAssignments, $units);
+                $plan = $this->greedyUnitPlan(
+                    $trialUnits[$unitId],
+                    $trialDomains[$unitId] ?? [],
+                    $occupancy,
+                    1000,
+                );
+
+                if ($plan === null) {
+                    continue;
+                }
+
+                $trialAssignments[$unitId] = $plan;
+                $assignments = $trialAssignments;
+                $units = $trialUnits;
+                $domains = $trialDomains;
+                $patterns[$unitId] = $pattern;
+                $state['controlled_split_patterns'] = $patterns;
+                $state['best_assignments'] = $assignments;
+                $state['best_card_count'] = $this->placedCardCount($assignments, $units);
+                $state['best_score'] = PHP_INT_MAX;
+                $reasons = $trialReasons;
+
+                break;
             }
-
-            $trialUnits = $units;
-            $trialUnits[$unitId]['blocks'] = $pattern;
-            [$trialDomains, $trialReasons] = $this->buildDomains(
-                $trialUnits,
-                $periodsByDay,
-                $constraints,
-                $state,
-            );
-            $occupancy = $this->occupancyFor($assignments, $units);
-            $plan = $this->greedyUnitPlan(
-                $trialUnits[$unitId],
-                $trialDomains[$unitId] ?? [],
-                $occupancy,
-                1000,
-            );
-
-            if ($plan === null) {
-                continue;
-            }
-
-            $assignments[$unitId] = $plan;
-            $units = $trialUnits;
-            $domains = $trialDomains;
-            $patterns[$unitId] = $pattern;
-            $state['controlled_split_patterns'] = $patterns;
-            $state['best_assignments'] = $assignments;
-            $state['best_card_count'] = $this->placedCardCount($assignments, $units);
-            $state['best_score'] = PHP_INT_MAX;
-            $reasons = $trialReasons;
         }
 
         return [
@@ -4403,6 +4565,10 @@ class AscSchedulerService
     {
         if ($state['timed_out']) {
             return 'time_limit';
+        }
+
+        if ($state['early_stopped']) {
+            return 'no_unplaced_improvement';
         }
 
         if ($state['iteration_limit_reached']) {
