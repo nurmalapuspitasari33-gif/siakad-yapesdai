@@ -133,33 +133,28 @@ class AscSchedulerServiceTest extends TestCase
         $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
     }
 
-    public function test_subject_blocks_prefer_nonconsecutive_days_when_an_alternative_exists(): void
+    public function test_four_jp_subject_is_spread_across_two_days_when_an_alternative_exists(): void
     {
         $term = $this->createTerm();
-        $firstLesson = $this->createLesson($term, 'subject-first', [1]);
-        $secondLesson = $this->createLesson($term, 'subject-second', [1]);
+        $lesson = $this->createLesson($term, 'subject-distribution', [2, 2]);
         $subject = MataPelajaran::query()->create([
             'kode_mapel' => 'SUBJECT-DISTRIBUTION',
             'nama_mapel' => 'Matematika',
             'kelompok_mapel' => 'umum',
         ]);
-        $firstLesson->update(['mapel_id' => $subject->id]);
-        $secondLesson->update([
-            'kelas_id' => $firstLesson->kelas_id,
-            'mapel_id' => $subject->id,
-        ]);
-        $this->createPeriod($term, 'senin', 1);
-        $this->createPeriod($term, 'selasa', 1);
-        $this->createPeriod($term, 'rabu', 1);
+        $lesson->update(['mapel_id' => $subject->id]);
+        foreach (['senin', 'selasa'] as $day) {
+            for ($slotOrder = 1; $slotOrder <= 4; $slotOrder++) {
+                $this->createPeriod($term, $day, $slotOrder);
+            }
+        }
 
         $run = app(AscSchedulerService::class)->generate($term, null);
-        $days = $run->entries()
-            ->with('timetablePeriod:id,day_of_week')
-            ->get()
-            ->pluck('timetablePeriod.day_of_week');
+        $entries = $run->entries()->with('timetablePeriod:id,day_of_week')->get();
 
-        $this->assertSame(0, $days->count());
-        $this->assertSame('deferred_1jp', collect($run->diagnostics['unplaced_cards'])->pluck('reason')->first());
+        $this->assertSame(2, $entries->count());
+        $this->assertSame(2, $entries->pluck('timetablePeriod.day_of_week')->unique()->count());
+        $this->assertSame(0, $run->diagnostics['summary']['penalties']['subject_distribution']);
     }
 
     public function test_daily_jp_override_spreads_a_teacher_schedule_ahead_of_the_global_limit(): void
@@ -303,7 +298,7 @@ class AscSchedulerServiceTest extends TestCase
 
     public function test_published_run_in_ganjil_is_unchanged_when_generating_genap(): void
     {
-        $ganjil = $this->createTerm('2026/2027', 'ganjil');
+        $ganjil = $this->createTerm('2026/2027', 'ganjil', false);
         $genap = $this->createTerm('2026/2027', 'genap');
         $publishedLesson = $this->createLesson($ganjil, 'published', [1]);
         $publishedPeriod = $this->createPeriod($ganjil, 'senin', 1);
@@ -377,10 +372,10 @@ class AscSchedulerServiceTest extends TestCase
                     'semester' => $term->semester,
                     'kelas_id' => $class->id,
                     'guru_id' => $teacher->id,
-                    'jp_per_week' => 1,
-                    'min_block' => 1,
-                    'max_block' => 1,
-                    'split_pattern' => [1],
+                    'jp_per_week' => 2,
+                    'min_block' => 2,
+                    'max_block' => 2,
+                    'split_pattern' => [2],
                 ]);
             }
         }
@@ -403,8 +398,9 @@ class AscSchedulerServiceTest extends TestCase
                     'id' => 1,
                     'teacher_id' => 1,
                     'class_id' => 1,
+                    'jp_per_week' => 2,
                 ]],
-                'blocks' => [1 => 1],
+                'blocks' => [1 => 2],
                 'room_group_id' => 1,
                 'joint_group_key' => null,
             ],
@@ -412,24 +408,31 @@ class AscSchedulerServiceTest extends TestCase
                 'members' => [[
                     'id' => 2,
                     'teacher_id' => 2,
-                    'class_id' => 2,
+                    'class_id' => 1,
+                    'jp_per_week' => 2,
                 ]],
-                'blocks' => [1 => 1],
+                'blocks' => [1 => 2],
                 'room_group_id' => 1,
                 'joint_group_key' => null,
             ],
         ];
         $candidateOne = [
             'start_period_id' => 1,
-            'period_ids' => [1],
-            'duration_jp' => 1,
+            'block_index' => 1,
+            'period_ids' => [1, 2],
+            'valid_slot' => true,
+            'constraints_permitted' => true,
+            'duration_jp' => 2,
             'room_name' => 'Ruang 1',
             'room_group_id' => 1,
         ];
         $candidateTwo = [
-            'start_period_id' => 2,
-            'period_ids' => [2],
-            'duration_jp' => 1,
+            'start_period_id' => 3,
+            'block_index' => 1,
+            'period_ids' => [3, 4],
+            'valid_slot' => true,
+            'constraints_permitted' => true,
+            'duration_jp' => 2,
             'room_name' => 'Ruang 1',
             'room_group_id' => 1,
         ];
@@ -454,16 +457,77 @@ class AscSchedulerServiceTest extends TestCase
 
         $this->assertSame(1, $repaired['swaps']);
         $this->assertArrayHasKey('lesson:failed', $repaired['assignments'], var_export($repaired, true));
-        $this->assertSame(2, $repaired['assignments']['lesson:blocker'][1]['start_period_id']);
+        $this->assertSame(3, $repaired['assignments']['lesson:blocker'][1]['start_period_id']);
         $this->assertSame(1, $repaired['assignments']['lesson:failed'][1]['start_period_id']);
+        $this->assertSame(
+            [],
+            array_intersect(
+                $repaired['assignments']['lesson:blocker'][1]['period_ids'],
+                $repaired['assignments']['lesson:failed'][1]['period_ids'],
+            ),
+        );
     }
 
-    private function createTerm(string $name = '2026/2027', string $semester = 'ganjil'): TahunAjaran
+    public function test_auto_place_unplaced_does_not_duplicate_a_class_slot_or_delete_the_old_plan(): void
     {
+        $term = $this->createTerm();
+        $blockerLesson = $this->createLesson($term, 'auto-place-blocker', [2]);
+        $targetLesson = $this->createLesson($term, 'auto-place-target', [2]);
+        $targetLesson->update(['kelas_id' => $blockerLesson->kelas_id]);
+        $periods = collect([
+            $this->createPeriod($term, 'senin', 1),
+            $this->createPeriod($term, 'senin', 2),
+            $this->createPeriod($term, 'senin', 3),
+            $this->createPeriod($term, 'senin', 4),
+        ]);
+        $run = ScheduleRun::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'version' => 1,
+            'status' => 'draft',
+        ]);
+        $blockerEntry = ScheduleEntry::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $blockerLesson->id,
+            'timetable_period_id' => $periods[0]->id,
+            'segment_number' => 1,
+            'duration_jp' => 2,
+            'is_locked' => false,
+        ]);
+
+        $result = app(AscSchedulerService::class)->autoPlaceUnplaced($run);
+        $entries = $run->entries()->with('timetablePeriod')->get();
+
+        $this->assertSame(1, $result['placed_now']);
+        $this->assertModelExists($blockerEntry);
+        $this->assertSame(2, $entries->count());
+        $occupiedClassSlots = [];
+        foreach ($entries as $entry) {
+            $startOrder = (int) $entry->timetablePeriod->slot_order;
+            foreach (range($startOrder, $startOrder + (int) $entry->duration_jp - 1) as $slotOrder) {
+                $this->assertArrayNotHasKey($slotOrder, $occupiedClassSlots);
+                $occupiedClassSlots[$slotOrder] = (int) $entry->timetable_lesson_id;
+            }
+        }
+        $this->assertCount(4, $occupiedClassSlots);
+        $this->assertDatabaseHas('schedule_entries', [
+            'schedule_run_id' => $run->id,
+            'timetable_lesson_id' => $blockerLesson->id,
+            'timetable_period_id' => $periods[0]->id,
+        ]);
+    }
+
+    private function createTerm(
+        string $name = '2026/2027',
+        string $semester = 'ganjil',
+        bool $isActive = true,
+    ): TahunAjaran {
         return TahunAjaran::query()->create([
             'nama_tahun' => $name,
             'semester' => $semester,
-            'is_aktif' => false,
+            'is_aktif' => $isActive,
         ]);
     }
 

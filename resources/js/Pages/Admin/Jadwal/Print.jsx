@@ -283,7 +283,20 @@ function TeacherCode({ schedule }) {
     return <strong className="teacher-code">{schedule.guru?.kode_guru || '—'}</strong>;
 }
 
+function ScheduleConflictIndicator({ count }) {
+    return (
+        <div className="schedule-conflict-indicator" role="alert">
+            KONFLIK
+            <span>{count} jadwal</span>
+        </div>
+    );
+}
+
 function ScheduleCell({ schedules }) {
+    if (schedules.length > 1) {
+        return <ScheduleConflictIndicator count={schedules.length} />;
+    }
+
     return (
         <div className="schedule-cell-content">
             {schedules.map((schedule) => (
@@ -638,7 +651,9 @@ function IndividualScheduleTable({ schedules, groupId, teacherView = false }) {
 
                                         return (
                                             <td key={day.value} rowSpan={cell.rowSpan}>
-                                                {cell.schedules.map((schedule) => (
+                                                {cell.schedules.length > 1 ? (
+                                                    <ScheduleConflictIndicator count={cell.schedules.length} />
+                                                ) : cell.schedules.map((schedule) => (
                                                     <IndividualScheduleEntry
                                                         key={schedule.id}
                                                         schedule={schedule}
@@ -1035,6 +1050,21 @@ export default function JadwalPrint({
                 .subject-cell { padding: 0.15mm !important; }
                 .schedule-cell-content, .schedule-entry { display: flex; flex-direction: column; }
                 .schedule-entry { line-height: 0.9; }
+                .schedule-conflict-indicator {
+                    align-items: center;
+                    background: #fee2e2;
+                    border: 0.4mm solid #b91c1c;
+                    color: #991b1b;
+                    display: flex;
+                    flex-direction: column;
+                    font-size: var(--entry-font-size);
+                    font-weight: 800;
+                    justify-content: center;
+                    line-height: 1;
+                    min-height: 5mm;
+                    text-align: center;
+                }
+                .schedule-conflict-indicator span { font-size: 0.8em; }
                 .subject-abbreviation, .teacher-code { font-size: var(--entry-font-size); line-height: 0.92; overflow-wrap: anywhere; }
                 .subject-abbreviation, .teacher-code-cell, .teacher-total-cell { font-weight: 700; }
                 .activity-row td { background: #eef2f6; font-weight: 700; line-height: 1 !important; padding: 0.15mm 0.3mm; }

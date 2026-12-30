@@ -29,6 +29,15 @@ const reasonLabels = {
     resource_conflict: 'Bentrok dengan guru, kelas, atau ruang lain.',
 };
 
+const verificationItems = [
+    ['class_conflicts', 'Konflik kelas'],
+    ['teacher_conflicts', 'Konflik guru'],
+    ['room_conflicts', 'Konflik ruang'],
+    ['blocked_slot_violations', 'Pelanggaran slot'],
+    ['target_jp_violations', 'Pelanggaran target JP'],
+    ['unplaced_count', 'Kartu belum lengkap'],
+];
+
 async function requestJson(url, method = 'GET', body = null, signal) {
     const headers = {
         Accept: 'application/json',
@@ -227,14 +236,33 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     };
 
     const publishDraft = (run) => {
-        const unplacedCount = run.diagnostics?.summary?.unplaced_cards
-            ?? run.diagnostics?.unplaced_cards?.length
+        const verification = review?.verification;
+        const hardViolationCount = verification
+            ? Number(verification.class_conflicts)
+                + Number(verification.teacher_conflicts)
+                + Number(verification.room_conflicts)
+                + Number(verification.blocked_slot_violations)
+                + Number(verification.target_jp_violations)
+            : null;
+
+        if (verification === null || verification === undefined) {
+            setError('Verifikasi draft belum dimuat. Buka kembali review sebelum menerapkan jadwal.');
+            return;
+        }
+
+        if (hardViolationCount > 0) {
+            setError('Jadwal belum dapat diterapkan karena masih memiliki konflik atau pelanggaran hard constraint.');
+            return;
+        }
+
+        const unplacedCount = verification.unplaced_count
+            ?? run.diagnostics?.summary?.unplaced_cards
             ?? 0;
         const warning = unplacedCount > 0
-            ? `\n\nPeringatan: masih ada ${unplacedCount} kartu belum terpasang. Hanya kartu yang terpasang yang akan masuk ke jadwal resmi.`
+            ? `\n\nPeringatan: masih ada ${unplacedCount} kartu belum lengkap.`
             : '';
 
-        if (!window.confirm(`Terbitkan Draft v${run.version} sebagai jadwal resmi?${warning}`)) {
+        if (!window.confirm(`Terapkan Draft v${run.version} sebagai jadwal resmi?${warning}`)) {
             return;
         }
 
@@ -364,6 +392,20 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const isLocked = Boolean(runList?.term?.is_locked);
     const canMutate = Boolean(runList?.can_manage) && !isLocked && !isTermFilterPending;
     const reviewedRun = review?.run;
+    const verification = review?.verification;
+    const hardViolationCount = verification
+        ? Number(verification.class_conflicts)
+            + Number(verification.teacher_conflicts)
+            + Number(verification.room_conflicts)
+            + Number(verification.blocked_slot_violations)
+            + Number(verification.target_jp_violations)
+        : null;
+    const canApplyReviewedRun = Boolean(
+        canMutate
+        && reviewedRun?.status === 'draft'
+        && verification
+        && hardViolationCount === 0,
+    );
     const summary = reviewedRun?.diagnostics?.summary ?? {};
     const unplacedCards = reviewedRun?.diagnostics?.unplaced_cards ?? [];
     const classLoadSummary = review?.class_load_summary;
@@ -639,11 +681,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => publishDraft(run)}
-                                            disabled={!canMutate || busyAction !== ''}
+                                            onClick={() => openReview(run.id)}
+                                            disabled={busyAction !== ''}
                                             className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
-                                            {busyAction === `publish-${run.id}` ? 'Menerbitkan...' : 'Publish Draft'}
+                                            Verifikasi sebelum diterapkan
                                         </button>
                                         <button
                                             type="button"
@@ -699,6 +741,18 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                             {busyAction === `auto-place-${reviewedRun.id}` ? 'Memproses...' : 'Tempatkan Sisa Otomatis'}
                                         </button>
                                     ) : null}
+                                    {reviewedRun.status === 'draft' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => publishDraft(reviewedRun)}
+                                            disabled={!canApplyReviewedRun || busyAction !== ''}
+                                            className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {busyAction === `publish-${reviewedRun.id}`
+                                                ? 'Menerapkan...'
+                                                : 'Terapkan ke Jadwal Resmi'}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -712,6 +766,41 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     </button>
                                 </div>
                             </div>
+
+                            <section className={`rounded-xl border p-4 ${
+                                hardViolationCount > 0
+                                    ? 'border-rose-200 bg-rose-50'
+                                    : verification
+                                        ? 'border-emerald-200 bg-emerald-50'
+                                        : 'border-slate-200 bg-white'
+                            }`} aria-live="polite">
+                                <h4 className="font-semibold text-slate-900">Verifikasi sebelum diterapkan</h4>
+                                {verification ? (
+                                    <>
+                                        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                                            {verificationItems.map(([key, label]) => (
+                                                <div key={key} className="rounded-lg bg-white/80 px-3 py-2">
+                                                    <dt className="text-xs text-slate-600">{label}</dt>
+                                                    <dd className={`mt-1 text-lg font-bold ${
+                                                        Number(verification[key]) > 0
+                                                            ? 'text-rose-700'
+                                                            : 'text-emerald-700'
+                                                    }`}>
+                                                        {Number(verification[key] ?? 0).toLocaleString('id-ID')}
+                                                    </dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                        <p className="mt-3 text-sm text-slate-700" role="status">
+                                            {hardViolationCount > 0
+                                                ? 'Tombol penerapan dikunci sampai semua hard conflict dan pelanggaran diperbaiki.'
+                                                : 'Hard constraint lolos. Kartu belum lengkap tetap ditampilkan sebagai peringatan.'}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <p className="mt-2 text-sm text-slate-600">Hasil verifikasi belum tersedia.</p>
+                                )}
+                            </section>
 
                             {classLoadSummary ? (
                                 <details className="rounded-xl border border-slate-200 bg-white">

@@ -90,8 +90,10 @@ class TimetableScheduleRunController extends Controller
         ], 201);
     }
 
-    public function show(ScheduleRun $scheduleRun): JsonResponse
-    {
+    public function show(
+        ScheduleRun $scheduleRun,
+        AscSchedulerService $scheduler,
+    ): JsonResponse {
         Gate::authorize('view', $scheduleRun);
 
         $term = TahunAjaran::query()
@@ -193,6 +195,7 @@ class TimetableScheduleRunController extends Controller
             ]),
             'period_options' => $periodOptions,
             'class_load_summary' => $classLoadSummary,
+            'verification' => $scheduler->verifyDraft($scheduleRun),
         ]);
     }
 
