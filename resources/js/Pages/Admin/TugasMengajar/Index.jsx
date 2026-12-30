@@ -731,7 +731,7 @@ export default function TugasMengajarIndex({
                         Hapus semua penugasan?
                     </h2>
                     <p className="mt-2 text-sm leading-6 text-slate-600">
-                        Tindakan ini menghapus penugasan umum dan kepesantrenan pada semester yang dipilih dan tidak dapat dibatalkan.
+                        Tindakan ini menghapus penugasan umum dan kepesantrenan pada semester yang dipilih, termasuk jadwal, kartu jadwal, dan catatan presensi yang terkait. Penghapusan tidak dapat dibatalkan.
                     </p>
                     <dl className="mt-4 space-y-2 rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm">
                         <div className="flex justify-between gap-4">

@@ -4,16 +4,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Guru;
+use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MapelPesantren;
 use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
+use App\Models\PresensiKelas;
+use App\Models\ScheduleEntry;
+use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
+use App\Models\TimetableLesson;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use App\Support\MataPelajaranMatcher;
 use App\Support\TugasMengajarSpreadsheet;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,17 +39,8 @@ class TugasMengajarController extends Controller
         $allMapelOptions = MataPelajaran::query()
             ->orderBy('nama_mapel')
             ->get(['id', 'kode_mapel', 'nama_mapel', 'kelompok_mapel']);
-        $excludedMapelIds = $allMapelOptions
-            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isExcludedFromGeneralReport(
-                (string) $mapel->nama_mapel,
-                (string) $mapel->kode_mapel,
-                (string) $mapel->kelompok_mapel,
-            ))
-            ->pluck('id')
-            ->all();
-        $counselingMapelIds = $this->counselingMapelIds($allMapelOptions);
         $generalMapelOptions = $allMapelOptions
-            ->reject(fn (MataPelajaran $mapel): bool => in_array($mapel->id, $excludedMapelIds, true))
+            ->reject(fn (MataPelajaran $mapel): bool => $this->isPesantrenMapel($mapel))
             ->values();
         $pesantrenMapels = MapelPesantren::query()
             ->with('tingkat:id,mapel_pesantren_id,tingkat')
@@ -72,7 +67,6 @@ class TugasMengajarController extends Controller
                 ->where('tugas_mengajars.tahun_ajaran_id', $tahunAjaranAktif->id)
                 ->where('tugas_mengajars.semester', $tahunAjaranAktif->semester))
             ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
-            ->whereNotIn('tugas_mengajars.mapel_id', $counselingMapelIds)
             ->select([
                 'tugas_mengajars.id',
                 'gurus.id as guru_id',
@@ -344,11 +338,7 @@ class TugasMengajarController extends Controller
             ->whereKey($validated['tahun_ajaran_id'])
             ->where('semester', $validated['semester'])
             ->firstOrFail();
-        $counselingMapelIds = $this->counselingMapelIds(
-            MataPelajaran::query()->get(['id', 'kode_mapel', 'nama_mapel']),
-        );
-
-        $deletedCount = DB::transaction(function () use ($term, $counselingMapelIds): int {
+        $deletionSummary = DB::transaction(function () use ($term): array {
             $lockedTerm = TahunAjaran::query()
                 ->whereKey($term->id)
                 ->where('semester', $term->semester)
@@ -357,7 +347,6 @@ class TugasMengajarController extends Controller
             $generalAssignmentIds = TugasMengajar::query()
                 ->where('tahun_ajaran_id', $lockedTerm->id)
                 ->where('semester', $lockedTerm->semester)
-                ->whereNotIn('mapel_id', $counselingMapelIds)
                 ->lockForUpdate()
                 ->pluck('id');
             $pesantrenAssignmentIds = PenugasanGuruPesantren::query()
@@ -365,35 +354,136 @@ class TugasMengajarController extends Controller
                 ->where('semester', $lockedTerm->semester)
                 ->lockForUpdate()
                 ->pluck('id');
-
-            $hasSchedules = DB::table('jadwals')
-                ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
-                ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds)
+            $hasOutOfTermSchedule = Jadwal::query()
+                ->where(fn ($query) => $query
+                    ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                    ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds))
+                ->where(fn ($query) => $query
+                    ->where('academic_year_id', '!=', $lockedTerm->academic_year_id)
+                    ->orWhere('tahun_ajaran_id', '!=', $lockedTerm->id)
+                    ->orWhere('semester', '!=', $lockedTerm->semester))
                 ->exists();
-            $hasTimetableLessons = DB::table('timetable_lessons')
-                ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
-                ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds)
+            $hasOutOfTermTimetableLesson = TimetableLesson::query()
+                ->where(fn ($query) => $query
+                    ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                    ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds))
+                ->where(fn ($query) => $query
+                    ->where('academic_year_id', '!=', $lockedTerm->academic_year_id)
+                    ->orWhere('semester', '!=', $lockedTerm->semester))
                 ->exists();
 
-            if ($hasSchedules || $hasTimetableLessons) {
+            if ($hasOutOfTermSchedule || $hasOutOfTermTimetableLesson) {
                 throw ValidationException::withMessages([
-                    'assignments' => 'Penugasan tidak dapat dihapus karena sudah digunakan oleh jadwal atau kartu jadwal. Hapus atau atur ulang jadwal terkait terlebih dahulu.',
+                    'assignments' => 'Sebagian jadwal atau kartu terkait tersimpan di tahun ajaran atau semester lain. Tidak ada data yang dihapus.',
                 ]);
             }
 
+            $jadwalIds = Jadwal::query()
+                ->where('academic_year_id', $lockedTerm->academic_year_id)
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->where(fn ($query) => $query
+                    ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                    ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds))
+                ->lockForUpdate()
+                ->pluck('id');
+            $timetableLessonIds = TimetableLesson::query()
+                ->forAcademicTerm(
+                    (int) $lockedTerm->academic_year_id,
+                    (string) $lockedTerm->semester,
+                )
+                ->where(fn ($query) => $query
+                    ->whereIn('tugas_mengajar_id', $generalAssignmentIds)
+                    ->orWhereIn('penugasan_guru_pesantren_id', $pesantrenAssignmentIds))
+                ->lockForUpdate()
+                ->pluck('id');
+            $scheduleEntriesQuery = ScheduleEntry::query()
+                ->where('academic_year_id', $lockedTerm->academic_year_id)
+                ->where('semester', $lockedTerm->semester)
+                ->where(fn ($query) => $query
+                    ->whereIn('timetable_lesson_id', $timetableLessonIds)
+                    ->orWhereIn('legacy_jadwal_id', $jadwalIds));
+            $affectedScheduleRunIds = $scheduleEntriesQuery
+                ->lockForUpdate()
+                ->pluck('schedule_run_id')
+                ->unique()
+                ->values();
+            $deletedAttendanceCount = PresensiKelas::query()
+                ->whereIn('jadwal_id', $jadwalIds)
+                ->count();
+            $deletedScheduleEntryCount = $scheduleEntriesQuery->delete();
+            $deletedScheduleCount = Jadwal::query()
+                ->where('academic_year_id', $lockedTerm->academic_year_id)
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
+                ->whereIn('id', $jadwalIds)
+                ->delete();
+            $deletedTimetableLessonCount = TimetableLesson::query()
+                ->forAcademicTerm(
+                    (int) $lockedTerm->academic_year_id,
+                    (string) $lockedTerm->semester,
+                )
+                ->whereIn('id', $timetableLessonIds)
+                ->delete();
+
             $deletedGeneralCount = TugasMengajar::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
                 ->whereIn('id', $generalAssignmentIds)
                 ->delete();
             $deletedPesantrenCount = PenugasanGuruPesantren::query()
+                ->where('tahun_ajaran_id', $lockedTerm->id)
+                ->where('semester', $lockedTerm->semester)
                 ->whereIn('id', $pesantrenAssignmentIds)
                 ->delete();
+            $emptyScheduleRunIds = ScheduleRun::query()
+                ->forAcademicTerm(
+                    (int) $lockedTerm->academic_year_id,
+                    (string) $lockedTerm->semester,
+                )
+                ->whereIn('id', $affectedScheduleRunIds)
+                ->whereDoesntHave('entries')
+                ->pluck('id');
+            ScheduleRun::query()
+                ->forAcademicTerm(
+                    (int) $lockedTerm->academic_year_id,
+                    (string) $lockedTerm->semester,
+                )
+                ->whereIn('id', $emptyScheduleRunIds)
+                ->delete();
 
-            return $deletedGeneralCount + $deletedPesantrenCount;
+            return [
+                'deleted_count' => $deletedGeneralCount + $deletedPesantrenCount,
+                'deleted_schedule_count' => $deletedScheduleCount,
+                'deleted_attendance_count' => $deletedAttendanceCount,
+                'deleted_timetable_lesson_count' => $deletedTimetableLessonCount,
+                'deleted_schedule_entry_count' => $deletedScheduleEntryCount,
+            ];
         });
+        $deletedCount = $deletionSummary['deleted_count'];
+        $relatedDeletionDetails = array_filter([
+            $deletionSummary['deleted_schedule_count'] > 0
+                ? "{$deletionSummary['deleted_schedule_count']} jadwal"
+                : null,
+            $deletionSummary['deleted_attendance_count'] > 0
+                ? "{$deletionSummary['deleted_attendance_count']} catatan presensi"
+                : null,
+            $deletionSummary['deleted_timetable_lesson_count'] > 0
+                ? "{$deletionSummary['deleted_timetable_lesson_count']} kartu jadwal"
+                : null,
+            $deletionSummary['deleted_schedule_entry_count'] > 0
+                ? "{$deletionSummary['deleted_schedule_entry_count']} entri jadwal"
+                : null,
+        ]);
+        $successMessage = "{$deletedCount} penugasan berhasil dihapus.";
+
+        if ($relatedDeletionDetails !== []) {
+            $successMessage .= ' Data terkait ikut dihapus: '.implode(', ', $relatedDeletionDetails).'.';
+        }
 
         return $this->redirectToTerm($term)
             ->with('deleted_count', $deletedCount)
-            ->with('success', "{$deletedCount} penugasan berhasil dihapus.");
+            ->with('success', $successMessage);
     }
 
     public function copySemester(Request $request): RedirectResponse
@@ -576,16 +666,14 @@ class TugasMengajarController extends Controller
             'jp_per_minggu.max' => 'Target JP maksimal 255.',
         ]);
 
+        $mapel = MataPelajaran::query()->findOrFail((int) $validated['mapel_id']);
+
         if (
-            $this->isExcludedMapel((int) $validated['mapel_id'])
-            && (
-                ! $tugasMengajar
-                || (int) $tugasMengajar->mapel_id !== (int) $validated['mapel_id']
-                || ! $this->isExcludedMapel((int) $tugasMengajar->mapel_id)
-            )
+            $this->isPesantrenMapel($mapel)
+            && (! $tugasMengajar || (int) $tugasMengajar->mapel_id !== (int) $mapel->id)
         ) {
             throw ValidationException::withMessages([
-                'mapel_id' => 'Mapel kepesantrenan dan BK tidak dikelola sebagai penugasan Rapor Umum.',
+                'mapel_id' => 'Mapel kepesantrenan tidak dikelola sebagai penugasan umum.',
             ]);
         }
 
@@ -628,28 +716,12 @@ class TugasMengajarController extends Controller
         );
     }
 
-    private function isExcludedMapel(int $mapelId): bool
+    private function isPesantrenMapel(MataPelajaran $mapel): bool
     {
-        $mapel = MataPelajaran::query()->findOrFail($mapelId);
-
-        return MataPelajaranMatcher::isExcludedFromGeneralReport(
-            (string) $mapel->nama_mapel,
-            (string) $mapel->kode_mapel,
-            (string) $mapel->kelompok_mapel,
-        );
-    }
-
-    /**
-     * @param  Collection<int, MataPelajaran>  $mapels
-     * @return array<int, int>
-     */
-    private function counselingMapelIds(Collection $mapels): array
-    {
-        return $mapels
-            ->filter(fn (MataPelajaran $mapel): bool => MataPelajaranMatcher::isCounselingSubject(
+        return $mapel->kelompok_mapel === 'kepesantrenan'
+            || MataPelajaranMatcher::pesantrenSubject(
                 (string) $mapel->nama_mapel,
                 (string) $mapel->kode_mapel,
-            ))
-            ->modelKeys();
+            ) !== null;
     }
 }
