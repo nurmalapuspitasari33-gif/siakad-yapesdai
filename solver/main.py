@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 
 MAX_SOLVE_SECONDS = 120.0
+INFEASIBILITY_DIAGNOSTIC_SECONDS = 5.0
 CROSSABLE_BREAK_TYPES = {"break", "prayer", "rest", "istirahat", "duha", "dzuhur"}
 DAY_ORDER = {
     "senin": 1,
@@ -51,6 +52,9 @@ class Member(BaseModel):
     teacher_id: int
     class_id: int
     subject_key: str
+    teacher_name: str | None = None
+    class_name: str | None = None
+    subject_name: str | None = None
 
 
 class Candidate(BaseModel):
@@ -69,6 +73,7 @@ class Block(BaseModel):
     block_index: int
     duration_jp: int
     candidates: list[Candidate] = Field(default_factory=list)
+    domain_failure: str | None = None
 
 
 class Unit(BaseModel):
@@ -230,6 +235,285 @@ def _candidate_is_valid(
         _candidate_span_is_valid(candidate, block, periods_by_id, periods_by_day)
         and _candidate_respects_constraints(unit, candidate, constraints)
     )
+
+
+def _assumption_core_findings(
+    snapshot: SolverSnapshot,
+    valid_candidates: dict[tuple[str, int], list[Candidate]],
+    class_names: dict[int, str],
+    teacher_names: dict[int, str],
+    room_names: dict[str, str],
+) -> list[str]:
+    model = cp_model.CpModel()
+    resource_slots: dict[tuple[str, str, int], list[Any]] = defaultdict(list)
+    variable_number = 0
+
+    for unit in snapshot.units:
+        for block in unit.blocks:
+            block_variables: list[Any] = []
+            for candidate in valid_candidates[(unit.unit_id, block.block_index)]:
+                variable = model.new_bool_var(f"diagnostic_placement_{variable_number}")
+                variable_number += 1
+                block_variables.append(variable)
+
+                resources = {
+                    ("teacher", str(member.teacher_id))
+                    for member in unit.members
+                }
+                resources.update(
+                    ("class", str(member.class_id))
+                    for member in unit.members
+                )
+                room = _room_key(candidate.room_name)
+                if room is not None:
+                    resources.add(("room", room))
+
+                for resource_type, resource_id in resources:
+                    for period_id in candidate.period_ids:
+                        resource_slots[(resource_type, resource_id, period_id)].append(
+                            variable
+                        )
+
+            model.add_exactly_one(block_variables)
+
+    resource_groups: dict[tuple[str, str], Any] = {}
+    for (resource_type, resource_id, _), slot_variables in resource_slots.items():
+        if len(slot_variables) < 2:
+            continue
+
+        resource_key = (resource_type, resource_id)
+        assumption = resource_groups.get(resource_key)
+        if assumption is None:
+            assumption = model.new_bool_var(
+                f"assume_{resource_type}_{len(resource_groups)}"
+            )
+            resource_groups[resource_key] = assumption
+        model.add(sum(slot_variables) <= 1).only_enforce_if(assumption)
+
+    if not resource_groups:
+        return ["Diagnosis asumsi tidak menemukan kelompok resource yang berbagi slot."]
+
+    model.add_assumptions(list(resource_groups.values()))
+    assumption_keys = {
+        assumption.index: resource_key
+        for resource_key, assumption in resource_groups.items()
+    }
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = INFEASIBILITY_DIAGNOSTIC_SECONDS
+    solver.parameters.num_search_workers = 1
+    status = solver.solve(model)
+    if status != cp_model.INFEASIBLE:
+        return [
+            "Diagnosis asumsi tidak memperoleh core infeasible "
+            f"(status {_status_name(status)}, batas {INFEASIBILITY_DIAGNOSTIC_SECONDS:.0f} detik)."
+        ]
+
+    findings: list[str] = []
+    for literal in solver.sufficient_assumptions_for_infeasibility():
+        variable_index = literal if literal >= 0 else -literal - 1
+        resource_key = assumption_keys.get(variable_index)
+        if resource_key is None:
+            continue
+
+        resource_type, resource_id = resource_key
+        if resource_type == "class":
+            label = f"Kelas {class_names.get(int(resource_id), f'#{resource_id}')} (#{resource_id})"
+        elif resource_type == "teacher":
+            label = f"Guru {teacher_names.get(int(resource_id), f'#{resource_id}')} (#{resource_id})"
+        else:
+            label = f"Ruang {room_names.get(resource_id, resource_id)}"
+        findings.append(f"Assumption core mencakup constraint {label}.")
+
+    if not findings:
+        return ["Solver menyatakan infeasible tetapi tidak mengembalikan assumption core."]
+    return findings
+
+
+def _diagnose_infeasible(
+    snapshot: SolverSnapshot,
+    valid_candidates: dict[tuple[str, int], list[Candidate]],
+) -> str:
+    class_names = {resource.id: resource.name for resource in snapshot.classes}
+    teacher_names: dict[int, str] = {}
+    subject_names: dict[str, str] = {}
+    for unit in snapshot.units:
+        for member in unit.members:
+            if member.class_name:
+                class_names.setdefault(member.class_id, member.class_name)
+            if member.teacher_name:
+                teacher_names.setdefault(member.teacher_id, member.teacher_name)
+            if member.subject_name:
+                subject_names.setdefault(member.subject_key, member.subject_name)
+
+    zero_domain_findings: list[str] = []
+    capacity_findings: list[str] = []
+    warning_findings: list[str] = []
+    class_required: dict[int, int] = defaultdict(int)
+    class_slots: dict[int, set[int]] = defaultdict(set)
+    teacher_required: dict[int, int] = defaultdict(int)
+    teacher_slots: dict[int, set[int]] = defaultdict(set)
+    room_required: dict[str, int] = defaultdict(int)
+    room_slots: dict[str, set[int]] = defaultdict(set)
+    room_labels: dict[str, str] = {}
+    room_group_required: dict[int, int] = defaultdict(int)
+    room_group_slots: dict[int, dict[str, set[int]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
+    room_group_labels: dict[int, set[str]] = defaultdict(set)
+
+    for unit in snapshot.units:
+        for block in unit.blocks:
+            block_key = (unit.unit_id, block.block_index)
+            candidates = valid_candidates.get(block_key, [])
+            if not candidates:
+                member_descriptions = []
+                for member in unit.members:
+                    class_label = class_names.get(member.class_id, f"#{member.class_id}")
+                    teacher_label = teacher_names.get(member.teacher_id, f"#{member.teacher_id}")
+                    subject_label = subject_names.get(member.subject_key, member.subject_key)
+                    member_descriptions.append(
+                        f"Kelas {class_label} (#{member.class_id}), "
+                        f"mapel {subject_label} [{member.subject_key}], "
+                        f"guru {teacher_label} (#{member.teacher_id})"
+                    )
+                raw_room_names = sorted({
+                    candidate.room_name
+                    for candidate in block.candidates
+                    if candidate.room_name
+                })
+                if raw_room_names:
+                    room_label = ", ".join(raw_room_names)
+                elif unit.room_group_id is not None:
+                    room_label = f"grup ruang #{unit.room_group_id}"
+                else:
+                    room_label = "tidak wajib"
+                finding = (
+                    f"Unit {unit.unit_id}, blok {block.block_index + 1}: 0 kandidat slot valid; "
+                    f"{'; '.join(member_descriptions)}; durasi {block.duration_jp} JP; "
+                    f"ruang {room_label}."
+                )
+                if block.domain_failure:
+                    finding += f" Penyebab domain: {block.domain_failure}."
+                zero_domain_findings.append(finding)
+
+            class_ids = {member.class_id for member in unit.members}
+            teacher_ids = {member.teacher_id for member in unit.members}
+            for class_id in class_ids:
+                class_required[class_id] += block.duration_jp
+            for teacher_id in teacher_ids:
+                teacher_required[teacher_id] += block.duration_jp
+
+            room_group_id = unit.room_group_id
+            if room_group_id is not None:
+                room_group_required[room_group_id] += block.duration_jp
+                available_room_keys = {
+                    _room_key(candidate.room_name)
+                    for candidate in candidates
+                    if _room_key(candidate.room_name) is not None
+                }
+                if not available_room_keys:
+                    available_room_keys = {
+                        _room_key(candidate.room_name)
+                        for candidate in block.candidates
+                        if _room_key(candidate.room_name) is not None
+                    }
+                if len(available_room_keys) == 1:
+                    room_key = next(iter(available_room_keys))
+                    room_required[room_key] += block.duration_jp
+
+            for candidate in candidates:
+                for class_id in class_ids:
+                    class_slots[class_id].update(candidate.period_ids)
+                for teacher_id in teacher_ids:
+                    teacher_slots[teacher_id].update(candidate.period_ids)
+                room_key = _room_key(candidate.room_name)
+                if room_key is not None:
+                    room_slots[room_key].update(candidate.period_ids)
+                    room_labels.setdefault(room_key, candidate.room_name or room_key)
+                    if room_group_id is not None:
+                        room_group_slots[room_group_id][room_key].update(candidate.period_ids)
+                        room_group_labels[room_group_id].add(candidate.room_name or room_key)
+
+    for class_id, required in class_required.items():
+        available = len(class_slots[class_id])
+        if required > available:
+            label = class_names.get(class_id, f"#{class_id}")
+            capacity_findings.append(
+                f"Kelas {label} (#{class_id}): perlu {required} JP, "
+                f"hanya {available} slot valid (kurang {required - available})."
+            )
+
+    for teacher_id, required in teacher_required.items():
+        available = len(teacher_slots[teacher_id])
+        label = teacher_names.get(teacher_id, f"#{teacher_id}")
+        if required > available:
+            capacity_findings.append(
+                f"Guru {label} (#{teacher_id}): perlu {required} JP, "
+                f"hanya {available} slot valid (kurang {required - available})."
+            )
+        elif available > 0 and required / available >= 0.85:
+            warning_findings.append(
+                f"Guru {label} (#{teacher_id}) hampir penuh: "
+                f"{required}/{available} slot valid."
+            )
+
+    room_shortage_groups: set[int] = set()
+    for room_key, required in room_required.items():
+        available = len(room_slots[room_key])
+        if required > available:
+            capacity_findings.append(
+                f"Ruang {room_labels.get(room_key, room_key)}: perlu {required} JP, "
+                f"hanya {available} slot valid (kurang {required - available})."
+            )
+            room_shortage_groups.update(
+                room_group_id
+                for room_group_id, group_rooms in room_group_slots.items()
+                if room_key in group_rooms
+            )
+
+    for room_group_id, required in room_group_required.items():
+        available = sum(
+            len(period_ids)
+            for period_ids in room_group_slots[room_group_id].values()
+        )
+        if required > available and room_group_id not in room_shortage_groups:
+            labels = ", ".join(sorted(room_group_labels[room_group_id]))
+            room_description = labels or f"grup ruang #{room_group_id}"
+            capacity_findings.append(
+                f"Ruang {room_description} (grup #{room_group_id}): perlu {required} JP, "
+                f"hanya {available} slot ruang valid (kurang {required - available})."
+            )
+
+    base_findings = zero_domain_findings + capacity_findings
+    assumption_findings: list[str] = []
+    if not base_findings:
+        assumption_findings = _assumption_core_findings(
+            snapshot,
+            valid_candidates,
+            class_names,
+            teacher_names,
+            room_labels,
+        )
+
+    all_findings = (
+        base_findings
+        + assumption_findings
+        + warning_findings
+    )
+    if not all_findings:
+        all_findings = [
+            "Tidak ditemukan kekurangan kapasitas dasar; konflik mungkin berasal dari kombinasi domain slot."
+        ]
+
+    print("[solver] Diagnostik otomatis untuk Phase 1 INFEASIBLE:", flush=True)
+    for finding in all_findings:
+        print(f"[solver] - {finding}", flush=True)
+
+    frontend_findings = all_findings[:4]
+    summary = "Diagnostik: " + " | ".join(frontend_findings)
+    if len(all_findings) > len(frontend_findings):
+        summary += f" | {len(all_findings) - len(frontend_findings)} temuan lain dicetak di terminal."
+    return summary
 
 
 def _build_cp_sat_model(
@@ -630,6 +914,7 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
         ].update(constraint.period_ids)
 
     valid_candidates: dict[tuple[str, int], list[Candidate]] = {}
+    has_empty_domain = False
     for unit in snapshot.units:
         for block in unit.blocks:
             candidates = [
@@ -645,13 +930,17 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
                 )
             ]
             if not candidates:
-                phase1["wall_time_seconds"] = round(time.monotonic() - started_at, 3)
-                return _infeasible_result(
-                    f"Unit {unit.unit_id}, blok {block.block_index + 1} tidak memiliki rentang slot valid.",
-                    max_seconds,
-                    phase1,
-                )
+                has_empty_domain = True
             valid_candidates[(unit.unit_id, block.block_index)] = candidates
+
+    if has_empty_domain:
+        phase1["wall_time_seconds"] = round(time.monotonic() - started_at, 3)
+        diagnostic_summary = _diagnose_infeasible(snapshot, valid_candidates)
+        return _infeasible_result(
+            f"Phase 1 INFEASIBLE: ada blok tanpa rentang slot valid. {diagnostic_summary}",
+            max_seconds,
+            phase1,
+        )
 
     phase1_budget = min(60.0, max_seconds)
     phase1_model, phase1_variables = _build_cp_sat_model(
@@ -680,6 +969,8 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
                 f"(batas {phase1_budget:.1f} detik); belum ditemukan jadwal valid."
             )
         )
+        if phase1_status == cp_model.INFEASIBLE:
+            message = f"{message} {_diagnose_infeasible(snapshot, valid_candidates)}"
         return _infeasible_result(
             message,
             max_seconds,

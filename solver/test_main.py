@@ -311,6 +311,76 @@ class LocalSolverTests(unittest.TestCase):
         self.assertEqual("INFEASIBLE", result["summary"]["phases"]["phase1"]["status"])
         self.assertEqual("SKIPPED", result["summary"]["phases"]["phase2"]["status"])
 
+    def test_infeasible_diagnostics_identify_assumption_core_resources(self) -> None:
+        def room_candidate(
+            candidate_index: int,
+            period_id: int,
+            room_group_id: int,
+            room_name: str,
+        ) -> dict:
+            return {
+                **candidate(candidate_index, [period_id], 1),
+                "room_group_id": room_group_id,
+                "room_name": room_name,
+            }
+
+        def unit(
+            unit_id: str,
+            lesson_id: int,
+            teacher_id: int,
+            teacher_name: str,
+            class_id: int,
+            class_name: str,
+            subject_name: str,
+            room_group_id: int,
+            room_name: str,
+        ) -> dict:
+            return {
+                "unit_id": unit_id,
+                "room_group_id": room_group_id,
+                "members": [{
+                    "id": lesson_id,
+                    "teacher_id": teacher_id,
+                    "teacher_name": teacher_name,
+                    "class_id": class_id,
+                    "class_name": class_name,
+                    "subject_key": f"mapel:{lesson_id}",
+                    "subject_name": subject_name,
+                }],
+                "blocks": [{
+                    "block_index": 0,
+                    "duration_jp": 1,
+                    "candidates": [
+                        room_candidate(0, 1, room_group_id, room_name),
+                        room_candidate(1, 2, room_group_id, room_name),
+                    ],
+                }],
+            }
+
+        snapshot = SolverSnapshot.model_validate({
+            "classes": [
+                {"id": 10, "name": "X TKR 1"},
+                {"id": 11, "name": "XI TKR 1"},
+            ],
+            "periods": [period(1, 1), period(2, 2)],
+            "units": [
+                unit("lesson:a", 1, 1, "Guru A", 10, "X TKR 1", "Fisika", 7, "Lab Sains"),
+                unit("lesson:b", 2, 2, "Guru B", 10, "X TKR 1", "Matematika", 8, "Lab Bahasa"),
+                unit("lesson:c", 3, 2, "Guru B", 11, "XI TKR 1", "Kimia", 7, "Lab Sains"),
+            ],
+        })
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            result = solve_snapshot(snapshot)
+
+        self.assertEqual("INFEASIBLE", result["status"])
+        self.assertIn("Diagnostik:", result["summary"]["message"])
+        self.assertIn("Kelas X TKR 1 (#10)", result["summary"]["message"])
+        self.assertIn("Guru Guru B (#2)", result["summary"]["message"])
+        self.assertIn("Ruang Lab Sains", result["summary"]["message"])
+        self.assertIn("Assumption core", output.getvalue())
+
     def test_forbidden_periods_are_removed_from_a_candidate_domain(self) -> None:
         snapshot = SolverSnapshot.model_validate({
             "periods": [period(1, 1)],
@@ -322,18 +392,39 @@ class LocalSolverTests(unittest.TestCase):
             }],
             "units": [{
                 "unit_id": "lesson:1",
-                "members": [{"id": 1, "teacher_id": 5, "class_id": 10, "subject_key": "mapel:1"}],
+                "room_group_id": 8,
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "teacher_name": "Bu Guru",
+                    "class_id": 10,
+                    "class_name": "X TKR 1",
+                    "subject_key": "mapel:1",
+                    "subject_name": "PJOK",
+                }],
                 "blocks": [{
                     "block_index": 0,
                     "duration_jp": 1,
-                    "candidates": [candidate(0, [1], 1)],
+                    "candidates": [{
+                        **candidate(0, [1], 1),
+                        "room_group_id": 8,
+                        "room_name": "Lab Olahraga",
+                    }],
                 }],
             }],
         })
+        output = io.StringIO()
 
-        result = solve_snapshot(snapshot)
+        with redirect_stdout(output):
+            result = solve_snapshot(snapshot)
 
         self.assertEqual("INFEASIBLE", result["status"])
+        self.assertIn("X TKR 1", result["summary"]["message"])
+        self.assertIn("PJOK", result["summary"]["message"])
+        self.assertIn("Bu Guru", result["summary"]["message"])
+        self.assertIn("Lab Olahraga", result["summary"]["message"])
+        self.assertIn("Diagnostik otomatis", output.getvalue())
+        self.assertIn("Lab Olahraga", output.getvalue())
 
 
 if __name__ == "__main__":
