@@ -1636,10 +1636,10 @@ export default function JadwalPrint({
                     }
                     .timetable tbody td {
                         line-height: 1 !important;
-                        padding: 0.25mm !important;
+                        padding: 0.05mm 0.25mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 4.2mm !important; }
-                    .timetable tbody tr.activity-row { height: 3.2mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 3.9mm !important; }
+                    .timetable tbody tr.activity-row { height: 2.9mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
@@ -1653,8 +1653,12 @@ export default function JadwalPrint({
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
                     .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
-                    .subject-cell { padding: 0.25mm !important; }
-                    .activity-row td { font-size: 6pt !important; }
+                    .subject-cell { padding: 0.05mm 0.25mm !important; }
+                    .activity-row td {
+                        font-size: 6pt !important;
+                        line-height: 1 !important;
+                        padding: 0.05mm 0.3mm !important;
+                    }
                     .timetable-footer-row { gap: 2mm; }
                     .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
                     .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
@@ -1818,7 +1822,7 @@ export default function JadwalPrint({
                     }
                     .mode-timetable .timetable-signature-spacer {
                         display: block !important;
-                        height: 14mm !important;
+                        height: 12mm !important;
                     }
                     .mode-assignments .assignment-paper {
                         break-after: auto !important;
