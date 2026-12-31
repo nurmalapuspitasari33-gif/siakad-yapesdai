@@ -1204,11 +1204,11 @@ export default function JadwalPrint({
             <Head title={draftInfo ? 'Pratinjau Draft Jadwal' : 'Cetak Jadwal Pelajaran'} />
             <style>{`
                 ${mode === 'all-teachers-recap'
-                    ? '@page { size: 330mm 215mm; margin: 5mm 6mm; }'
+                    ? '@page { size: 330mm 215mm; margin: 3mm 4mm; }'
                     : '@page { size: 215mm 330mm; margin: 4mm 5mm; }'}
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page kode-guru { size: 215mm 330mm; margin: 4mm 5mm; }
-                @page teacher-recap { size: 330mm 215mm; margin: 5mm 6mm; }
+                @page teacher-recap { size: 330mm 215mm; margin: 3mm 4mm; }
                 @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
@@ -2180,12 +2180,23 @@ export default function JadwalPrint({
                         height: auto !important;
                         min-height: 0 !important;
                         overflow: visible !important;
+                        zoom: 0.84;
+                        width: 119.05% !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-table {
                         height: auto !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-title {
-                        margin-bottom: 2mm;
+                        line-height: 0.95 !important;
+                        margin-bottom: 1mm !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-title h1 {
+                        font-size: 9pt !important;
+                        line-height: 1 !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-title h2 {
+                        font-size: 7.5pt !important;
+                        line-height: 1 !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-table-wrap {
                         overflow: visible !important;
@@ -2198,9 +2209,9 @@ export default function JadwalPrint({
                     }
                     .mode-all-teachers-recap .weekly-recap-table th,
                     .mode-all-teachers-recap .weekly-recap-table td {
-                        font-size: 5pt !important;
-                        line-height: 1 !important;
-                        padding: 0.15mm !important;
+                        font-size: 4.8pt !important;
+                        line-height: 0.95 !important;
+                        padding: 0.05mm !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-number-column { width: 6mm !important; }
                     .mode-all-teachers-recap .weekly-recap-code-column { width: 13mm !important; }
@@ -2221,31 +2232,39 @@ export default function JadwalPrint({
                         break-inside: avoid;
                         display: flex;
                         justify-content: flex-end;
-                        margin-top: 2mm;
+                        margin-top: 1mm !important;
                         page-break-inside: avoid;
+                        padding-top: 0;
                         position: static;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-footer .signature {
+                        flex-basis: auto;
+                        font-size: 5.5pt !important;
+                        gap: 0.25mm;
+                        line-height: 1;
                     }
                     .mode-all-teachers-recap .weekly-recap-footer .signature strong {
                         height: auto;
                         margin-top: 0;
+                        line-height: 1;
                     }
                     .mode-all-teachers-recap .weekly-recap-signature-spacer {
                         display: block;
-                        height: 10mm;
+                        height: 7mm;
                     }
                     .mode-all-teachers-recap .weekly-recap-table tbody tr {
-                        height: 3.5mm !important;
+                        height: 3mm !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-table tbody td {
-                        line-height: 1 !important;
-                        padding: 0.1mm 0.15mm !important;
+                        line-height: 0.9 !important;
+                        padding: 0.05mm 0.1mm !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-day-start {
                         border-left: 1.5px solid #000 !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-class-label {
                         display: block;
-                        line-height: 1;
+                        line-height: 0.9;
                         white-space: nowrap;
                     }
                     .mode-all-teachers-recap .weekly-recap-class-label > span {
