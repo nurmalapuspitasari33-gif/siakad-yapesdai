@@ -77,6 +77,7 @@ const PRINT_MODES = [
     { value: 'assignments', label: 'Daftar Kode Guru Saja' },
     { value: 'class-timetables', label: 'Jadwal per Kelas' },
     { value: 'teacher-timetables', label: 'Jadwal per Guru' },
+    { value: 'all-teachers-recap', label: 'Rekap Semua Guru (1 Minggu)' },
 ];
 
 function normalizeText(value) {
@@ -746,6 +747,138 @@ function TeacherScheduleCard({ teacher, scheduleGrid }) {
     );
 }
 
+function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
+        const activeTeachers = useMemo(() => teachers
+            .filter((teacher) => teacher.schedules.length > 0)
+            .sort((first, second) => (
+                String(first.kode_guru ?? '').localeCompare(
+                    String(second.kode_guru ?? ''),
+                    'id',
+                    { numeric: true, sensitivity: 'base' },
+                )
+                || first.nama_lengkap.localeCompare(second.nama_lengkap, 'id', {
+                    numeric: true,
+                    sensitivity: 'base',
+                })
+            )),
+        [teachers]);
+        const teacherGrid = useMemo(
+            () => createScheduleGrid(
+                scheduleGrid?.jadwals ?? [],
+                (schedule) => teacherIdentity(schedule.guru),
+            ),
+            [scheduleGrid?.jadwals],
+        );
+        const slotSchedules = (teacher, day, period) => (
+            teacherGrid.occupants.get(scheduleKey(day, teacher.identity, period)) ?? []
+        );
+        const classLabel = (schedules) => [...new Set(schedules
+            .map((schedule) => schedule.kelas)
+            .filter(Boolean))]
+            .join(' / ') || '—';
+        const emptyTeacherCount = (day, period) => activeTeachers.filter(
+            (teacher) => slotSchedules(teacher, day, period).length === 0,
+        ).length;
+
+        return (
+            <section className="print-paper weekly-recap-sheet">
+                <div className="paper-content weekly-recap-content">
+                    <header className="print-title weekly-recap-title">
+                        <h1>REKAP SEMUA GURU (1 MINGGU)</h1>
+                        <h2>TAHUN AJARAN {scheduleGrid.tahunAjaran?.nama_tahun ?? '—'}</h2>
+                        <h2>SEMESTER {formatSemester(scheduleGrid.semester)}</h2>
+                        <h2>SMK AL MU&apos;ALLIM KESUGIHAN</h2>
+                    </header>
+                    <div className="weekly-recap-table-wrap">
+                        <table className="print-table weekly-recap-table">
+                            <colgroup>
+                                <col className="weekly-recap-number-column" />
+                                <col className="weekly-recap-code-column" />
+                                <col className="weekly-recap-name-column" />
+                                <col className="weekly-recap-total-column" />
+                                {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, index) => (
+                                    <col key={`${day.value}-${index + 1}`} className="weekly-recap-slot-column" />
+                                )))}
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th rowSpan={2}>NO</th>
+                                    <th rowSpan={2}>KODE</th>
+                                    <th rowSpan={2}>NAMA GURU</th>
+                                    <th rowSpan={2}>TOTAL JP</th>
+                                    {DAYS.map((day) => (
+                                        <th key={day.value} colSpan={9}>{day.label.toUpperCase()}</th>
+                                    ))}
+                                </tr>
+                                <tr>
+                                    {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, index) => (
+                                        <th key={`${day.value}-${index + 1}`}>
+                                            {index + 1}
+                                        </th>
+                                    )))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {activeTeachers.map((teacher, index) => (
+                                    <tr key={teacher.identity}>
+                                        <td className="weekly-recap-number">{index + 1}</td>
+                                        <td className="weekly-recap-code">{teacher.kode_guru || '—'}</td>
+                                        <td className="weekly-recap-name">{teacher.nama_lengkap}</td>
+                                        <td className="weekly-recap-total">{teacher.totalJp}</td>
+                                        {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, periodIndex) => {
+                                            const period = periodIndex + 1;
+                                            const isActive = period <= day.periods;
+                                            const schedules = isActive
+                                                ? slotSchedules(teacher, day.value, period)
+                                                : [];
+                                            const label = schedules.length ? classLabel(schedules) : '';
+
+                                            return (
+                                                <td
+                                                    key={`${teacher.identity}-${day.value}-${period}`}
+                                                    className={label ? 'weekly-recap-filled' : 'weekly-recap-empty'}
+                                                >
+                                                    {label}
+                                                </td>
+                                            );
+                                        }))}
+                                    </tr>
+                                ))}
+                                {!activeTeachers.length && (
+                                    <tr>
+                                        <td colSpan={58} className="weekly-recap-empty-state">
+                                            Tidak ada guru aktif pada jadwal.
+                                        </td>
+                                    </tr>
+                                )}
+                                <tr className="weekly-recap-empty-row">
+                                    <th colSpan={4}>GURU KOSONG</th>
+                                    {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, periodIndex) => {
+                                        const period = periodIndex + 1;
+                                        const isActive = period <= day.periods;
+
+                                        return (
+                                            <td key={`${day.value}-${period}`}>
+                                                {isActive ? emptyTeacherCount(day.value, period) : '—'}
+                                            </td>
+                                        );
+                                    }))}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <footer className="page-footer weekly-recap-footer">
+                        <div className="signature">
+                            <span>Kesugihan, {scheduleGrid.tanggalCetak}</span>
+                            <span>Kepala Sekolah</span>
+                            <strong>Mochammad Habibulloh, M.Pd.</strong>
+                        </div>
+                    </footer>
+                </div>
+            </section>
+        );
+}
+
 function TeacherSchedulePages({ teachers, selectedTeacherId, teachersPerPage, scheduleGrid }) {
     const selectedTeachers = selectedTeacherId === 'all'
         ? teachers
@@ -883,6 +1016,7 @@ export default function JadwalPrint({
     );
     const scheduleGrid = useMemo(() => ({
         ...createScheduleGrid(jadwals),
+        jadwals,
         tahunAjaran,
         tanggalCetak,
         semester: tahunAjaran?.semester,
@@ -1752,6 +1886,92 @@ export default function JadwalPrint({
                     }
                     .individual-schedule-empty { display: none !important; }
                 }
+                @media screen {
+                    .mode-all-teachers-recap .weekly-recap-table-wrap {
+                        max-width: 100%;
+                        overflow: auto;
+                        width: 100%;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table {
+                        font-size: 8px;
+                        min-width: 1500px;
+                        table-layout: fixed;
+                        width: 100%;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table th,
+                    .mode-all-teachers-recap .weekly-recap-table td {
+                        font-size: 8px;
+                        line-height: 1.05;
+                        padding: 2px;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-number-column { width: 34px; }
+                    .mode-all-teachers-recap .weekly-recap-code-column { width: 70px; }
+                    .mode-all-teachers-recap .weekly-recap-name-column { width: 150px; }
+                    .mode-all-teachers-recap .weekly-recap-total-column { width: 55px; }
+                    .mode-all-teachers-recap .weekly-recap-slot-column { width: 24px; }
+                    .mode-all-teachers-recap .weekly-recap-filled {
+                        background: #f1f5f9;
+                        color: #0f172a;
+                        font-weight: 700;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-empty {
+                        background: #fff;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-footer {
+                        display: flex;
+                        justify-content: flex-end;
+                        margin-top: 18px;
+                    }
+                }
+                @media print {
+                    .mode-all-teachers-recap .weekly-recap-sheet {
+                        page: kode-guru;
+                        padding: 0 !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-title {
+                        margin-bottom: 2mm;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table-wrap {
+                        overflow: visible !important;
+                        width: 100% !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table {
+                        font-size: 5pt !important;
+                        table-layout: fixed !important;
+                        width: 100% !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table th,
+                    .mode-all-teachers-recap .weekly-recap-table td {
+                        font-size: 5pt !important;
+                        line-height: 1 !important;
+                        padding: 0.15mm !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-number-column { width: 6mm !important; }
+                    .mode-all-teachers-recap .weekly-recap-code-column { width: 13mm !important; }
+                    .mode-all-teachers-recap .weekly-recap-name-column { width: 32mm !important; }
+                    .mode-all-teachers-recap .weekly-recap-total-column { width: 10mm !important; }
+                    .mode-all-teachers-recap .weekly-recap-slot-column { width: auto !important; }
+                    .mode-all-teachers-recap .weekly-recap-filled {
+                        background: #f1f5f9 !important;
+                        color: #000 !important;
+                        font-weight: 700;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-empty {
+                        background: #fff !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-footer {
+                        display: flex;
+                        justify-content: flex-end;
+                        margin-top: 3mm;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-empty-row th,
+                    .mode-all-teachers-recap .weekly-recap-empty-row td {
+                        background: #fafafa !important;
+                        font-weight: 700;
+                    }
+                }
             `}</style>
             {draftInfo && (
                 <aside className="draft-preview-banner" role="status" aria-live="polite">
@@ -1811,6 +2031,12 @@ export default function JadwalPrint({
                         teachers={teachers}
                         selectedTeacherId={selectedTeacherId}
                         teachersPerPage={teachersPerPage}
+                        scheduleGrid={scheduleGrid}
+                    />
+                )}
+                {mode === 'all-teachers-recap' && (
+                    <AllTeachersWeeklyRecap
+                        teachers={teachers}
                         scheduleGrid={scheduleGrid}
                     />
                 )}
