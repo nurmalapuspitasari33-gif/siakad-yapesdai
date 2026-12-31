@@ -1729,10 +1729,45 @@ export default function JadwalPrint({
                         font-size: 7.2pt !important;
                         font-weight: 700 !important;
                     }
+                    .timetable-induk .timetable {
+                        box-sizing: border-box !important;
+                        table-layout: fixed !important;
+                        width: 100% !important;
+                    }
+                    .timetable-induk .timetable th,
+                    .timetable-induk .timetable td {
+                        box-sizing: border-box !important;
+                        overflow: hidden !important;
+                    }
+                    .timetable-induk .timetable col.day-column { width: 5mm !important; }
+                    .timetable-induk .timetable col.time-column { width: 14mm !important; }
+                    .timetable-induk .timetable col.period-column { width: 7mm !important; }
+                    .timetable-induk .timetable .class-heading {
+                        font-size: 5.6pt !important;
+                        line-height: 1.05 !important;
+                        overflow-wrap: break-word !important;
+                        padding: 0.8mm 0.4mm !important;
+                        white-space: normal !important;
+                        word-break: keep-all !important;
+                    }
+                    .timetable-induk .timetable .class-heading span {
+                        display: block !important;
+                    }
                     .timetable-induk .subject-abbreviation,
                     .timetable-induk .teacher-code {
                         font-size: 6.1pt !important;
                         font-weight: 700 !important;
+                    }
+                    .timetable-induk .subject-abbreviation {
+                        font-size: 5.6pt !important;
+                        line-height: 1.05 !important;
+                        overflow: hidden !important;
+                        padding: 0.4mm 0.3mm !important;
+                        word-break: break-word !important;
+                    }
+                    .timetable-induk .subject-cell {
+                        overflow: hidden !important;
+                        padding: 0.4mm 0.3mm !important;
                     }
                     .timetable-induk .activity-row td {
                         font-size: 7.2pt !important;
@@ -2108,8 +2143,8 @@ export default function JadwalPrint({
                     }
                     .assignment-task-table.assignments-table tbody td {
                         font-size: 6.2pt !important;
-                        line-height: 1.09 !important;
-                        padding: 0.75mm 1mm !important;
+                        line-height: 1.07 !important;
+                        padding: 0.68mm 1mm !important;
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table thead th {
@@ -2174,7 +2209,8 @@ export default function JadwalPrint({
                     }
                     .mode-assignments .assignment-footer {
                         break-inside: avoid !important;
-                        margin-top: 3mm !important;
+                        margin-top: 2mm !important;
+                        page-break-inside: avoid !important;
                         page-break-before: auto !important;
                     }
                     .mode-assignments .assignment-footer .signature strong {
@@ -2183,7 +2219,7 @@ export default function JadwalPrint({
                     }
                     .mode-assignments .assignment-signature-spacer {
                         display: block !important;
-                        height: 14mm !important;
+                        height: 10mm !important;
                     }
                     .assignment-task-table tbody td {
                         vertical-align: middle;
