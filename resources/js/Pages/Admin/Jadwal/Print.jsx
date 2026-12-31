@@ -1203,7 +1203,9 @@ export default function JadwalPrint({
         >
             <Head title={draftInfo ? 'Pratinjau Draft Jadwal' : 'Cetak Jadwal Pelajaran'} />
             <style>{`
-                @page { size: 215mm 330mm; margin: 4mm 5mm; }
+                ${mode === 'all-teachers-recap'
+                    ? '@page { size: 330mm 215mm; margin: 5mm 6mm; }'
+                    : '@page { size: 215mm 330mm; margin: 4mm 5mm; }'}
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page kode-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page teacher-recap { size: 330mm 215mm; margin: 5mm 6mm; }
@@ -1642,7 +1644,6 @@ export default function JadwalPrint({
                     }
                     .jadwal-print-app.mode-all-teachers-recap {
                         break-after: auto !important;
-                        page: teacher-recap !important;
                         page-break-after: auto !important;
                     }
                     .no-print { display: none !important; }
@@ -2170,7 +2171,6 @@ export default function JadwalPrint({
                         break-inside: auto !important;
                         height: auto !important;
                         min-height: 0 !important;
-                        page: teacher-recap !important;
                         page-break-after: auto !important;
                         page-break-before: auto !important;
                         page-break-inside: auto !important;
