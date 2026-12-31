@@ -438,6 +438,7 @@ function TimetablePage({ classes, scheduleGrid, denseClassLayout }) {
                         <div className="signature">
                             <span>Kesugihan, {scheduleGrid.tanggalCetak}</span>
                             <span>Kepala Sekolah</span>
+                            <span className="timetable-signature-spacer" aria-hidden="true" />
                             <strong>Mochammad Habibulloh, M.Pd.</strong>
                         </div>
                     </div>
@@ -1795,7 +1796,29 @@ export default function JadwalPrint({
                         height: auto !important;
                     }
                     .mode-timetable .timetable-footer {
-                        margin-top: 3mm !important;
+                        break-inside: avoid !important;
+                        margin-top: 2mm !important;
+                        page-break-inside: avoid !important;
+                        position: static !important;
+                    }
+                    .mode-timetable .timetable-footer-row {
+                        align-items: flex-end !important;
+                        display: flex !important;
+                        justify-content: space-between !important;
+                        position: static !important;
+                    }
+                    .mode-timetable .timetable-footer .signature {
+                        break-inside: avoid !important;
+                        page-break-inside: avoid !important;
+                        position: static !important;
+                    }
+                    .mode-timetable .timetable-footer .signature strong {
+                        height: auto !important;
+                        margin-top: 0 !important;
+                    }
+                    .mode-timetable .timetable-signature-spacer {
+                        display: block !important;
+                        height: 14mm !important;
                     }
                     .mode-assignments .assignment-paper {
                         break-after: auto !important;

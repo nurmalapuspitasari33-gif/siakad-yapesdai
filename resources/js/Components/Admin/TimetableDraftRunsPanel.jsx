@@ -729,19 +729,6 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         }
     };
 
-    const generateDraft = () => {
-        if (!term) {
-            return;
-        }
-
-        runMutation(
-            'generate',
-            route('admin.timetable.runs.generate'),
-            'POST',
-            termUrlParameters(term),
-        );
-    };
-
     const generateViaLocalSolver = async () => {
         if (!term || busyAction !== '') {
             return;
@@ -1586,17 +1573,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                     )}
                     <button
                         type="button"
-                        onClick={generateDraft}
-                        disabled={!canMutate || isLoadingRuns || busyAction !== ''}
-                        className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        {busyAction === 'generate' ? 'Membuat draft...' : 'Generate Draft Baru'}
-                    </button>
-                    <button
-                        type="button"
                         onClick={generateViaLocalSolver}
                         disabled={!canMutate || isLoadingRuns || busyAction !== ''}
-                        className="inline-flex min-h-10 items-center justify-center rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {busyAction === 'local-solver' ? 'Solver lokal...' : 'Generate via Solver Lokal'}
                     </button>
