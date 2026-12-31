@@ -1647,7 +1647,7 @@ export default function JadwalPrint({
                         writing-mode: vertical-rl !important;
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
-                    .subject-abbreviation, .teacher-code { font-size: 7.1pt !important; line-height: 1.05 !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 6.6pt !important; line-height: 1 !important; }
                     .subject-cell { padding: 0.25mm !important; }
                     .activity-row td { font-size: 6pt !important; }
                     .timetable-footer-row { gap: 2mm; }
@@ -1657,9 +1657,9 @@ export default function JadwalPrint({
                         height: 22px;
                         margin-top: 10mm;
                     }
-                    .assignments-table { font-size: ${assignmentFontSize + 1.35}pt !important; }
+                    .assignments-table { font-size: ${assignmentFontSize + 1.6}pt !important; }
                     .assignments-table th, .assignments-table td {
-                        font-size: ${assignmentFontSize + 1.35}pt !important;
+                        font-size: ${assignmentFontSize + 1.6}pt !important;
                         line-height: 1.25 !important;
                         padding: ${
                             assignmentRowCount > 40
@@ -2043,6 +2043,9 @@ export default function JadwalPrint({
                     .assignment-task-table thead th {
                         text-align: center !important;
                         vertical-align: middle !important;
+                    }
+                    .assignment-task-table.assignments-table tbody tr {
+                        height: 3.5mm !important;
                     }
                     .assignment-task-table.assignments-table th,
                     .assignment-task-table.assignments-table td {
