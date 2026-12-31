@@ -147,6 +147,56 @@ function teacherIdentityForGroup(teacher) {
         : String(teacher.id);
 }
 
+function matrixTeacherColor(teacherId) {
+    const identity = String(teacherId ?? 'guru');
+    const numericId = Number(teacherId);
+    let hash = 0;
+    for (const character of identity) {
+        hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
+    }
+
+    const hue = Number.isFinite(numericId) && numericId > 0
+        ? (numericId * 137.508) % 360
+        : Math.abs(hash) % 360;
+    const saturation = 0.82;
+    const lightness = 0.38;
+    const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+    const hueSector = hue / 60;
+    const secondary = chroma * (1 - Math.abs((hueSector % 2) - 1));
+    let channels;
+
+    if (hueSector < 1) {
+        channels = [chroma, secondary, 0];
+    } else if (hueSector < 2) {
+        channels = [secondary, chroma, 0];
+    } else if (hueSector < 3) {
+        channels = [0, chroma, secondary];
+    } else if (hueSector < 4) {
+        channels = [0, secondary, chroma];
+    } else if (hueSector < 5) {
+        channels = [secondary, 0, chroma];
+    } else {
+        channels = [chroma, 0, secondary];
+    }
+
+    const match = lightness - chroma / 2;
+    const luminance = channels
+        .map((channel) => {
+            const srgb = channel + match;
+            return srgb <= 0.04045
+                ? srgb / 12.92
+                : ((srgb + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
+    const whiteContrast = 1.05 / (luminance + 0.05);
+    const darkContrast = (luminance + 0.05) / 0.05;
+
+    return {
+        backgroundColor: `hsl(${hue.toFixed(2)} 82% 38%)`,
+        color: whiteContrast >= darkContrast ? '#FFFFFF' : '#111827',
+    };
+}
+
 function safeSegments(schedule) {
     const day = String(schedule.hari ?? '').toLowerCase();
     const firstPeriod = Number(schedule.jam_ke_mulai);
@@ -800,10 +850,15 @@ function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
         const slotSchedules = (teacher, day, period) => (
             teacherGrid.occupants.get(scheduleKey(day, teacher.identity, period)) ?? []
         );
-        const classLabel = (schedules) => [...new Set(schedules
+        const classLabelParts = (schedules) => [...new Set(schedules
             .map((schedule) => schedule.kelas)
-            .filter(Boolean))]
-            .join(' / ') || '—';
+            .filter(Boolean))];
+        const splitClassName = (className) => {
+            const match = className.match(/^(XII|XI|X)\s+(.+?)(?:\s+(\d+))?$/);
+            return match
+                ? [match[1], match[2], match[3]].filter(Boolean)
+                : [className];
+        };
         const emptyTeacherCount = (day, period) => activeTeachers.filter(
             (teacher) => slotSchedules(teacher, day, period).length === 0,
         ).length;
@@ -834,13 +889,22 @@ function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
                                     <th rowSpan={2}>KODE</th>
                                     <th rowSpan={2}>NAMA GURU</th>
                                     <th rowSpan={2}>TOTAL JP</th>
-                                    {DAYS.map((day) => (
-                                        <th key={day.value} colSpan={9}>{day.label.toUpperCase()}</th>
+                                    {DAYS.map((day, dayIndex) => (
+                                        <th
+                                            key={day.value}
+                                            colSpan={9}
+                                            className={dayIndex > 0 ? 'weekly-recap-day-start' : ''}
+                                        >
+                                            {day.label.toUpperCase()}
+                                        </th>
                                     ))}
                                 </tr>
                                 <tr>
-                                    {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, index) => (
-                                        <th key={`${day.value}-${index + 1}`}>
+                                    {DAYS.flatMap((day, dayIndex) => Array.from({ length: 9 }, (_, index) => (
+                                        <th
+                                            key={`${day.value}-${index + 1}`}
+                                            className={dayIndex > 0 && index === 0 ? 'weekly-recap-day-start' : ''}
+                                        >
                                             {index + 1}
                                         </th>
                                     )))}
@@ -853,20 +917,33 @@ function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
                                         <td className="weekly-recap-code">{teacher.kode_guru || '—'}</td>
                                         <td className="weekly-recap-name">{teacher.nama_lengkap}</td>
                                         <td className="weekly-recap-total">{teacher.totalJp}</td>
-                                        {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, periodIndex) => {
+                                        {DAYS.flatMap((day, dayIndex) => Array.from({ length: 9 }, (_, periodIndex) => {
                                             const period = periodIndex + 1;
                                             const isActive = period <= day.periods;
                                             const schedules = isActive
                                                 ? slotSchedules(teacher, day.value, period)
                                                 : [];
-                                            const label = schedules.length ? classLabel(schedules) : '';
+                                            const classLabels = schedules.length ? classLabelParts(schedules) : [];
+                                            const colors = matrixTeacherColor(teacher.id);
 
                                             return (
                                                 <td
                                                     key={`${teacher.identity}-${day.value}-${period}`}
-                                                    className={label ? 'weekly-recap-filled' : 'weekly-recap-empty'}
+                                                    className={classLabels.length ? 'weekly-recap-filled' : 'weekly-recap-empty'}
+                                                    style={classLabels.length
+                                                        ? {
+                                                            backgroundColor: colors.backgroundColor,
+                                                            color: colors.color,
+                                                        }
+                                                        : undefined}
                                                 >
-                                                    {label}
+                                                    {classLabels.map((className, classIndex) => (
+                                                        <span className="weekly-recap-class-label" key={`${className}-${classIndex}`}>
+                                                            {splitClassName(className).map((part, partIndex) => (
+                                                                <span key={`${part}-${partIndex}`}>{part}</span>
+                                                            ))}
+                                                        </span>
+                                                    ))}
                                                 </td>
                                             );
                                         }))}
@@ -881,12 +958,15 @@ function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
                                 )}
                                 <tr className="weekly-recap-empty-row">
                                     <th colSpan={4}>GURU KOSONG</th>
-                                    {DAYS.flatMap((day) => Array.from({ length: 9 }, (_, periodIndex) => {
+                                    {DAYS.flatMap((day, dayIndex) => Array.from({ length: 9 }, (_, periodIndex) => {
                                         const period = periodIndex + 1;
                                         const isActive = period <= day.periods;
 
                                         return (
-                                            <td key={`${day.value}-${period}`}>
+                                            <td
+                                                key={`${day.value}-${period}`}
+                                                className={dayIndex > 0 && periodIndex === 0 ? 'weekly-recap-day-start' : ''}
+                                            >
                                                 {isActive ? emptyTeacherCount(day.value, period) : '—'}
                                             </td>
                                         );
@@ -899,6 +979,7 @@ function AllTeachersWeeklyRecap({ teachers, scheduleGrid }) {
                         <div className="signature">
                             <span>Kesugihan, {scheduleGrid.tanggalCetak}</span>
                             <span>Kepala Sekolah</span>
+                            <span className="weekly-recap-signature-spacer" aria-hidden="true" />
                             <strong>Mochammad Habibulloh, M.Pd.</strong>
                         </div>
                     </footer>
@@ -1125,6 +1206,7 @@ export default function JadwalPrint({
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page kode-guru { size: 215mm 330mm portrait; margin: 4mm 5mm; }
+                @page teacher-recap { size: 330mm 215mm; margin: 5mm 6mm; }
                 @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
@@ -2083,7 +2165,7 @@ export default function JadwalPrint({
                 }
                 @media print {
                     .mode-all-teachers-recap .weekly-recap-sheet {
-                        page: kode-guru;
+                        page: teacher-recap;
                         padding: 0 !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-title {
@@ -2110,8 +2192,8 @@ export default function JadwalPrint({
                     .mode-all-teachers-recap .weekly-recap-total-column { width: 10mm !important; }
                     .mode-all-teachers-recap .weekly-recap-slot-column { width: auto !important; }
                     .mode-all-teachers-recap .weekly-recap-filled {
-                        background: #f1f5f9 !important;
-                        color: #000 !important;
+                        background: #f1f5f9;
+                        color: #000;
                         font-weight: 700;
                         -webkit-print-color-adjust: exact;
                         print-color-adjust: exact;
@@ -2120,9 +2202,39 @@ export default function JadwalPrint({
                         background: #fff !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-footer {
+                        break-inside: avoid;
                         display: flex;
                         justify-content: flex-end;
-                        margin-top: 3mm;
+                        margin-top: 2mm;
+                        page-break-inside: avoid;
+                        position: static;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-footer .signature strong {
+                        height: auto;
+                        margin-top: 0;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-signature-spacer {
+                        display: block;
+                        height: 10mm;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table tbody tr {
+                        height: 3.5mm !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table tbody td {
+                        line-height: 1 !important;
+                        padding: 0.1mm 0.15mm !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-day-start {
+                        border-left: 1.5px solid #000 !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-class-label {
+                        display: block;
+                        line-height: 1;
+                        white-space: nowrap;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-class-label > span {
+                        display: block;
+                        white-space: nowrap;
                     }
                     .mode-all-teachers-recap .weekly-recap-empty-row th,
                     .mode-all-teachers-recap .weekly-recap-empty-row td {
