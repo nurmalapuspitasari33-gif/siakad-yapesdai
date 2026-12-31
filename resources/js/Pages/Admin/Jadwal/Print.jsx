@@ -460,7 +460,7 @@ function TeacherAssignmentPage({
     const classColumns = classes.length || 1;
 
     return (
-        <section className={`print-paper assignment-paper${isSecondPage ? ' second-print-page' : ''}`}>
+        <section className={`print-paper assignment-paper kode-guru${isSecondPage ? ' second-print-page' : ''}`}>
             <div className="paper-content assignment-content">
                 <header className="print-title">
                     <h1>PEMBAGIAN TUGAS MENGAJAR &amp; DAFTAR KODE GURU</h1>
@@ -2069,19 +2069,19 @@ export default function JadwalPrint({
                     }
                     .assignment-task-table.assignments-table tbody tr {
                         height: auto !important;
-                        max-height: 3.6mm !important;
+                        max-height: 4.2mm !important;
                         min-height: 0 !important;
                     }
                     .assignment-task-table.assignments-table tbody td {
-                        font-size: 5.5pt !important;
-                        line-height: 1.02 !important;
-                        padding: 0.4mm 1mm !important;
+                        font-size: 6pt !important;
+                        line-height: 1.08 !important;
+                        padding: 0.6mm 1mm !important;
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table thead th {
-                        font-size: 5pt !important;
+                        font-size: 5.7pt !important;
                         line-height: 1.05 !important;
-                        padding: 0.8mm 0.8mm !important;
+                        padding: 1mm 0.8mm !important;
                     }
                     .assignment-task-table .class-heading {
                         font-size: 0.95em !important;
@@ -2100,14 +2100,23 @@ export default function JadwalPrint({
                         white-space: normal;
                         word-break: normal;
                     }
-                    .assignment-task-table .teacher-name-cell,
-                    .assignment-task-table .assignment-subject-cell {
+                    .assignment-task-table .teacher-name-cell {
                         font-size: 5.2pt !important;
                         line-height: 1.02 !important;
                         overflow: hidden !important;
                         padding: 0.4mm 1mm !important;
                         text-overflow: ellipsis !important;
                         white-space: nowrap !important;
+                    }
+                    .assignment-task-table .assignment-subject-cell {
+                        font-size: 5.2pt !important;
+                        line-height: 1.02 !important;
+                        overflow: visible !important;
+                        overflow-wrap: break-word !important;
+                        padding: 0.4mm 1mm !important;
+                        text-overflow: clip !important;
+                        white-space: normal !important;
+                        word-break: break-word !important;
                     }
                     .assignment-task-table .numeric-cell,
                     .assignment-task-table .teacher-code-cell,
@@ -2131,11 +2140,11 @@ export default function JadwalPrint({
                     }
                     .mode-assignments .assignment-footer {
                         break-inside: avoid !important;
-                        margin-top: 3mm !important;
+                        margin-top: 5mm !important;
                         page-break-before: auto !important;
                     }
                     .mode-assignments .assignment-footer .signature strong {
-                        height: 10mm !important;
+                        height: 14mm !important;
                         margin-top: 0 !important;
                     }
                     .assignment-task-table tbody td {
