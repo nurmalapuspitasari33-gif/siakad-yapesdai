@@ -80,12 +80,12 @@ class HandleInertiaRequests extends Middleware
 
                 $activeYear = TahunAjaran::query()
                     ->where('is_aktif', true)
-                    ->first(['id', 'semester']);
+                    ->first(['id', 'nama_tahun', 'semester']);
                 $activeYearId = $activeYear?->id;
                 $guru = $user->guru;
                 $waliClasses = $activeYear && $guru
                     ? $guru->kelasWalian()
-                        ->where('tahun_ajaran_id', $activeYearId)
+                        ->whereIn('tahun_ajaran_id', $activeYear->kelasTahunAjaranIds())
                         ->orderBy('nama_kelas')
                         ->get(['id', 'nama_kelas', 'tingkat'])
                     : collect();

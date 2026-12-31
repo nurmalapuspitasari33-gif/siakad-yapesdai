@@ -220,6 +220,65 @@ class AdministrasiKelasPdfTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_wali_capabilities_remain_available_when_another_class_is_selected_during_genap(): void
+    {
+        $waliUser = User::factory()->create(['role' => 'guru']);
+        $wali = Guru::create([
+            'user_id' => $waliUser->id,
+            'nip' => 'GURU-NAV-001',
+            'nama_lengkap' => 'Wali Navigasi',
+            'is_wali_kelas' => true,
+        ]);
+        $tahunAjaranGanjil = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => false,
+        ]);
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+        $waliClass = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'wali_kelas_id' => $wali->id,
+            'nama_kelas' => 'X TO 2',
+            'tingkat' => 10,
+        ]);
+        $teachingClass = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'nama_kelas' => 'X TO 1',
+            'tingkat' => 10,
+        ]);
+        $mapel = MataPelajaran::create([
+            'kode_mapel' => 'NAV-001',
+            'nama_mapel' => 'Dasar Kejuruan',
+        ]);
+        Jadwal::create([
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+            'semester' => 'genap',
+            'kelas_id' => $teachingClass->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $wali->id,
+            'jumlah_jp' => 2,
+            'hari' => 'senin',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '09:20',
+            'status' => 'published',
+        ]);
+
+        $this->actingAs($waliUser)
+            ->get(route('guru.administrasi-kelas.index', [
+                'kelas_id' => $teachingClass->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/AdministrasiKelas/Index')
+                ->where('selectedFilters.kelas_id', $teachingClass->id)
+                ->where('roleCapabilities.is_wali_kelas', true)
+                ->where('roleCapabilities.wali_kelas_name', $waliClass->nama_kelas));
+    }
+
     public function test_teacher_can_print_online_recap_for_assigned_classes_but_not_class_attendance(): void
     {
         $tahunAjaran = TahunAjaran::create([

@@ -1,7 +1,7 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
 
 const tabs = [
@@ -315,6 +315,7 @@ export default function AdministrasiKelasIndex({
     tahunAjaranOptions = [],
     selectedFilters = {},
 }) {
+    const { roleCapabilities = {} } = usePage().props;
     const initialClass = kelasOptions.find(
         (kelas) => String(kelas.id) === String(selectedFilters.kelas_id ?? ''),
     );
@@ -465,8 +466,8 @@ export default function AdministrasiKelasIndex({
     const navigation = canAccessAllClasses
         ? AdminNavigationItems('administrasi-kelas')
         : roleNavigationItems('guru', 'administrasi-kelas', {
-            isWaliKelas: canAccessClassAttendance,
-            waliKelasName: selectedClass?.wali_kelas?.nama_lengkap ?? '',
+            isWaliKelas: roleCapabilities.is_wali_kelas,
+            waliKelasName: roleCapabilities.wali_kelas_name ?? '',
         });
     const printData = data ?? {};
     const printPengaturan = printData.pengaturanSekolah ?? pengaturanSekolah;
