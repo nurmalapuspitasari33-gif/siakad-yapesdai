@@ -635,6 +635,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [gridView, setGridView] = useState('all');
     const [gridClassFilter, setGridClassFilter] = useState('');
     const [gridTeacherFilter, setGridTeacherFilter] = useState('');
+    const [inlineMatrixDay, setInlineMatrixDay] = useState('senin');
     const [draggedBlock, setDraggedBlock] = useState(null);
     const [gridHover, setGridHover] = useState(null);
     const [focusedGridEntry, setFocusedGridEntry] = useState(null);
@@ -1494,6 +1495,19 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
         return groups;
     }, []);
+    const inlineMatrixPeriods = inlineMatrixDay === 'all'
+        ? matrixPeriods
+        : matrixPeriods.filter((period) => period.day_of_week === inlineMatrixDay);
+    const inlineMatrixDayGroups = inlineMatrixPeriods.reduce((groups, period, index) => {
+        const previous = groups[groups.length - 1];
+        if (previous?.day === period.day_of_week) {
+            previous.count += 1;
+        } else {
+            groups.push({ day: period.day_of_week, count: 1, startIndex: index });
+        }
+
+        return groups;
+    }, []);
     const previousMatrixEntriesByClassRef = useRef(new Map());
     const matrixEntriesByClass = useMemo(() => {
         const previousEntriesByClass = previousMatrixEntriesByClassRef.current;
@@ -2006,10 +2020,35 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         )}
                                     </div>
                                 </div>
+                                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                    <span className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hari inline</span>
+                                    {[
+                                        ['senin', 'Senin'],
+                                        ['selasa', 'Selasa'],
+                                        ['rabu', 'Rabu'],
+                                        ['kamis', 'Kamis'],
+                                        ['jumat', 'Jumat'],
+                                        ['sabtu', 'Sabtu'],
+                                        ['all', 'Semua Hari'],
+                                    ].map(([value, label]) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            onClick={() => setInlineMatrixDay(value)}
+                                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                                                inlineMatrixDay === value
+                                                    ? 'bg-indigo-600 text-white'
+                                                    : 'bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
                                 <TimetableMatrixTable
                                     matrixRows={matrixRows}
-                                    matrixPeriods={matrixPeriods}
-                                    matrixDayGroups={matrixDayGroups}
+                                    matrixPeriods={inlineMatrixPeriods}
+                                    matrixDayGroups={inlineMatrixDayGroups}
                                     matrixEntriesByClass={matrixEntriesByClass}
                                     cardsById={cardsById}
                                     gridHover={gridHover}
@@ -2020,7 +2059,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     onCellDragLeave={handleCellDragLeave}
                                     onCellDrop={handleGridDrop}
                                     onFocusEntry={setFocusedGridEntry}
-                                    maxHeightClass="max-h-[62vh]"
+                                    maxHeightClass={inlineMatrixDay === 'all' ? 'max-h-[62vh]' : 'max-h-[55vh]'}
                                 />
                                 <div className="sticky bottom-0 z-20 min-h-16 rounded-xl border border-indigo-200 bg-slate-900 px-4 py-3 text-white shadow-lg" aria-live="polite">
                                     {focusedGridEntry ? (
