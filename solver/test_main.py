@@ -47,7 +47,7 @@ class LocalSolverTests(unittest.TestCase):
 
     def test_solver_keeps_daily_and_same_day_preferences_soft(self) -> None:
         snapshot = SolverSnapshot.model_validate({
-            "max_seconds": 1.5,
+            "max_seconds": 90,
             "periods": [period(period_id, period_id) for period_id in range(1, 6)],
             "classes": [{"id": 10, "name": "X TKR 1"}],
             "units": [{
@@ -75,8 +75,10 @@ class LocalSolverTests(unittest.TestCase):
 
         result = solve_snapshot(snapshot)
 
-        self.assertEqual("OPTIMAL", result["status"])
-        self.assertEqual(1.5, result["summary"]["max_seconds"])
+        self.assertIn(result["status"], {"OPTIMAL", "FEASIBLE"})
+        self.assertEqual(90, result["summary"]["max_seconds"])
+        self.assertEqual(60, result["summary"]["phases"]["phase1"]["max_seconds"])
+        self.assertLessEqual(result["summary"]["phases"]["phase2"]["max_seconds"], 30)
         self.assertEqual(2, len(result["placements"]))
         self.assertEqual(1, result["summary"]["penalties"]["same_lesson_card_day"])
         self.assertEqual(1, result["summary"]["penalties"]["class_subject_daily_jp"])
@@ -88,12 +90,16 @@ class LocalSolverTests(unittest.TestCase):
         class UnknownSolver:
             def __init__(self) -> None:
                 self.parameters = SimpleNamespace()
-                self.wall_time = 120.0
+                self.wall_time = 60.0
+                self.model_variable_count = 0
+                self.model_objective_count = 0
                 solver_instances.append(self)
 
             def solve(self, model: object) -> int:
                 if model is None:
                     raise AssertionError("The CP-SAT model must be available.")
+                self.model_variable_count = len(model.proto.variables)
+                self.model_objective_count = len(model.proto.objective.vars)
                 return main.cp_model.UNKNOWN
 
         snapshot = SolverSnapshot.model_validate({
@@ -119,13 +125,66 @@ class LocalSolverTests(unittest.TestCase):
 
         self.assertEqual("UNKNOWN", result["status"])
         self.assertIn("UNKNOWN", result["summary"]["message"])
-        self.assertIn("120.0 detik pencarian", result["summary"]["message"])
-        self.assertEqual(120.0, solver_instances[0].parameters.max_time_in_seconds)
+        self.assertIn("60.0 detik pencarian", result["summary"]["message"])
+        self.assertEqual(60, solver_instances[0].parameters.max_time_in_seconds)
         self.assertEqual(
             max(1, os.cpu_count() or 4),
             solver_instances[0].parameters.num_search_workers,
         )
         self.assertTrue(solver_instances[0].parameters.log_search_progress)
+        self.assertEqual(1, solver_instances[0].model_variable_count)
+        self.assertEqual(0, solver_instances[0].model_objective_count)
+
+    def test_phase_two_unknown_falls_back_to_a_valid_phase_one_schedule(self) -> None:
+        real_solver = main.cp_model.CpSolver
+        phase_two_instances = []
+
+        class UnknownSolver:
+            def __init__(self) -> None:
+                self.parameters = SimpleNamespace()
+                self.wall_time = 0.25
+                phase_two_instances.append(self)
+
+            def solve(self, _model: object) -> int:
+                if _model is None:
+                    raise AssertionError("The CP-SAT model must be available.")
+                return main.cp_model.UNKNOWN
+
+        solver_calls = 0
+
+        def create_solver():
+            nonlocal solver_calls
+            solver_calls += 1
+            return real_solver() if solver_calls == 1 else UnknownSolver()
+
+        snapshot = SolverSnapshot.model_validate({
+            "max_seconds": 90,
+            "periods": [period(1, 1)],
+            "units": [{
+                "unit_id": "lesson:1",
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "class_id": 10,
+                    "subject_key": "mapel:1",
+                }],
+                "blocks": [{
+                    "block_index": 0,
+                    "duration_jp": 1,
+                    "candidates": [candidate(0, [1], 1)],
+                }],
+            }],
+        })
+
+        with patch("main.cp_model.CpSolver", side_effect=create_solver):
+            result = solve_snapshot(snapshot)
+
+        self.assertEqual("FEASIBLE", result["status"])
+        self.assertEqual(1, len(result["placements"]))
+        self.assertEqual("OPTIMAL", result["summary"]["phases"]["phase1"]["status"])
+        self.assertEqual("UNKNOWN", result["summary"]["phases"]["phase2"]["status"])
+        self.assertIn("Phase 1 dikembalikan", result["summary"]["message"])
+        self.assertEqual(1, len(phase_two_instances))
 
     def test_solve_logs_class_unit_block_variable_status_and_time(self) -> None:
         snapshot = SolverSnapshot.model_validate({
@@ -152,13 +211,15 @@ class LocalSolverTests(unittest.TestCase):
             result = solve(snapshot)
 
         log_line = output.getvalue()
-        self.assertEqual("OPTIMAL", result["status"])
+        self.assertIn(result["status"], {"OPTIMAL", "FEASIBLE"})
         self.assertIn("kelas=1", log_line)
         self.assertIn("unit=1", log_line)
         self.assertIn("blok=1", log_line)
         self.assertIn("variabel_cp_sat=", log_line)
-        self.assertIn("status=OPTIMAL", log_line)
-        self.assertIn("waktu=", log_line)
+        self.assertIn(f"status={result['status']}", log_line)
+        self.assertIn("phase1=OPTIMAL/", log_line)
+        self.assertIn("phase2=OPTIMAL/", log_line)
+        self.assertIn("waktu_total=", log_line)
 
     def test_production_origin_private_network_preflight_is_allowed(self) -> None:
         sent = []
@@ -222,7 +283,7 @@ class LocalSolverTests(unittest.TestCase):
 
         result = solve_snapshot(snapshot)
 
-        self.assertEqual("OPTIMAL", result["status"])
+        self.assertIn(result["status"], {"OPTIMAL", "FEASIBLE"})
         self.assertEqual([1, 3], result["placements"][0]["period_ids"])
 
     def test_solver_rejects_two_classes_using_the_same_teacher_slot(self) -> None:
@@ -247,6 +308,8 @@ class LocalSolverTests(unittest.TestCase):
 
         self.assertEqual("INFEASIBLE", result["status"])
         self.assertEqual([], result["placements"])
+        self.assertEqual("INFEASIBLE", result["summary"]["phases"]["phase1"]["status"])
+        self.assertEqual("SKIPPED", result["summary"]["phases"]["phase2"]["status"])
 
     def test_forbidden_periods_are_removed_from_a_candidate_domain(self) -> None:
         snapshot = SolverSnapshot.model_validate({
