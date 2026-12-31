@@ -637,6 +637,41 @@ class JadwalControllerTest extends TestCase
                 ->where('jadwals.0.id', $publishedSchedule->id));
     }
 
+    public function test_print_view_loads_genap_schedules_and_classes_from_the_shared_ganjil_class_year(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [, $class, $teacher, $subject] = $this->createScheduleData();
+        $genapTerm = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'genap',
+            'is_aktif' => false,
+        ]);
+        $publishedSchedule = $this->createJadwal(
+            $genapTerm,
+            $class,
+            $teacher,
+            $subject,
+            '07:00',
+            '07:40',
+        );
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak', [
+                'tahun_ajaran_id' => $genapTerm->id,
+                'semester' => 'genap',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Jadwal/Print')
+                ->where('tahunAjaran.id', $genapTerm->id)
+                ->where('tahunAjaran.semester', 'genap')
+                ->has('kelas', 1)
+                ->where('kelas.0.id', $class->id)
+                ->where('kelas.0.nama_kelas', 'X IPA 1')
+                ->has('jadwals', 1)
+                ->where('jadwals.0.id', $publishedSchedule->id));
+    }
+
     public function test_print_view_merges_non_scheduled_assignment_for_teacher_only(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

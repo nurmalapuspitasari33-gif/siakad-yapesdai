@@ -1769,6 +1769,10 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                             );
                         })}
                     </div>
+                ) : runList?.published_run ? (
+                    <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+                        Jadwal resmi sudah diterbitkan; tidak ada draft aktif untuk {runList.term?.nama_tahun ?? term?.nama_tahun} Semester {runList.term?.semester ?? term?.semester}.
+                    </p>
                 ) : (
                     <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
                         Belum ada draft untuk {runList?.term?.nama_tahun ?? term?.nama_tahun} Semester {term?.semester}.

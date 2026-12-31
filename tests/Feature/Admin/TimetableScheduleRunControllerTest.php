@@ -884,6 +884,34 @@ class TimetableScheduleRunControllerTest extends TestCase
         ]);
     }
 
+    public function test_publishing_a_genap_draft_uses_the_genap_tahun_ajaran_id_for_schedules(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm('genap');
+        [$lesson] = $this->createLessonAndPeriod($term);
+        $run = app(AscSchedulerService::class)->generate($term, $admin->id);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.timetable.runs.publish', $run))
+            ->assertOk()
+            ->assertJsonPath('run.status', 'published')
+            ->assertJsonPath('run.semester', 'genap');
+
+        $this->assertDatabaseHas('schedule_runs', [
+            'id' => $run->id,
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => 'genap',
+            'status' => 'published',
+        ]);
+        $this->assertDatabaseHas('jadwals', [
+            'academic_year_id' => $term->academic_year_id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => 'genap',
+            'kelas_id' => $lesson->kelas_id,
+            'status' => 'published',
+        ]);
+    }
+
     public function test_publish_rejects_a_locked_term_without_replacing_official_schedules(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

@@ -83,7 +83,8 @@ class JadwalPrintData
             ->unique()
             ->values();
         $kelas = self::sortClasses(
-            $tahunAjaran->kelas()
+            Kelas::query()
+                ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
                 ->whereIn('id', $kelasIds)
                 ->with('waliKelas:id,nama_lengkap')
                 ->get(['id', 'nama_kelas', 'tingkat', 'wali_kelas_id']),
