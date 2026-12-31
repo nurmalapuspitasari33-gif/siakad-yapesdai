@@ -275,6 +275,73 @@ class TimetableMasterControllerTest extends TestCase
         $this->assertDatabaseMissing('timetable_periods', ['id' => $period->id]);
     }
 
+    public function test_friday_jam_5_can_change_to_40_minutes_and_custom_ceremony_label_is_saved(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        $termPayload = ['tahun_ajaran_id' => $term->id, 'semester' => $term->semester];
+        $period = TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'jumat',
+            'slot_order' => 6,
+            'period_number' => 5,
+            'slot_type' => 'lesson',
+            'period_type' => 'lesson',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.timetable.master.periods.update', $period), [
+                ...$termPayload,
+                'day_of_week' => 'jumat',
+                'slot_order' => 6,
+                'period_number' => 5,
+                'period_type' => 'lesson',
+                'start_time' => '10:00',
+                'end_time' => '10:40',
+                'is_active' => true,
+            ])
+            ->assertRedirect(route('admin.timetable.master.index', [
+                ...$termPayload,
+                'tab' => 'periods',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('timetable_periods', [
+            'id' => $period->id,
+            'start_time' => '10:00',
+            'end_time' => '10:40',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.timetable.master.periods.store'), [
+                ...$termPayload,
+                'day_of_week' => 'jumat',
+                'slot_order' => 7,
+                'period_number' => null,
+                'period_type' => 'ceremony',
+                'label' => 'Literasi / Pembinaan Wali Kelas',
+                'start_time' => '10:40',
+                'end_time' => '11:00',
+                'is_active' => true,
+            ])
+            ->assertRedirect(route('admin.timetable.master.index', [
+                ...$termPayload,
+                'tab' => 'periods',
+            ], absolute: false));
+
+        $this->assertDatabaseHas('timetable_periods', [
+            'day_of_week' => 'jumat',
+            'slot_order' => 7,
+            'period_type' => 'ceremony',
+            'label' => 'Literasi / Pembinaan Wali Kelas',
+            'start_time' => '10:40',
+            'end_time' => '11:00',
+        ]);
+    }
+
     public function test_admin_can_manage_room_groups_and_configure_a_lesson_card(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

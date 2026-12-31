@@ -7,6 +7,7 @@ use App\Models\Kelas;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TimetableNonScheduledAssignment;
+use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -33,6 +34,7 @@ class JadwalPrintData
                 'kelas' => [],
                 'jadwals' => [],
                 'guruGroups' => [],
+                'customPeriodLabels' => [],
                 'totalJpPerKelas' => [],
                 'totalJpKeseluruhan' => 0,
             ];
@@ -99,6 +101,21 @@ class JadwalPrintData
             ->orderBy('sort_order')
             ->orderBy('label')
             ->get();
+        $customPeriodLabels = TimetablePeriod::query()
+            ->forAcademicTerm((int) $tahunAjaran->academic_year_id, (string) $tahunAjaran->semester)
+            ->whereNotNull('label')
+            ->where('label', '!=', '')
+            ->orderBy('day_of_week')
+            ->orderBy('slot_order')
+            ->get(['day_of_week', 'start_time', 'end_time', 'period_type', 'label'])
+            ->map(fn (TimetablePeriod $period): array => [
+                'day_of_week' => $period->day_of_week,
+                'start_time' => substr((string) $period->start_time, 0, 5),
+                'end_time' => substr((string) $period->end_time, 0, 5),
+                'period_type' => $period->period_type,
+                'label' => $period->label,
+            ])
+            ->all();
         $guruGroups = self::mergeNonScheduledAssignments(
             $guruGroups,
             $nonScheduledAssignments,
@@ -168,6 +185,7 @@ class JadwalPrintData
                 ->all(),
             'jadwals' => $jadwals,
             'guruGroups' => $guruGroups->all(),
+            'customPeriodLabels' => $customPeriodLabels,
             'totalJpPerKelas' => $totalJpPerKelas,
             'totalJpKeseluruhan' => array_sum($totalJpPerKelas)
                 + (int) $nonScheduledAssignments->sum('jp'),

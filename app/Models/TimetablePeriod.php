@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'period_number',
     'slot_type',
     'period_type',
+    'label',
     'start_time',
     'end_time',
     'is_active',

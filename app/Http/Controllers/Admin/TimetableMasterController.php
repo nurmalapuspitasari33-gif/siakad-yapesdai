@@ -67,6 +67,7 @@ class TimetableMasterController extends Controller
                     'slot_order' => $period->slot_order,
                     'period_number' => $period->period_number,
                     'period_type' => $period->period_type,
+                    'label' => $period->label,
                     'start_time' => substr((string) $period->start_time, 0, 5),
                     'end_time' => substr((string) $period->end_time, 0, 5),
                     'is_active' => $period->is_active,
@@ -412,6 +413,7 @@ class TimetableMasterController extends Controller
             'slot_order' => ['required', 'integer', 'min:1', 'max:100'],
             'period_number' => ['nullable', 'integer', 'min:1', 'max:30'],
             'period_type' => ['required', Rule::in(array_keys(self::PERIOD_TYPES))],
+            'label' => ['nullable', 'string', 'max:255'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'is_active' => ['required', 'boolean'],
@@ -432,9 +434,13 @@ class TimetableMasterController extends Controller
                 $data['day_of_week'],
                 $data['start_time'],
             );
+            $allowedDurations = [$maximumMinutes];
+            if ($data['day_of_week'] === 'jumat' && $data['start_time'] === '10:00') {
+                $allowedDurations[] = 40;
+            }
 
             if (
-                $durationMinutes !== $maximumMinutes
+                ! in_array($durationMinutes, $allowedDurations, true)
                 || TimetablePeriodSchedule::overlapsNonKbm(
                     $data['day_of_week'],
                     $data['start_time'],
@@ -467,6 +473,7 @@ class TimetableMasterController extends Controller
                 : null,
             'slot_type' => $data['period_type'] === 'lesson' ? 'lesson' : 'break',
             'period_type' => $data['period_type'],
+            'label' => trim((string) ($data['label'] ?? '')) ?: null,
             'start_time' => $data['start_time'],
             'end_time' => $data['end_time'],
             'is_active' => (bool) $data['is_active'],

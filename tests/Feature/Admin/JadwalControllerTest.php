@@ -10,6 +10,7 @@ use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
 use App\Models\TimetableNonScheduledAssignment;
+use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -662,6 +663,35 @@ class JadwalControllerTest extends TestCase
                 ->where('guruGroups.0.subjects.0.totalJp', 24)
                 ->where('guruGroups.0.subjects.0.is_non_scheduled', true)
                 ->where('totalJpKeseluruhan', 24));
+    }
+
+    public function test_print_view_includes_custom_ceremony_label(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$term] = $this->createScheduleData();
+        TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'jumat',
+            'slot_order' => 7,
+            'period_number' => null,
+            'slot_type' => 'break',
+            'period_type' => 'ceremony',
+            'label' => 'Literasi / Pembinaan Wali Kelas',
+            'start_time' => '10:40',
+            'end_time' => '11:00',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('customPeriodLabels', 1)
+                ->where('customPeriodLabels.0.day_of_week', 'jumat')
+                ->where('customPeriodLabels.0.start_time', '10:40')
+                ->where('customPeriodLabels.0.end_time', '11:00')
+                ->where('customPeriodLabels.0.label', 'Literasi / Pembinaan Wali Kelas'));
     }
 
     public function test_print_view_generates_consistent_codes_for_teachers_without_saved_codes(): void

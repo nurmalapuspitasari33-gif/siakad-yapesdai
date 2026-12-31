@@ -252,9 +252,21 @@ function activityRow(key, activity, time = '', period = '') {
     return { key, type: 'activity', activity, time, period };
 }
 
-function rowsForDay(day) {
+function rowsForDay(day, customPeriodLabels = []) {
     const rows = [];
-    const times = day.value === 'jumat' ? FRIDAY_PERIOD_TIMES : PERIOD_TIMES;
+    const customFridayCeremony = day.value === 'jumat'
+        ? customPeriodLabels.find((period) => (
+            period.day_of_week === 'jumat'
+            && period.start_time === '10:40'
+            && period.end_time === '11:00'
+            && period.period_type === 'ceremony'
+        ))
+        : null;
+    const times = day.value === 'jumat'
+        ? FRIDAY_PERIOD_TIMES.map((time, index) => (
+            customFridayCeremony && index === 4 ? '10.00-10.40' : time
+        ))
+        : PERIOD_TIMES;
     const openingActivities = {
         senin: 'UPACARA/PEMBINAAN KESISWAAN&BK/APEL/PEMBINAAN KESISWAAN&BK',
         sabtu: 'SABTU SEHAT/MUJAHADAH',
@@ -275,6 +287,14 @@ function rowsForDay(day) {
 
         if (period === 7 && day.value !== 'jumat') {
             rows.push(activityRow('dzuhur', 'SHOLAT DZUHUR BERJAMAAH', '12.00-12.30'));
+        }
+
+        if (period === 5 && customFridayCeremony) {
+            rows.push(activityRow(
+                'custom-friday-ceremony',
+                customFridayCeremony.label || 'UPACARA',
+                '10.40-11.00',
+            ));
         }
     }
 
@@ -367,7 +387,7 @@ function TimetablePage({ classes, scheduleGrid, denseClassLayout }) {
                     </thead>
                     <tbody>
                         {DAYS.map((day) => {
-                            const rows = rowsForDay(day);
+                            const rows = rowsForDay(day, scheduleGrid.customPeriodLabels);
 
                             return rows.map((row, rowIndex) => (
                                 <tr
@@ -1010,6 +1030,7 @@ export default function JadwalPrint({
     guruGroups,
     totalJpPerKelas,
     totalJpKeseluruhan,
+    customPeriodLabels = [],
     preview = false,
     draftInfo = null,
 }) {
@@ -1028,7 +1049,8 @@ export default function JadwalPrint({
         tahunAjaran,
         tanggalCetak,
         semester: tahunAjaran?.semester,
-    }), [jadwals, tahunAjaran, tanggalCetak]);
+        customPeriodLabels,
+    }), [jadwals, tahunAjaran, tanggalCetak, customPeriodLabels]);
     const teachers = useMemo(() => {
         const teachersByIdentity = new Map();
 

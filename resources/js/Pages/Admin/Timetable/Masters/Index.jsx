@@ -104,6 +104,7 @@ export default function TimetableMastersIndex({
         slot_order: 1,
         period_number: 1,
         period_type: 'lesson',
+        label: '',
         start_time: '07:00',
         end_time: '07:40',
         is_active: true,
@@ -183,6 +184,7 @@ export default function TimetableMastersIndex({
             slot_order: 1,
             period_number: 1,
             period_type: 'lesson',
+            label: '',
             start_time: '07:00',
             end_time: '07:40',
             is_active: true,
@@ -200,6 +202,7 @@ export default function TimetableMastersIndex({
             slot_order: period.slot_order,
             period_number: period.period_number ?? '',
             period_type: period.period_type,
+            label: period.label ?? '',
             start_time: period.start_time,
             end_time: period.end_time,
             is_active: period.is_active,
@@ -315,6 +318,7 @@ export default function TimetableMastersIndex({
             slot_order: 1,
             period_number: 1,
             period_type: 'lesson',
+            label: '',
             start_time: '07:00',
             end_time: '07:40',
             is_active: true,
@@ -485,7 +489,9 @@ export default function TimetableMastersIndex({
                                                         <div key={period.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                                                             <div>
                                                                 <p className="font-medium text-slate-800">
-                                                                    {period.period_type === 'lesson' ? `Jam ke-${period.period_number}` : periodTypes[period.period_type]}
+                                                                    {period.period_type === 'lesson'
+                                                                        ? `Jam ke-${period.period_number}`
+                                                                        : (period.label || periodTypes[period.period_type])}
                                                                     <span className="ml-2 text-sm font-normal text-slate-500">{period.start_time}–{period.end_time}</span>
                                                                 </p>
                                                                 <p className="mt-0.5 text-xs text-slate-500">
@@ -640,6 +646,18 @@ export default function TimetableMastersIndex({
                         {periodForm.data.period_type === 'lesson' ? (
                             <Field label="Nomor jam pelajaran" error={periodForm.errors.period_number}>
                                 <input id="period-number" name="period_number" type="number" min="1" max="30" value={periodForm.data.period_number} onChange={(event) => periodForm.setData('period_number', event.target.value)} className={fieldClassName} />
+                            </Field>
+                        ) : null}
+                        {periodForm.data.period_type !== 'lesson' ? (
+                            <Field label="Label / Keterangan (opsional)" error={periodForm.errors.label}>
+                                <input
+                                    id="period-label"
+                                    name="label"
+                                    value={periodForm.data.label}
+                                    onChange={(event) => periodForm.setData('label', event.target.value)}
+                                    className={fieldClassName}
+                                    placeholder="Literasi / Pembinaan Wali Kelas"
+                                />
                             </Field>
                         ) : null}
                         <Field label="Mulai" error={periodForm.errors.start_time}>
