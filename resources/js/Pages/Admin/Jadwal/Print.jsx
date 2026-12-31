@@ -1682,7 +1682,15 @@ export default function JadwalPrint({
                         padding: 0 0.3mm !important;
                     }
                     .timetable-footer-row { gap: 2mm; }
-                    .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
+                    .timetable-note {
+                        align-self: flex-start !important;
+                        font-size: 8pt !important;
+                        line-height: 1.25 !important;
+                        margin: 0 !important;
+                        max-width: 72% !important;
+                        padding: 0 !important;
+                        vertical-align: top !important;
+                    }
                     .signature { flex-basis: 44mm; font-size: 5.4pt !important; gap: 0.5mm; }
                     .timetable-footer .signature strong {
                         height: 22px;
