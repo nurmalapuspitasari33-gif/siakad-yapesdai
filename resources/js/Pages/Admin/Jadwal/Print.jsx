@@ -1553,16 +1553,16 @@ export default function JadwalPrint({
                         width: 100% !important;
                     }
                     .timetable-paper {
-                        height: 340mm !important;
-                        min-height: 340mm !important;
+                        height: 322mm !important;
+                        min-height: 322mm !important;
                         page: jadwal-induk;
-                        zoom: 0.9;
+                        zoom: 1;
                     }
                     .assignment-paper {
                         height: auto !important;
                         min-height: 0 !important;
                         page: kode-guru;
-                        zoom: 0.9;
+                        zoom: 0.95;
                     }
                     .timetable-paper, .assignment-paper,
                     .timetable-paper *, .assignment-paper * {
@@ -1620,7 +1620,7 @@ export default function JadwalPrint({
                     .print-title { margin-bottom: 1.5mm; }
                     .print-title h1 { font-size: 10pt; }
                     .print-title h2 { font-size: 9pt; }
-                    .timetable { font-size: 6pt !important; }
+                    .timetable { font-size: 7.2pt !important; }
                     .timetable col.day-column { width: 6mm !important; }
                     .timetable col.time-column { width: 18mm !important; }
                     .timetable col.period-column { width: 8mm !important; }
@@ -1633,10 +1633,10 @@ export default function JadwalPrint({
                         line-height: 1.1 !important;
                         padding: 0.45mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 4.7mm !important; }
-                    .timetable tbody tr.activity-row { height: 3.6mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 5.2mm !important; }
+                    .timetable tbody tr.activity-row { height: 4.2mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
-                    .timetable th, .timetable td { font-size: 6.6pt !important; }
+                    .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
                         line-height: 1.05 !important;
                         text-align: center !important;
@@ -1647,7 +1647,7 @@ export default function JadwalPrint({
                         writing-mode: vertical-rl !important;
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
-                    .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 7.1pt !important; line-height: 1.05 !important; }
                     .subject-cell { padding: 0.25mm !important; }
                     .activity-row td { font-size: 6pt !important; }
                     .timetable-footer-row { gap: 2mm; }
@@ -1657,9 +1657,9 @@ export default function JadwalPrint({
                         height: 22px;
                         margin-top: 10mm;
                     }
-                    .assignments-table { font-size: ${assignmentFontSize + 0.85}pt !important; }
+                    .assignments-table { font-size: ${assignmentFontSize + 1.35}pt !important; }
                     .assignments-table th, .assignments-table td {
-                        font-size: ${assignmentFontSize + 0.85}pt !important;
+                        font-size: ${assignmentFontSize + 1.35}pt !important;
                         line-height: 1.25 !important;
                         padding: ${
                             assignmentRowCount > 40
@@ -1995,7 +1995,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table .class-heading {
-                        font-size: 0.85em !important;
+                        font-size: 0.95em !important;
                         line-height: 1.1 !important;
                         padding: 2px 1px !important;
                         white-space: normal !important;
@@ -2010,6 +2010,13 @@ export default function JadwalPrint({
                         overflow-wrap: anywhere;
                         white-space: normal;
                         word-break: normal;
+                    }
+                    .assignment-task-table .teacher-name-cell,
+                    .assignment-task-table .assignment-subject-cell,
+                    .assignment-task-table .numeric-cell,
+                    .assignment-task-table .teacher-code-cell,
+                    .assignment-task-table .number-cell {
+                        font-size: 1.08em !important;
                     }
                     .assignment-task-table .numeric-cell,
                     .assignment-task-table .teacher-code-cell,
@@ -2038,7 +2045,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table .class-heading {
-                        font-size: 0.85em !important;
+                        font-size: 0.95em !important;
                         line-height: 1.1 !important;
                         padding: 2px 1px !important;
                         white-space: normal !important;
@@ -2053,6 +2060,13 @@ export default function JadwalPrint({
                         overflow-wrap: anywhere;
                         white-space: normal;
                         word-break: normal;
+                    }
+                    .assignment-task-table .teacher-name-cell,
+                    .assignment-task-table .assignment-subject-cell,
+                    .assignment-task-table .numeric-cell,
+                    .assignment-task-table .teacher-code-cell,
+                    .assignment-task-table .number-cell {
+                        font-size: 1.08em !important;
                     }
                     .assignment-task-table .numeric-cell,
                     .assignment-task-table .teacher-code-cell,
