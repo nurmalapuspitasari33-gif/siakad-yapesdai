@@ -1206,7 +1206,7 @@ export default function JadwalPrint({
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page kode-guru { size: 215mm 330mm portrait; margin: 4mm 5mm; }
-                @page teacher-recap { size: 330mm 215mm; margin: 5mm 6mm; }
+                @page teacher-recap { size: 330mm 215mm landscape; margin: 5mm 6mm; }
                 @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
@@ -2165,8 +2165,24 @@ export default function JadwalPrint({
                 }
                 @media print {
                     .mode-all-teachers-recap .weekly-recap-sheet {
-                        page: teacher-recap;
+                        break-after: auto !important;
+                        break-before: auto !important;
+                        break-inside: auto !important;
+                        height: auto !important;
+                        min-height: 0 !important;
+                        page: teacher-recap !important;
+                        page-break-after: auto !important;
+                        page-break-before: auto !important;
+                        page-break-inside: auto !important;
                         padding: 0 !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-content {
+                        height: auto !important;
+                        min-height: 0 !important;
+                        overflow: visible !important;
+                    }
+                    .mode-all-teachers-recap .weekly-recap-table {
+                        height: auto !important;
                     }
                     .mode-all-teachers-recap .weekly-recap-title {
                         margin-bottom: 2mm;
