@@ -2299,10 +2299,11 @@ export default function JadwalPrint({
                         text-align: center !important;
                         vertical-align: middle !important;
                     }
-                    .assignment-task-table .class-heading {
-                        font-size: 0.95em !important;
+                    .assignment-task-table thead th.class-heading {
+                        font-size: 0.82em !important;
                         line-height: 1.1 !important;
-                        padding: 1px 0.5px !important;
+                        padding: 1px 0 !important;
+                        text-align: center !important;
                         white-space: normal !important;
                         word-break: normal !important;
                         overflow-wrap: normal !important;
@@ -2369,10 +2370,11 @@ export default function JadwalPrint({
                         line-height: 1.05 !important;
                         padding: 0.9mm 0.8mm !important;
                     }
-                    .assignment-task-table .class-heading {
-                        font-size: 0.95em !important;
+                    .assignment-task-table.assignments-table thead th.class-heading {
+                        font-size: 0.82em !important;
                         line-height: 1.1 !important;
-                        padding: 1px 0.5px !important;
+                        padding: 0.9mm 0.1mm !important;
+                        text-align: center !important;
                         white-space: normal !important;
                         word-break: normal !important;
                         overflow-wrap: normal !important;
