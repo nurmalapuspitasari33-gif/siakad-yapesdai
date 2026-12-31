@@ -1814,7 +1814,9 @@ export default function JadwalPrint({
                         font-family: Arial, Helvetica, sans-serif !important;
                     }
                     .timetable-induk .timetable-note {
-                        font-size: 5.4pt !important;
+                        font-size: 9.5pt !important;
+                        font-weight: 600 !important;
+                        line-height: 1.3 !important;
                     }
                     .timetable-induk .signature {
                         font-size: 5.4pt !important;
