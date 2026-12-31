@@ -2073,15 +2073,15 @@ export default function JadwalPrint({
                         min-height: 0 !important;
                     }
                     .assignment-task-table.assignments-table tbody td {
-                        font-size: 6.4pt !important;
-                        line-height: 1.12 !important;
-                        padding: 0.85mm 1mm !important;
+                        font-size: 6.2pt !important;
+                        line-height: 1.06 !important;
+                        padding: 0.65mm 1mm !important;
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table thead th {
                         font-size: 6pt !important;
                         line-height: 1.05 !important;
-                        padding: 1.3mm 0.8mm !important;
+                        padding: 0.9mm 0.8mm !important;
                     }
                     .assignment-task-table .class-heading {
                         font-size: 0.95em !important;
@@ -2140,11 +2140,11 @@ export default function JadwalPrint({
                     }
                     .mode-assignments .assignment-footer {
                         break-inside: avoid !important;
-                        margin-top: 6mm !important;
+                        margin-top: 3mm !important;
                         page-break-before: auto !important;
                     }
                     .mode-assignments .assignment-footer .signature strong {
-                        height: 18mm !important;
+                        height: 12mm !important;
                         margin-top: 0 !important;
                     }
                     .assignment-task-table tbody td {
