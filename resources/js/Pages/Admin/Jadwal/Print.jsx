@@ -1636,8 +1636,8 @@ export default function JadwalPrint({
                         line-height: 1 !important;
                         padding: 0.25mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 4.8mm !important; }
-                    .timetable tbody tr.activity-row { height: 3.8mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 4.2mm !important; }
+                    .timetable tbody tr.activity-row { height: 3.2mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
@@ -1728,7 +1728,11 @@ export default function JadwalPrint({
                     .mode-timetable .timetable-footer {
                         margin-top: 3mm !important;
                     }
-                    .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
+                    .mode-assignments .assignment-paper {
+                        break-before: auto;
+                        page: auto !important;
+                        page-break-before: auto;
+                    }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                     .mode-class-timetables .class-schedule-sheet {
