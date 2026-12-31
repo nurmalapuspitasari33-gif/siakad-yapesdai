@@ -48,29 +48,45 @@ class LocalSolverTests(unittest.TestCase):
     def test_solver_keeps_daily_and_same_day_preferences_soft(self) -> None:
         snapshot = SolverSnapshot.model_validate({
             "max_seconds": 90,
-            "periods": [period(period_id, period_id) for period_id in range(1, 6)],
+            "periods": [period(period_id, period_id) for period_id in range(1, 7)],
             "classes": [{"id": 10, "name": "X TKR 1"}],
-            "units": [{
-                "unit_id": "lesson:1",
-                "members": [{
-                    "id": 1,
-                    "teacher_id": 5,
-                    "class_id": 10,
-                    "subject_key": "mapel:2",
-                }],
-                "blocks": [
-                    {
+            "units": [
+                {
+                    "unit_id": "lesson:1",
+                    "members": [{
+                        "id": 1,
+                        "teacher_id": 5,
+                        "class_id": 10,
+                        "subject_key": "mapel:2",
+                    }],
+                    "blocks": [
+                        {
+                            "block_index": 0,
+                            "duration_jp": 3,
+                            "candidates": [candidate(0, [1, 2, 3], 3)],
+                        },
+                        {
+                            "block_index": 1,
+                            "duration_jp": 2,
+                            "candidates": [candidate(0, [5, 6], 2)],
+                        },
+                    ],
+                },
+                {
+                    "unit_id": "lesson:2",
+                    "members": [{
+                        "id": 2,
+                        "teacher_id": 6,
+                        "class_id": 10,
+                        "subject_key": "mapel:3",
+                    }],
+                    "blocks": [{
                         "block_index": 0,
-                        "duration_jp": 3,
-                        "candidates": [candidate(0, [1, 2, 3], 3)],
-                    },
-                    {
-                        "block_index": 1,
-                        "duration_jp": 2,
-                        "candidates": [candidate(0, [4, 5], 2)],
-                    },
-                ],
-            }],
+                        "duration_jp": 1,
+                        "candidates": [candidate(0, [4], 1)],
+                    }],
+                },
+            ],
         })
 
         result = solve_snapshot(snapshot)
@@ -79,7 +95,7 @@ class LocalSolverTests(unittest.TestCase):
         self.assertEqual(90, result["summary"]["max_seconds"])
         self.assertEqual(60, result["summary"]["phases"]["phase1"]["max_seconds"])
         self.assertLessEqual(result["summary"]["phases"]["phase2"]["max_seconds"], 30)
-        self.assertEqual(2, len(result["placements"]))
+        self.assertEqual(3, len(result["placements"]))
         self.assertEqual(1, result["summary"]["penalties"]["same_lesson_card_day"])
         self.assertEqual(1, result["summary"]["penalties"]["class_subject_daily_jp"])
         self.assertEqual(1, result["summary"]["penalties"]["class_teacher_daily_jp"])
@@ -286,6 +302,49 @@ class LocalSolverTests(unittest.TestCase):
         self.assertIn(result["status"], {"OPTIMAL", "FEASIBLE"})
         self.assertEqual([1, 3], result["placements"][0]["period_ids"])
 
+    def test_distinct_same_teacher_class_blocks_cannot_be_adjacent_across_break(self) -> None:
+        snapshot = SolverSnapshot.model_validate({
+            "classes": [{"id": 10, "name": "X TKR 1"}],
+            "periods": [
+                period(1, 1),
+                period(2, 2, "break", "duha", False),
+                period(3, 3),
+            ],
+            "units": [{
+                "unit_id": "lesson:1",
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "teacher_name": "Bu Guru",
+                    "class_id": 10,
+                    "class_name": "X TKR 1",
+                    "subject_key": "mapel:1",
+                    "subject_name": "PJOK",
+                }],
+                "blocks": [
+                    {
+                        "block_index": 0,
+                        "duration_jp": 1,
+                        "candidates": [candidate(0, [1], 1)],
+                    },
+                    {
+                        "block_index": 1,
+                        "duration_jp": 1,
+                        "candidates": [candidate(0, [3], 1)],
+                    },
+                ],
+            }],
+        })
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            result = solve_snapshot(snapshot)
+
+        self.assertEqual("INFEASIBLE", result["status"])
+        self.assertIn("Pasangan terpaksa beruntun", result["summary"]["message"])
+        self.assertIn("2 blok/2 JP per minggu", result["summary"]["message"])
+        self.assertIn("anti-beruntun", output.getvalue())
+
     def test_solver_rejects_two_classes_using_the_same_teacher_slot(self) -> None:
         single_candidate = candidate(0, [1], 1)
         snapshot = SolverSnapshot.model_validate({
@@ -351,8 +410,8 @@ class LocalSolverTests(unittest.TestCase):
                     "block_index": 0,
                     "duration_jp": 1,
                     "candidates": [
-                        room_candidate(0, 1, room_group_id, room_name),
-                        room_candidate(1, 2, room_group_id, room_name),
+                        room_candidate(index, period_id, room_group_id, room_name)
+                        for index, period_id in enumerate((1, 2, 3))
                     ],
                 }],
             }
@@ -362,11 +421,12 @@ class LocalSolverTests(unittest.TestCase):
                 {"id": 10, "name": "X TKR 1"},
                 {"id": 11, "name": "XI TKR 1"},
             ],
-            "periods": [period(1, 1), period(2, 2)],
+            "periods": [period(1, 1), period(2, 2), period(3, 3)],
             "units": [
                 unit("lesson:a", 1, 1, "Guru A", 10, "X TKR 1", "Fisika", 7, "Lab Sains"),
                 unit("lesson:b", 2, 2, "Guru B", 10, "X TKR 1", "Matematika", 8, "Lab Bahasa"),
                 unit("lesson:c", 3, 2, "Guru B", 11, "XI TKR 1", "Kimia", 7, "Lab Sains"),
+                unit("lesson:d", 4, 1, "Guru A", 11, "XI TKR 1", "Bahasa Indonesia", 8, "Lab Bahasa"),
             ],
         })
         output = io.StringIO()
@@ -377,9 +437,16 @@ class LocalSolverTests(unittest.TestCase):
         self.assertEqual("INFEASIBLE", result["status"])
         self.assertIn("Diagnostik:", result["summary"]["message"])
         self.assertIn("Kelas X TKR 1 (#10)", result["summary"]["message"])
-        self.assertIn("Guru Guru B (#2)", result["summary"]["message"])
-        self.assertIn("Ruang Lab Sains", result["summary"]["message"])
         self.assertIn("Assumption core", output.getvalue())
+        for label in (
+            "Kelas X TKR 1 (#10)",
+            "Kelas XI TKR 1 (#11)",
+            "Guru Guru A (#1)",
+            "Guru Guru B (#2)",
+            "Ruang Lab Sains",
+            "Ruang Lab Bahasa",
+        ):
+            self.assertIn(label, output.getvalue())
 
     def test_forbidden_periods_are_removed_from_a_candidate_domain(self) -> None:
         snapshot = SolverSnapshot.model_validate({

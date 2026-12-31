@@ -237,6 +237,164 @@ def _candidate_is_valid(
     )
 
 
+def _active_positions_by_day(periods: list[Period]) -> dict[str, dict[int, int]]:
+    periods_by_day: dict[str, list[Period]] = defaultdict(list)
+    for period in periods:
+        if _is_active_lesson(period):
+            periods_by_day[period.day_of_week].append(period)
+
+    return {
+        day: {
+            period.id: position
+            for position, period in enumerate(
+                sorted(day_periods, key=lambda period: period.slot_order)
+            )
+        }
+        for day, day_periods in periods_by_day.items()
+    }
+
+
+def _candidate_active_bounds(
+    candidate: Candidate,
+    active_positions_by_day: dict[str, dict[int, int]],
+) -> tuple[int, int] | None:
+    day_positions = active_positions_by_day.get(candidate.day, {})
+    positions = [
+        day_positions[period_id]
+        for period_id in candidate.period_ids
+        if period_id in day_positions
+    ]
+    if not positions:
+        return None
+    return min(positions), max(positions)
+
+
+def _teacher_class_pairs(unit: Unit) -> set[tuple[int, int]]:
+    return {
+        (member.teacher_id, member.class_id)
+        for member in unit.members
+    }
+
+
+def _teacher_class_weekly_loads(
+    snapshot: SolverSnapshot,
+) -> dict[tuple[int, int], tuple[int, int]]:
+    blocks_by_teacher_class: dict[
+        tuple[int, int],
+        dict[tuple[str, int], int],
+    ] = defaultdict(dict)
+    for unit in snapshot.units:
+        for block in unit.blocks:
+            for teacher_class in _teacher_class_pairs(unit):
+                blocks_by_teacher_class[teacher_class][
+                    (unit.unit_id, block.block_index)
+                ] = block.duration_jp
+
+    return {
+        teacher_class: (len(blocks), sum(blocks.values()))
+        for teacher_class, blocks in blocks_by_teacher_class.items()
+    }
+
+
+def _teacher_class_spacing_relations(
+    placements: list[tuple[Any, Unit, Block, Candidate]],
+    active_positions_by_day: dict[str, dict[int, int]],
+) -> list[
+    tuple[
+        tuple[int, int],
+        Any,
+        Any,
+        list[Any],
+        tuple[str, int],
+        tuple[str, int],
+    ]
+]:
+    class_slot_placements: dict[
+        tuple[int, str, int],
+        list[tuple[Any, tuple[str, int], Unit]],
+    ] = defaultdict(list)
+    placements_by_teacher_class: dict[
+        tuple[int, int],
+        list[tuple[Any, tuple[str, int], Unit, Candidate, int, int]],
+    ] = defaultdict(list)
+
+    for variable, unit, block, candidate in placements:
+        bounds = _candidate_active_bounds(candidate, active_positions_by_day)
+        if bounds is None:
+            continue
+        start_position, end_position = bounds
+        block_key = (unit.unit_id, block.block_index)
+
+        for class_id in {member.class_id for member in unit.members}:
+            for period_id in candidate.period_ids:
+                period_position = active_positions_by_day[candidate.day].get(period_id)
+                if period_position is not None:
+                    class_slot_placements[(class_id, candidate.day, period_position)].append(
+                        (variable, block_key, unit)
+                    )
+
+        for teacher_class in _teacher_class_pairs(unit):
+            placements_by_teacher_class[teacher_class].append(
+                (variable, block_key, unit, candidate, start_position, end_position)
+            )
+
+    relations = []
+    for (teacher_id, class_id), group_placements in placements_by_teacher_class.items():
+        for left_index, left in enumerate(group_placements):
+            left_variable, left_block_key, left_unit, left_candidate, left_start, left_end = left
+            for right in group_placements[left_index + 1:]:
+                right_variable, right_block_key, right_unit, right_candidate, right_start, right_end = right
+                if left_block_key == right_block_key or left_candidate.day != right_candidate.day:
+                    continue
+
+                if left_end < right_start:
+                    earlier = (left_variable, left_block_key, left_unit, left_candidate, left_end)
+                    later = (right_variable, right_block_key, right_unit, right_candidate, right_start)
+                elif right_end < left_start:
+                    earlier = (right_variable, right_block_key, right_unit, right_candidate, right_end)
+                    later = (left_variable, left_block_key, left_unit, left_candidate, left_start)
+                else:
+                    continue
+
+                earlier_variable, earlier_block_key, _, _, earlier_end = earlier
+                later_variable, later_block_key, _, _, later_start = later
+                subject_keys = {
+                    member.subject_key
+                    for unit in (left_unit, right_unit)
+                    for member in unit.members
+                    if member.class_id == class_id and member.teacher_id == teacher_id
+                }
+                intervening_variables: dict[int, Any] = {}
+                for position in range(earlier_end + 1, later_start):
+                    for other_variable, other_block_key, other_unit in class_slot_placements.get(
+                        (class_id, left_candidate.day, position),
+                        [],
+                    ):
+                        if other_block_key in {earlier_block_key, later_block_key}:
+                            continue
+                        is_other_lesson = any(
+                            member.class_id == class_id
+                            and (
+                                member.teacher_id != teacher_id
+                                or member.subject_key not in subject_keys
+                            )
+                            for member in other_unit.members
+                        )
+                        if is_other_lesson:
+                            intervening_variables[other_variable.index] = other_variable
+
+                relations.append((
+                    (teacher_id, class_id),
+                    earlier_variable,
+                    later_variable,
+                    list(intervening_variables.values()),
+                    earlier_block_key,
+                    later_block_key,
+                ))
+
+    return relations
+
+
 def _assumption_core_findings(
     snapshot: SolverSnapshot,
     valid_candidates: dict[tuple[str, int], list[Candidate]],
@@ -246,6 +404,7 @@ def _assumption_core_findings(
 ) -> list[str]:
     model = cp_model.CpModel()
     resource_slots: dict[tuple[str, str, int], list[Any]] = defaultdict(list)
+    placements_for_spacing: list[tuple[Any, Unit, Block, Candidate]] = []
     variable_number = 0
 
     for unit in snapshot.units:
@@ -255,6 +414,7 @@ def _assumption_core_findings(
                 variable = model.new_bool_var(f"diagnostic_placement_{variable_number}")
                 variable_number += 1
                 block_variables.append(variable)
+                placements_for_spacing.append((variable, unit, block, candidate))
 
                 resources = {
                     ("teacher", str(member.teacher_id))
@@ -276,6 +436,10 @@ def _assumption_core_findings(
 
             model.add_exactly_one(block_variables)
 
+    spacing_relations = _teacher_class_spacing_relations(
+        placements_for_spacing,
+        _active_positions_by_day(snapshot.periods),
+    )
     resource_groups: dict[tuple[str, str], Any] = {}
     for (resource_type, resource_id, _), slot_variables in resource_slots.items():
         if len(slot_variables) < 2:
@@ -289,6 +453,24 @@ def _assumption_core_findings(
             )
             resource_groups[resource_key] = assumption
         model.add(sum(slot_variables) <= 1).only_enforce_if(assumption)
+
+    for teacher_class, first_variable, second_variable, intervening_variables, _, _ in (
+        spacing_relations
+    ):
+        resource_key = (
+            "sequence",
+            f"{teacher_class[0]}|{teacher_class[1]}",
+        )
+        assumption = resource_groups.get(resource_key)
+        if assumption is None:
+            assumption = model.new_bool_var(
+                f"assume_sequence_{len(resource_groups)}"
+            )
+            resource_groups[resource_key] = assumption
+        model.add(
+            first_variable + second_variable
+            <= 1 + sum(intervening_variables)
+        ).only_enforce_if(assumption)
 
     if not resource_groups:
         return ["Diagnosis asumsi tidak menemukan kelompok resource yang berbagi slot."]
@@ -309,6 +491,7 @@ def _assumption_core_findings(
         ]
 
     findings: list[str] = []
+    weekly_loads = _teacher_class_weekly_loads(snapshot)
     for literal in solver.sufficient_assumptions_for_infeasibility():
         variable_index = literal if literal >= 0 else -literal - 1
         resource_key = assumption_keys.get(variable_index)
@@ -320,12 +503,137 @@ def _assumption_core_findings(
             label = f"Kelas {class_names.get(int(resource_id), f'#{resource_id}')} (#{resource_id})"
         elif resource_type == "teacher":
             label = f"Guru {teacher_names.get(int(resource_id), f'#{resource_id}')} (#{resource_id})"
+        elif resource_type == "sequence":
+            teacher_id, class_id = (
+                int(value)
+                for value in resource_id.split("|", maxsplit=1)
+            )
+            block_count, weekly_jp = weekly_loads.get((teacher_id, class_id), (0, 0))
+            class_label = class_names.get(class_id, f"#{class_id}")
+            teacher_label = teacher_names.get(teacher_id, f"#{teacher_id}")
+            label = (
+                f"anti-beruntun kelas {class_label} (#{class_id}) dan "
+                f"guru {teacher_label} (#{teacher_id}), "
+                f"{block_count} blok/{weekly_jp} JP per minggu"
+            )
         else:
             label = f"Ruang {room_names.get(resource_id, resource_id)}"
         findings.append(f"Assumption core mencakup constraint {label}.")
 
     if not findings:
         return ["Solver menyatakan infeasible tetapi tidak mengembalikan assumption core."]
+    return findings
+
+
+def _teacher_class_pair_findings(
+    snapshot: SolverSnapshot,
+    valid_candidates: dict[tuple[str, int], list[Candidate]],
+    class_names: dict[int, str],
+    teacher_names: dict[int, str],
+) -> list[str]:
+    active_positions = _active_positions_by_day(snapshot.periods)
+    domains_by_pair: dict[
+        tuple[int, int],
+        dict[tuple[str, int], tuple[Unit, Block, list[Candidate]]],
+    ] = defaultdict(dict)
+    class_slot_candidates: dict[
+        tuple[int, str, int],
+        list[tuple[tuple[str, int], Unit, Candidate]],
+    ] = defaultdict(list)
+
+    for unit in snapshot.units:
+        for block in unit.blocks:
+            block_key = (unit.unit_id, block.block_index)
+            candidates = valid_candidates.get(block_key, [])
+            for teacher_class in _teacher_class_pairs(unit):
+                domains_by_pair[teacher_class][block_key] = (unit, block, candidates)
+            for candidate in candidates:
+                day_positions = active_positions.get(candidate.day, {})
+                for class_id in {member.class_id for member in unit.members}:
+                    for period_id in candidate.period_ids:
+                        position = day_positions.get(period_id)
+                        if position is not None:
+                            class_slot_candidates[(class_id, candidate.day, position)].append(
+                                (block_key, unit, candidate)
+                            )
+
+    findings: list[str] = []
+    weekly_loads = _teacher_class_weekly_loads(snapshot)
+    for (teacher_id, class_id), blocks in domains_by_pair.items():
+        ordered_blocks = list(blocks.items())
+        for left_index, (left_block_key, left_data) in enumerate(ordered_blocks):
+            left_unit, _, left_candidates = left_data
+            for right_block_key, right_data in ordered_blocks[left_index + 1:]:
+                right_unit, _, right_candidates = right_data
+                can_separate = False
+                forced_adjacency = False
+
+                subject_keys = {
+                    member.subject_key
+                    for unit in (left_unit, right_unit)
+                    for member in unit.members
+                    if member.class_id == class_id and member.teacher_id == teacher_id
+                }
+                for left_candidate in left_candidates:
+                    for right_candidate in right_candidates:
+                        if left_candidate.day != right_candidate.day:
+                            can_separate = True
+                            break
+
+                        left_bounds = _candidate_active_bounds(left_candidate, active_positions)
+                        right_bounds = _candidate_active_bounds(right_candidate, active_positions)
+                        if left_bounds is None or right_bounds is None:
+                            continue
+                        if left_bounds[1] < right_bounds[0]:
+                            earlier_end, later_start = left_bounds[1], right_bounds[0]
+                        elif right_bounds[1] < left_bounds[0]:
+                            earlier_end, later_start = right_bounds[1], left_bounds[0]
+                        else:
+                            continue
+
+                        gap_positions = range(earlier_end + 1, later_start)
+                        if not gap_positions:
+                            forced_adjacency = True
+                            continue
+
+                        has_other_lesson_in_gap = any(
+                            other_block_key not in {left_block_key, right_block_key}
+                            and any(
+                                member.class_id == class_id
+                                and (
+                                    member.teacher_id != teacher_id
+                                    or member.subject_key not in subject_keys
+                                )
+                                for member in other_unit.members
+                            )
+                            for position in gap_positions
+                            for other_block_key, other_unit, _ in (
+                                class_slot_candidates.get(
+                                    (class_id, left_candidate.day, position),
+                                    [],
+                                )
+                            )
+                        )
+                        if has_other_lesson_in_gap:
+                            can_separate = True
+                            break
+                        forced_adjacency = True
+
+                    if can_separate:
+                        break
+
+                if forced_adjacency and not can_separate:
+                    block_count, weekly_jp = weekly_loads.get((teacher_id, class_id), (0, 0))
+                    class_label = class_names.get(class_id, f"#{class_id}")
+                    teacher_label = teacher_names.get(teacher_id, f"#{teacher_id}")
+                    findings.append(
+                        f"Pasangan terpaksa beruntun: kelas {class_label} (#{class_id}), "
+                        f"guru {teacher_label} (#{teacher_id}), total kelompok "
+                        f"{block_count} blok/{weekly_jp} JP per minggu; "
+                        f"{left_block_key[0]} blok {left_block_key[1] + 1} ↔ "
+                        f"{right_block_key[0]} blok {right_block_key[1] + 1}."
+                    )
+
     return findings
 
 
@@ -485,6 +793,12 @@ def _diagnose_infeasible(
             )
 
     base_findings = zero_domain_findings + capacity_findings
+    pair_findings = _teacher_class_pair_findings(
+        snapshot,
+        valid_candidates,
+        class_names,
+        teacher_names,
+    )
     assumption_findings: list[str] = []
     if not base_findings:
         assumption_findings = _assumption_core_findings(
@@ -497,6 +811,7 @@ def _diagnose_infeasible(
 
     all_findings = (
         base_findings
+        + pair_findings
         + assumption_findings
         + warning_findings
     )
@@ -530,6 +845,8 @@ def _build_cp_sat_model(
     daily_loads: dict[tuple[str, str, str], list[tuple[Any, int]]] = defaultdict(list)
     weekly_loads: dict[tuple[str, str], int] = defaultdict(int)
     objective_terms: list[Any] = []
+    placements_for_spacing: list[tuple[Any, Unit, Block, Candidate]] = []
+    active_positions_by_day = _active_positions_by_day(snapshot.periods)
     variable_number = 0
 
     for unit in snapshot.units:
@@ -542,6 +859,7 @@ def _build_cp_sat_model(
                 variable_number += 1
                 variables[variable_key] = variable
                 current_block_vars.append(variable)
+                placements_for_spacing.append((variable, unit, block, candidate))
 
                 resources: set[tuple[str, int]] = set()
                 for member in unit.members:
@@ -590,6 +908,17 @@ def _build_cp_sat_model(
                     weekly_loads[("subject", group_key)] += block.duration_jp
                 for group_key in member_teacher_groups:
                     weekly_loads[("teacher", group_key)] += block.duration_jp
+
+    for _, first_variable, second_variable, intervening_variables, _, _ in (
+        _teacher_class_spacing_relations(
+            placements_for_spacing,
+            active_positions_by_day,
+        )
+    ):
+        model.add(
+            first_variable + second_variable
+            <= 1 + sum(intervening_variables)
+        )
 
     for variables_for_resource in (*teacher_slots.values(), *class_slots.values(), *room_slots.values()):
         if len(variables_for_resource) > 1:

@@ -193,12 +193,12 @@ export function buildTimetableGridOccupancy(review) {
             addOccupant(index.classes, classId, periodId, entry);
             addOccupant(index.teachers, teacherId, periodId, entry);
             addOccupant(index.rooms, String(entry.room_name ?? '').trim().toLowerCase(), periodId, entry);
-        });
 
-        const classPeriodKey = `${classId}:${entry.timetable_period_id}`;
-        const entriesAtClassPeriod = index.entriesByClassPeriod.get(classPeriodKey) ?? [];
-        entriesAtClassPeriod.push({ ...entry, jointGroup });
-        index.entriesByClassPeriod.set(classPeriodKey, entriesAtClassPeriod);
+            const classPeriodKey = `${classId}:${periodId}`;
+            const entriesAtClassPeriod = index.entriesByClassPeriod.get(classPeriodKey) ?? [];
+            entriesAtClassPeriod.push({ ...entry, jointGroup });
+            index.entriesByClassPeriod.set(classPeriodKey, entriesAtClassPeriod);
+        });
     });
 
     (review?.constraints ?? []).forEach((constraint) => {

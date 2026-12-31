@@ -124,6 +124,117 @@ function subjectColor(code = '') {
     return `hsl(${Math.abs(hash) % 360} 75% 88%)`;
 }
 
+function teacherColor(teacherId) {
+    const identity = String(teacherId ?? 'guru');
+    const numericId = Number(teacherId);
+    let hash = 0;
+    for (const character of identity) {
+        hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
+    }
+
+    const hue = Number.isFinite(numericId) && numericId > 0
+        ? (numericId * 137.508) % 360
+        : Math.abs(hash) % 360;
+    const saturation = 0.82;
+    const lightness = 0.38;
+    const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+    const hueSector = hue / 60;
+    const secondary = chroma * (1 - Math.abs((hueSector % 2) - 1));
+    let channels;
+
+    if (hueSector < 1) {
+        channels = [chroma, secondary, 0];
+    } else if (hueSector < 2) {
+        channels = [secondary, chroma, 0];
+    } else if (hueSector < 3) {
+        channels = [0, chroma, secondary];
+    } else if (hueSector < 4) {
+        channels = [0, secondary, chroma];
+    } else if (hueSector < 5) {
+        channels = [secondary, 0, chroma];
+    } else {
+        channels = [chroma, 0, secondary];
+    }
+
+    const match = lightness - chroma / 2;
+    const luminance = channels
+        .map((channel) => {
+            const srgb = channel + match;
+            return srgb <= 0.04045
+                ? srgb / 12.92
+                : ((srgb + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
+    const whiteContrast = 1.05 / (luminance + 0.05);
+    const darkContrast = (luminance + 0.05) / 0.05;
+
+    return {
+        backgroundColor: `hsl(${hue.toFixed(2)} 82% 38%)`,
+        color: whiteContrast >= darkContrast ? '#FFFFFF' : '#111827',
+    };
+}
+
+function isMatrixLessonPeriod(period) {
+    return period?.is_active
+        && period.slot_type === 'lesson'
+        && period.period_type === 'lesson';
+}
+
+function isCrossableMatrixBreak(period) {
+    const type = String(period?.period_type ?? '').toLowerCase();
+
+    return period?.slot_type === 'break'
+        && ['break', 'prayer', 'rest', 'istirahat', 'duha', 'dzuhur'].includes(type);
+}
+
+function splitEntryIntoSegments(matrixPeriods, startIndex, duration) {
+    const startPeriod = matrixPeriods[startIndex];
+    if (!startPeriod) {
+        return [];
+    }
+
+    const segments = [];
+    let segment = [];
+    let activePeriodCount = 0;
+    let previousPeriod = null;
+
+    for (let index = startIndex; index < matrixPeriods.length; index += 1) {
+        const period = matrixPeriods[index];
+        if (
+            period.day_of_week !== startPeriod.day_of_week
+            || (
+                previousPeriod
+                && Number(period.slot_order) !== Number(previousPeriod.slot_order) + 1
+            )
+        ) {
+            break;
+        }
+
+        if (isMatrixLessonPeriod(period)) {
+            segment.push(period);
+            activePeriodCount += 1;
+            if (activePeriodCount === Number(duration)) {
+                break;
+            }
+        } else if (isCrossableMatrixBreak(period)) {
+            if (segment.length) {
+                segments.push(segment);
+                segment = [];
+            }
+        } else {
+            break;
+        }
+
+        previousPeriod = period;
+    }
+
+    if (segment.length) {
+        segments.push(segment);
+    }
+
+    return segments;
+}
+
 function placementOptionsForReview(review, target, roomName = '') {
     const nextOrderByDay = new Map();
     const periods = (review?.period_options ?? [])
@@ -277,31 +388,49 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
     const entriesByPeriod = new Map(
         rowEntries.map((entry) => [Number(entry.timetable_period_id), entry]),
     );
+    const periodIndexById = new Map(
+        matrixPeriods.map((period, index) => [Number(period.id), index]),
+    );
+    const continuationsByPeriod = new Map();
+    rowEntries.forEach((entry) => {
+        const startIndex = periodIndexById.get(Number(entry.timetable_period_id));
+        if (startIndex === undefined) {
+            return;
+        }
+
+        splitEntryIntoSegments(matrixPeriods, startIndex, entry.duration_jp)
+            .slice(1)
+            .forEach((segment, index) => {
+                continuationsByPeriod.set(Number(segment[0].id), {
+                    entry,
+                    periods: segment,
+                    segmentIndex: index + 1,
+                });
+            });
+    });
     const cells = [];
     let periodIndex = 0;
     while (periodIndex < matrixPeriods.length) {
         const period = matrixPeriods[periodIndex];
-        const entry = entriesByPeriod.get(Number(period.id));
+        const continuation = continuationsByPeriod.get(Number(period.id));
+        const entry = entriesByPeriod.get(Number(period.id)) ?? continuation?.entry;
         if (entry) {
-            let span = 1;
-            while (span < Number(entry.duration_jp)) {
-                const nextPeriod = matrixPeriods[periodIndex + span];
-                const previousPeriod = matrixPeriods[periodIndex + span - 1];
-                if (
-                    !nextPeriod
-                    || nextPeriod.day_of_week !== period.day_of_week
-                    || !nextPeriod.is_active
-                    || nextPeriod.slot_type !== 'lesson'
-                    || nextPeriod.period_type !== 'lesson'
-                    || Number(nextPeriod.slot_order) !== Number(previousPeriod.slot_order) + 1
-                ) {
-                    break;
-                }
-                span += 1;
-            }
+            const segments = splitEntryIntoSegments(
+                matrixPeriods,
+                periodIndexById.get(Number(entry.timetable_period_id)),
+                entry.duration_jp,
+            );
+            const segmentPeriods = continuation?.periods ?? segments[0] ?? [period];
+            const span = segmentPeriods.length;
 
             const card = cardsById.get(Number(entry.timetable_lesson_id));
-            const colors = subjectColor(entry.kode_mapel ?? entry.mata_pelajaran);
+            const colors = teacherColor(
+                entry.teacher_id
+                    ?? card?.teacher_id
+                    ?? card?.guru_id
+                    ?? entry.kode_guru
+                    ?? entry.guru,
+            );
             const isHovered = Number(gridHover?.periodId) === Number(period.id);
             const statusClass = isHovered
                 ? (gridHover.allowed
@@ -310,7 +439,7 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                 : '';
             cells.push(
                 <td
-                    key={`entry-${entry.id}`}
+                    key={`entry-${entry.id}-segment-${continuation?.segmentIndex ?? 0}`}
                     colSpan={span}
                     onDragOver={(event) => onCellDragOver(event, classItem.id, period.id)}
                     onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
@@ -331,14 +460,14 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                         onMouseEnter={() => onFocusEntry(entry)}
                         onFocus={() => onFocusEntry(entry)}
                         onClick={() => onFocusEntry(entry)}
-                        title={`${entry.mata_pelajaran || 'Mapel'}${entry.kode_mapel ? ` (${entry.kode_mapel})` : ''} · ${entry.kode_guru ? `${entry.kode_guru} · ` : ''}${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
+                        title={`${entry.mata_pelajaran || 'Mapel'}${entry.kode_mapel ? ` (${entry.kode_mapel})` : ''} · ${entry.kode_guru ? `${entry.kode_guru} · ` : ''}${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}${continuation ? ' · Lanjutan blok' : ''}`}
                         className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
                             entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
                         }`}
-                        style={{ backgroundColor: colors }}
+                        style={colors}
                     >
                         <span className="break-words text-[10px] leading-tight">
-                            {entry.mata_pelajaran || 'Mapel'}
+                            {entry.mata_pelajaran || 'Mapel'}{continuation ? ' · Lanjutan' : ''}
                         </span>
                         <span className="text-[9px] font-medium">
                             {entry.duration_jp} JP · {entry.kode_guru || '—'}
@@ -2125,7 +2254,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                                     <td className="px-3 py-2 text-slate-600">{item.code || '—'}</td>
                                                                     <td className="px-3 py-2 text-right text-slate-600">{item.jp ?? 0}</td>
                                                                     <td className="px-3 py-2">
-                                                                        <span className="inline-block h-3 w-3 rounded-sm border border-slate-300" style={{ backgroundColor: subjectColor(item.code || item.name) }} />
+                                                                        <span className="inline-block h-3 w-3 rounded-sm border border-slate-300" style={{ backgroundColor: masterDataType === 'teachers' ? teacherColor(item.id).backgroundColor : subjectColor(item.code || item.name) }} />
                                                                     </td>
                                                                 </tr>
                                                             ))}

@@ -57,6 +57,26 @@ test('precomputes lesson spans across prayer breaks and excludes the moving bloc
     assert.equal(availability.isAvailable, true);
 });
 
+test('finds a block spanning a break as a swap target in its continuation slot', () => {
+    const index = buildTimetableGridOccupancy(createReview([
+        createPeriod(1, 1),
+        createPeriod(2, 2, {
+            slot_type: 'break',
+            period_type: 'prayer',
+            is_active: false,
+        }),
+        createPeriod(3, 3),
+    ], [{
+        id: 9,
+        timetable_period_id: 1,
+        duration_jp: 2,
+        class_id: 10,
+        teacher_id: 20,
+    }]));
+
+    assert.equal(getTimetableGridSwapTarget(index, 10, 3, 8).id, 9);
+});
+
 test('looks up class, teacher, room, and blocked-slot conflicts by indexed slot', () => {
     const index = buildTimetableGridOccupancy(createReview([
         createPeriod(1, 1),
