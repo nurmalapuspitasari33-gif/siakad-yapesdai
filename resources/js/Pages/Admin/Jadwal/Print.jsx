@@ -1625,16 +1625,19 @@ export default function JadwalPrint({
                     .timetable col.time-column { width: 18mm !important; }
                     .timetable col.period-column { width: 8mm !important; }
                     .timetable col.class-column { width: auto !important; }
+                    .timetable {
+                        table-layout: fixed !important;
+                    }
                     .timetable th, .timetable td {
-                        line-height: 1.08 !important;
-                        padding: 0.4mm !important;
+                        line-height: 1 !important;
+                        padding: 0.25mm !important;
                     }
                     .timetable tbody td {
-                        line-height: 1.1 !important;
-                        padding: 0.45mm !important;
+                        line-height: 1 !important;
+                        padding: 0.25mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 4.4mm !important; }
-                    .timetable tbody tr.activity-row { height: 3.4mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 4.8mm !important; }
+                    .timetable tbody tr.activity-row { height: 3.8mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
@@ -1647,7 +1650,7 @@ export default function JadwalPrint({
                         writing-mode: vertical-rl !important;
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
-                    .subject-abbreviation, .teacher-code { font-size: 6.6pt !important; line-height: 1 !important; }
+                    .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
                     .subject-cell { padding: 0.25mm !important; }
                     .activity-row td { font-size: 6pt !important; }
                     .timetable-footer-row { gap: 2mm; }
@@ -2057,7 +2060,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table tbody tr {
-                        height: 7mm !important;
+                        height: 5mm !important;
                     }
                     .assignment-task-table.assignments-table th,
                     .assignment-task-table.assignments-table td {
