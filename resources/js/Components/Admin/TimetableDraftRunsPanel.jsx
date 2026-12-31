@@ -411,8 +411,10 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                     periods: segment,
                     segmentIndex: index + 1,
                 });
+
             });
     });
+
     const cells = [];
     let periodIndex = 0;
     while (periodIndex < matrixPeriods.length) {
@@ -466,15 +468,15 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                         onFocus={() => onFocusEntry(entry)}
                         onClick={() => onFocusEntry(entry)}
                         title={`${entry.mata_pelajaran || 'Mapel'}${entry.kode_mapel ? ` (${entry.kode_mapel})` : ''} · ${entry.kode_guru ? `${entry.kode_guru} · ` : ''}${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}${continuation ? ' · Lanjutan blok' : ''}`}
-                        className={`flex min-h-8 w-full flex-col items-center justify-center rounded px-0.5 py-0.5 font-semibold text-slate-900 ${
+                        className={`flex h-9 min-h-9 w-full flex-col items-center justify-center rounded px-0.5 py-0.5 font-semibold text-slate-900 ${
                             entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
                         }`}
                         style={colors}
                     >
-                        <span className="break-words text-[9px] leading-tight">
+                        <span className="break-words text-[8px] leading-[1.05]">
                             {entry.mata_pelajaran || 'Mapel'}{continuation ? ' · Lanjutan' : ''}
                         </span>
-                        <span className="text-[8px] font-medium">
+                        <span className="text-[7px] font-medium">
                             {entry.duration_jp} JP · {entry.kode_guru || '—'}
                         </span>
                     </button>
@@ -500,7 +502,7 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                 onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
                 onDrop={(event) => onCellDrop(event, classItem.id, period)}
                 title={isLessonSlot ? 'Slot aktif; lepaskan blok untuk memindahkan atau menukar.' : 'Slot non-pelajaran'}
-                className={`h-12 min-w-16 border-b border-r border-slate-200 transition-colors ${statusClass} ${
+                className={`h-9 min-h-9 border-b border-r border-slate-200 transition-colors ${statusClass} ${
                     isLessonSlot ? 'bg-white' : 'bg-slate-200 text-slate-500'
                 }`}
             >
@@ -519,6 +521,95 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
         </tr>
     );
 });
+
+function TimetableMatrixTable({
+    matrixRows,
+    matrixPeriods,
+    matrixDayGroups,
+    matrixEntriesByClass,
+    cardsById,
+    gridHover,
+    canMutate,
+    onDragStart,
+    onDragEnd,
+    onCellDragOver,
+    onCellDragLeave,
+    onCellDrop,
+    onFocusEntry,
+    maxHeightClass,
+}) {
+    return (
+        <div className={`${maxHeightClass} overflow-auto rounded-xl border border-slate-200 bg-white`}>
+            <table className="w-max table-fixed border-separate border-spacing-0 text-center text-xs">
+                <colgroup>
+                    <col className="w-28" />
+                    {matrixPeriods.map((period) => (
+                        <col key={period.id} className="w-[72px]" />
+                    ))}
+                </colgroup>
+                <thead className="sticky top-0 z-20 bg-slate-100">
+                    <tr>
+                        <th rowSpan={2} className="sticky left-0 top-0 z-40 border-b border-r border-slate-200 bg-slate-100 px-2 py-1 text-left font-semibold text-slate-700">
+                            Kelas
+                        </th>
+                        {matrixDayGroups.map((group) => (
+                            <th
+                                key={group.day}
+                                colSpan={group.count}
+                                className="border-b border-r border-slate-200 px-1 py-1 font-semibold text-slate-700"
+                            >
+                                {dayLabels[group.day] ?? group.day}
+                            </th>
+                        ))}
+                    </tr>
+                    <tr>
+                        {matrixPeriods.map((period) => (
+                            <th
+                                key={period.id}
+                                className={`border-b border-r border-slate-200 px-0.5 py-0.5 font-medium ${
+                                    !period.is_active || period.slot_type !== 'lesson' || period.period_type !== 'lesson'
+                                        ? 'bg-slate-200 text-slate-500'
+                                        : 'bg-slate-50 text-slate-700'
+                                }`}
+                            >
+                                <span className="block text-[9px]">{period.is_active && period.slot_type === 'lesson' ? `Jam ${period.period_number}` : 'X'}</span>
+                                <span className="block text-[8px] font-normal text-slate-500">
+                                    {period.start_time}–{period.end_time}
+                                </span>
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>
+                    {matrixRows.map((classItem) => (
+                        <TimetableMatrixRow
+                            key={classItem.id}
+                            classItem={classItem}
+                            matrixPeriods={matrixPeriods}
+                            rowEntries={matrixEntriesByClass.get(Number(classItem.id)) ?? []}
+                            cardsById={cardsById}
+                            gridHover={Number(gridHover?.classId) === Number(classItem.id) ? gridHover : null}
+                            canMutate={canMutate}
+                            onDragStart={onDragStart}
+                            onDragEnd={onDragEnd}
+                            onCellDragOver={onCellDragOver}
+                            onCellDragLeave={onCellDragLeave}
+                            onCellDrop={onCellDrop}
+                            onFocusEntry={onFocusEntry}
+                        />
+                    ))}
+                    {!matrixRows.length && (
+                        <tr>
+                            <td colSpan={matrixPeriods.length + 1} className="px-4 py-8 text-slate-500">
+                                Tidak ada kelas untuk filter ini.
+                            </td>
+                        </tr>
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+}
 
 export default function TimetableDraftRunsPanel({ term, isTermFilterPending = false }) {
     const [runList, setRunList] = useState(null);
@@ -548,6 +639,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [gridHover, setGridHover] = useState(null);
     const [focusedGridEntry, setFocusedGridEntry] = useState(null);
     const [isMasterDataOpen, setIsMasterDataOpen] = useState(false);
+    const [isMatrixFocusOpen, setIsMatrixFocusOpen] = useState(false);
     const [masterDataType, setMasterDataType] = useState('teachers');
     const [masterEntityId, setMasterEntityId] = useState('');
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
@@ -1440,6 +1532,15 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {reviewedRun && (
+                        <button
+                            type="button"
+                            onClick={() => setIsMatrixFocusOpen(true)}
+                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                            Mode Fokus
+                        </button>
+                    )}
+                    {reviewedRun && (
                         <>
                             <button
                                 type="button"
@@ -1905,71 +2006,22 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         )}
                                     </div>
                                 </div>
-                                <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white">
-                                    <table className="min-w-max border-separate border-spacing-0 text-center text-xs">
-                                        <thead className="sticky top-0 z-20 bg-slate-100">
-                                            <tr>
-                                                <th rowSpan={2} className="sticky left-0 top-0 z-40 min-w-32 border-b border-r border-slate-200 bg-slate-100 px-2 py-1.5 text-left font-semibold text-slate-700">
-                                                    Kelas
-                                                </th>
-                                                {matrixDayGroups.map((group) => (
-                                                    <th
-                                                        key={group.day}
-                                                        colSpan={group.count}
-                                                        className="border-b border-r border-slate-200 px-2 py-2 font-semibold text-slate-700"
-                                                    >
-                                                        {dayLabels[group.day] ?? group.day}
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                            <tr>
-                                                {matrixPeriods.map((period) => (
-                                                    <th
-                                                        key={period.id}
-                                                        className={`min-w-14 border-b border-r border-slate-200 px-1 py-1 font-medium ${
-                                                            !period.is_active || period.slot_type !== 'lesson' || period.period_type !== 'lesson'
-                                                                ? 'bg-slate-200 text-slate-500'
-                                                                : 'bg-slate-50 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <span className="block">{period.is_active && period.slot_type === 'lesson' ? `Jam ${period.period_number}` : 'X'}</span>
-                                                        <span className="block text-[10px] font-normal text-slate-500">
-                                                            {period.start_time}–{period.end_time}
-                                                        </span>
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {matrixRows.map((classItem) => (
-                                                <TimetableMatrixRow
-                                                    key={classItem.id}
-                                                    classItem={classItem}
-                                                    matrixPeriods={matrixPeriods}
-                                                    rowEntries={matrixEntriesByClass.get(Number(classItem.id)) ?? []}
-                                                    cardsById={cardsById}
-                                                    gridHover={Number(gridHover?.classId) === Number(classItem.id) ? gridHover : null}
-                                                    canMutate={canMutate}
-                                                    onDragStart={handleGridDragStart}
-                                                    onDragEnd={handleGridDragEnd}
-                                                    onCellDragOver={handleCellDragOver}
-                                                    onCellDragLeave={handleCellDragLeave}
-                                                    onCellDrop={handleGridDrop}
-                                                    onFocusEntry={setFocusedGridEntry}
-                                                />
-                                            ))}
-                                            {!matrixRows.length && (
-                                                <tr>
-                                                    <td colSpan={matrixPeriods.length + 1} className="px-4 py-8 text-slate-500">
-                                                        {gridView === 'class' && !gridClassFilter
-                                                            ? 'Pilih kelas untuk menampilkan matriks.'
-                                                            : 'Tidak ada kelas untuk filter ini.'}
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <TimetableMatrixTable
+                                    matrixRows={matrixRows}
+                                    matrixPeriods={matrixPeriods}
+                                    matrixDayGroups={matrixDayGroups}
+                                    matrixEntriesByClass={matrixEntriesByClass}
+                                    cardsById={cardsById}
+                                    gridHover={gridHover}
+                                    canMutate={canMutate}
+                                    onDragStart={handleGridDragStart}
+                                    onDragEnd={handleGridDragEnd}
+                                    onCellDragOver={handleCellDragOver}
+                                    onCellDragLeave={handleCellDragLeave}
+                                    onCellDrop={handleGridDrop}
+                                    onFocusEntry={setFocusedGridEntry}
+                                    maxHeightClass="max-h-[62vh]"
+                                />
                                 <div className="sticky bottom-0 z-20 min-h-16 rounded-xl border border-indigo-200 bg-slate-900 px-4 py-3 text-white shadow-lg" aria-live="polite">
                                     {focusedGridEntry ? (
                                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
@@ -1984,6 +2036,52 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     )}
                                 </div>
                             </section>
+
+                            {isMatrixFocusOpen && (
+                                <div
+                                    className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-3"
+                                    role="dialog"
+                                    aria-modal="true"
+                                    aria-labelledby="timetable-matrix-focus-title"
+                                    onMouseDown={(event) => {
+                                        if (event.target === event.currentTarget) {
+                                            setIsMatrixFocusOpen(false);
+                                        }
+                                    }}
+                                >
+                                    <div className="flex max-h-[calc(100vh-24px)] w-[calc(100vw-24px)] flex-col gap-3 rounded-2xl bg-slate-100 p-3 shadow-2xl">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div>
+                                                <h4 id="timetable-matrix-focus-title" className="font-semibold text-slate-900">Matriks Jadwal · Mode Fokus</h4>
+                                                <p className="text-xs text-slate-500">Geser tabel ke samping atau ke bawah. Header kelas dan jam tetap terlihat.</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsMatrixFocusOpen(false)}
+                                                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Tutup
+                                            </button>
+                                        </div>
+                                        <TimetableMatrixTable
+                                            matrixRows={matrixRows}
+                                            matrixPeriods={matrixPeriods}
+                                            matrixDayGroups={matrixDayGroups}
+                                            matrixEntriesByClass={matrixEntriesByClass}
+                                            cardsById={cardsById}
+                                            gridHover={gridHover}
+                                            canMutate={canMutate}
+                                            onDragStart={handleGridDragStart}
+                                            onDragEnd={handleGridDragEnd}
+                                            onCellDragOver={handleCellDragOver}
+                                            onCellDragLeave={handleCellDragLeave}
+                                            onCellDrop={handleGridDrop}
+                                            onFocusEntry={setFocusedGridEntry}
+                                            maxHeightClass="max-h-[calc(100vh-112px)]"
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <section className="space-y-3">
                                 <h4 className="font-semibold text-slate-900">Unplaced Cards Report</h4>
