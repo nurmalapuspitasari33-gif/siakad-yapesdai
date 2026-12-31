@@ -80,6 +80,20 @@ const PRINT_MODES = [
     { value: 'all-teachers-recap', label: 'Rekap Semua Guru (1 Minggu)' },
 ];
 
+const assignmentPrintCellStyle = {
+    boxSizing: 'border-box',
+    height: '5.8mm',
+    maxHeight: '5.8mm',
+    minHeight: '5.8mm',
+    overflow: 'hidden',
+};
+
+const assignmentPrintRowStyle = {
+    height: '5.8mm',
+    maxHeight: '5.8mm',
+    minHeight: '5.8mm',
+};
+
 function normalizeText(value) {
     return String(value ?? '')
         .normalize('NFD')
@@ -512,36 +526,36 @@ function TeacherAssignmentPage({
                                 <td colSpan={classColumns + 6}>Belum ada penugasan mengajar pada tahun ajaran ini.</td>
                             </tr>
                         ) : guruGroups.map((guru, guruIndex) => guru.subjects.map((subject, subjectIndex) => (
-                            <tr key={`${guru.id}-${subject.id}`}>
+                            <tr key={`${guru.id}-${subject.id}`} style={assignmentPrintRowStyle}>
                                 {subjectIndex === 0 && (
                                     <>
-                                        <td className="number-cell" rowSpan={guru.subjects.length}>{guruIndex + 1}</td>
-                                        <td className="teacher-name-cell" rowSpan={guru.subjects.length}>{guru.nama_lengkap}</td>
-                                        <td className="teacher-code-cell" rowSpan={guru.subjects.length}>
+                                        <td className="number-cell" rowSpan={guru.subjects.length} style={assignmentPrintCellStyle}>{guruIndex + 1}</td>
+                                        <td className="teacher-name-cell" rowSpan={guru.subjects.length} style={assignmentPrintCellStyle}>{guru.nama_lengkap}</td>
+                                        <td className="teacher-code-cell" rowSpan={guru.subjects.length} style={assignmentPrintCellStyle}>
                                             {guru.kode_guru || '—'}
                                         </td>
                                     </>
                                 )}
-                                <td className="assignment-subject-cell">
+                                <td className="assignment-subject-cell" style={assignmentPrintCellStyle}>
                                     {subject.nama_mapel || subjectAbbreviation(subject)}
                                 </td>
                                 {(classes.length ? classes : [{ id: 'empty' }]).map((kelas) => (
-                                    <td className="numeric-cell" key={kelas.id}>{subject.kelasJp[kelas.id] || ''}</td>
+                                    <td className="numeric-cell" key={kelas.id} style={assignmentPrintCellStyle}>{subject.kelasJp[kelas.id] || ''}</td>
                                 ))}
-                                <td className="numeric-cell jp-total-cell">{subject.totalJp}</td>
+                                <td className="numeric-cell jp-total-cell" style={assignmentPrintCellStyle}>{subject.totalJp}</td>
                                 {subjectIndex === 0 && (
-                                    <td className="numeric-cell teacher-total-cell" rowSpan={guru.subjects.length}>
+                                    <td className="numeric-cell teacher-total-cell" rowSpan={guru.subjects.length} style={assignmentPrintCellStyle}>
                                         {guru.totalJp}
                                     </td>
                                 )}
                             </tr>
                         )))}
-                        <tr className="total-row">
+                        <tr className="total-row" style={assignmentPrintRowStyle}>
                             <th colSpan={4}>JUMLAH</th>
                             {(classes.length ? classes : [{ id: 'empty' }]).map((kelas) => (
-                                <th className="numeric-cell" key={kelas.id}>{totalJpPerKelas[kelas.id] || 0}</th>
+                                <th className="numeric-cell" key={kelas.id} style={assignmentPrintCellStyle}>{totalJpPerKelas[kelas.id] || 0}</th>
                             ))}
-                            <th className="numeric-cell" colSpan={2}>{totalJpKeseluruhan}</th>
+                            <th className="numeric-cell" colSpan={2} style={assignmentPrintCellStyle}>{totalJpKeseluruhan}</th>
                         </tr>
                     </tbody>
                 </table>
@@ -2060,7 +2074,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table tbody tr {
-                        height: 4.55mm !important;
+                        height: 5.8mm !important;
                     }
                     .assignment-task-table.assignments-table th,
                     .assignment-task-table.assignments-table td {
@@ -2086,9 +2100,9 @@ export default function JadwalPrint({
                     }
                     .assignment-task-table .teacher-name-cell,
                     .assignment-task-table .assignment-subject-cell {
-                        font-size: 6.5pt !important;
-                        line-height: 1 !important;
-                        padding: 0.1mm 0.2mm !important;
+                        font-size: 5.5pt !important;
+                        line-height: 0.99 !important;
+                        padding: 0 !important;
                     }
                     .assignment-task-table .numeric-cell,
                     .assignment-task-table .teacher-code-cell,
@@ -2100,6 +2114,25 @@ export default function JadwalPrint({
                     .assignment-task-table .number-cell {
                         text-align: center !important;
                         vertical-align: middle !important;
+                    }
+                    .assignment-task-table.assignments-table tbody tr {
+                        height: 5.8mm !important;
+                    }
+                    .assignment-task-table.assignments-table th,
+                    .assignment-task-table.assignments-table td {
+                        line-height: 0.99 !important;
+                        padding: 0 !important;
+                    }
+                    .assignment-task-table.assignments-table td {
+                        height: 5.8mm !important;
+                        max-height: 5.8mm !important;
+                        min-height: 5.8mm !important;
+                        overflow: hidden !important;
+                    }
+                    .mode-assignments .assignment-footer {
+                        break-inside: avoid !important;
+                        margin-top: 2mm !important;
+                        page-break-before: auto !important;
                     }
                     .assignment-task-table tbody td {
                         vertical-align: middle;
