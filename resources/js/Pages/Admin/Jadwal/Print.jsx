@@ -472,7 +472,7 @@ function TeacherAssignmentPage({
                 </header>
                 <div className="assignment-table-scroll">
                 <table
-                    className="print-table assignments-table"
+                    className="print-table assignments-table assignment-task-table"
                     style={{ fontSize: `${assignmentFontSize}pt` }}
                 >
                     <colgroup>
@@ -496,8 +496,14 @@ function TeacherAssignmentPage({
                             <th className="teacher-code-heading">KODE</th>
                             <th className="assignment-subject-heading">MATA PELAJARAN</th>
                             <ClassHeaders classes={classes} />
-                            <th className="jp-total-heading">JML JP</th>
-                            <th className="teacher-total-heading">TOTAL JP</th>
+                            <th className="jp-total-heading assignment-two-line-heading">
+                                <span>JML</span>
+                                <span>JP</span>
+                            </th>
+                            <th className="teacher-total-heading assignment-two-line-heading">
+                                <span>TOTAL</span>
+                                <span>JP</span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1970,6 +1976,92 @@ export default function JadwalPrint({
                     .mode-all-teachers-recap .weekly-recap-empty-row td {
                         background: #fafafa !important;
                         font-weight: 700;
+                    }
+                }
+                @media screen {
+                    .assignment-task-table.assignments-table {
+                        table-layout: fixed !important;
+                        width: 100% !important;
+                    }
+                    .assignment-task-table.assignments-table col.number-column { width: 2.5% !important; }
+                    .assignment-task-table.assignments-table col.teacher-column { width: 17% !important; }
+                    .assignment-task-table.assignments-table col.code-column { width: 3.5% !important; }
+                    .assignment-task-table.assignments-table col.subject-column { width: 18% !important; }
+                    .assignment-task-table.assignments-table col.class-jp-column { width: 2.97% !important; }
+                    .assignment-task-table.assignments-table col.sum-column { width: 4% !important; }
+                    .assignment-task-table.assignments-table col.teacher-total-column { width: 4.5% !important; }
+                    .assignment-task-table thead th {
+                        text-align: center !important;
+                        vertical-align: middle !important;
+                    }
+                    .assignment-task-table .class-heading {
+                        font-size: 0.85em !important;
+                        line-height: 1.1 !important;
+                        padding: 2px 1px !important;
+                        white-space: normal !important;
+                        word-break: break-word !important;
+                    }
+                    .assignment-task-table .class-heading span,
+                    .assignment-task-table .assignment-two-line-heading span {
+                        display: block;
+                    }
+                    .assignment-task-table .teacher-name-cell,
+                    .assignment-task-table .assignment-subject-cell {
+                        overflow-wrap: anywhere;
+                        white-space: normal;
+                        word-break: normal;
+                    }
+                    .assignment-task-table .numeric-cell,
+                    .assignment-task-table .teacher-code-cell,
+                    .assignment-task-table .number-cell {
+                        text-align: center !important;
+                        vertical-align: middle !important;
+                    }
+                    .assignment-task-table tbody td {
+                        vertical-align: middle;
+                    }
+                }
+                @media print {
+                    .assignment-task-table.assignments-table {
+                        table-layout: fixed !important;
+                        width: 100% !important;
+                    }
+                    .assignment-task-table.assignments-table col.number-column { width: 2.5% !important; }
+                    .assignment-task-table.assignments-table col.teacher-column { width: 17% !important; }
+                    .assignment-task-table.assignments-table col.code-column { width: 3.5% !important; }
+                    .assignment-task-table.assignments-table col.subject-column { width: 18% !important; }
+                    .assignment-task-table.assignments-table col.class-jp-column { width: 2.97% !important; }
+                    .assignment-task-table.assignments-table col.sum-column { width: 4% !important; }
+                    .assignment-task-table.assignments-table col.teacher-total-column { width: 4.5% !important; }
+                    .assignment-task-table thead th {
+                        text-align: center !important;
+                        vertical-align: middle !important;
+                    }
+                    .assignment-task-table .class-heading {
+                        font-size: 0.85em !important;
+                        line-height: 1.1 !important;
+                        padding: 2px 1px !important;
+                        white-space: normal !important;
+                        word-break: break-word !important;
+                    }
+                    .assignment-task-table .class-heading span,
+                    .assignment-task-table .assignment-two-line-heading span {
+                        display: block;
+                    }
+                    .assignment-task-table .teacher-name-cell,
+                    .assignment-task-table .assignment-subject-cell {
+                        overflow-wrap: anywhere;
+                        white-space: normal;
+                        word-break: normal;
+                    }
+                    .assignment-task-table .numeric-cell,
+                    .assignment-task-table .teacher-code-cell,
+                    .assignment-task-table .number-cell {
+                        text-align: center !important;
+                        vertical-align: middle !important;
+                    }
+                    .assignment-task-table tbody td {
+                        vertical-align: middle;
                     }
                 }
             `}</style>
