@@ -12,7 +12,7 @@ from ortools.sat.python import cp_model
 from pydantic import BaseModel, Field
 
 
-MAX_SOLVE_SECONDS = 30.0
+MAX_SOLVE_SECONDS = 120.0
 CROSSABLE_BREAK_TYPES = {"break", "prayer", "rest", "istirahat", "duha", "dzuhur"}
 DAY_ORDER = {
     "senin": 1,
@@ -32,6 +32,11 @@ class Period(BaseModel):
     slot_type: str
     period_type: str
     is_active: bool
+
+
+class ClassResource(BaseModel):
+    id: int
+    name: str
 
 
 class Constraint(BaseModel):
@@ -75,6 +80,8 @@ class Unit(BaseModel):
 
 class SolverSnapshot(BaseModel):
     schema_version: int = 1
+    max_seconds: float = Field(default=MAX_SOLVE_SECONDS, gt=0, le=3600)
+    classes: list[ClassResource] = Field(default_factory=list)
     units: list[Unit] = Field(default_factory=list)
     periods: list[Period] = Field(default_factory=list)
     constraints: list[Constraint] = Field(default_factory=list)
@@ -229,13 +236,16 @@ def _infeasible_result(
     reason: str,
     wall_time_seconds: float,
     status: str = "INFEASIBLE",
+    max_seconds: float = MAX_SOLVE_SECONDS,
+    cp_sat_variables: int = 0,
 ) -> dict[str, Any]:
     return {
         "status": status,
         "placements": [],
         "summary": {
             "wall_time_seconds": round(wall_time_seconds, 3),
-            "max_seconds": MAX_SOLVE_SECONDS,
+            "max_seconds": max_seconds,
+            "cp_sat_variables": cp_sat_variables,
             "objective_value": None,
             "best_bound": None,
             "total_blocks": 0,
@@ -257,13 +267,19 @@ def _infeasible_result(
 
 def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
     started_at = time.monotonic()
+    max_seconds = snapshot.max_seconds
     if snapshot.unplaced_cards:
         return _infeasible_result(
             "Snapshot memiliki lesson card yang tidak dapat dibentuk menjadi unit solver.",
             time.monotonic() - started_at,
+            max_seconds=max_seconds,
         )
     if not snapshot.units:
-        return _infeasible_result("Tidak ada lesson card untuk dijadwalkan.", 0.0)
+        return _infeasible_result(
+            "Tidak ada lesson card untuk dijadwalkan.",
+            0.0,
+            max_seconds=max_seconds,
+        )
 
     periods_by_id = {period.id: period for period in snapshot.periods}
     periods_by_day: dict[str, list[Period]] = defaultdict(list)
@@ -299,6 +315,7 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
                 return _infeasible_result(
                     f"Unit {unit.unit_id}, blok {block.block_index + 1} tidak memiliki rentang slot valid.",
                     time.monotonic() - started_at,
+                    max_seconds=max_seconds,
                 )
             valid_candidates[(unit.unit_id, block.block_index)] = candidates
 
@@ -433,19 +450,30 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
 
     model.minimize(sum(objective_terms))
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = MAX_SOLVE_SECONDS
-    solver.parameters.num_search_workers = max(1, min(8, os.cpu_count() or 1))
+    solver.parameters.max_time_in_seconds = max_seconds
+    solver.parameters.num_search_workers = max(1, os.cpu_count() or 4)
+    solver.parameters.log_search_progress = True
     status = solver.solve(model)
     elapsed = time.monotonic() - started_at
+    cp_sat_variables = len(model.proto.variables)
 
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         status_name = "INFEASIBLE" if status == cp_model.INFEASIBLE else "UNKNOWN"
         message = (
             "Tidak ada kombinasi penempatan yang memenuhi hard constraint."
             if status_name == "INFEASIBLE"
-            else "Solver mencapai batas waktu sebelum menemukan jadwal yang valid."
+            else (
+                f"Solver status UNKNOWN setelah {solver.wall_time:.1f} detik pencarian "
+                f"(batas {max_seconds:.1f} detik); belum ditemukan solusi valid."
+            )
         )
-        return _infeasible_result(message, elapsed, status_name)
+        return _infeasible_result(
+            message,
+            elapsed,
+            status_name,
+            max_seconds,
+            cp_sat_variables,
+        )
 
     selected: list[tuple[Unit, Block, Candidate]] = []
     for unit in snapshot.units:
@@ -520,7 +548,8 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
         "placements": placements,
         "summary": {
             "wall_time_seconds": round(solver.wall_time, 3),
-            "max_seconds": MAX_SOLVE_SECONDS,
+            "max_seconds": max_seconds,
+            "cp_sat_variables": cp_sat_variables,
             "objective_value": objective_value,
             "best_bound": int(round(solver.best_objective_bound)),
             "total_cards": total_cards,
@@ -537,4 +566,22 @@ def solve_snapshot(snapshot: SolverSnapshot) -> dict[str, Any]:
 
 @app.post("/solve")
 def solve(snapshot: SolverSnapshot) -> dict[str, Any]:
-    return solve_snapshot(snapshot)
+    result = solve_snapshot(snapshot)
+    class_count = len(snapshot.classes) or len({
+        member.class_id
+        for unit in snapshot.units
+        for member in unit.members
+    })
+    block_count = sum(len(unit.blocks) for unit in snapshot.units)
+    summary = result["summary"]
+    print(
+        "[solver] "
+        f"kelas={class_count} "
+        f"unit={len(snapshot.units)} "
+        f"blok={block_count} "
+        f"variabel_cp_sat={summary.get('cp_sat_variables', 0)} "
+        f"status={result['status']} "
+        f"waktu={summary.get('wall_time_seconds', 0):.3f} detik",
+        flush=True,
+    )
+    return result

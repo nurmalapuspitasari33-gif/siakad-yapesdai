@@ -1,7 +1,13 @@
 import asyncio
+import io
+import os
 import unittest
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from main import SolverSnapshot, app, solve_snapshot
+import main
+from main import SolverSnapshot, app, solve, solve_snapshot
 
 
 def candidate(candidate_index: int, period_ids: list[int], duration: int, day: str = "senin") -> dict:
@@ -34,6 +40,126 @@ def period(
 
 
 class LocalSolverTests(unittest.TestCase):
+    def test_default_search_budget_is_120_seconds(self) -> None:
+        snapshot = SolverSnapshot.model_validate({})
+
+        self.assertEqual(120, snapshot.max_seconds)
+
+    def test_solver_keeps_daily_and_same_day_preferences_soft(self) -> None:
+        snapshot = SolverSnapshot.model_validate({
+            "max_seconds": 1.5,
+            "periods": [period(period_id, period_id) for period_id in range(1, 6)],
+            "classes": [{"id": 10, "name": "X TKR 1"}],
+            "units": [{
+                "unit_id": "lesson:1",
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "class_id": 10,
+                    "subject_key": "mapel:2",
+                }],
+                "blocks": [
+                    {
+                        "block_index": 0,
+                        "duration_jp": 3,
+                        "candidates": [candidate(0, [1, 2, 3], 3)],
+                    },
+                    {
+                        "block_index": 1,
+                        "duration_jp": 2,
+                        "candidates": [candidate(0, [4, 5], 2)],
+                    },
+                ],
+            }],
+        })
+
+        result = solve_snapshot(snapshot)
+
+        self.assertEqual("OPTIMAL", result["status"])
+        self.assertEqual(1.5, result["summary"]["max_seconds"])
+        self.assertEqual(2, len(result["placements"]))
+        self.assertEqual(1, result["summary"]["penalties"]["same_lesson_card_day"])
+        self.assertEqual(1, result["summary"]["penalties"]["class_subject_daily_jp"])
+        self.assertEqual(1, result["summary"]["penalties"]["class_teacher_daily_jp"])
+
+    def test_unknown_result_reports_status_and_search_seconds(self) -> None:
+        solver_instances = []
+
+        class UnknownSolver:
+            def __init__(self) -> None:
+                self.parameters = SimpleNamespace()
+                self.wall_time = 120.0
+                solver_instances.append(self)
+
+            def solve(self, model: object) -> int:
+                if model is None:
+                    raise AssertionError("The CP-SAT model must be available.")
+                return main.cp_model.UNKNOWN
+
+        snapshot = SolverSnapshot.model_validate({
+            "periods": [period(1, 1)],
+            "units": [{
+                "unit_id": "lesson:1",
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "class_id": 10,
+                    "subject_key": "mapel:1",
+                }],
+                "blocks": [{
+                    "block_index": 0,
+                    "duration_jp": 1,
+                    "candidates": [candidate(0, [1], 1)],
+                }],
+            }],
+        })
+
+        with patch("main.cp_model.CpSolver", UnknownSolver):
+            result = solve_snapshot(snapshot)
+
+        self.assertEqual("UNKNOWN", result["status"])
+        self.assertIn("UNKNOWN", result["summary"]["message"])
+        self.assertIn("120.0 detik pencarian", result["summary"]["message"])
+        self.assertEqual(120.0, solver_instances[0].parameters.max_time_in_seconds)
+        self.assertEqual(
+            max(1, os.cpu_count() or 4),
+            solver_instances[0].parameters.num_search_workers,
+        )
+        self.assertTrue(solver_instances[0].parameters.log_search_progress)
+
+    def test_solve_logs_class_unit_block_variable_status_and_time(self) -> None:
+        snapshot = SolverSnapshot.model_validate({
+            "classes": [{"id": 10, "name": "X TKR 1"}],
+            "periods": [period(1, 1)],
+            "units": [{
+                "unit_id": "lesson:1",
+                "members": [{
+                    "id": 1,
+                    "teacher_id": 5,
+                    "class_id": 10,
+                    "subject_key": "mapel:1",
+                }],
+                "blocks": [{
+                    "block_index": 0,
+                    "duration_jp": 1,
+                    "candidates": [candidate(0, [1], 1)],
+                }],
+            }],
+        })
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            result = solve(snapshot)
+
+        log_line = output.getvalue()
+        self.assertEqual("OPTIMAL", result["status"])
+        self.assertIn("kelas=1", log_line)
+        self.assertIn("unit=1", log_line)
+        self.assertIn("blok=1", log_line)
+        self.assertIn("variabel_cp_sat=", log_line)
+        self.assertIn("status=OPTIMAL", log_line)
+        self.assertIn("waktu=", log_line)
+
     def test_production_origin_private_network_preflight_is_allowed(self) -> None:
         sent = []
         scope = {
