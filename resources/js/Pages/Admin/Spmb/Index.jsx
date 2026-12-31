@@ -94,7 +94,6 @@ function SelectionBadge({ status }) {
 export default function SpmbIndex({
     pendaftarans,
     kelasOptions,
-    fallbackKelasOptions = [],
     tahunAjaranAktif,
     fotoSiswaUrls = {},
     programKeahlians = [],
@@ -130,13 +129,7 @@ export default function SpmbIndex({
             ))
             : classes
     );
-    const eligibleClassesFor = (pendaftaran) => {
-        const activeClasses = matchingClassesFor(kelasOptions, pendaftaran);
-
-        return activeClasses.length
-            ? activeClasses
-            : matchingClassesFor(fallbackKelasOptions, pendaftaran);
-    };
+    const eligibleClassesFor = (pendaftaran) => matchingClassesFor(kelasOptions, pendaftaran);
 
     const openAcceptModal = (pendaftaran, target) => {
         setAcceptingTarget({ pendaftaran, target });
@@ -537,7 +530,7 @@ export default function SpmbIndex({
                                                         type="button"
                                                         disabled={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0}
                                                         title={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0
-                                                            ? 'Belum ada kelas yang cocok pada tahun ajaran aktif maupun semester lain dalam tahun ajaran yang sama.'
+                                                            ? 'Belum ada kelas yang cocok untuk program dan konsentrasi pendaftar pada tahun ajaran aktif.'
                                                             : undefined}
                                                         onClick={() => openAcceptModal(pendaftaran, target)}
                                                         className="rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"

@@ -385,7 +385,7 @@ class SpmbControllerTest extends TestCase
         $this->assertSame('2026-11-16', $pendaftaran->refresh()->tanggal_diterima->toDateString());
     }
 
-    public function test_admin_can_accept_a_candidate_into_a_matching_class_from_the_other_semester(): void
+    public function test_admin_uses_the_linked_class_year_for_spmb_options_and_acceptance_when_genap_is_active(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $candidate = User::factory()->create(['role' => 'siswa']);
@@ -421,9 +421,16 @@ class SpmbControllerTest extends TestCase
             'semester' => 'ganjil',
             'is_aktif' => false,
         ]);
-        $kelasTidakCocok = Kelas::create([
+        Kelas::create([
             'tahun_ajaran_id' => $tahunAjaranAktif->id,
             'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+        Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranAktif->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'X TKR 2',
             'tingkat' => 10,
         ]);
         $kelasGanjil = Kelas::create([
@@ -440,9 +447,7 @@ class SpmbControllerTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/Spmb/Index')
                 ->has('kelasOptions', 1)
-                ->where('kelasOptions.0.id', $kelasTidakCocok->id)
-                ->has('fallbackKelasOptions', 1)
-                ->where('fallbackKelasOptions.0.id', $kelasGanjil->id));
+                ->where('kelasOptions.0.id', $kelasGanjil->id));
 
         $this->actingAs($admin)
             ->patch(route('admin.spmb.accept', $pendaftaran), ['kelas_id' => $kelasGanjil->id])
@@ -464,7 +469,7 @@ class SpmbControllerTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_accept_a_pending_smk_target_into_a_matching_class_from_the_other_semester(): void
+    public function test_admin_can_accept_a_pending_smk_target_into_the_linked_class_year(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $candidate = User::factory()->create(['role' => 'siswa']);
