@@ -1577,8 +1577,8 @@ export default function JadwalPrint({
                         width: 100% !important;
                     }
                     .timetable-paper {
-                        height: 322mm !important;
-                        min-height: 322mm !important;
+                        height: auto !important;
+                        min-height: 0 !important;
                         page: jadwal-induk;
                         zoom: 1;
                     }
@@ -1599,7 +1599,7 @@ export default function JadwalPrint({
                     .paper-content {
                         display: flex !important;
                         flex-direction: column !important;
-                        height: 100% !important;
+                        height: auto !important;
                         overflow: visible !important;
                         width: 100% !important;
                     }
@@ -1610,12 +1610,12 @@ export default function JadwalPrint({
                     }
                     .timetable-table-scroll, .assignment-table-scroll {
                         display: flex !important;
-                        flex: 1 1 auto;
+                        flex: none !important;
                         min-height: 0;
                     }
                     .timetable, .assignments-table {
-                        height: 100% !important;
-                        flex: 1 1 auto;
+                        height: auto !important;
+                        flex: none !important;
                     }
                     .assignment-table-scroll {
                         display: block !important;
@@ -1626,7 +1626,7 @@ export default function JadwalPrint({
                         height: auto !important;
                         flex: none !important;
                     }
-                    .timetable-footer, .assignment-footer { margin-top: auto; }
+                    .timetable-footer, .assignment-footer { margin-top: 0; }
                     .timetable-content .page-footer {
                         display: block;
                         margin-top: 3mm;
@@ -1658,10 +1658,10 @@ export default function JadwalPrint({
                     }
                     .timetable tbody td {
                         line-height: 1 !important;
-                        padding: 0.05mm 0.25mm !important;
+                        padding: 0.02mm 0.25mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 3.9mm !important; }
-                    .timetable tbody tr.activity-row { height: 2.9mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 3.6mm !important; }
+                    .timetable tbody tr.activity-row { height: 2.6mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
@@ -1675,11 +1675,11 @@ export default function JadwalPrint({
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
                     .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
-                    .subject-cell { padding: 0.05mm 0.25mm !important; }
+                    .subject-cell { padding: 0.02mm 0.25mm !important; }
                     .activity-row td {
                         font-size: 6pt !important;
                         line-height: 1 !important;
-                        padding: 0.05mm 0.3mm !important;
+                        padding: 0.02mm 0.3mm !important;
                     }
                     .timetable-footer-row { gap: 2mm; }
                     .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
@@ -1844,7 +1844,7 @@ export default function JadwalPrint({
                     }
                     .mode-timetable .timetable-signature-spacer {
                         display: block !important;
-                        height: 12mm !important;
+                        height: 10mm !important;
                     }
                     .mode-assignments .assignment-paper {
                         break-after: auto !important;
