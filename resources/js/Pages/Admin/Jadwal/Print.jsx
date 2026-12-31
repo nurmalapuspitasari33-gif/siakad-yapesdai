@@ -2060,7 +2060,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table tbody tr {
-                        height: 5mm !important;
+                        height: 4.55mm !important;
                     }
                     .assignment-task-table.assignments-table th,
                     .assignment-task-table.assignments-table td {
@@ -2085,7 +2085,11 @@ export default function JadwalPrint({
                         word-break: normal;
                     }
                     .assignment-task-table .teacher-name-cell,
-                    .assignment-task-table .assignment-subject-cell,
+                    .assignment-task-table .assignment-subject-cell {
+                        font-size: 6.5pt !important;
+                        line-height: 1 !important;
+                        padding: 0.1mm 0.2mm !important;
+                    }
                     .assignment-task-table .numeric-cell,
                     .assignment-task-table .teacher-code-cell,
                     .assignment-task-table .number-cell {
