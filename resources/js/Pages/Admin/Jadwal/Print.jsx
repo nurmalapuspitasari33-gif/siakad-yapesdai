@@ -1645,6 +1645,11 @@ export default function JadwalPrint({
                         top: 0;
                         width: 100%;
                     }
+                    .jadwal-print-app.mode-all-teachers-recap {
+                        break-after: auto !important;
+                        page: teacher-recap !important;
+                        page-break-after: auto !important;
+                    }
                     .no-print { display: none !important; }
                     .paper-stack { align-items: stretch; display: block; overflow: visible; width: 100%; }
                     .print-paper {
