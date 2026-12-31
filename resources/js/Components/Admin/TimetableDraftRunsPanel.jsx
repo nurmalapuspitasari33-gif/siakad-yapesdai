@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getTimetablePlacementOptions } from './timetablePlacementOptions';
 import {
     buildTimetableGridOccupancy,
@@ -265,7 +265,6 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
     matrixPeriods,
     rowEntries,
     cardsById,
-    draggedBlock,
     gridHover,
     canMutate,
     onDragStart,
@@ -280,9 +279,6 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
     );
     const cells = [];
     let periodIndex = 0;
-    const isTargetClass = !draggedBlock
-        || Number(draggedBlock.card?.class_id ?? draggedBlock.card?.kelas_id) === Number(classItem.id);
-
     while (periodIndex < matrixPeriods.length) {
         const period = matrixPeriods[periodIndex];
         const entry = entriesByPeriod.get(Number(period.id));
@@ -316,11 +312,7 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                 <td
                     key={`entry-${entry.id}`}
                     colSpan={span}
-                    onDragOver={(event) => {
-                        if (isTargetClass) {
-                            onCellDragOver(event, classItem.id, period.id);
-                        }
-                    }}
+                    onDragOver={(event) => onCellDragOver(event, classItem.id, period.id)}
                     onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
                     onDrop={(event) => onCellDrop(event, classItem.id, period)}
                     className={`border-b border-r border-slate-200 p-0.5 ${statusClass}`}
@@ -339,16 +331,18 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                         onMouseEnter={() => onFocusEntry(entry)}
                         onFocus={() => onFocusEntry(entry)}
                         onClick={() => onFocusEntry(entry)}
-                        title={`${entry.kode_mapel ?? entry.mata_pelajaran} · ${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
+                        title={`${entry.mata_pelajaran || 'Mapel'}${entry.kode_mapel ? ` (${entry.kode_mapel})` : ''} · ${entry.kode_guru ? `${entry.kode_guru} · ` : ''}${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}`}
                         className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
                             entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
                         }`}
                         style={{ backgroundColor: colors }}
                     >
-                        <span>{entry.kode_mapel || entry.mata_pelajaran || 'Mapel'}</span>
-                        {Number(entry.duration_jp) > 1 && (
-                            <span className="text-[9px] font-medium">{entry.duration_jp} JP</span>
-                        )}
+                        <span className="break-words text-[10px] leading-tight">
+                            {entry.mata_pelajaran || 'Mapel'}
+                        </span>
+                        <span className="text-[9px] font-medium">
+                            {entry.duration_jp} JP · {entry.kode_guru || '—'}
+                        </span>
                     </button>
                 </td>,
             );
@@ -368,11 +362,7 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
         cells.push(
             <td
                 key={`slot-${classItem.id}-${period.id}`}
-                onDragOver={(event) => {
-                    if (isLessonSlot && isTargetClass) {
-                        onCellDragOver(event, classItem.id, period.id);
-                    }
-                }}
+                onDragOver={(event) => onCellDragOver(event, classItem.id, period.id)}
                 onDragLeave={() => onCellDragLeave(classItem.id, period.id)}
                 onDrop={(event) => onCellDrop(event, classItem.id, period)}
                 title={isLessonSlot ? 'Slot aktif; lepaskan blok untuk memindahkan atau menukar.' : 'Slot non-pelajaran'}
@@ -427,6 +417,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [masterEntityId, setMasterEntityId] = useState('');
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
     const gridOccupancy = useMemo(() => buildTimetableGridOccupancy(review), [review]);
+    const dragStateRef = useRef({ draggedBlock, gridOccupancy, busyAction });
+    const lastGridHoverKeyRef = useRef(null);
+    dragStateRef.current = { draggedBlock, gridOccupancy, busyAction };
 
     const loadRuns = useCallback(async (signal) => {
         if (!term?.id || !term?.semester) {
@@ -765,6 +758,10 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
         const previousReview = review;
         setReview(updateReviewBlocks(previousReview, optimisticBlocks));
+        dragStateRef.current = {
+            ...dragStateRef.current,
+            busyAction: 'move-block',
+        };
         setBusyAction('move-block');
         setError('');
         setNotice('');
@@ -816,6 +813,12 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             setError(requestError.message);
             return false;
         } finally {
+            dragStateRef.current = {
+                ...dragStateRef.current,
+                draggedBlock: null,
+                busyAction: '',
+            };
+            lastGridHoverKeyRef.current = null;
             setBusyAction('');
             setDraggedBlock(null);
             setGridHover(null);
@@ -872,35 +875,64 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             room_name_snapshot: entry?.room_name ?? card?.room_names?.[0] ?? '',
             entry_id: entry?.id ?? null,
         };
+        const nextDraggedBlock = { card, ...block, entry };
+        dragStateRef.current = {
+            ...dragStateRef.current,
+            draggedBlock: nextDraggedBlock,
+        };
+        lastGridHoverKeyRef.current = null;
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('application/json', JSON.stringify(block));
-        setDraggedBlock({ card, ...block, entry });
+        setDraggedBlock(nextDraggedBlock);
     }, []);
 
     const handleGridDragEnd = useCallback(() => {
+        dragStateRef.current = {
+            ...dragStateRef.current,
+            draggedBlock: null,
+        };
+        lastGridHoverKeyRef.current = null;
         setDraggedBlock(null);
         setGridHover(null);
     }, []);
 
     const handleCellDragOver = useCallback((event, rowClassId, periodId) => {
+        const {
+            draggedBlock: activeDraggedBlock,
+            gridOccupancy: occupancy,
+            busyAction: activeAction,
+        } = dragStateRef.current;
         if (
-            !draggedBlock
-            || busyAction
-            || Number(draggedBlock.card?.class_id ?? draggedBlock.card?.kelas_id) !== Number(rowClassId)
+            !activeDraggedBlock
+            || activeAction
+            || Number(activeDraggedBlock.card?.class_id ?? activeDraggedBlock.card?.kelas_id) !== Number(rowClassId)
         ) {
             return;
         }
 
         event.preventDefault();
-        const availability = gridDropAvailability(draggedBlock, periodId);
+        const hoverKey = `${Number(rowClassId)}:${Number(periodId)}`;
+        if (lastGridHoverKeyRef.current === hoverKey) {
+            return;
+        }
+
+        const availability = getTimetableGridPlacementAvailability(
+            occupancy,
+            activeDraggedBlock.card,
+            Number(periodId),
+            Number(activeDraggedBlock.duration_jp ?? 1),
+            activeDraggedBlock.room_name_snapshot ?? '',
+            activeDraggedBlock.entry_id,
+        );
         const swapTarget = getTimetableGridSwapTarget(
-            gridOccupancy,
+            occupancy,
             rowClassId,
             periodId,
-            draggedBlock.entry_id,
+            activeDraggedBlock.entry_id,
         );
-        const allowed = availability.isAvailable || Boolean(draggedBlock.entry_id && swapTarget);
+        const allowed = availability.isAvailable || Boolean(activeDraggedBlock.entry_id && swapTarget);
 
+        lastGridHoverKeyRef.current = hoverKey;
         setGridHover((current) => (
             current
             && Number(current.periodId) === Number(periodId)
@@ -909,9 +941,13 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                 ? current
                 : { periodId, classId: rowClassId, allowed }
         ));
-    }, [busyAction, draggedBlock, gridDropAvailability, gridOccupancy]);
+    }, []);
 
     const handleCellDragLeave = useCallback((rowClassId, periodId) => {
+        const hoverKey = `${Number(rowClassId)}:${Number(periodId)}`;
+        if (lastGridHoverKeyRef.current === hoverKey) {
+            lastGridHoverKeyRef.current = null;
+        }
         setGridHover((current) => (
             current
             && Number(current.periodId) === Number(periodId)
@@ -921,7 +957,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         ));
     }, []);
 
-    const handleGridDrop = useCallback(async (event, rowClassId, period) => {
+    const handleGridDropRequest = useCallback(async (event, rowClassId, period) => {
         event.preventDefault();
         let dragData = draggedBlock;
         try {
@@ -979,6 +1015,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         persistBlockMutation,
         review,
     ]);
+    const gridDropHandlerRef = useRef(handleGridDropRequest);
+    gridDropHandlerRef.current = handleGridDropRequest;
+    const handleGridDrop = useCallback((...args) => gridDropHandlerRef.current(...args), []);
 
     const saveMasterAvailability = async (entityType, entityId, periodId) => {
         if (!canMutate || availabilitySaving) {
@@ -1126,18 +1165,29 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
 
         return groups;
     }, []);
+    const previousMatrixEntriesByClassRef = useRef(new Map());
     const matrixEntriesByClass = useMemo(() => {
+        const previousEntriesByClass = previousMatrixEntriesByClassRef.current;
         const entriesByClass = new Map();
         const entries = reviewedRun?.entries ?? [];
 
         matrixRows.forEach((classItem) => {
-            entriesByClass.set(Number(classItem.id), entries.filter((entry) => (
+            const classId = Number(classItem.id);
+            const nextEntries = entries.filter((entry) => (
                 Number(entry.class_id) === Number(classItem.id)
                 && (gridView !== 'teacher'
                     || !gridTeacherFilter
                     || Number(entry.teacher_id) === Number(gridTeacherFilter))
-            )));
+            ));
+            const previousEntries = previousEntriesByClass.get(classId);
+            const entriesAreUnchanged = previousEntries
+                && previousEntries.length === nextEntries.length
+                && previousEntries.every((entry, index) => entry === nextEntries[index]);
+
+            entriesByClass.set(classId, entriesAreUnchanged ? previousEntries : nextEntries);
         });
+
+        previousMatrixEntriesByClassRef.current = entriesByClass;
 
         return entriesByClass;
     }, [gridTeacherFilter, gridView, matrixRows, reviewedRun?.entries]);
@@ -1648,7 +1698,6 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                     matrixPeriods={matrixPeriods}
                                                     rowEntries={matrixEntriesByClass.get(Number(classItem.id)) ?? []}
                                                     cardsById={cardsById}
-                                                    draggedBlock={draggedBlock}
                                                     gridHover={Number(gridHover?.classId) === Number(classItem.id) ? gridHover : null}
                                                     canMutate={canMutate}
                                                     onDragStart={handleGridDragStart}
@@ -1674,7 +1723,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                 <div className="sticky bottom-0 z-20 min-h-16 rounded-xl border border-indigo-200 bg-slate-900 px-4 py-3 text-white shadow-lg" aria-live="polite">
                                     {focusedGridEntry ? (
                                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
-                                            <strong className="text-sm">{focusedGridEntry.kode_mapel || 'Mapel'} · {focusedGridEntry.mata_pelajaran}</strong>
+                                            <strong className="text-sm">{focusedGridEntry.mata_pelajaran || 'Mapel'}</strong>
                                             <span>{focusedGridEntry.kelas}</span>
                                             <span>{focusedGridEntry.kode_guru ? `${focusedGridEntry.kode_guru} · ` : ''}{focusedGridEntry.guru}</span>
                                             <span>{focusedGridEntry.room_name || 'Tanpa ruang khusus'}</span>
