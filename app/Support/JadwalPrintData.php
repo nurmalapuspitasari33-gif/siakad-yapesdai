@@ -12,20 +12,6 @@ use Illuminate\Support\Collection;
 
 class JadwalPrintData
 {
-    private const PRIORITY_CLASSES = [
-        'X AKL',
-        'X TF',
-        'X TO 1',
-        'X TO 2',
-        'X TO 3',
-        'X TO 4',
-        'XI AK',
-        'XI FI',
-        'XI TKR 1',
-        'XI TKR 2',
-        'XI TSM',
-    ];
-
     /**
      * @return array{
      *     tahunAjaran: array{id: int, nama_tahun: string, semester: string}|null,
@@ -284,34 +270,14 @@ class JadwalPrintData
      */
     private static function sortClasses(EloquentCollection $classes): EloquentCollection
     {
-        $priority = array_flip(array_map(
-            self::normalizeClassName(...),
-            self::PRIORITY_CLASSES,
-        ));
-
-        return $classes->sort(function (Kelas $first, Kelas $second) use ($priority): int {
+        return $classes->sort(function (Kelas $first, Kelas $second): int {
             $firstName = self::normalizeClassName((string) $first->nama_kelas);
             $secondName = self::normalizeClassName((string) $second->nama_kelas);
-            $firstPriority = $priority[$firstName] ?? null;
-            $secondPriority = $priority[$secondName] ?? null;
+            $classOrder = ClassNameSorter::compare($firstName, $secondName);
 
-            if ($firstPriority !== null || $secondPriority !== null) {
-                if ($firstPriority === null) {
-                    return 1;
-                }
-
-                if ($secondPriority === null) {
-                    return -1;
-                }
-
-                return $firstPriority <=> $secondPriority;
-            }
-
-            $levelOrder = $first->tingkat <=> $second->tingkat;
-
-            return $levelOrder !== 0
-                ? $levelOrder
-                : strnatcasecmp($first->nama_kelas, $second->nama_kelas);
+            return $classOrder !== 0
+                ? $classOrder
+                : $first->tingkat <=> $second->tingkat;
         })->values();
     }
 

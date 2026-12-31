@@ -5,6 +5,11 @@ import {
     getTimetableGridPlacementAvailability,
     getTimetableGridSwapTarget,
 } from './timetableGridOccupancy';
+import {
+    compareTimetableClassNames,
+    sortTimetableClasses,
+    sortTimetableClassNames,
+} from './timetableClassSorting';
 
 const dayLabels = {
     senin: 'Senin',
@@ -461,15 +466,15 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
                         onFocus={() => onFocusEntry(entry)}
                         onClick={() => onFocusEntry(entry)}
                         title={`${entry.mata_pelajaran || 'Mapel'}${entry.kode_mapel ? ` (${entry.kode_mapel})` : ''} · ${entry.kode_guru ? `${entry.kode_guru} · ` : ''}${entry.guru} · ${entry.jam_mulai?.slice(0, 5)}–${entry.jam_selesai?.slice(0, 5)}${continuation ? ' · Lanjutan blok' : ''}`}
-                        className={`flex min-h-11 w-full flex-col items-center justify-center rounded px-1 py-1 font-semibold text-slate-900 ${
+                        className={`flex min-h-8 w-full flex-col items-center justify-center rounded px-0.5 py-0.5 font-semibold text-slate-900 ${
                             entry.is_locked ? 'cursor-not-allowed opacity-75' : 'cursor-grab active:cursor-grabbing'
                         }`}
                         style={colors}
                     >
-                        <span className="break-words text-[10px] leading-tight">
+                        <span className="break-words text-[9px] leading-tight">
                             {entry.mata_pelajaran || 'Mapel'}{continuation ? ' · Lanjutan' : ''}
                         </span>
-                        <span className="text-[9px] font-medium">
+                        <span className="text-[8px] font-medium">
                             {entry.duration_jp} JP · {entry.kode_guru || '—'}
                         </span>
                     </button>
@@ -507,7 +512,7 @@ const TimetableMatrixRow = memo(function TimetableMatrixRow({
 
     return (
         <tr>
-            <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left font-semibold text-slate-800">
+            <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-2 py-1 text-left font-semibold text-slate-800">
                 {classItem.name}
             </th>
             {cells}
@@ -1312,9 +1317,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         [review?.cards],
     );
     const dayOrder = { senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, sabtu: 6 };
-    const classNamesInDisplayOrder = classLoadSummary?.classes?.length
-        ? classLoadSummary.classes.map((classLoad) => classLoad.class_name)
-        : [...cardsById.values()].map((card) => card.kelas);
+    const classNamesInDisplayOrder = sortTimetableClassNames(
+        classLoadSummary?.classes?.length
+            ? classLoadSummary.classes.map((classLoad) => classLoad.class_name)
+            : [...cardsById.values()].map((card) => card.kelas),
+    );
     const classOrder = new Map(classNamesInDisplayOrder
         .filter((name, index, names) => name && names.indexOf(name) === index)
         .map((name, index) => [name, index]));
@@ -1339,25 +1346,22 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             if (placedSort === 'day-period-class') {
                 return dayNumber(left) - dayNumber(right)
                     || periodNumber(left) - periodNumber(right)
-                    || className(left).localeCompare(className(right), 'id');
+                    || compareTimetableClassNames(className(left), className(right));
             }
             if (placedSort === 'teacher-day-period') {
                 return teacherName(left).localeCompare(teacherName(right), 'id')
                     || dayNumber(left) - dayNumber(right)
                     || periodNumber(left) - periodNumber(right)
-                    || className(left).localeCompare(className(right), 'id');
+                    || compareTimetableClassNames(className(left), className(right));
             }
 
             return (classOrder.get(className(left)) ?? 999) - (classOrder.get(className(right)) ?? 999)
                 || dayNumber(left) - dayNumber(right)
                 || periodNumber(left) - periodNumber(right);
         });
-    const placedClasses = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.kelas).filter(Boolean))]
-        .sort((left, right) => (
-            (classOrder.get(left) ?? Number.MAX_SAFE_INTEGER)
-            - (classOrder.get(right) ?? Number.MAX_SAFE_INTEGER)
-            || left.localeCompare(right, 'id')
-        ));
+    const placedClasses = sortTimetableClassNames(
+        [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.kelas).filter(Boolean))],
+    );
     const placedTeachers = [...new Set((reviewedRun?.entries ?? []).map((entry) => entry.guru).filter(Boolean))]
         .sort((left, right) => left.localeCompare(right, 'id'));
     const placementSlotOptions = placementTarget
@@ -1371,9 +1375,16 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const masterTeachers = review?.master_data?.teachers ?? [];
     const masterSubjects = review?.master_data?.subjects ?? [];
     const masterRooms = review?.master_data?.rooms ?? [];
-    const matrixRows = useMemo(() => masterClasses.filter((classItem) => (
-        gridView !== 'class' || !gridClassFilter || String(classItem.id) === String(gridClassFilter)
-    )), [gridClassFilter, gridView, masterClasses]);
+    const sortedMasterClasses = useMemo(
+        () => sortTimetableClasses(masterClasses, (classItem) => classItem.name),
+        [masterClasses],
+    );
+    const matrixRows = useMemo(() => sortTimetableClasses(
+        sortedMasterClasses.filter((classItem) => (
+            gridView !== 'class' || !gridClassFilter || String(classItem.id) === String(gridClassFilter)
+        )),
+        (classItem) => classItem.name,
+    ), [gridClassFilter, gridView, sortedMasterClasses]);
     const matrixTeacherOptions = masterTeachers;
     const masterLists = {
         teachers: masterTeachers,
@@ -1874,7 +1885,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                 className="rounded-lg border-slate-300 text-xs"
                                             >
                                                 <option value="">Pilih kelas</option>
-                                                {masterClasses.map((classItem) => (
+                                                {sortedMasterClasses.map((classItem) => (
                                                     <option key={classItem.id} value={classItem.id}>{classItem.name}</option>
                                                 ))}
                                             </select>
@@ -1894,11 +1905,11 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                         )}
                                     </div>
                                 </div>
-                                <div className="overflow-auto rounded-xl border border-slate-200 bg-white">
+                                <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white">
                                     <table className="min-w-max border-separate border-spacing-0 text-center text-xs">
                                         <thead className="sticky top-0 z-20 bg-slate-100">
                                             <tr>
-                                                <th rowSpan={2} className="sticky left-0 z-30 min-w-36 border-b border-r border-slate-200 bg-slate-100 px-3 py-2 text-left font-semibold text-slate-700">
+                                                <th rowSpan={2} className="sticky left-0 top-0 z-40 min-w-32 border-b border-r border-slate-200 bg-slate-100 px-2 py-1.5 text-left font-semibold text-slate-700">
                                                     Kelas
                                                 </th>
                                                 {matrixDayGroups.map((group) => (
@@ -1915,7 +1926,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                                 {matrixPeriods.map((period) => (
                                                     <th
                                                         key={period.id}
-                                                        className={`min-w-16 border-b border-r border-slate-200 px-1 py-1 font-medium ${
+                                                        className={`min-w-14 border-b border-r border-slate-200 px-1 py-1 font-medium ${
                                                             !period.is_active || period.slot_type !== 'lesson' || period.period_type !== 'lesson'
                                                                 ? 'bg-slate-200 text-slate-500'
                                                                 : 'bg-slate-50 text-slate-700'

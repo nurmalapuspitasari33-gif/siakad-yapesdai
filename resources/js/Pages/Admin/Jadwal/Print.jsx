@@ -1,5 +1,6 @@
 import { Head, usePoll } from '@inertiajs/react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { sortTimetableClasses } from '@/Components/Admin/timetableClassSorting';
 
 const DAYS = [
     { value: 'senin', label: 'Senin', periods: 9 },
@@ -876,6 +877,10 @@ export default function JadwalPrint({
     const [selectedTeacherId, setSelectedTeacherId] = useState('all');
     const [teachersPerPage, setTeachersPerPage] = useState('1');
     usePoll(5000, { only: ['jadwals', 'draftInfo'] }, { autoStart: Boolean(draftInfo) });
+    const orderedClasses = useMemo(
+        () => sortTimetableClasses(kelas, (item) => item.nama_kelas),
+        [kelas],
+    );
     const scheduleGrid = useMemo(() => ({
         ...createScheduleGrid(jadwals),
         tahunAjaran,
@@ -920,7 +925,7 @@ export default function JadwalPrint({
             ),
         }));
     }, [guruGroups, jadwals]);
-    const denseClassLayout = kelas.length > 12;
+    const denseClassLayout = orderedClasses.length > 12;
     const assignmentRowCount = guruGroups.reduce(
         (total, guru) => total + guru.subjects.length,
         1,
@@ -929,7 +934,7 @@ export default function JadwalPrint({
         denseClassLayout ? 3.2 : 4.2,
         Math.min(
             denseClassLayout ? 5.4 : 7,
-            7 - Math.max(0, assignmentRowCount - 35) * 0.045 - Math.max(0, kelas.length - 10) * 0.16,
+            7 - Math.max(0, assignmentRowCount - 35) * 0.045 - Math.max(0, orderedClasses.length - 10) * 0.16,
         ),
     );
     useEffect(() => {
@@ -1764,7 +1769,7 @@ export default function JadwalPrint({
                 mode={mode}
                 onModeChange={setMode}
                 tahunAjaran={tahunAjaran}
-                classes={kelas}
+                classes={orderedClasses}
                 teachers={teachers}
                 selectedClassId={selectedClassId}
                 onSelectedClassChange={setSelectedClassId}
@@ -1776,14 +1781,14 @@ export default function JadwalPrint({
             <div className="paper-stack">
                 {(mode === 'all' || mode === 'timetable') && (
                     <TimetablePage
-                        classes={kelas}
+                        classes={orderedClasses}
                         scheduleGrid={scheduleGrid}
                         denseClassLayout={denseClassLayout}
                     />
                 )}
                 {(mode === 'all' || mode === 'assignments') && (
                     <TeacherAssignmentPage
-                        classes={kelas}
+                        classes={orderedClasses}
                         guruGroups={guruGroups}
                         totalJpPerKelas={totalJpPerKelas}
                         totalJpKeseluruhan={totalJpKeseluruhan}
@@ -1795,7 +1800,7 @@ export default function JadwalPrint({
                 )}
                 {mode === 'class-timetables' && (
                     <ClassSchedulePages
-                        classes={kelas}
+                        classes={orderedClasses}
                         schedules={jadwals}
                         selectedClassId={selectedClassId}
                         scheduleGrid={scheduleGrid}
