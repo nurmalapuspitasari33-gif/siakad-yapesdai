@@ -1713,6 +1713,18 @@ export default function JadwalPrint({
                         text-decoration-color: #000000 !important;
                     }
                     .mode-timetable .timetable-paper { break-after: auto; page-break-after: auto; }
+                    .mode-timetable .timetable-table-scroll {
+                        display: block !important;
+                        flex: none !important;
+                        min-height: 0 !important;
+                    }
+                    .mode-timetable .timetable {
+                        flex: none !important;
+                        height: auto !important;
+                    }
+                    .mode-timetable .timetable-footer {
+                        margin-top: 3mm !important;
+                    }
                     .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -2045,7 +2057,7 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table tbody tr {
-                        height: 3.5mm !important;
+                        height: 7mm !important;
                     }
                     .assignment-task-table.assignments-table th,
                     .assignment-task-table.assignments-table td {
