@@ -32,11 +32,13 @@ function SectionHeading({ title, description, children }) {
 
 function ModalShell({ title, onClose, children }) {
     const dialogRef = useRef(null);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
 
     useEffect(() => {
         const closeOnEscape = (event) => {
             if (event.key === 'Escape') {
-                onClose();
+                onCloseRef.current();
             }
         };
 
@@ -49,7 +51,7 @@ function ModalShell({ title, onClose, children }) {
             document.removeEventListener('keydown', closeOnEscape);
             window.clearTimeout(focusTimer);
         };
-    }, [onClose]);
+    }, []);
 
     return (
         <div
