@@ -1100,7 +1100,7 @@ export default function JadwalPrint({
             <style>{`
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
-                @page kode-guru { size: 330mm 215mm; margin: 4mm 5mm; }
+                @page kode-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
@@ -1728,11 +1728,7 @@ export default function JadwalPrint({
                     .mode-timetable .timetable-footer {
                         margin-top: 3mm !important;
                     }
-                    .mode-assignments .assignment-paper {
-                        break-before: auto;
-                        page: auto !important;
-                        page-break-before: auto;
-                    }
+                    .mode-assignments .assignment-paper { break-before: auto; page-break-before: auto; }
                     .mode-all .second-print-page { break-before: page; page-break-before: always; }
                     .print-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                     .mode-class-timetables .class-schedule-sheet {
