@@ -338,7 +338,7 @@ function TimetablePage({ classes, scheduleGrid, denseClassLayout }) {
     const classColumns = classes.length || 1;
 
     return (
-        <section className="print-paper timetable-paper">
+        <section className="print-paper timetable-paper timetable-induk">
             <div className="paper-content timetable-content">
                 <header className="print-title">
                     <h1>JADWAL MATA PELAJARAN SEMESTER {formatSemester(scheduleGrid.semester)}</h1>
@@ -1714,6 +1714,39 @@ export default function JadwalPrint({
                     }
                     .signature strong {
                         text-decoration-color: #000000 !important;
+                    }
+                    .timetable-induk,
+                    .timetable-induk * {
+                        font-family: Arial, Helvetica, sans-serif !important;
+                    }
+                    .timetable-induk .print-title h1,
+                    .timetable-induk .print-title h2 {
+                        font-weight: 700 !important;
+                    }
+                    .timetable-induk .timetable thead th,
+                    .timetable-induk .timetable .class-heading {
+                        font-size: 7.2pt !important;
+                        font-weight: 700 !important;
+                    }
+                    .timetable-induk .subject-abbreviation,
+                    .timetable-induk .teacher-code {
+                        font-size: 6.1pt !important;
+                        font-weight: 700 !important;
+                    }
+                    .timetable-induk .activity-row td {
+                        font-size: 7.2pt !important;
+                        font-weight: 700 !important;
+                    }
+                    .timetable-induk .timetable-note,
+                    .timetable-induk .signature,
+                    .timetable-induk .signature strong {
+                        font-family: Arial, Helvetica, sans-serif !important;
+                    }
+                    .timetable-induk .timetable-note {
+                        font-size: 5.4pt !important;
+                    }
+                    .timetable-induk .signature {
+                        font-size: 5.4pt !important;
                     }
                     .mode-timetable .timetable-paper { break-after: auto; page-break-after: auto; }
                     .mode-timetable .timetable-table-scroll {
