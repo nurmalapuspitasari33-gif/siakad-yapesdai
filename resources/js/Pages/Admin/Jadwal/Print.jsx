@@ -2102,13 +2102,13 @@ export default function JadwalPrint({
                     }
                     .assignment-task-table.assignments-table tbody tr {
                         height: auto !important;
-                        max-height: 4.8mm !important;
+                        max-height: 5.1mm !important;
                         min-height: 0 !important;
                     }
                     .assignment-task-table.assignments-table tbody td {
                         font-size: 6.2pt !important;
-                        line-height: 1.06 !important;
-                        padding: 0.65mm 1mm !important;
+                        line-height: 1.09 !important;
+                        padding: 0.75mm 1mm !important;
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table thead th {
