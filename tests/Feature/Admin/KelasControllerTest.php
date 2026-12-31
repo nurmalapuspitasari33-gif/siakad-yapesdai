@@ -48,6 +48,7 @@ class KelasControllerTest extends TestCase
                 ->component('Admin/Kelas/Index')
                 ->has('daftarKelas.data', 0)
                 ->has('tahunAjarans', 1)
+                ->where('tahunAjaranAktifId', $tahunAjaran->id)
                 ->has('guruWaliKelas', 1)
                 ->where('guruWaliKelas.0.id', $waliKelas->id));
 
@@ -84,6 +85,133 @@ class KelasControllerTest extends TestCase
             ->assertRedirectToRoute('admin.kelas.index');
 
         $this->assertModelMissing($kelas);
+    }
+
+    public function test_admin_can_copy_classes_and_skip_target_duplicates_without_changing_source_classes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sourceYear = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => false,
+        ]);
+        $targetYear = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+        $waliUser = User::factory()->create(['role' => 'guru']);
+        $waliKelas = Guru::create([
+            'user_id' => $waliUser->id,
+            'nip' => 'GURU-COPY-001',
+            'nama_lengkap' => 'Wali Kelas Salinan',
+            'is_wali_kelas' => true,
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'TO',
+            'nama_jurusan' => 'Teknik Otomotif',
+        ]);
+        $concentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'TKR',
+            'nama_konsentrasi' => 'Teknik Kendaraan Ringan',
+        ]);
+        $existingTargetClass = Kelas::create([
+            'tahun_ajaran_id' => $targetYear->id,
+            'nama_kelas' => 'X TKR 1',
+            'tingkat' => 10,
+            'fase' => 'F',
+        ]);
+        $sourceDuplicate = Kelas::create([
+            'tahun_ajaran_id' => $sourceYear->id,
+            'wali_kelas_id' => $waliKelas->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'X TKR 1',
+            'tingkat' => 10,
+            'fase' => 'E',
+        ]);
+        $sourceClassToCopy = Kelas::create([
+            'tahun_ajaran_id' => $sourceYear->id,
+            'wali_kelas_id' => $waliKelas->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'XI TKR 1',
+            'tingkat' => 11,
+            'fase' => 'F',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->post(route('admin.kelas.copy'), [
+                'source_tahun_ajaran_id' => $sourceYear->id,
+                'target_tahun_ajaran_id' => $targetYear->id,
+            ]);
+
+        $response->assertRedirectToRoute('admin.kelas.index')
+            ->assertSessionHas(
+                'success',
+                'Penyalinan selesai: 1 kelas disalin, 1 kelas dilewati karena nama dan tingkat sudah tersedia di tujuan.',
+            );
+        $this->assertDatabaseHas('kelas', [
+            'tahun_ajaran_id' => $targetYear->id,
+            'wali_kelas_id' => $waliKelas->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'XI TKR 1',
+            'tingkat' => 11,
+            'fase' => 'F',
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $existingTargetClass->id,
+            'tahun_ajaran_id' => $targetYear->id,
+            'fase' => 'F',
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $sourceDuplicate->id,
+            'tahun_ajaran_id' => $sourceYear->id,
+            'fase' => 'E',
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $sourceClassToCopy->id,
+            'tahun_ajaran_id' => $sourceYear->id,
+            'fase' => 'F',
+        ]);
+        $this->assertDatabaseCount('kelas', 4);
+
+        $this->actingAs($admin)
+            ->post(route('admin.kelas.copy'), [
+                'source_tahun_ajaran_id' => $sourceYear->id,
+                'target_tahun_ajaran_id' => $targetYear->id,
+            ])
+            ->assertRedirectToRoute('admin.kelas.index')
+            ->assertSessionHas(
+                'success',
+                'Penyalinan selesai: 0 kelas disalin, 2 kelas dilewati karena nama dan tingkat sudah tersedia di tujuan.',
+            );
+
+        $this->assertDatabaseCount('kelas', 4);
+    }
+
+    public function test_class_copy_rejects_the_same_source_and_target_year(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $tahunAjaran = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.kelas.index'))
+            ->post(route('admin.kelas.copy'), [
+                'source_tahun_ajaran_id' => $tahunAjaran->id,
+                'target_tahun_ajaran_id' => $tahunAjaran->id,
+            ])
+            ->assertRedirectToRoute('admin.kelas.index')
+            ->assertSessionHasErrors([
+                'source_tahun_ajaran_id' => 'Tahun ajaran sumber dan tujuan harus berbeda.',
+            ]);
+
+        $this->assertDatabaseCount('kelas', 0);
     }
 
     public function test_only_a_class_advisor_can_be_assigned_and_required_fields_are_validated(): void
@@ -264,6 +392,9 @@ class KelasControllerTest extends TestCase
             ->assertForbidden();
 
         $this->post(route('admin.kelas.store'), [])
+            ->assertForbidden();
+
+        $this->post(route('admin.kelas.copy'), [])
             ->assertForbidden();
 
         $this->assertDatabaseCount('kelas', 0);

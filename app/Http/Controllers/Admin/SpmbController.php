@@ -29,6 +29,9 @@ class SpmbController extends Controller
     public function index(Request $request): Response
     {
         $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $tahunAjaranSemesterLain = $tahunAjaranAktif
+            ? $this->sameYearOtherSemester($tahunAjaranAktif)
+            : null;
         $filters = $request->validate([
             'program_keahlian_id' => ['nullable', 'integer', Rule::exists('program_keahlians', 'id')],
             'konsentrasi_keahlian_id' => [
@@ -127,6 +130,11 @@ class SpmbController extends Controller
             ),
             'kelasOptions' => $tahunAjaranAktif
                 ? $tahunAjaranAktif->kelas()
+                    ->orderBy('nama_kelas')
+                    ->get(['id', 'nama_kelas', 'program_keahlian_id', 'konsentrasi_keahlian_id'])
+                : [],
+            'fallbackKelasOptions' => $tahunAjaranSemesterLain
+                ? $tahunAjaranSemesterLain->kelas()
                     ->orderBy('nama_kelas')
                     ->get(['id', 'nama_kelas', 'program_keahlian_id', 'konsentrasi_keahlian_id'])
                 : [],
@@ -280,8 +288,9 @@ class SpmbController extends Controller
             return back()->with('error', 'Aktifkan tahun ajaran sebelum menerima pendaftar.');
         }
 
+        $tahunAjaranKelas = $this->classYearWithEligibleClasses($spmb, $tahunAjaranAktif);
         $kelasIdRule = Rule::exists('kelas', 'id')
-            ->where('tahun_ajaran_id', $tahunAjaranAktif->id);
+            ->where('tahun_ajaran_id', $tahunAjaranKelas->id);
 
         if ($spmb->program_keahlian_id) {
             $kelasIdRule = $kelasIdRule
@@ -395,8 +404,9 @@ class SpmbController extends Controller
                 return back()->with('error', 'Aktifkan tahun ajaran sebelum menerima target SMK.');
             }
 
+            $tahunAjaranKelas = $this->classYearWithEligibleClasses($spmb, $tahunAjaranAktif);
             $kelasIdRule = Rule::exists('kelas', 'id')
-                ->where('tahun_ajaran_id', $tahunAjaranAktif->id);
+                ->where('tahun_ajaran_id', $tahunAjaranKelas->id);
 
             if ($spmb->program_keahlian_id) {
                 $kelasIdRule = $kelasIdRule
@@ -549,6 +559,42 @@ class SpmbController extends Controller
             'notifikasi_penerimaan_dilihat' => $target->notifikasi_penerimaan_dilihat,
             'kelas' => $target->kelas?->nama_kelas,
         ])->all();
+    }
+
+    private function classYearWithEligibleClasses(
+        PendaftaranSpmb $pendaftaran,
+        TahunAjaran $tahunAjaranAktif,
+    ): TahunAjaran {
+        if ($this->hasEligibleClasses($pendaftaran, $tahunAjaranAktif)) {
+            return $tahunAjaranAktif;
+        }
+
+        $tahunAjaranSemesterLain = $this->sameYearOtherSemester($tahunAjaranAktif);
+
+        return $tahunAjaranSemesterLain
+            && $this->hasEligibleClasses($pendaftaran, $tahunAjaranSemesterLain)
+                ? $tahunAjaranSemesterLain
+                : $tahunAjaranAktif;
+    }
+
+    private function hasEligibleClasses(PendaftaranSpmb $pendaftaran, TahunAjaran $tahunAjaran): bool
+    {
+        $query = $tahunAjaran->kelas();
+
+        if ($pendaftaran->program_keahlian_id) {
+            $query->where('program_keahlian_id', $pendaftaran->program_keahlian_id)
+                ->where('konsentrasi_keahlian_id', $pendaftaran->konsentrasi_keahlian_id);
+        }
+
+        return $query->exists();
+    }
+
+    private function sameYearOtherSemester(TahunAjaran $tahunAjaran): ?TahunAjaran
+    {
+        return TahunAjaran::query()
+            ->where('nama_tahun', $tahunAjaran->nama_tahun)
+            ->where('semester', $tahunAjaran->semester === 'genap' ? 'ganjil' : 'genap')
+            ->first();
     }
 
     private function legacySmkTarget(PendaftaranSpmb $pendaftaran): PendaftaranSpmbTarget

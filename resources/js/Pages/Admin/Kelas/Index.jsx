@@ -12,10 +12,21 @@ import { useState } from 'react';
 export default function KelasIndex({
     daftarKelas,
     tahunAjarans,
+    tahunAjaranAktifId,
     guruWaliKelas,
     programKeahlians = [],
 }) {
+    const activeTahunAjaran = tahunAjarans.find(
+        (tahunAjaran) => String(tahunAjaran.id) === String(tahunAjaranAktifId),
+    );
+    const previousTahunAjaran = activeTahunAjaran
+        ? tahunAjarans.find((tahunAjaran) => (
+            tahunAjaran.nama_tahun === activeTahunAjaran.nama_tahun
+            && tahunAjaran.semester !== activeTahunAjaran.semester
+        ))
+        : null;
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [isCopyModalOpen, setIsCopyModalOpen] = useState(false);
     const [editingKelas, setEditingKelas] = useState(null);
     const [deletingKelas, setDeletingKelas] = useState(null);
     const [masterFormTarget, setMasterFormTarget] = useState(null);
@@ -28,6 +39,10 @@ export default function KelasIndex({
         nama_kelas: '',
         tingkat: '',
         fase: '',
+    });
+    const copyForm = useForm({
+        source_tahun_ajaran_id: String(previousTahunAjaran?.id ?? ''),
+        target_tahun_ajaran_id: String(tahunAjaranAktifId ?? ''),
     });
     const deleteForm = useForm({});
     const masterForm = useForm({
@@ -93,6 +108,28 @@ export default function KelasIndex({
         }
 
         form.post(route('admin.kelas.store'), options);
+    };
+
+    const openCopyModal = () => {
+        setIsCopyModalOpen(true);
+        copyForm.setData({
+            source_tahun_ajaran_id: String(previousTahunAjaran?.id ?? ''),
+            target_tahun_ajaran_id: String(tahunAjaranAktifId ?? ''),
+        });
+        copyForm.clearErrors();
+    };
+
+    const closeCopyModal = () => {
+        setIsCopyModalOpen(false);
+        copyForm.clearErrors();
+    };
+
+    const submitCopy = (event) => {
+        event.preventDefault();
+        copyForm.post(route('admin.kelas.copy'), {
+            preserveScroll: true,
+            onSuccess: closeCopyModal,
+        });
     };
 
     const deleteKelas = () => {
@@ -204,14 +241,23 @@ export default function KelasIndex({
                             {daftarKelas.total} kelas terdaftar
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={openCreateForm}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                    >
-                        <span className="text-lg leading-none" aria-hidden="true">+</span>
-                        Tambah Kelas
-                    </button>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                            type="button"
+                            onClick={openCopyModal}
+                            className="inline-flex items-center justify-center rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        >
+                            Salin Kelas
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openCreateForm}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        >
+                            <span className="text-lg leading-none" aria-hidden="true">+</span>
+                            Tambah Kelas
+                        </button>
+                    </div>
                 </div>
 
                 <div className="w-full overflow-x-auto">
@@ -399,6 +445,61 @@ export default function KelasIndex({
                     ))}
                 </div>
             </section>
+
+            <AdminResourceModal
+                show={isCopyModalOpen}
+                title="Salin kelas dari semester lain"
+                description="Salin identitas kelas ke tahun ajaran tujuan tanpa menyalin jadwal, nilai, presensi, atau rapor."
+                processing={copyForm.processing}
+                submitLabel="Salin Kelas"
+                processingLabel="Menyalin..."
+                onClose={closeCopyModal}
+                onSubmit={submitCopy}
+                maxWidth="md"
+            >
+                <div>
+                    <label htmlFor="kelas-copy-source" className="mb-2 block text-sm font-semibold text-slate-700">
+                        Tahun ajaran sumber
+                    </label>
+                    <select
+                        id="kelas-copy-source"
+                        value={copyForm.data.source_tahun_ajaran_id}
+                        onChange={(event) => copyForm.setData('source_tahun_ajaran_id', event.target.value)}
+                        className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    >
+                        <option value="">Pilih tahun ajaran sumber</option>
+                        {tahunAjarans.map((tahunAjaran) => (
+                            <option key={tahunAjaran.id} value={tahunAjaran.id}>
+                                {tahunAjaran.nama_tahun} · {tahunAjaran.semester}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={copyForm.errors.source_tahun_ajaran_id} className="mt-2" />
+                </div>
+                <div>
+                    <label htmlFor="kelas-copy-target" className="mb-2 block text-sm font-semibold text-slate-700">
+                        Tahun ajaran tujuan
+                    </label>
+                    <select
+                        id="kelas-copy-target"
+                        value={copyForm.data.target_tahun_ajaran_id}
+                        onChange={(event) => copyForm.setData('target_tahun_ajaran_id', event.target.value)}
+                        className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    >
+                        <option value="">Pilih tahun ajaran tujuan</option>
+                        {tahunAjarans.map((tahunAjaran) => (
+                            <option key={tahunAjaran.id} value={tahunAjaran.id}>
+                                {tahunAjaran.nama_tahun} · {tahunAjaran.semester}
+                                {String(tahunAjaran.id) === String(tahunAjaranAktifId) ? ' · Aktif' : ''}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={copyForm.errors.target_tahun_ajaran_id} className="mt-2" />
+                </div>
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+                    Kelas dengan nama dan tingkat yang sudah ada di tujuan akan dilewati.
+                </p>
+            </AdminResourceModal>
 
             <AdminResourceModal
                 show={isFormOpen}

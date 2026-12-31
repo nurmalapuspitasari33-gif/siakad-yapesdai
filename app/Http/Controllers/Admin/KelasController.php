@@ -9,6 +9,7 @@ use App\Models\ProgramKeahlian;
 use App\Models\TahunAjaran;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,6 +18,10 @@ class KelasController extends Controller
 {
     public function index(): Response
     {
+        $tahunAjaranAktifId = TahunAjaran::query()
+            ->where('is_aktif', true)
+            ->value('id');
+
         return Inertia::render('Admin/Kelas/Index', [
             'daftarKelas' => Kelas::query()
                 ->with([
@@ -32,6 +37,7 @@ class KelasController extends Controller
                 ->orderByDesc('nama_tahun')
                 ->orderBy('semester')
                 ->get(['id', 'nama_tahun', 'semester']),
+            'tahunAjaranAktifId' => $tahunAjaranAktifId,
             'guruWaliKelas' => Guru::query()
                 ->where('is_wali_kelas', true)
                 ->orderBy('nama_lengkap')
@@ -41,6 +47,83 @@ class KelasController extends Controller
                 ->orderBy('nama_jurusan')
                 ->get(['id', 'kode_jurusan', 'nama_jurusan', 'keterangan']),
         ]);
+    }
+
+    public function copy(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'source_tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'target_tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
+        ]);
+
+        if ((int) $validated['source_tahun_ajaran_id'] === (int) $validated['target_tahun_ajaran_id']) {
+            return back()->withErrors([
+                'source_tahun_ajaran_id' => 'Tahun ajaran sumber dan tujuan harus berbeda.',
+            ]);
+        }
+
+        $summary = DB::transaction(function () use ($validated): array {
+            $sourceYear = TahunAjaran::query()->findOrFail((int) $validated['source_tahun_ajaran_id']);
+            $targetYear = TahunAjaran::query()
+                ->lockForUpdate()
+                ->findOrFail((int) $validated['target_tahun_ajaran_id']);
+            $existingClasses = Kelas::query()
+                ->where('tahun_ajaran_id', $targetYear->id)
+                ->get(['nama_kelas', 'tingkat']);
+            $existingClassKeys = [];
+
+            foreach ($existingClasses as $existingClass) {
+                $existingClassKeys[$this->classCopyKey($existingClass)] = true;
+            }
+
+            $copied = 0;
+            $skipped = 0;
+            $sourceClasses = Kelas::query()
+                ->where('tahun_ajaran_id', $sourceYear->id)
+                ->orderBy('id')
+                ->get([
+                    'nama_kelas',
+                    'tingkat',
+                    'fase',
+                    'wali_kelas_id',
+                    'program_keahlian_id',
+                    'konsentrasi_keahlian_id',
+                ]);
+
+            foreach ($sourceClasses as $sourceClass) {
+                $classKey = $this->classCopyKey($sourceClass);
+
+                if (isset($existingClassKeys[$classKey])) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                Kelas::create([
+                    'tahun_ajaran_id' => $targetYear->id,
+                    'wali_kelas_id' => $sourceClass->wali_kelas_id,
+                    'program_keahlian_id' => $sourceClass->program_keahlian_id,
+                    'konsentrasi_keahlian_id' => $sourceClass->konsentrasi_keahlian_id,
+                    'nama_kelas' => $sourceClass->nama_kelas,
+                    'tingkat' => $sourceClass->tingkat,
+                    'fase' => $sourceClass->fase,
+                ]);
+
+                $existingClassKeys[$classKey] = true;
+                $copied++;
+            }
+
+            return ['copied' => $copied, 'skipped' => $skipped];
+        });
+
+        return to_route('admin.kelas.index')->with(
+            'success',
+            sprintf(
+                'Penyalinan selesai: %d kelas disalin, %d kelas dilewati karena nama dan tingkat sudah tersedia di tujuan.',
+                $summary['copied'],
+                $summary['skipped'],
+            ),
+        );
     }
 
     public function store(Request $request): RedirectResponse
@@ -117,5 +200,10 @@ class KelasController extends Controller
             'tingkat' => ['required', 'integer', 'between:1,12'],
             'fase' => ['nullable', Rule::in(['E', 'F'])],
         ];
+    }
+
+    private function classCopyKey(Kelas $kelas): string
+    {
+        return mb_strtolower(trim($kelas->nama_kelas)).'|'.(int) $kelas->tingkat;
     }
 }

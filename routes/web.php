@@ -89,6 +89,8 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->except(['create', 'edit', 'show'])
             ->parameters(['tahun-ajaran' => 'tahun_ajaran']);
 
+        Route::post('kelas/salin', [KelasController::class, 'copy'])->name('kelas.copy');
+
         Route::resource('kelas', KelasController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['kelas' => 'kelas']);

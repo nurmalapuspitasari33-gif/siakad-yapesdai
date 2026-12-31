@@ -94,6 +94,7 @@ function SelectionBadge({ status }) {
 export default function SpmbIndex({
     pendaftarans,
     kelasOptions,
+    fallbackKelasOptions = [],
     tahunAjaranAktif,
     fotoSiswaUrls = {},
     programKeahlians = [],
@@ -121,14 +122,21 @@ export default function SpmbIndex({
         (program) => String(program.id) === String(filterForm.data.program_keahlian_id),
     );
 
-    const eligibleClassesFor = (pendaftaran) => (
+    const matchingClassesFor = (classes, pendaftaran) => (
         pendaftaran?.program_keahlian_id
-            ? kelasOptions.filter((kelas) => (
+            ? classes.filter((kelas) => (
                 String(kelas.program_keahlian_id) === String(pendaftaran.program_keahlian_id)
                 && String(kelas.konsentrasi_keahlian_id) === String(pendaftaran.konsentrasi_keahlian_id)
             ))
-            : kelasOptions
+            : classes
     );
+    const eligibleClassesFor = (pendaftaran) => {
+        const activeClasses = matchingClassesFor(kelasOptions, pendaftaran);
+
+        return activeClasses.length
+            ? activeClasses
+            : matchingClassesFor(fallbackKelasOptions, pendaftaran);
+    };
 
     const openAcceptModal = (pendaftaran, target) => {
         setAcceptingTarget({ pendaftaran, target });
@@ -528,6 +536,9 @@ export default function SpmbIndex({
                                                     <button
                                                         type="button"
                                                         disabled={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0}
+                                                        title={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0
+                                                            ? 'Belum ada kelas yang cocok pada tahun ajaran aktif maupun semester lain dalam tahun ajaran yang sama.'
+                                                            : undefined}
                                                         onClick={() => openAcceptModal(pendaftaran, target)}
                                                         className="rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >

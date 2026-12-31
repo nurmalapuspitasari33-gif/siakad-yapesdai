@@ -385,6 +385,157 @@ class SpmbControllerTest extends TestCase
         $this->assertSame('2026-11-16', $pendaftaran->refresh()->tanggal_diterima->toDateString());
     }
 
+    public function test_admin_can_accept_a_candidate_into_a_matching_class_from_the_other_semester(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        $student = Siswa::create([
+            'user_id' => $candidate->id,
+            'nisn' => '2000000041',
+            'nama_lengkap' => 'Calon Semester Sebelumnya',
+            'status_siswa' => 'calon_spmb',
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'TO',
+            'nama_jurusan' => 'Teknik Otomotif',
+        ]);
+        $concentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'TKR',
+            'nama_konsentrasi' => 'Teknik Kendaraan Ringan',
+        ]);
+        $pendaftaran = PendaftaranSpmb::create([
+            'user_id' => $candidate->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'no_pendaftaran' => 'SPMB-2026-0041',
+            'asal_sekolah' => 'SMP Negeri',
+            'status_seleksi' => 'pending',
+        ]);
+        $tahunAjaranAktif = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+        $tahunAjaranGanjil = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => false,
+        ]);
+        $kelasTidakCocok = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranAktif->id,
+            'nama_kelas' => 'X AKL',
+            'tingkat' => 10,
+        ]);
+        $kelasGanjil = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'X TKR 1',
+            'tingkat' => 10,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.spmb.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Spmb/Index')
+                ->has('kelasOptions', 1)
+                ->where('kelasOptions.0.id', $kelasTidakCocok->id)
+                ->has('fallbackKelasOptions', 1)
+                ->where('fallbackKelasOptions.0.id', $kelasGanjil->id));
+
+        $this->actingAs($admin)
+            ->patch(route('admin.spmb.accept', $pendaftaran), ['kelas_id' => $kelasGanjil->id])
+            ->assertRedirect(route('admin.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('pendaftaran_spmbs', [
+            'id' => $pendaftaran->id,
+            'status_seleksi' => 'diterima',
+            'diterima_di_kelas' => 'X TKR 1',
+        ]);
+        $this->assertDatabaseHas('siswas', [
+            'id' => $student->id,
+            'kelas_id' => $kelasGanjil->id,
+            'status_siswa' => 'aktif',
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $kelasGanjil->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+        ]);
+    }
+
+    public function test_admin_can_accept_a_pending_smk_target_into_a_matching_class_from_the_other_semester(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $candidate = User::factory()->create(['role' => 'siswa']);
+        $student = Siswa::create([
+            'user_id' => $candidate->id,
+            'nisn' => '2000000042',
+            'nama_lengkap' => 'Calon Target Semester Sebelumnya',
+            'status_siswa' => 'calon_spmb',
+        ]);
+        $program = ProgramKeahlian::create([
+            'kode_jurusan' => 'TF',
+            'nama_jurusan' => 'Teknologi Farmasi',
+        ]);
+        $concentration = $program->konsentrasiKeahlians()->create([
+            'kode_konsentrasi' => 'FI',
+            'nama_konsentrasi' => 'Farmasi Industri',
+        ]);
+        $pendaftaran = PendaftaranSpmb::create([
+            'user_id' => $candidate->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'no_pendaftaran' => 'SPMB-2026-0042',
+            'asal_sekolah' => 'SMP Negeri',
+            'status_seleksi' => 'pending',
+        ]);
+        $target = $pendaftaran->targets()->create([
+            'unit' => 'smk',
+            'no_pendaftaran' => 'SPMB-2026-SMK-0042',
+            'status_seleksi' => 'pending',
+            'kategori_daftar_ulang' => 'reguler',
+        ]);
+        $tahunAjaranAktif = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+        $tahunAjaranGanjil = TahunAjaran::create([
+            'nama_tahun' => '2026/2027',
+            'semester' => 'ganjil',
+            'is_aktif' => false,
+        ]);
+        $kelasGanjil = Kelas::create([
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+            'program_keahlian_id' => $program->id,
+            'konsentrasi_keahlian_id' => $concentration->id,
+            'nama_kelas' => 'X FI 1',
+            'tingkat' => 10,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.spmb.targets.accept', [
+                'spmb' => $pendaftaran->id,
+                'target' => $target->id,
+            ]), [
+                'kelas_id' => $kelasGanjil->id,
+                'kategori_daftar_ulang' => 'reguler',
+            ])
+            ->assertRedirect(route('admin.spmb.index', absolute: false));
+
+        $this->assertDatabaseHas('pendaftaran_spmb_targets', [
+            'id' => $target->id,
+            'status_seleksi' => 'diterima',
+            'kelas_id' => $kelasGanjil->id,
+        ]);
+        $this->assertDatabaseHas('siswas', [
+            'id' => $student->id,
+            'kelas_id' => $kelasGanjil->id,
+            'status_siswa' => 'aktif',
+        ]);
+    }
+
     public function test_admin_can_accept_each_registration_target_independently(): void
     {
         $this->travelTo('2026-11-20 09:00:00');
