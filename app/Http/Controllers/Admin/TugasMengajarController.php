@@ -14,6 +14,7 @@ use App\Models\ScheduleEntry;
 use App\Models\ScheduleRun;
 use App\Models\TahunAjaran;
 use App\Models\TimetableLesson;
+use App\Models\TimetableNonScheduledAssignment;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use App\Support\MataPelajaranMatcher;
@@ -140,10 +141,33 @@ class TugasMengajarController extends Controller
                 'status' => $assignment->status,
                 'kelompok_mapel' => $assignment->kelompok_mapel,
             ]);
+        $nonScheduledAssignments = TimetableNonScheduledAssignment::query()
+            ->when($tahunAjaranAktif, fn ($query) => $query
+                ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                ->where('semester', $tahunAjaranAktif->semester))
+            ->when(! $tahunAjaranAktif, fn ($query) => $query->whereRaw('1 = 0'))
+            ->with('teacher:id,nama_lengkap,kode_guru')
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get()
+            ->map(fn (TimetableNonScheduledAssignment $assignment): array => [
+                'id' => $assignment->id,
+                'teacher' => [
+                    'id' => $assignment->teacher_id,
+                    'nama_lengkap' => $assignment->teacher?->nama_lengkap ?? 'Guru',
+                    'kode_guru' => $assignment->teacher?->kode_guru,
+                ],
+                'label' => $assignment->label,
+                'jp' => $assignment->jp,
+                'sort_order' => $assignment->sort_order,
+            ]);
 
         return Inertia::render('Admin/TugasMengajar/Index', [
             'tugasMengajars' => $tugasMengajars,
-            'guruOptions' => Guru::query()->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
+            'nonScheduledAssignments' => $nonScheduledAssignments,
+            'guruOptions' => Guru::query()
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap', 'kode_guru']),
             'kelasOptions' => $tahunAjaranAktif
                 ? Kelas::query()
                     ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds())
@@ -319,6 +343,68 @@ class TugasMengajarController extends Controller
         }
 
         return $this->redirectToTerm($term)->with('success', 'Tugas mengajar berhasil dihapus.');
+    }
+
+    public function storeNonScheduled(Request $request): RedirectResponse
+    {
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
+
+        if (! $term) {
+            return back()->with('error', 'Pilih tahun ajaran dan semester sebelum menambahkan tugas tambahan.');
+        }
+
+        $validated = $this->validatedNonScheduled($request, $term);
+        TimetableNonScheduledAssignment::create([
+            ...$validated,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+        ]);
+
+        return $this->redirectToTerm($term)->with('success', 'Tugas tambahan berhasil ditambahkan.');
+    }
+
+    public function updateNonScheduled(
+        Request $request,
+        TimetableNonScheduledAssignment $nonScheduledAssignment,
+    ): RedirectResponse {
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
+        abort_unless(
+            $term
+                && (int) $nonScheduledAssignment->tahun_ajaran_id === (int) $term->id
+                && $nonScheduledAssignment->semester === $term->semester,
+            404,
+        );
+
+        $validated = $this->validatedNonScheduled($request, $term, $nonScheduledAssignment);
+        $nonScheduledAssignment->update($validated);
+
+        return $this->redirectToTerm($term)->with('success', 'Tugas tambahan berhasil diperbarui.');
+    }
+
+    public function destroyNonScheduled(
+        Request $request,
+        TimetableNonScheduledAssignment $nonScheduledAssignment,
+    ): RedirectResponse {
+        $term = $this->resolveTahunAjaran($request->validate([
+            'tahun_ajaran_id' => ['nullable', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['nullable', Rule::in(['ganjil', 'genap'])],
+        ]));
+        abort_unless(
+            $term
+                && (int) $nonScheduledAssignment->tahun_ajaran_id === (int) $term->id
+                && $nonScheduledAssignment->semester === $term->semester,
+            404,
+        );
+
+        $nonScheduledAssignment->delete();
+
+        return $this->redirectToTerm($term)->with('success', 'Tugas tambahan berhasil dihapus.');
     }
 
     public function destroyAll(Request $request): RedirectResponse
@@ -682,6 +768,44 @@ class TugasMengajarController extends Controller
             'kelas_id' => (int) $validated['kelas_id'],
             'mapel_id' => (int) $validated['mapel_id'],
             'jp_per_minggu' => (int) $validated['jp_per_minggu'],
+        ];
+    }
+
+    /**
+     * @return array{teacher_id: int, label: string, jp: int, sort_order: int}
+     */
+    private function validatedNonScheduled(
+        Request $request,
+        TahunAjaran $tahunAjaran,
+        ?TimetableNonScheduledAssignment $assignment = null,
+    ): array {
+        $uniqueLabelRule = Rule::unique('timetable_non_scheduled_assignments', 'label')
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
+            ->where('teacher_id', $request->integer('teacher_id'));
+
+        if ($assignment) {
+            $uniqueLabelRule->ignore($assignment);
+        }
+
+        $validated = $request->validate([
+            'teacher_id' => ['required', 'integer', Rule::exists('gurus', 'id')],
+            'label' => ['required', 'string', 'max:255', $uniqueLabelRule],
+            'jp' => ['required', 'integer', 'min:1', 'max:255'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ], [
+            'label.unique' => 'Guru tersebut sudah memiliki tugas dengan label yang sama.',
+            'jp.required' => 'JP ekuivalensi wajib diisi.',
+            'jp.integer' => 'JP ekuivalensi harus berupa bilangan bulat.',
+            'jp.min' => 'JP ekuivalensi minimal satu.',
+            'jp.max' => 'JP ekuivalensi maksimal 255.',
+        ]);
+
+        return [
+            'teacher_id' => (int) $validated['teacher_id'],
+            'label' => trim((string) $validated['label']),
+            'jp' => (int) $validated['jp'],
+            'sort_order' => (int) ($validated['sort_order'] ?? 0),
         ];
     }
 

@@ -205,6 +205,16 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::delete('tugas-mengajar/hapus-semua', [AdminTugasMengajarController::class, 'destroyAll'])
             ->middleware('role:admin')
             ->name('tugas-mengajar.destroy-all');
+        Route::post('tugas-mengajar/non-scheduled', [AdminTugasMengajarController::class, 'storeNonScheduled'])
+            ->name('tugas-mengajar.non-scheduled.store');
+        Route::put(
+            'tugas-mengajar/non-scheduled/{nonScheduledAssignment}',
+            [AdminTugasMengajarController::class, 'updateNonScheduled'],
+        )->name('tugas-mengajar.non-scheduled.update');
+        Route::delete(
+            'tugas-mengajar/non-scheduled/{nonScheduledAssignment}',
+            [AdminTugasMengajarController::class, 'destroyNonScheduled'],
+        )->name('tugas-mengajar.non-scheduled.destroy');
         Route::resource('tugas-mengajar', AdminTugasMengajarController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['tugas-mengajar' => 'tugasMengajar']);

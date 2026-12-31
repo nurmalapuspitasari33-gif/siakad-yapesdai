@@ -16,6 +16,7 @@ use App\Models\ScheduleRun;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\TimetableLesson;
+use App\Models\TimetableNonScheduledAssignment;
 use App\Models\TimetablePeriod;
 use App\Models\TugasMengajar;
 use App\Models\User;
@@ -216,6 +217,56 @@ class TugasMengajarControllerTest extends TestCase
             ->assertRedirectToRoute('admin.tugas-mengajar.index');
 
         $this->assertModelMissing($tugasMengajar);
+    }
+
+    public function test_admin_can_create_update_and_delete_non_scheduled_assignment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$tahunAjaran, , $guru] = $this->createAssignmentData();
+
+        $this->actingAs($admin)
+            ->post(route('admin.tugas-mengajar.non-scheduled.store'), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+                'teacher_id' => $guru->id,
+                'label' => 'Kepala Sekolah',
+                'jp' => 24,
+                'sort_order' => 1,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $assignment = TimetableNonScheduledAssignment::query()->sole();
+        $this->assertSame(24, $assignment->jp);
+        $this->assertSame('Kepala Sekolah', $assignment->label);
+
+        $this->actingAs($admin)
+            ->put(route('admin.tugas-mengajar.non-scheduled.update', $assignment), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+                'teacher_id' => $guru->id,
+                'label' => 'Guru Piket Produktif',
+                'jp' => 20,
+                'sort_order' => 2,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $this->assertDatabaseHas('timetable_non_scheduled_assignments', [
+            'id' => $assignment->id,
+            'label' => 'Guru Piket Produktif',
+            'jp' => 20,
+            'sort_order' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.tugas-mengajar.non-scheduled.destroy', $assignment), [
+                'tahun_ajaran_id' => $tahunAjaran->id,
+                'semester' => $tahunAjaran->semester,
+            ])
+            ->assertRedirectToRoute('admin.tugas-mengajar.index');
+
+        $this->assertDatabaseMissing('timetable_non_scheduled_assignments', [
+            'id' => $assignment->id,
+        ]);
     }
 
     public function test_admin_can_delete_all_visible_assignments_for_only_the_selected_term(): void

@@ -6,6 +6,7 @@ use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
+use App\Models\TimetableNonScheduledAssignment;
 use App\Models\TugasMengajar;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -91,6 +92,17 @@ class JadwalPrintData
             $pesantrenAssignments,
             $totalJpPerKelas,
         );
+        $nonScheduledAssignments = TimetableNonScheduledAssignment::query()
+            ->where('tahun_ajaran_id', $tahunAjaran->id)
+            ->where('semester', $tahunAjaran->semester)
+            ->with('teacher:id,nama_lengkap,kode_guru')
+            ->orderBy('sort_order')
+            ->orderBy('label')
+            ->get();
+        $guruGroups = self::mergeNonScheduledAssignments(
+            $guruGroups,
+            $nonScheduledAssignments,
+        );
         $teacherCodes = self::teacherCodeMap($guruGroups, $jadwalModels);
         $guruGroups = $guruGroups
             ->map(fn (array $group): array => [
@@ -157,7 +169,8 @@ class JadwalPrintData
             'jadwals' => $jadwals,
             'guruGroups' => $guruGroups->all(),
             'totalJpPerKelas' => $totalJpPerKelas,
-            'totalJpKeseluruhan' => array_sum($totalJpPerKelas),
+            'totalJpKeseluruhan' => array_sum($totalJpPerKelas)
+                + (int) $nonScheduledAssignments->sum('jp'),
         ];
     }
 
@@ -251,6 +264,58 @@ class JadwalPrintData
                     'totalJp' => $teacherAssignments->sum('target_jp'),
                 ];
             })
+            ->sort(function (array $first, array $second): int {
+                $codeOrder = self::compareTeacherCodes(
+                    $first['kode_guru'],
+                    $second['kode_guru'],
+                );
+
+                return $codeOrder !== 0
+                    ? $codeOrder
+                    : strnatcasecmp($first['nama_lengkap'], $second['nama_lengkap']);
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $guruGroups
+     * @param  EloquentCollection<int, TimetableNonScheduledAssignment>  $assignments
+     * @return Collection<int, array<string, mixed>>
+     */
+    private static function mergeNonScheduledAssignments(
+        Collection $guruGroups,
+        EloquentCollection $assignments,
+    ): Collection {
+        $groups = $guruGroups->keyBy('id');
+
+        foreach ($assignments as $assignment) {
+            $teacherId = (int) $assignment->teacher_id;
+            $group = $groups->get($teacherId);
+
+            if (! $group) {
+                $group = [
+                    'id' => $teacherId,
+                    'nama_lengkap' => $assignment->teacher?->nama_lengkap ?? 'Guru',
+                    'kode_guru' => $assignment->teacher?->kode_guru,
+                    'subjects' => [],
+                    'totalJp' => 0,
+                ];
+            }
+
+            $group['subjects'][] = [
+                'id' => 'non-scheduled-'.$assignment->id,
+                'kode_mapel' => null,
+                'nama_mapel' => $assignment->label,
+                'kelasJp' => [],
+                'totalJp' => (int) $assignment->jp,
+                'is_non_scheduled' => true,
+            ];
+            $group['totalJp'] = (int) $group['totalJp'] + (int) $assignment->jp;
+            $groups->put($teacherId, $group);
+        }
+
+        return $groups
+            ->values()
             ->sort(function (array $first, array $second): int {
                 $codeOrder = self::compareTeacherCodes(
                     $first['kode_guru'],

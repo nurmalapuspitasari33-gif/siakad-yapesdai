@@ -14,6 +14,7 @@ import { useRef, useState } from 'react';
 export default function TugasMengajarIndex({
     tugasMengajars,
     guruOptions,
+    nonScheduledAssignments = [],
     kelasOptions,
     mapelOptions,
     pesantrenMapels = [],
@@ -29,6 +30,8 @@ export default function TugasMengajarIndex({
     const [editingPesantrenAssignment, setEditingPesantrenAssignment] = useState(null);
     const [deletingAssignment, setDeletingAssignment] = useState(null);
     const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+    const [editingNonScheduled, setEditingNonScheduled] = useState(null);
+    const [isNonScheduledOpen, setIsNonScheduledOpen] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
     const [importError, setImportError] = useState('');
     const importInput = useRef(null);
@@ -55,6 +58,14 @@ export default function TugasMengajarIndex({
         kelas_id: '',
         mapel_pesantren_id: '',
         jp_per_minggu: '1',
+    });
+    const nonScheduledForm = useForm({
+        teacher_id: '',
+        label: '',
+        jp: '1',
+        sort_order: '0',
+        tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+        semester: tahunAjaranAktif?.semester ?? '',
     });
     const selectedTerm = tahunAjaranOptions.find(
         (term) => String(term.id) === String(tahunAjaranAktif?.id ?? ''),
@@ -211,6 +222,73 @@ export default function TugasMengajarIndex({
         setIsDeleteAllOpen(false);
         deleteAllForm.reset();
         deleteAllForm.clearErrors();
+    };
+
+    const closeNonScheduledForm = () => {
+        setIsNonScheduledOpen(false);
+        setEditingNonScheduled(null);
+        nonScheduledForm.reset();
+        nonScheduledForm.clearErrors();
+    };
+
+    const openNewNonScheduled = () => {
+        setEditingNonScheduled(null);
+        nonScheduledForm.setData({
+            teacher_id: '',
+            label: '',
+            jp: '1',
+            sort_order: String(nonScheduledAssignments.length),
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
+        });
+        nonScheduledForm.clearErrors();
+        setIsNonScheduledOpen(true);
+    };
+
+    const openEditNonScheduled = (assignment) => {
+        setEditingNonScheduled(assignment);
+        nonScheduledForm.setData({
+            teacher_id: String(assignment.teacher.id),
+            label: assignment.label,
+            jp: String(assignment.jp),
+            sort_order: String(assignment.sort_order),
+            tahun_ajaran_id: tahunAjaranAktif?.id ?? '',
+            semester: tahunAjaranAktif?.semester ?? '',
+        });
+        nonScheduledForm.clearErrors();
+        setIsNonScheduledOpen(true);
+    };
+
+    const submitNonScheduled = (event) => {
+        event.preventDefault();
+        const options = {
+            preserveScroll: true,
+            onSuccess: closeNonScheduledForm,
+        };
+
+        if (editingNonScheduled) {
+            nonScheduledForm.put(
+                route('admin.tugas-mengajar.non-scheduled.update', editingNonScheduled.id),
+                options,
+            );
+            return;
+        }
+
+        nonScheduledForm.post(route('admin.tugas-mengajar.non-scheduled.store'), options);
+    };
+
+    const deleteNonScheduled = (assignment) => {
+        if (!window.confirm(`Hapus tugas tambahan "${assignment.label}" untuk ${assignment.teacher.nama_lengkap}?`)) {
+            return;
+        }
+
+        router.delete(route('admin.tugas-mengajar.non-scheduled.destroy', assignment.id), {
+            data: {
+                tahun_ajaran_id: tahunAjaranAktif?.id,
+                semester: tahunAjaranAktif?.semester,
+            },
+            preserveScroll: true,
+        });
     };
 
     const deleteAllAssignments = () => {
@@ -527,6 +605,143 @@ export default function TugasMengajarIndex({
                     <AdminPagination links={tugasMengajars.links} />
                 </div>
             </section>
+
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                    <div>
+                        <h2 className="font-bold text-slate-900">Tugas Tambahan / Non-Jadwal (Ekuivalensi JP)</h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Tambahan JP untuk cetak Pembagian Tugas Mengajar. Tidak masuk lesson card, slot jadwal, atau verifikasi konflik.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={openNewNonScheduled}
+                        disabled={!tahunAjaranAktif || isTermFilterPending}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <span className="text-lg leading-none" aria-hidden="true">+</span>
+                        Tambah Tugas
+                    </button>
+                </div>
+                <div className="w-full overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-100 text-left">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                {['Urutan', 'Guru', 'Kode', 'Tugas / Label', 'JP', 'Aksi'].map((label) => (
+                                    <th key={label} className="whitespace-nowrap px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        {label}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {nonScheduledAssignments.length === 0 ? (
+                                <tr>
+                                    <td colSpan="6" className="px-5 py-10 text-center text-sm text-slate-500">
+                                        Belum ada tugas tambahan non-jadwal untuk semester ini.
+                                    </td>
+                                </tr>
+                            ) : nonScheduledAssignments.map((assignment) => (
+                                <tr key={assignment.id} className="hover:bg-slate-50/70">
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">{assignment.sort_order}</td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900">
+                                        {assignment.teacher.nama_lengkap}
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-700">
+                                        {assignment.teacher.kode_guru || '—'}
+                                    </td>
+                                    <td className="px-5 py-4 text-sm text-slate-700">{assignment.label}</td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-800">
+                                        {assignment.jp} JP
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-4">
+                                        <div className="flex justify-end gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => openEditNonScheduled(assignment)}
+                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => deleteNonScheduled(assignment)}
+                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <AdminResourceModal
+                show={isNonScheduledOpen}
+                title={editingNonScheduled ? 'Edit Tugas Tambahan' : 'Tambah Tugas Tambahan'}
+                description="Tugas ini hanya digunakan untuk ekuivalensi JP pada cetak Pembagian Tugas Mengajar."
+                processing={nonScheduledForm.processing}
+                submitLabel={editingNonScheduled ? 'Simpan Perubahan' : 'Tambah Tugas'}
+                onClose={closeNonScheduledForm}
+                onSubmit={submitNonScheduled}
+                maxWidth="2xl"
+            >
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                    <span>Guru</span>
+                    <select
+                        value={nonScheduledForm.data.teacher_id}
+                        onChange={(event) => nonScheduledForm.setData('teacher_id', event.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    >
+                        <option value="">Pilih guru</option>
+                        {guruOptions.map((guru) => (
+                            <option key={guru.id} value={guru.id}>
+                                {guru.nama_lengkap}{guru.kode_guru ? ` · ${guru.kode_guru}` : ''}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={nonScheduledForm.errors.teacher_id} />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                    <span>Tugas / Label</span>
+                    <input
+                        value={nonScheduledForm.data.label}
+                        onChange={(event) => nonScheduledForm.setData('label', event.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        placeholder="Kepala Sekolah"
+                    />
+                    <InputError message={nonScheduledForm.errors.label} />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                        <span>JP Ekuivalensi</span>
+                        <input
+                            type="number"
+                            min="1"
+                            max="255"
+                            value={nonScheduledForm.data.jp}
+                            onChange={(event) => nonScheduledForm.setData('jp', event.target.value)}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        <InputError message={nonScheduledForm.errors.jp} />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                        <span>Urutan</span>
+                        <input
+                            type="number"
+                            min="0"
+                            value={nonScheduledForm.data.sort_order}
+                            onChange={(event) => nonScheduledForm.setData('sort_order', event.target.value)}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                        <InputError message={nonScheduledForm.errors.sort_order} />
+                    </label>
+                </div>
+            </AdminResourceModal>
 
             <AdminResourceModal
                 show={isFormOpen}

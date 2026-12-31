@@ -9,6 +9,7 @@ use App\Models\MapelPesantren;
 use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruPesantren;
 use App\Models\TahunAjaran;
+use App\Models\TimetableNonScheduledAssignment;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -633,6 +634,34 @@ class JadwalControllerTest extends TestCase
                 ->component('Admin/Jadwal/Print')
                 ->has('jadwals', 1)
                 ->where('jadwals.0.id', $publishedSchedule->id));
+    }
+
+    public function test_print_view_merges_non_scheduled_assignment_for_teacher_only(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$term, , $teacher] = $this->createScheduleData();
+        TimetableNonScheduledAssignment::create([
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'teacher_id' => $teacher->id,
+            'label' => 'Kepala Sekolah',
+            'jp' => 24,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.jadwal.cetak'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('guruGroups', 1)
+                ->where('guruGroups.0.nama_lengkap', 'Guru Matematika')
+                ->where('guruGroups.0.kode_guru', 'A')
+                ->where('guruGroups.0.totalJp', 24)
+                ->has('guruGroups.0.subjects', 1)
+                ->where('guruGroups.0.subjects.0.nama_mapel', 'Kepala Sekolah')
+                ->where('guruGroups.0.subjects.0.totalJp', 24)
+                ->where('guruGroups.0.subjects.0.is_non_scheduled', true)
+                ->where('totalJpKeseluruhan', 24));
     }
 
     public function test_print_view_generates_consistent_codes_for_teachers_without_saved_codes(): void

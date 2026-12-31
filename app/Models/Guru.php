@@ -74,6 +74,11 @@ class Guru extends Model
         return $this->hasMany(TugasMengajar::class);
     }
 
+    public function nonScheduledAssignments(): HasMany
+    {
+        return $this->hasMany(TimetableNonScheduledAssignment::class, 'teacher_id');
+    }
+
     public function nilaiGurus(): HasMany
     {
         return $this->hasMany(NilaiGuru::class);

@@ -24,6 +24,7 @@ class TahunAjaran extends Model
                 && (
                     $tahunAjaran->tugasMengajars()->exists()
                     || $tahunAjaran->jadwals()->exists()
+                    || $tahunAjaran->nonScheduledAssignments()->exists()
                     || ScheduleRun::query()
                         ->forAcademicTerm(
                             (int) $tahunAjaran->getOriginal('academic_year_id'),
@@ -97,6 +98,11 @@ class TahunAjaran extends Model
     public function tugasMengajars(): HasMany
     {
         return $this->hasMany(TugasMengajar::class);
+    }
+
+    public function nonScheduledAssignments(): HasMany
+    {
+        return $this->hasMany(TimetableNonScheduledAssignment::class);
     }
 
     public function nilais(): HasMany
