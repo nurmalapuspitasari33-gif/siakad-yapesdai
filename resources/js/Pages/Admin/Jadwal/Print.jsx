@@ -550,6 +550,7 @@ function TeacherAssignmentPage({
                     <div className="signature">
                         <span>Kesugihan, {scheduleGrid.tanggalCetak}</span>
                         <span>Kepala Sekolah</span>
+                        <span className="assignment-signature-spacer" aria-hidden="true" />
                         <strong>Mochammad Habibulloh, M.Pd.</strong>
                     </div>
                 </footer>
@@ -2177,8 +2178,12 @@ export default function JadwalPrint({
                         page-break-before: auto !important;
                     }
                     .mode-assignments .assignment-footer .signature strong {
-                        height: 12mm !important;
+                        height: auto !important;
                         margin-top: 0 !important;
+                    }
+                    .mode-assignments .assignment-signature-spacer {
+                        display: block !important;
+                        height: 14mm !important;
                     }
                     .assignment-task-table tbody td {
                         vertical-align: middle;
