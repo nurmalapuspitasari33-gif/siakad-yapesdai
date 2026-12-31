@@ -398,6 +398,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     const [isLoadingRuns, setIsLoadingRuns] = useState(false);
     const [isLoadingReview, setIsLoadingReview] = useState(false);
     const [busyAction, setBusyAction] = useState('');
+    const [localSolverProgress, setLocalSolverProgress] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [placedClassFilter, setPlacedClassFilter] = useState('');
@@ -454,6 +455,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         setPlacementTarget(null);
         setError('');
         setNotice('');
+        setLocalSolverProgress('');
         loadRuns(controller.signal);
 
         return () => controller.abort();
@@ -480,6 +482,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         setBusyAction(action);
         setError('');
         setNotice('');
+        setLocalSolverProgress('');
 
         try {
             const payload = await requestJson(url, method, body);
@@ -511,6 +514,100 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             'POST',
             termUrlParameters(term),
         );
+    };
+
+    const generateViaLocalSolver = async () => {
+        if (!term || busyAction !== '') {
+            return;
+        }
+
+        setBusyAction('local-solver');
+        setError('');
+        setNotice('');
+        setLocalSolverProgress('Mengambil snapshot jadwal...');
+
+        try {
+            const { snapshot } = await requestJson(
+                route('admin.timetable.runs.solver.snapshot', termUrlParameters(term)),
+            );
+            setLocalSolverProgress('Solver lokal sedang menyusun jadwal...');
+
+            let response;
+            try {
+                response = await fetch('http://127.0.0.1:8000/solve', {
+                    method: 'POST',
+                    mode: 'cors',
+                    credentials: 'omit',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(snapshot),
+                });
+            } catch {
+                throw new Error(
+                    'Solver lokal tidak dapat dihubungi atau diblokir browser. Jalankan solver/Start_Solver.bat di laptop dan izinkan koneksi lokal.',
+                );
+            }
+
+            let result;
+            try {
+                result = await response.json();
+            } catch {
+                throw new Error('Solver lokal mengirim respons yang tidak valid.');
+            }
+
+            if (!response.ok) {
+                const detail = Array.isArray(result.detail)
+                    ? result.detail.map((item) => item.msg).join(' ')
+                    : result.detail;
+                throw new Error(detail || `Solver lokal gagal (HTTP ${response.status}).`);
+            }
+
+            const summary = result.summary ?? {};
+            if (result.status === 'INFEASIBLE') {
+                throw new Error(
+                    `Solver tidak menemukan jadwal yang memenuhi semua aturan. ${summary.message ?? ''}`.trim(),
+                );
+            }
+            if (!['OPTIMAL', 'FEASIBLE'].includes(result.status)) {
+                throw new Error(
+                    summary.message
+                        ?? 'Solver belum menemukan jadwal. Periksa kapasitas slot dan batas waktu solver.',
+                );
+            }
+
+            setLocalSolverProgress('Memvalidasi dan menyimpan draft di server...');
+            const saved = await requestJson(
+                route('admin.timetable.runs.solver.store'),
+                'POST',
+                {
+                    ...termUrlParameters(term),
+                    placements: (result.placements ?? []).map((placement) => ({
+                        unit_id: placement.unit_id,
+                        block_index: placement.block_index,
+                        start_period_id: placement.start_period_id,
+                        room_name: placement.room_name ?? null,
+                    })),
+                    solver: {
+                        status: result.status,
+                        wall_time_seconds: summary.wall_time_seconds ?? 0,
+                        max_seconds: summary.max_seconds ?? 30,
+                        objective_value: summary.objective_value ?? 0,
+                        penalties: summary.penalties ?? {},
+                    },
+                },
+            );
+
+            await loadRuns();
+            await openReview(saved.run.id);
+            setNotice(
+                `Draft solver lokal tersimpan (${result.status}); ${summary.placed_jp ?? 0} JP ditempatkan.`,
+            );
+            setLocalSolverProgress('Draft solver lokal berhasil disimpan.');
+        } catch (requestError) {
+            setError(requestError.message);
+            setLocalSolverProgress('');
+        } finally {
+            setBusyAction('');
+        }
     };
 
     const cloneDraft = (runId) => {
@@ -1254,9 +1351,22 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                     >
                         {busyAction === 'generate' ? 'Membuat draft...' : 'Generate Draft Baru'}
                     </button>
+                    <button
+                        type="button"
+                        onClick={generateViaLocalSolver}
+                        disabled={!canMutate || isLoadingRuns || busyAction !== ''}
+                        className="inline-flex min-h-10 items-center justify-center rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {busyAction === 'local-solver' ? 'Solver lokal...' : 'Generate via Solver Lokal'}
+                    </button>
                 </div>
             </div>
 
+            {localSolverProgress && (
+                <p className="border-b border-violet-100 bg-violet-50 px-5 py-3 text-sm text-violet-800 sm:px-7" role="status">
+                    {localSolverProgress}
+                </p>
+            )}
             {isLocked && (
                 <p className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-7" role="status">
                     Semester sudah Terbit atau terkunci. Semua perubahan draft dinonaktifkan.

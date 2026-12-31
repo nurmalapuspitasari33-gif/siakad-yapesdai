@@ -327,6 +327,10 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('timetable.runs.index');
         Route::post('timetable/runs/generate', [TimetableScheduleRunController::class, 'generate'])
             ->name('timetable.runs.generate');
+        Route::get('timetable/runs/solver/snapshot', [TimetableScheduleRunController::class, 'solverSnapshot'])
+            ->name('timetable.runs.solver.snapshot');
+        Route::post('timetable/runs/solver/results', [TimetableScheduleRunController::class, 'storeSolverResult'])
+            ->name('timetable.runs.solver.store');
         Route::post('timetable/runs/{scheduleRun}/publish', [TimetableScheduleRunController::class, 'publishDraft'])
             ->whereNumber('scheduleRun')
             ->name('timetable.runs.publish');

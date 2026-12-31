@@ -510,6 +510,220 @@ class AscSchedulerService
         return $generateInMemory();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function solverSnapshot(TahunAjaran $term): array
+    {
+        $freshTerm = TahunAjaran::query()->findOrFail($term->id);
+        $this->assertSolverTermScope($term, $freshTerm);
+
+        if (! $freshTerm->is_aktif) {
+            throw ValidationException::withMessages([
+                'tahun_ajaran_id' => 'Generate jadwal hanya tersedia untuk tahun ajaran dan semester yang aktif.',
+            ]);
+        }
+
+        return $this->solverProblem($freshTerm)['snapshot'];
+    }
+
+    /**
+     * @param  array<int, array{unit_id: string, block_index: int, start_period_id: int, room_name: string|null}>  $placements
+     * @param  array<string, mixed>  $solver
+     */
+    public function createSolverDraft(
+        TahunAjaran $term,
+        int $createdBy,
+        array $placements,
+        array $solver,
+    ): ScheduleRun {
+        return DB::transaction(function () use ($term, $createdBy, $placements, $solver): ScheduleRun {
+            $lockedTerm = $this->termGuard->lockForMutation($term);
+            $this->assertSolverTermScope($term, $lockedTerm);
+
+            if (! $lockedTerm->is_aktif) {
+                throw ValidationException::withMessages([
+                    'tahun_ajaran_id' => 'Generate jadwal hanya tersedia untuk tahun ajaran dan semester yang aktif.',
+                ]);
+            }
+
+            $problem = $this->solverProblem($lockedTerm);
+            $units = $problem['units'];
+            $placementMap = [];
+
+            foreach ($placements as $placement) {
+                $unitId = (string) $placement['unit_id'];
+                $blockIndex = (int) $placement['block_index'];
+
+                if (
+                    ! isset($units[$unitId])
+                    || ! array_key_exists($blockIndex, $units[$unitId]['blocks'])
+                    || isset($placementMap[$unitId][$blockIndex])
+                ) {
+                    throw ValidationException::withMessages([
+                        'placements' => 'Hasil solver berisi blok yang tidak dikenal atau duplikat.',
+                    ]);
+                }
+
+                $placementMap[$unitId][$blockIndex] = $placement;
+            }
+
+            $expectedBlockCount = collect($units)->sum(
+                fn (array $unit): int => count($unit['blocks']),
+            );
+
+            if ($expectedBlockCount === 0 || count($placements) !== $expectedBlockCount) {
+                throw ValidationException::withMessages([
+                    'placements' => 'Solver harus menempatkan seluruh blok jadwal secara utuh.',
+                ]);
+            }
+
+            $occupancy = [];
+            $assignments = [];
+            $entries = [];
+            $placedJp = 0;
+            $placedBlocks = 0;
+            $scope = $problem['scope'];
+            $now = now();
+
+            foreach ($units as $unitId => $unit) {
+                $placedJpForUnit = 0;
+
+                foreach ($unit['blocks'] as $blockIndex => $duration) {
+                    $submittedPlacement = $placementMap[$unitId][$blockIndex] ?? null;
+
+                    if ($submittedPlacement === null) {
+                        throw ValidationException::withMessages([
+                            'placements' => 'Solver belum menempatkan seluruh blok jadwal.',
+                        ]);
+                    }
+
+                    $candidate = collect($problem['domains'][$unitId][$blockIndex] ?? [])
+                        ->first(fn (array $domain): bool => (
+                            (int) $domain['start_period_id'] === (int) $submittedPlacement['start_period_id']
+                            && $this->roomKey($domain['room_name'] ?? null)
+                                === $this->roomKey($submittedPlacement['room_name'] ?? null)
+                        ));
+
+                    if ($candidate === null) {
+                        throw ValidationException::withMessages([
+                            'placements' => 'Penempatan solver tidak lagi sesuai dengan slot, ruang, atau batasan jadwal terbaru.',
+                        ]);
+                    }
+
+                    $validation = $this->canPlace(
+                        $unit,
+                        $candidate,
+                        $occupancy,
+                        $placedJpForUnit,
+                        (int) $blockIndex,
+                    );
+
+                    if (! $validation['allowed']) {
+                        throw ValidationException::withMessages([
+                            'placements' => 'Penempatan solver berbenturan dengan guru, kelas, ruang, atau aturan slot.',
+                        ]);
+                    }
+
+                    $assignments[$unitId][$blockIndex] = $candidate;
+                    $this->applyPlacement($unit, $candidate, $occupancy);
+                    $placedJpForUnit += (int) $candidate['duration_jp'];
+                    $placedJp += (int) $candidate['duration_jp'] * count($unit['members']);
+                    $placedBlocks += count($unit['members']);
+
+                    foreach ($unit['members'] as $member) {
+                        $entries[] = [
+                            ...$scope,
+                            'timetable_lesson_id' => $member['id'],
+                            'timetable_period_id' => $candidate['start_period_id'],
+                            'room_group_id' => $candidate['room_group_id'],
+                            'legacy_jadwal_id' => null,
+                            'segment_number' => $blockIndex + 1,
+                            'duration_jp' => $candidate['duration_jp'],
+                            'room_name_snapshot' => $candidate['room_name'],
+                            'is_locked' => false,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                }
+            }
+
+            $penalties = [];
+            foreach ([
+                'same_lesson_card_day',
+                'class_subject_daily_jp',
+                'class_teacher_daily_jp',
+                'distribution_balance',
+                'avoid_slots',
+                'cross_breaks',
+            ] as $penaltyName) {
+                $penalties[$penaltyName] = max(0, (int) ($solver['penalties'][$penaltyName] ?? 0));
+            }
+
+            $score = max(0, (int) round((float) ($solver['objective_value'] ?? 0)));
+            $totalJp = (int) $problem['lessons']->sum('jp_per_week');
+            $diagnostics = [
+                'solver' => 'ortools-cp-sat-local',
+                'termination' => $solver['status'],
+                'duration_ms' => (int) round((float) $solver['wall_time_seconds'] * 1000),
+                'limits' => [
+                    'max_seconds' => (float) ($solver['max_seconds'] ?? 30),
+                ],
+                'attempts' => 1,
+                'iterations' => 0,
+                'teacher_days_off' => [],
+                'summary' => [
+                    'total_cards' => $problem['lessons']->count(),
+                    'placed_cards' => $problem['lessons']->count(),
+                    'unplaced_cards' => 0,
+                    'total_jp' => $totalJp,
+                    'placed_jp' => $placedJp,
+                    'unplaced_jp' => 0,
+                    'teacher_conflicts' => 0,
+                    'placed_blocks' => $placedBlocks,
+                    'penalty_score' => $score,
+                    'score_direction' => 'lower_is_better',
+                    'penalties' => $penalties,
+                ],
+                'verification' => [
+                    'total_jp_filled' => $placedJp,
+                    'teacher_conflicts' => 0,
+                    'unplaced_count' => 0,
+                ],
+                'unplaced_cards' => [],
+                'controlled_split_patterns' => [],
+                'soft_warnings' => $this->schedulingWarnings(
+                    $assignments,
+                    $units,
+                    $problem['periods'],
+                ),
+            ];
+            $version = ((int) ScheduleRun::query()
+                ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+                ->lockForUpdate()
+                ->max('version')) + 1;
+            $run = ScheduleRun::query()->create([
+                ...$scope,
+                'version' => $version,
+                'status' => 'draft',
+                'score' => $score,
+                'diagnostics' => $diagnostics,
+                'created_by' => $createdBy,
+            ]);
+
+            if ($entries !== []) {
+                foreach ($entries as &$entry) {
+                    $entry['schedule_run_id'] = $run->id;
+                }
+                unset($entry);
+                ScheduleEntry::query()->insert($entries);
+            }
+
+            return $run->loadCount('entries');
+        });
+    }
+
     public function setDraftCardLock(
         ScheduleRun $run,
         TimetableLesson $lesson,
@@ -1830,6 +2044,248 @@ class AscSchedulerService
         }
 
         return $index;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function solverProblem(TahunAjaran $term): array
+    {
+        $scope = [
+            'academic_year_id' => (int) $term->academic_year_id,
+            'semester' => (string) $term->semester,
+        ];
+        $periods = TimetablePeriod::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->orderByRaw("CASE day_of_week WHEN 'senin' THEN 1 WHEN 'selasa' THEN 2 WHEN 'rabu' THEN 3 WHEN 'kamis' THEN 4 WHEN 'jumat' THEN 5 WHEN 'sabtu' THEN 6 ELSE 7 END")
+            ->orderBy('slot_order')
+            ->get();
+        $lessons = TimetableLesson::query()
+            ->forAcademicTerm($scope['academic_year_id'], $scope['semester'])
+            ->with([
+                'kelas:id,nama_kelas',
+                'guru:id,nama_lengkap',
+                'mataPelajaran:id,nama_mapel',
+                'mapelPesantren:id,nama_mapel',
+                'requiredRoomGroup:id,name,room_names,is_active',
+            ])
+            ->orderBy('id')
+            ->get();
+        $this->assertWeeklyCapacity($lessons, $periods);
+        $constraints = $this->constraintIndex(
+            TimetableConstraint::query()
+                ->where($scope)
+                ->get(['entity_type', 'entity_id', 'timetable_period_id', 'constraint_type']),
+        );
+        $periodsByDay = $this->periodsByDay($periods);
+        $unitData = $this->buildUnits($lessons);
+        $this->assertTeacherWeeklyCapacity($unitData['units'], $periods, $constraints);
+        $state = [
+            'deadline' => hrtime(true) + 60_000_000_000,
+            'timed_out' => false,
+        ];
+        [$domains, $domainReasons] = $this->buildDomains(
+            $unitData['units'],
+            $periodsByDay,
+            $constraints,
+            $state,
+        );
+
+        if ($state['timed_out']) {
+            throw ValidationException::withMessages([
+                'solver_snapshot' => 'Pembuatan snapshot jadwal melewati batas waktu. Coba lagi.',
+            ]);
+        }
+
+        $periodData = $periods->map(fn (TimetablePeriod $period): array => [
+            'id' => (int) $period->id,
+            'day_of_week' => (string) $period->day_of_week,
+            'slot_order' => (int) $period->slot_order,
+            'period_number' => (int) ($period->period_number ?? $period->slot_order),
+            'start_time' => substr((string) $period->start_time, 0, 5),
+            'end_time' => substr((string) $period->end_time, 0, 5),
+            'slot_type' => (string) $period->slot_type,
+            'period_type' => (string) $period->period_type,
+            'is_active' => (bool) $period->is_active,
+        ])->values()->all();
+        $constraintData = [];
+
+        foreach ($constraints as $entityType => $entities) {
+            foreach ($entities as $entityId => $types) {
+                foreach ($types as $constraintType => $periodIds) {
+                    $constraintData[] = [
+                        'entity_type' => (string) $entityType,
+                        'entity_id' => (int) $entityId,
+                        'constraint_type' => (string) $constraintType,
+                        'period_ids' => array_map('intval', array_keys($periodIds)),
+                    ];
+                }
+            }
+        }
+
+        $publicUnits = [];
+        $memberByLessonId = [];
+        $lessonBlocksById = [];
+        $roomNames = [];
+
+        foreach ($unitData['units'] as $unitId => $unit) {
+            foreach ($unit['members'] as $member) {
+                $memberByLessonId[$member['id']] = $member;
+                $lessonBlocksById[$member['id']] = $unit['blocks'];
+            }
+
+            foreach ($unit['room_names'] as $roomName) {
+                if (is_string($roomName) && trim($roomName) !== '') {
+                    $roomNames[Str::lower(trim($roomName))] = trim($roomName);
+                }
+            }
+
+            $publicBlocks = [];
+            foreach ($unit['blocks'] as $blockIndex => $duration) {
+                $candidates = array_map(
+                    fn (array $candidate, int $candidateIndex): array => [
+                        ...$candidate,
+                        'candidate_index' => $candidateIndex,
+                    ],
+                    $domains[$unitId][$blockIndex] ?? [],
+                    array_keys($domains[$unitId][$blockIndex] ?? []),
+                );
+                $publicBlocks[] = [
+                    'block_index' => (int) $blockIndex,
+                    'duration_jp' => (int) $duration,
+                    'candidates' => $candidates,
+                    'domain_failure' => $domainReasons[$unitId][$blockIndex] ?? null,
+                ];
+            }
+
+            $publicUnits[] = [
+                'unit_id' => (string) $unitId,
+                'members' => $unit['members'],
+                'room_group_id' => $unit['room_group_id'],
+                'blocks' => $publicBlocks,
+            ];
+        }
+
+        $unplacedByLessonId = collect($unitData['unplaced'])->keyBy('id');
+        $lessonCards = $lessons->map(function (TimetableLesson $lesson) use (
+            $memberByLessonId,
+            $lessonBlocksById,
+            $unplacedByLessonId,
+        ): array {
+            $member = $memberByLessonId[$lesson->id] ?? null;
+            $unplaced = $unplacedByLessonId->get($lesson->id);
+
+            return [
+                'id' => (int) $lesson->id,
+                'teacher_id' => (int) $lesson->guru_id,
+                'teacher_name' => $lesson->guru?->nama_lengkap,
+                'class_id' => (int) $lesson->kelas_id,
+                'class_name' => $lesson->kelas?->nama_kelas,
+                'subject_key' => $member['subject_key'] ?? $this->subjectKeyFor($lesson),
+                'subject_name' => $member['subject_name']
+                    ?? $lesson->mataPelajaran?->nama_mapel
+                    ?? $lesson->mapelPesantren?->nama_mapel,
+                'weekly_jp' => (int) $lesson->jp_per_week,
+                'blocks' => $lessonBlocksById[$lesson->id] ?? [],
+                'required_room_group_id' => $lesson->required_room_group_id === null
+                    ? null
+                    : (int) $lesson->required_room_group_id,
+                'unplaced_reason' => $unplaced['reason'] ?? null,
+            ];
+        })->values()->all();
+        $unplacedCards = collect($unitData['unplaced'])
+            ->map(fn (array $card): array => [
+                'timetable_lesson_id' => (int) $card['id'],
+                'class_name' => $card['class_name'],
+                'teacher_name' => $card['teacher_name'],
+                'subject_name' => $card['subject_name'],
+                'reason' => $card['reason'],
+                'message' => $this->unplacedReasonMessage($card['reason']),
+            ])
+            ->values()
+            ->all();
+        $classes = collect($lessonCards)
+            ->map(fn (array $card): array => [
+                'id' => $card['class_id'],
+                'name' => $card['class_name'],
+            ])
+            ->unique('id')
+            ->values()
+            ->all();
+        $teachers = collect($lessonCards)
+            ->map(fn (array $card): array => [
+                'id' => $card['teacher_id'],
+                'name' => $card['teacher_name'],
+            ])
+            ->unique('id')
+            ->values()
+            ->all();
+        $subjects = collect($lessonCards)
+            ->map(fn (array $card): array => [
+                'key' => $card['subject_key'],
+                'name' => $card['subject_name'],
+            ])
+            ->unique('key')
+            ->values()
+            ->all();
+        $snapshot = [
+            'schema_version' => 1,
+            'term' => [
+                'tahun_ajaran_id' => (int) $term->id,
+                ...$scope,
+            ],
+            'classes' => $classes,
+            'teachers' => $teachers,
+            'subjects' => $subjects,
+            'rooms' => array_values($roomNames),
+            'lesson_cards' => $lessonCards,
+            'units' => $publicUnits,
+            'periods' => $periodData,
+            'active_slots' => array_values(array_filter(
+                $periodData,
+                fn (array $period): bool => (
+                    $period['is_active']
+                    && $period['slot_type'] === 'lesson'
+                    && $period['period_type'] === 'lesson'
+                ),
+            )),
+            'forbidden_slots' => array_values(array_filter(
+                $constraintData,
+                fn (array $constraint): bool => $constraint['constraint_type'] === 'forbidden',
+            )),
+            'constraints' => $constraintData,
+            'ceremony' => array_values(array_filter(
+                $periodData,
+                fn (array $period): bool => in_array(
+                    strtolower($period['period_type']),
+                    ['ceremony', 'upacara', 'apel'],
+                    true,
+                ),
+            )),
+            'unplaced_cards' => $unplacedCards,
+            'total_jp' => (int) $lessons->sum('jp_per_week'),
+        ];
+
+        return [
+            'scope' => $scope,
+            'lessons' => $lessons,
+            'periods' => $periods,
+            'units' => $unitData['units'],
+            'domains' => $domains,
+            'snapshot' => $snapshot,
+        ];
+    }
+
+    private function assertSolverTermScope(TahunAjaran $requestedTerm, TahunAjaran $currentTerm): void
+    {
+        if (
+            (int) $requestedTerm->academic_year_id !== (int) $currentTerm->academic_year_id
+            || $requestedTerm->semester !== $currentTerm->semester
+        ) {
+            throw ValidationException::withMessages([
+                'tahun_ajaran_id' => 'Tahun ajaran atau semester berubah. Muat ulang halaman lalu coba lagi.',
+            ]);
+        }
     }
 
     /**

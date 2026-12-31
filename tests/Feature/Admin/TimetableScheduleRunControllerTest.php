@@ -234,6 +234,144 @@ class TimetableScheduleRunControllerTest extends TestCase
         $this->assertDatabaseMissing('schedule_runs', ['id' => $cloneId]);
     }
 
+    public function test_admin_solver_snapshot_contains_whole_block_candidates_across_duha(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $firstPeriod] = $this->createLessonAndPeriod($term);
+        $lesson->update([
+            'jp_per_week' => 2,
+            'min_block' => 2,
+            'max_block' => 2,
+            'split_pattern' => [2],
+        ]);
+        TimetablePeriod::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'day_of_week' => 'senin',
+            'slot_order' => 2,
+            'period_number' => 0,
+            'slot_type' => 'break',
+            'period_type' => 'duha',
+            'start_time' => '07:40:00',
+            'end_time' => '08:20:00',
+            'is_active' => false,
+        ]);
+        $lastPeriod = $this->createAdditionalPeriod($term, 'senin', 3);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.solver.snapshot', $this->termPayload($term)))
+            ->assertOk()
+            ->assertJsonPath('snapshot.units.0.blocks.0.duration_jp', 2)
+            ->assertJsonPath('snapshot.units.0.blocks.0.candidates.0.period_ids.0', $firstPeriod->id)
+            ->assertJsonPath('snapshot.units.0.blocks.0.candidates.0.period_ids.1', $lastPeriod->id)
+            ->assertJsonCount(2, 'snapshot.units.0.blocks.0.candidates.0.period_ids');
+    }
+
+    public function test_admin_can_save_a_fully_validated_local_solver_result_as_a_draft(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $period] = $this->createLessonAndPeriod($term);
+
+        $snapshot = $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.solver.snapshot', $this->termPayload($term)))
+            ->assertOk()
+            ->json('snapshot');
+        $unit = collect($snapshot['units'])->first();
+        $candidate = $unit['blocks'][0]['candidates'][0];
+
+        $this->postJson(route('admin.timetable.runs.solver.store'), [
+            ...$this->termPayload($term),
+            'placements' => [[
+                'unit_id' => $unit['unit_id'],
+                'block_index' => 0,
+                'start_period_id' => $candidate['start_period_id'],
+                'room_name' => $candidate['room_name'],
+            ]],
+            'solver' => [
+                'status' => 'OPTIMAL',
+                'wall_time_seconds' => 0.01,
+                'max_seconds' => 30,
+                'objective_value' => 0,
+                'penalties' => [],
+            ],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('run.status', 'draft')
+            ->assertJsonPath('run.diagnostics.solver', 'ortools-cp-sat-local')
+            ->assertJsonPath('run.diagnostics.verification.unplaced_count', 0);
+
+        $this->assertDatabaseHas('schedule_entries', [
+            'timetable_lesson_id' => $lesson->id,
+            'timetable_period_id' => $period->id,
+            'duration_jp' => 1,
+        ]);
+        $this->assertDatabaseCount('schedule_runs', 1);
+    }
+
+    public function test_admin_solver_result_is_rejected_when_teacher_or_class_slots_overlap(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $term = $this->createTerm();
+        [$lesson, $firstPeriod] = $this->createLessonAndPeriod($term);
+        $lesson->update([
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $subject = MataPelajaran::query()->create([
+            'kode_mapel' => 'SOLVER-SECOND',
+            'nama_mapel' => 'Mapel Kedua',
+            'kelompok_mapel' => 'umum',
+        ]);
+        $lesson->update(['mapel_id' => $subject->id]);
+        $this->createAdditionalPeriod($term, 'senin', 2);
+        TimetableLesson::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'semester' => $term->semester,
+            'kelas_id' => $lesson->kelas_id,
+            'guru_id' => $lesson->guru_id,
+            'mapel_id' => MataPelajaran::query()->create([
+                'kode_mapel' => 'SOLVER-THIRD',
+                'nama_mapel' => 'Mapel Ketiga',
+                'kelompok_mapel' => 'umum',
+            ])->id,
+            'jp_per_week' => 1,
+            'min_block' => 1,
+            'max_block' => 1,
+            'split_pattern' => [1],
+        ]);
+        $snapshot = $this->actingAs($admin)
+            ->getJson(route('admin.timetable.runs.solver.snapshot', $this->termPayload($term)))
+            ->assertOk()
+            ->json('snapshot');
+        $placements = collect($snapshot['units'])
+            ->map(fn (array $unit): array => [
+                'unit_id' => $unit['unit_id'],
+                'block_index' => 0,
+                'start_period_id' => $firstPeriod->id,
+                'room_name' => null,
+            ])
+            ->all();
+
+        $this->postJson(route('admin.timetable.runs.solver.store'), [
+            ...$this->termPayload($term),
+            'placements' => $placements,
+            'solver' => [
+                'status' => 'FEASIBLE',
+                'wall_time_seconds' => 0.1,
+                'objective_value' => 0,
+            ],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('placements');
+
+        $this->assertDatabaseCount('schedule_runs', 0);
+        $this->assertDatabaseCount('schedule_entries', 0);
+    }
+
     public function test_admin_cannot_generate_a_draft_for_an_inactive_term(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

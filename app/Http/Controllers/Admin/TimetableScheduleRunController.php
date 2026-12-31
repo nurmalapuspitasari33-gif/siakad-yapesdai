@@ -92,6 +92,57 @@ class TimetableScheduleRunController extends Controller
         ], 201);
     }
 
+    public function solverSnapshot(Request $request, AscSchedulerService $scheduler): JsonResponse
+    {
+        Gate::authorize('generate', ScheduleRun::class);
+
+        $data = $request->validate([
+            'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['required', Rule::in(['ganjil', 'genap'])],
+        ]);
+
+        return response()->json([
+            'snapshot' => $scheduler->solverSnapshot($this->termFromData($data)),
+        ]);
+    }
+
+    public function storeSolverResult(Request $request, AscSchedulerService $scheduler): JsonResponse
+    {
+        Gate::authorize('generate', ScheduleRun::class);
+
+        $data = $request->validate([
+            'tahun_ajaran_id' => ['required', 'integer', Rule::exists('tahun_ajarans', 'id')],
+            'semester' => ['required', Rule::in(['ganjil', 'genap'])],
+            'placements' => ['required', 'array'],
+            'placements.*.unit_id' => ['required', 'string', 'max:255'],
+            'placements.*.block_index' => ['required', 'integer', 'min:0', 'max:255'],
+            'placements.*.start_period_id' => ['required', 'integer', 'min:1'],
+            'placements.*.room_name' => ['nullable', 'string', 'max:255'],
+            'solver' => ['required', 'array'],
+            'solver.status' => ['required', Rule::in(['OPTIMAL', 'FEASIBLE'])],
+            'solver.wall_time_seconds' => ['required', 'numeric', 'min:0', 'max:600'],
+            'solver.max_seconds' => ['nullable', 'numeric', 'min:0.1', 'max:600'],
+            'solver.objective_value' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'solver.penalties' => ['sometimes', 'array'],
+            'solver.penalties.same_lesson_card_day' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'solver.penalties.class_subject_daily_jp' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'solver.penalties.class_teacher_daily_jp' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'solver.penalties.distribution_balance' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'solver.penalties.avoid_slots' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'solver.penalties.cross_breaks' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+        ]);
+        $run = $scheduler->createSolverDraft(
+            $this->termFromData($data),
+            (int) $request->user()->id,
+            $data['placements'],
+            $data['solver'],
+        );
+
+        return response()->json([
+            'run' => $this->runData($run),
+        ], 201);
+    }
+
     public function show(
         ScheduleRun $scheduleRun,
         AscSchedulerService $scheduler,
