@@ -1658,10 +1658,10 @@ export default function JadwalPrint({
                     }
                     .timetable tbody td {
                         line-height: 1 !important;
-                        padding: 0.02mm 0.25mm !important;
+                        padding: 0 0.25mm !important;
                     }
-                    .timetable tbody tr:not(.activity-row) { height: 3.6mm !important; }
-                    .timetable tbody tr.activity-row { height: 2.6mm !important; }
+                    .timetable tbody tr:not(.activity-row) { height: 3.3mm !important; }
+                    .timetable tbody tr.activity-row { height: 2.4mm !important; }
                     .timetable .time-cell { white-space: nowrap !important; }
                     .timetable th, .timetable td { font-size: 7.6pt !important; }
                     .timetable .period-heading {
@@ -1675,11 +1675,11 @@ export default function JadwalPrint({
                     }
                     .timetable .class-heading { font-size: 6pt !important; }
                     .subject-abbreviation, .teacher-code { font-size: 6.1pt !important; line-height: 1 !important; }
-                    .subject-cell { padding: 0.02mm 0.25mm !important; }
+                    .subject-cell { padding: 0 0.25mm !important; }
                     .activity-row td {
                         font-size: 6pt !important;
                         line-height: 1 !important;
-                        padding: 0.02mm 0.3mm !important;
+                        padding: 0 0.3mm !important;
                     }
                     .timetable-footer-row { gap: 2mm; }
                     .timetable-note { font-size: 5.2pt !important; line-height: 1 !important; }
@@ -1828,8 +1828,9 @@ export default function JadwalPrint({
                         position: static !important;
                     }
                     .mode-timetable .timetable-footer-row {
-                        align-items: flex-end !important;
+                        align-items: flex-start !important;
                         display: flex !important;
+                        gap: 6mm !important;
                         justify-content: space-between !important;
                         position: static !important;
                     }
@@ -2138,13 +2139,17 @@ export default function JadwalPrint({
                     .assignment-task-table .class-heading {
                         font-size: 0.95em !important;
                         line-height: 1.1 !important;
-                        padding: 2px 1px !important;
+                        padding: 1px 0.5px !important;
                         white-space: normal !important;
-                        word-break: break-word !important;
+                        word-break: normal !important;
+                        overflow-wrap: normal !important;
                     }
                     .assignment-task-table .class-heading span,
                     .assignment-task-table .assignment-two-line-heading span {
                         display: block;
+                    }
+                    .assignment-task-table .class-heading span {
+                        white-space: nowrap !important;
                     }
                     .assignment-task-table .teacher-name-cell,
                     .assignment-task-table .assignment-subject-cell {
@@ -2204,13 +2209,17 @@ export default function JadwalPrint({
                     .assignment-task-table .class-heading {
                         font-size: 0.95em !important;
                         line-height: 1.1 !important;
-                        padding: 2px 1px !important;
+                        padding: 1px 0.5px !important;
                         white-space: normal !important;
-                        word-break: break-word !important;
+                        word-break: normal !important;
+                        overflow-wrap: normal !important;
                     }
                     .assignment-task-table .class-heading span,
                     .assignment-task-table .assignment-two-line-heading span {
                         display: block;
+                    }
+                    .assignment-task-table .class-heading span {
+                        white-space: nowrap !important;
                     }
                     .assignment-task-table .teacher-name-cell,
                     .assignment-task-table .assignment-subject-cell {
