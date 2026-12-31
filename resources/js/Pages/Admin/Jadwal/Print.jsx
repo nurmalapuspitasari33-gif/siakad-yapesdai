@@ -1205,8 +1205,8 @@ export default function JadwalPrint({
             <style>{`
                 @page { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-induk { size: 215mm 330mm; margin: 4mm 5mm; }
-                @page kode-guru { size: 215mm 330mm portrait; margin: 4mm 5mm; }
-                @page teacher-recap { size: 330mm 215mm landscape; margin: 5mm 6mm; }
+                @page kode-guru { size: 215mm 330mm; margin: 4mm 5mm; }
+                @page teacher-recap { size: 330mm 215mm; margin: 5mm 6mm; }
                 @page jadwal-kelas { size: 215mm 330mm; margin: 4mm 5mm; }
                 @page jadwal-guru { size: 215mm 330mm; margin: 4mm 5mm; }
                 * { box-sizing: border-box; }
@@ -1355,12 +1355,7 @@ export default function JadwalPrint({
                 }
                 .draft-preview-banner strong { font-weight: 800; }
                 @media print {
-                    .draft-preview-banner {
-                        break-after: avoid;
-                        font-size: 9pt;
-                        margin-bottom: 4mm;
-                        padding: 2mm;
-                    }
+                    .draft-preview-banner { display: none !important; }
                 }
                 @media screen {
                     .jadwal-print-app, .jadwal-print-app * {
