@@ -2069,19 +2069,19 @@ export default function JadwalPrint({
                     }
                     .assignment-task-table.assignments-table tbody tr {
                         height: auto !important;
-                        max-height: 4.2mm !important;
+                        max-height: 4.8mm !important;
                         min-height: 0 !important;
                     }
                     .assignment-task-table.assignments-table tbody td {
-                        font-size: 6pt !important;
-                        line-height: 1.08 !important;
-                        padding: 0.6mm 1mm !important;
+                        font-size: 6.4pt !important;
+                        line-height: 1.12 !important;
+                        padding: 0.85mm 1mm !important;
                         vertical-align: middle !important;
                     }
                     .assignment-task-table.assignments-table thead th {
-                        font-size: 5.7pt !important;
+                        font-size: 6pt !important;
                         line-height: 1.05 !important;
-                        padding: 1mm 0.8mm !important;
+                        padding: 1.3mm 0.8mm !important;
                     }
                     .assignment-task-table .class-heading {
                         font-size: 0.95em !important;
@@ -2130,21 +2130,21 @@ export default function JadwalPrint({
                         vertical-align: middle !important;
                     }
                     .mode-assignments .print-title {
-                        margin-bottom: 2mm !important;
+                        margin-bottom: 3mm !important;
                     }
                     .mode-assignments .print-title h1 {
-                        font-size: 9pt !important;
+                        font-size: 10pt !important;
                     }
                     .mode-assignments .print-title h2 {
-                        font-size: 8pt !important;
+                        font-size: 9pt !important;
                     }
                     .mode-assignments .assignment-footer {
                         break-inside: avoid !important;
-                        margin-top: 5mm !important;
+                        margin-top: 6mm !important;
                         page-break-before: auto !important;
                     }
                     .mode-assignments .assignment-footer .signature strong {
-                        height: 14mm !important;
+                        height: 18mm !important;
                         margin-top: 0 !important;
                     }
                     .assignment-task-table tbody td {
