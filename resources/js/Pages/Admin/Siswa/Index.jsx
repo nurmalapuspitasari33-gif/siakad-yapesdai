@@ -760,9 +760,16 @@ export default function SiswaIndex({
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    <span className="inline-flex items-center rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-200">
-                                                        ⚠️ Belum Masuk Kelas
-                                                    </span>
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+                                                            ⚠️ Belum Masuk Kelas
+                                                        </span>
+                                                        {siswa.tahun_ajaran_masuk && (
+                                                            <span className="text-[11px] text-slate-500">
+                                                                Tahun masuk: {siswa.tahun_ajaran_masuk}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 )}
                                             </td>
                                             <td className="whitespace-nowrap px-4 py-4 text-sm">

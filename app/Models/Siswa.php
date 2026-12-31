@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'user_id',
     'kelas_id',
+    'tahun_ajaran_masuk',
     'program_keahlian_id',
     'konsentrasi_keahlian_id',
     'nis',

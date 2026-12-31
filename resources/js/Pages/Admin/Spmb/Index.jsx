@@ -134,9 +134,7 @@ export default function SpmbIndex({
     const openAcceptModal = (pendaftaran, target) => {
         setAcceptingTarget({ pendaftaran, target });
         form.setData({
-            kelas_id: target.unit === 'smk'
-                ? String(eligibleClassesFor(pendaftaran)[0]?.id ?? '')
-                : '',
+            kelas_id: '',
             kategori_daftar_ulang: target.kategori_daftar_ulang ?? (
                 target.unit === 'ponpes' ? 'pondok_pesantren_al_fiel_kesugihan' : 'reguler'
             ),
@@ -528,12 +526,8 @@ export default function SpmbIndex({
                                                     </span>
                                                     <button
                                                         type="button"
-                                                        disabled={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0}
-                                                        title={target.unit === 'smk' && eligibleClassesFor(pendaftaran).length === 0
-                                                            ? 'Belum ada kelas yang cocok untuk program dan konsentrasi pendaftar pada tahun ajaran aktif.'
-                                                            : undefined}
                                                         onClick={() => openAcceptModal(pendaftaran, target)}
-                                                        className="rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        className="rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
                                                     >
                                                         Terima
                                                     </button>
@@ -761,7 +755,7 @@ export default function SpmbIndex({
                 show={Boolean(acceptingTarget)}
                 title="Tetapkan penerimaan target"
                 description={acceptingTarget?.target?.unit === 'smk'
-                    ? `Terima di ${acceptingTarget.target.unit_label} dan pilih kelas pada tahun ajaran aktif.`
+                    ? 'Kelas dapat ditentukan sekarang atau diatur kemudian dari Data Siswa.'
                     : `Terima target di ${acceptingTarget?.target?.unit_label ?? 'lembaga'} tanpa menetapkan kelas SMK.`}
                 processing={form.processing}
                 submitLabel="Terima Target"
@@ -769,8 +763,14 @@ export default function SpmbIndex({
                 onSubmit={acceptPendaftaran}
             >
                 {acceptingTarget?.target?.unit === 'smk' && <div>
+                    <div className="mb-4 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+                        Tahun ajaran masuk dari gelombang:{' '}
+                        <span className="font-semibold">
+                            {acceptingTarget?.pendaftaran?.gelombang_spmb?.tahun_ajaran || 'Belum diatur'}
+                        </span>
+                    </div>
                     <label htmlFor="kelas-terima" className="mb-2 block text-sm font-semibold text-slate-700">
-                        Kelas tujuan
+                        Kelas tujuan (opsional)
                     </label>
                     <select
                         id="kelas-terima"
@@ -778,15 +778,15 @@ export default function SpmbIndex({
                         onChange={(event) => form.setData('kelas_id', event.target.value)}
                         className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                     >
-                        <option value="">Pilih kelas</option>
+                        <option value="">Belum ditentukan (masuk tahun ajaran saja)</option>
                         {eligibleClassesFor(acceptingTarget?.pendaftaran).map((kelas) => (
                             <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
                         ))}
                     </select>
                     <InputError message={form.errors.kelas_id} className="mt-2" />
                     {acceptingTarget?.pendaftaran?.program_keahlian_id && eligibleClassesFor(acceptingTarget.pendaftaran).length === 0 && (
-                        <p className="mt-2 text-sm text-rose-600">
-                            Belum ada kelas pada tahun ajaran aktif yang sesuai. Atur Program dan Konsentrasi pada menu Kelas terlebih dahulu.
+                        <p className="mt-2 text-sm text-slate-500">
+                            Belum ada kelas yang cocok. Pendaftar tetap dapat diterima tanpa kelas dan ditempatkan kemudian.
                         </p>
                     )}
                 </div>}

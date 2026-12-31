@@ -58,6 +58,7 @@ class SpmbController extends Controller
                 'user.siswa',
                 'user.siswa.kelas:id,nama_kelas',
                 'user.siswa.kategoriBeasiswa:id,nama_beasiswa,is_afirmasi',
+                'gelombangSpmb:id,tahun_ajaran',
                 'berkas:id,pendaftaran_spmb_id,path,caption,sort_order',
                 'targets.kelas:id,nama_kelas',
                 'kategoriBeasiswa:id,nama_beasiswa,is_afirmasi',
@@ -275,39 +276,42 @@ class SpmbController extends Controller
         abort_if($spmb->targets->count() > 1, 409, 'Pendaftaran dengan beberapa target harus diproses per target.');
         abort_if($spmb->targets->first() && $spmb->targets->first()->unit !== 'smk', 409);
 
-        $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+        $kelasIdRules = ['nullable', 'integer'];
+        if ($request->filled('kelas_id')) {
+            $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
 
-        if (! $tahunAjaranAktif) {
-            return back()->with('error', 'Aktifkan tahun ajaran sebelum menerima pendaftar.');
-        }
+            if (! $tahunAjaranAktif) {
+                return back()->with('error', 'Aktifkan tahun ajaran sebelum menetapkan kelas.');
+            }
 
-        $kelasIdRule = Rule::exists('kelas', 'id')
-            ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds());
+            $kelasIdRule = Rule::exists('kelas', 'id')
+                ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds());
 
-        if ($spmb->program_keahlian_id) {
-            $kelasIdRule = $kelasIdRule
-                ->where('program_keahlian_id', $spmb->program_keahlian_id)
-                ->where('konsentrasi_keahlian_id', $spmb->konsentrasi_keahlian_id);
+            if ($spmb->program_keahlian_id) {
+                $kelasIdRule = $kelasIdRule
+                    ->where('program_keahlian_id', $spmb->program_keahlian_id)
+                    ->where('konsentrasi_keahlian_id', $spmb->konsentrasi_keahlian_id);
+            }
+
+            $kelasIdRules[] = $kelasIdRule;
         }
 
         $validated = $request->validate([
-            'kelas_id' => [
-                'required',
-                'integer',
-                $kelasIdRule,
-            ],
+            'kelas_id' => $kelasIdRules,
             'kategori_daftar_ulang' => [
                 'sometimes',
                 'required',
                 Rule::in(['reguler', 'pondok_pesantren_al_fiel_kesugihan']),
             ],
         ], [
-            'kelas_id.required' => 'Kelas tujuan wajib dipilih.',
             'kelas_id.exists' => 'Kelas yang dipilih tidak sesuai dengan tahun ajaran dan pilihan keahlian pendaftar.',
         ]);
 
         DB::transaction(function () use ($spmb, $validated): void {
-            $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
+            $pendaftaran = PendaftaranSpmb::query()
+                ->with('gelombangSpmb:id,tahun_ajaran')
+                ->lockForUpdate()
+                ->findOrFail($spmb->id);
             abort_unless($pendaftaran->status_seleksi === 'pending', 404);
             abort_if($pendaftaran->targets()->count() > 1, 409);
             $target = $this->legacySmkTarget($pendaftaran);
@@ -315,7 +319,9 @@ class SpmbController extends Controller
 
             $siswa = Siswa::query()->where('user_id', $pendaftaran->user_id)->firstOrFail();
             abort_unless($siswa->status_siswa === 'calon_spmb', 404);
-            $kelas = Kelas::query()->findOrFail($validated['kelas_id']);
+            $kelas = isset($validated['kelas_id'])
+                ? Kelas::query()->findOrFail($validated['kelas_id'])
+                : null;
             $tanggalDiterima = now()->toDateString();
             $studentIdentity = StudentIdentity::attributes($siswa->getAttributes());
 
@@ -326,14 +332,15 @@ class SpmbController extends Controller
             }
 
             $studentIdentity['foto_siswa_path'] = $pendaftaran->foto_siswa_path ?? $siswa->foto_siswa_path;
-            $studentIdentity['diterima_di_kelas'] = $kelas->nama_kelas;
+            $studentIdentity['diterima_di_kelas'] = $kelas?->nama_kelas;
             $studentIdentity['tanggal_diterima'] = $tanggalDiterima;
             $kategoriDaftarUlang = $validated['kategori_daftar_ulang']
                 ?? $pendaftaran->kategori_daftar_ulang
                 ?? 'reguler';
 
             $siswa->update([
-                'kelas_id' => $validated['kelas_id'],
+                'kelas_id' => $kelas?->id,
+                'tahun_ajaran_masuk' => $pendaftaran->gelombangSpmb?->tahun_ajaran ?: null,
                 'program_keahlian_id' => $pendaftaran->program_keahlian_id,
                 'konsentrasi_keahlian_id' => $pendaftaran->konsentrasi_keahlian_id,
                 'status_siswa' => 'aktif',
@@ -345,11 +352,11 @@ class SpmbController extends Controller
                 'kategori_daftar_ulang' => $kategoriDaftarUlang,
                 'diterima_at' => now(),
                 'notifikasi_penerimaan_dilihat' => false,
-                'diterima_di_kelas' => $kelas->nama_kelas,
+                'diterima_di_kelas' => $kelas?->nama_kelas,
                 'tanggal_diterima' => $tanggalDiterima,
             ]);
             $target->update([
-                'kelas_id' => $kelas->id,
+                'kelas_id' => $kelas?->id,
                 'status_seleksi' => 'diterima',
                 'kategori_daftar_ulang' => $kategoriDaftarUlang,
                 'diterima_at' => now(),
@@ -388,39 +395,45 @@ class SpmbController extends Controller
         abort_unless($target->pendaftaran_spmb_id === $spmb->id, 404);
         abort_unless($target->status_seleksi === 'pending', 404);
 
-        $kelasIdRule = null;
+        $kelasIdRules = $target->unit === 'smk'
+            ? ['nullable', 'integer']
+            : ['prohibited'];
         if ($target->unit === 'smk') {
-            $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
+            if ($request->filled('kelas_id')) {
+                $tahunAjaranAktif = TahunAjaran::query()->where('is_aktif', true)->first();
 
-            if (! $tahunAjaranAktif) {
-                return back()->with('error', 'Aktifkan tahun ajaran sebelum menerima target SMK.');
-            }
+                if (! $tahunAjaranAktif) {
+                    return back()->with('error', 'Aktifkan tahun ajaran sebelum menetapkan kelas.');
+                }
 
-            $kelasIdRule = Rule::exists('kelas', 'id')
-                ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds());
+                $kelasIdRule = Rule::exists('kelas', 'id')
+                    ->whereIn('tahun_ajaran_id', $tahunAjaranAktif->kelasTahunAjaranIds());
 
-            if ($spmb->program_keahlian_id) {
-                $kelasIdRule = $kelasIdRule
-                    ->where('program_keahlian_id', $spmb->program_keahlian_id)
-                    ->where('konsentrasi_keahlian_id', $spmb->konsentrasi_keahlian_id);
+                if ($spmb->program_keahlian_id) {
+                    $kelasIdRule = $kelasIdRule
+                        ->where('program_keahlian_id', $spmb->program_keahlian_id)
+                        ->where('konsentrasi_keahlian_id', $spmb->konsentrasi_keahlian_id);
+                }
+
+                $kelasIdRules[] = $kelasIdRule;
             }
         }
 
         $validated = $request->validate([
-            'kelas_id' => $target->unit === 'smk'
-                ? ['required', 'integer', $kelasIdRule]
-                : ['prohibited'],
+            'kelas_id' => $kelasIdRules,
             'kategori_daftar_ulang' => [
                 'required',
                 Rule::in(array_keys(PendaftaranSpmbTarget::CATEGORIES)),
             ],
         ], [
-            'kelas_id.required' => 'Kelas tujuan wajib dipilih untuk target SMK.',
             'kelas_id.exists' => 'Kelas yang dipilih tidak sesuai dengan tahun ajaran dan pilihan keahlian pendaftar.',
         ]);
 
         DB::transaction(function () use ($spmb, $target, $validated): void {
-            $pendaftaran = PendaftaranSpmb::query()->lockForUpdate()->findOrFail($spmb->id);
+            $pendaftaran = PendaftaranSpmb::query()
+                ->with('gelombangSpmb:id,tahun_ajaran')
+                ->lockForUpdate()
+                ->findOrFail($spmb->id);
             $lockedTarget = $pendaftaran->targets()->lockForUpdate()->findOrFail($target->id);
             abort_unless($lockedTarget->status_seleksi === 'pending', 404);
 
@@ -431,7 +444,9 @@ class SpmbController extends Controller
                     ->firstOrFail();
                 abort_unless($siswa->status_siswa === 'calon_spmb', 404);
 
-                $kelas = Kelas::query()->findOrFail($validated['kelas_id']);
+                $kelas = isset($validated['kelas_id'])
+                    ? Kelas::query()->findOrFail($validated['kelas_id'])
+                    : null;
                 $tanggalDiterima = now()->toDateString();
                 $studentIdentity = StudentIdentity::attributes($siswa->getAttributes());
 
@@ -442,10 +457,11 @@ class SpmbController extends Controller
                 }
 
                 $studentIdentity['foto_siswa_path'] = $pendaftaran->foto_siswa_path ?? $siswa->foto_siswa_path;
-                $studentIdentity['diterima_di_kelas'] = $kelas->nama_kelas;
+                $studentIdentity['diterima_di_kelas'] = $kelas?->nama_kelas;
                 $studentIdentity['tanggal_diterima'] = $tanggalDiterima;
                 $siswa->update([
-                    'kelas_id' => $kelas->id,
+                    'kelas_id' => $kelas?->id,
+                    'tahun_ajaran_masuk' => $pendaftaran->gelombangSpmb?->tahun_ajaran ?: null,
                     'program_keahlian_id' => $pendaftaran->program_keahlian_id,
                     'konsentrasi_keahlian_id' => $pendaftaran->konsentrasi_keahlian_id,
                     'status_siswa' => 'aktif',
@@ -453,7 +469,7 @@ class SpmbController extends Controller
                     ...$studentIdentity,
                 ]);
                 $pendaftaran->update([
-                    'diterima_di_kelas' => $kelas->nama_kelas,
+                    'diterima_di_kelas' => $kelas?->nama_kelas,
                     'tanggal_diterima' => $tanggalDiterima,
                 ]);
             }
