@@ -100,14 +100,23 @@ function OfficialReportHeading({ title, tanggal, activeTahunAjaran }) {
     );
 }
 
-function OfficialReportSignatures({ tanggal, guruPiketSchedules }) {
+function OfficialReportSignatures({ tanggal, guruPiketSchedules, guruPiketSignature }) {
     return (
         <footer className="attendance-report-signatures">
-            <p className="attendance-report-signature-date">Kesugihan, {formatTanggalSingkat(tanggal)}</p>
             <div className="attendance-report-signature-grid">
                 <div>
+                    <p className="attendance-report-signature-date attendance-report-signature-date-empty">&nbsp;</p>
                     <p>Guru Piket</p>
-                    <div className="attendance-report-signature-space" />
+                    <p className="attendance-report-signature-role-spacer">&nbsp;</p>
+                    <div className="attendance-report-signature-space">
+                        {guruPiketSignature && (
+                            <img
+                                src={guruPiketSignature}
+                                alt="Tanda tangan Guru Piket"
+                                className="attendance-report-signature-image"
+                            />
+                        )}
+                    </div>
                     <p className="attendance-report-signature-name">
                         {guruPiketSchedules.length
                             ? guruPiketSchedules.join(', ')
@@ -115,6 +124,7 @@ function OfficialReportSignatures({ tanggal, guruPiketSchedules }) {
                     </p>
                 </div>
                 <div>
+                    <p className="attendance-report-signature-date">Kesugihan, {formatTanggalSingkat(tanggal)}</p>
                     <p>Mengetahui,</p>
                     <p>Kepala Sekolah</p>
                     <div className="attendance-report-signature-space" />
@@ -122,6 +132,153 @@ function OfficialReportSignatures({ tanggal, guruPiketSchedules }) {
                 </div>
             </div>
         </footer>
+    );
+}
+
+function PiketSignaturePad({ signature, onChange, error }) {
+    const canvasRef = useRef(null);
+    const drawingRef = useRef(false);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext('2d');
+
+        if (!canvas || !context) {
+            return;
+        }
+
+        context.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!signature) {
+            return;
+        }
+
+        const image = new Image();
+        image.onload = () => context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        image.src = signature;
+    }, [signature]);
+
+    const canvasPoint = (event) => {
+        const canvas = canvasRef.current;
+        const bounds = canvas.getBoundingClientRect();
+
+        return {
+            x: (event.clientX - bounds.left) * (canvas.width / bounds.width),
+            y: (event.clientY - bounds.top) * (canvas.height / bounds.height),
+        };
+    };
+
+    const startDrawing = (event) => {
+        event.preventDefault();
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext('2d');
+
+        if (!canvas || !context) {
+            return;
+        }
+
+        canvas.setPointerCapture(event.pointerId);
+        const point = canvasPoint(event);
+        context.beginPath();
+        context.moveTo(point.x, point.y);
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.lineWidth = 4;
+        context.strokeStyle = '#111827';
+        drawingRef.current = true;
+    };
+
+    const continueDrawing = (event) => {
+        if (!drawingRef.current) {
+            return;
+        }
+
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext('2d');
+
+        if (!canvas || !context) {
+            return;
+        }
+
+        event.preventDefault();
+        const point = canvasPoint(event);
+        context.lineTo(point.x, point.y);
+        context.stroke();
+    };
+
+    const finishDrawing = () => {
+        if (!drawingRef.current) {
+            return;
+        }
+
+        drawingRef.current = false;
+        onChange(canvasRef.current.toDataURL('image/png'));
+    };
+
+    const uploadSignature = (event) => {
+        const file = event.target.files?.[0];
+
+        if (!file) {
+            return;
+        }
+
+        if (!['image/png', 'image/jpeg'].includes(file.type)) {
+            event.target.value = '';
+            onChange(signature, 'Pilih gambar tanda tangan berformat PNG atau JPG.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result === 'string') {
+                onChange(reader.result);
+            }
+        };
+        reader.onerror = () => onChange(signature, 'Gambar tanda tangan gagal dibaca.');
+        reader.readAsDataURL(file);
+        event.target.value = '';
+    };
+
+    return (
+        <section className={cardClassName}>
+            <div className="mb-4">
+                <h2 className="text-lg font-bold text-slate-900">Tanda Tangan Guru Piket</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                    Tanda tangan tersimpan untuk akun dan tanggal ini, lalu ikut ditampilkan pada PDF dan PNG.
+                </p>
+            </div>
+            <canvas
+                ref={canvasRef}
+                width="1000"
+                height="180"
+                aria-label="Area tanda tangan Guru Piket"
+                className="h-36 w-full touch-none rounded-lg border border-dashed border-slate-300 bg-white"
+                onPointerDown={startDrawing}
+                onPointerMove={continueDrawing}
+                onPointerUp={finishDrawing}
+                onPointerCancel={finishDrawing}
+                onLostPointerCapture={finishDrawing}
+            />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => onChange('')}
+                    className="min-h-10 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                    Bersihkan / Ulangi
+                </button>
+                <label className="flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    Upload Gambar TTD
+                    <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={uploadSignature}
+                        className="sr-only"
+                    />
+                </label>
+                {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+            </div>
+        </section>
     );
 }
 
@@ -136,16 +293,38 @@ function DailyReport({
     guruTidakHadir,
     guruPiketSchedules,
     canDownloadPng,
+    userId,
 }) {
     const reportRef = useRef(null);
     const [exportError, setExportError] = useState('');
+    const [signatureError, setSignatureError] = useState('');
+    const [guruPiketSignature, setGuruPiketSignature] = useState('');
     const [selectedKelasId, setSelectedKelasId] = useState('');
     const [expandedClassIds, setExpandedClassIds] = useState(() => new Set(
         kelasRekap.filter(hasAttendanceIssues).map((kelas) => String(kelas.id)),
     ));
+    const signatureStorageKey = userId
+        ? `rekap-kehadiran.signature.${userId}.${tanggal}`
+        : '';
     const visibleKelas = selectedKelasId
         ? kelasRekap.filter((kelas) => String(kelas.id) === selectedKelasId)
         : kelasRekap;
+
+    useEffect(() => {
+        setSignatureError('');
+
+        if (!signatureStorageKey) {
+            setGuruPiketSignature('');
+            return;
+        }
+
+        try {
+            setGuruPiketSignature(window.localStorage.getItem(signatureStorageKey) ?? '');
+        } catch {
+            setGuruPiketSignature('');
+            setSignatureError('Penyimpanan tanda tangan lokal tidak tersedia pada browser ini.');
+        }
+    }, [signatureStorageKey]);
 
     useEffect(() => {
         setExpandedClassIds(new Set(
@@ -170,6 +349,25 @@ function DailyReport({
 
             return next;
         });
+    };
+
+    const updateGuruPiketSignature = (signature, error = '') => {
+        setGuruPiketSignature(signature);
+        setSignatureError(error);
+
+        if (!signatureStorageKey) {
+            return;
+        }
+
+        try {
+            if (signature) {
+                window.localStorage.setItem(signatureStorageKey, signature);
+            } else {
+                window.localStorage.removeItem(signatureStorageKey);
+            }
+        } catch {
+            setSignatureError(error || 'Tanda tangan dipakai pada laporan ini, tetapi gagal disimpan di browser.');
+        }
     };
 
     const changeDate = (event) => {
@@ -217,28 +415,36 @@ function DailyReport({
     return (
         <>
             <style>{`
-                @page { size: A4 portrait; margin: 10mm; }
+                @page { size: A4 landscape; margin: 10mm 12mm; }
+                .attendance-print-document,
+                .attendance-print-document *,
+                .teacher-absence-export,
+                .teacher-absence-export * {
+                    background-color: #ffffff !important;
+                    border-radius: 0 !important;
+                    box-shadow: none !important;
+                    color: #000000 !important;
+                    font-family: "Times New Roman", Times, serif !important;
+                    font-size: 12pt !important;
+                }
                 .attendance-report-heading {
                     border-bottom: 1px solid #000;
-                    margin-bottom: 12px;
-                    padding-bottom: 10px;
+                    margin-bottom: 16px;
+                    padding-bottom: 12px;
                     text-align: center;
                 }
                 .attendance-report-school {
-                    font-size: 15pt !important;
                     font-weight: 700;
-                    line-height: 1.2 !important;
+                    line-height: 1.2;
                 }
                 .attendance-report-title {
-                    font-size: 13pt !important;
                     font-weight: 700;
-                    line-height: 1.2 !important;
+                    line-height: 1.2;
                     margin-top: 5px;
                 }
                 .attendance-report-meta {
                     display: flex;
                     flex-wrap: wrap;
-                    font-size: 9pt !important;
                     gap: 4px 18px;
                     justify-content: center;
                     margin-top: 8px;
@@ -250,42 +456,68 @@ function DailyReport({
                 }
                 .attendance-report-formal-table th,
                 .attendance-report-formal-table td {
-                    border: 1px solid #000;
-                    font-size: 7.5pt !important;
-                    line-height: 1.15 !important;
-                    overflow-wrap: anywhere;
-                    padding: 4px 3px;
+                    border: 1px solid #000 !important;
+                    border-radius: 0 !important;
+                    line-height: 1.15;
+                    overflow-wrap: break-word;
+                    padding: 4px 6px;
                     vertical-align: top;
                 }
                 .attendance-report-formal-table th {
+                    background: #fff !important;
                     font-weight: 700;
                     text-align: center;
                 }
+                .attendance-student-table th:nth-child(-n+9),
+                .attendance-student-table td:nth-child(-n+9) {
+                    text-align: center;
+                    white-space: nowrap;
+                }
+                .attendance-student-table th:nth-child(2),
+                .attendance-student-table td:nth-child(2) {
+                    text-align: left;
+                }
                 .attendance-report-signatures {
-                    margin-left: auto;
-                    margin-top: 24px;
-                    width: 58%;
+                    margin-top: 32px;
+                    width: 100%;
                 }
                 .attendance-report-signature-date {
-                    font-size: 9pt !important;
-                    margin-bottom: 6px;
-                    text-align: center;
+                    min-height: 1.3em;
+                    margin-bottom: 4px;
+                }
+                .attendance-report-signature-date-empty {
+                    visibility: hidden;
                 }
                 .attendance-report-signature-grid {
                     display: grid;
-                    font-size: 9pt !important;
-                    gap: 16px;
+                    align-items: start;
+                    gap: 48px;
                     grid-template-columns: 1fr 1fr;
                     text-align: center;
                 }
+                .attendance-report-signature-grid > div > p {
+                    margin: 0;
+                    min-height: 1.3em;
+                }
+                .attendance-report-signature-role-spacer {
+                    visibility: hidden;
+                }
                 .attendance-report-signature-space {
-                    height: 52px;
+                    align-items: center;
+                    display: flex;
+                    height: 60px;
+                    justify-content: center;
                 }
                 .attendance-report-signature-name {
                     border-top: 1px solid #000;
-                    font-size: 8.5pt !important;
                     font-weight: 700;
                     padding-top: 4px;
+                }
+                .attendance-report-signature-image {
+                    height: 58px;
+                    max-width: 220px;
+                    object-fit: contain;
+                    width: 100%;
                 }
                 .teacher-absence-export {
                     background: #fff;
@@ -293,30 +525,42 @@ function DailyReport({
                     color: #000;
                     display: flex;
                     flex-direction: column;
-                    font-family: Cambria, "Times New Roman", serif;
-                    min-height: 1123px;
-                    padding: 48px;
-                    width: 794px;
+                    min-height: 794px;
+                    padding: 42px;
+                    width: 1122px;
                 }
                 .teacher-absence-export,
                 .teacher-absence-export * {
                     box-sizing: border-box;
                     color: #000;
                 }
-                .teacher-absence-export .attendance-report-formal-table th,
-                .teacher-absence-export .attendance-report-formal-table td {
-                    font-size: 8pt !important;
-                    padding: 7px 5px;
-                }
                 .teacher-absence-export .attendance-report-signatures {
                     margin-top: auto;
-                    padding-top: 28px;
-                    width: 58%;
+                    padding-top: 40px;
                 }
                 @media print {
+                    @page { size: A4 landscape; margin: 10mm 12mm; }
                     .attendance-print-document {
+                        border-radius: 0 !important;
                         color: #000 !important;
-                        font-family: Cambria, "Times New Roman", serif !important;
+                        font-family: "Times New Roman", Times, serif !important;
+                        font-size: 12pt !important;
+                    }
+                    .attendance-print-document table,
+                    .attendance-print-document th,
+                    .attendance-print-document td {
+                        border-collapse: collapse !important;
+                        border-radius: 0 !important;
+                    }
+                    .attendance-print-document .attendance-report-formal-table th,
+                    .attendance-print-document .attendance-report-formal-table td {
+                        border: 1px solid #000 !important;
+                        font-family: "Times New Roman", Times, serif !important;
+                        font-size: 12pt !important;
+                        padding: 4px 6px !important;
+                    }
+                    .attendance-print-document .attendance-report-formal-table th {
+                        background: #fff !important;
                     }
                     .attendance-report-formal-table tr,
                     .attendance-report-signatures {
@@ -517,19 +761,17 @@ function DailyReport({
                     tanggal={tanggal}
                     activeTahunAjaran={activeTahunAjaran}
                 />
-                <table className="attendance-report-formal-table">
+                <table className="attendance-report-formal-table attendance-student-table">
                     <colgroup>
-                        <col style={{ width: '3%' }} />
-                        <col style={{ width: '7%' }} />
-                        <col style={{ width: '7%' }} />
-                        {statuses.map(({ key }) => (
-                            <col key={key} style={{ width: '4.5%' }} />
-                        ))}
-                        <col style={{ width: '54%' }} />
+                        <col style={{ width: '32px' }} />
+                        <col style={{ width: '80px' }} />
+                        <col style={{ width: '42px' }} />
+                        {statuses.map(({ key }) => <col key={key} style={{ width: '34px' }} />)}
+                        <col style={{ width: 'auto' }} />
                     </colgroup>
                     <thead>
                         <tr>
-                            {['No', 'Kelas', 'Jumlah Siswa', 'H', 'S', 'I', 'A', 'B', 'T', 'Daftar Siswa Tidak Hadir (Keterangan / JP)'].map((label) => (
+                            {['No', 'Kelas', 'Jml', 'H', 'S', 'I', 'A', 'B', 'T', 'Daftar Siswa Tidak Hadir (Keterangan / JP)'].map((label) => (
                                 <th key={label}>{label}</th>
                             ))}
                         </tr>
@@ -588,6 +830,7 @@ function DailyReport({
                 <OfficialReportSignatures
                     tanggal={tanggal}
                     guruPiketSchedules={guruPiketSchedules}
+                    guruPiketSignature={guruPiketSignature}
                 />
             </section>
             {canDownloadPng && (
@@ -638,8 +881,16 @@ function DailyReport({
                     <OfficialReportSignatures
                         tanggal={tanggal}
                         guruPiketSchedules={guruPiketSchedules}
+                        guruPiketSignature={guruPiketSignature}
                     />
                 </section>
+            )}
+            {canDownloadPng && (
+                <PiketSignaturePad
+                    signature={guruPiketSignature}
+                    onChange={updateGuruPiketSignature}
+                    error={signatureError}
+                />
             )}
         </>
     );
@@ -807,6 +1058,7 @@ export default function RekapKehadiranIndex({
                     guruTidakHadir={guruTidakHadir}
                     guruPiketSchedules={guruPiketSchedules}
                     canDownloadPng={canDownloadPng}
+                    userId={user?.id}
                 />
             )}
         </DashboardLayout>

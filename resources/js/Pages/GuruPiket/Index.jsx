@@ -815,13 +815,34 @@ export default function GuruPiketIndex({
         tanggal,
         kelas_id: String(kelas?.id ?? ''),
     });
-    const [activeTab, setActiveTab] = useState('jadwal');
+    const [activeModule, setActiveModule] = useState(null);
     const navigation = roleNavigationItems(userRole, 'guru-piket', {
         isWaliKelas: roleCapabilities.is_wali_kelas,
         hasPklClass: roleCapabilities.has_rapor_pkl,
         waliKelasName: roleCapabilities.wali_kelas_name,
         hasGuruPiketSchedule: roleCapabilities.has_guru_piket_schedule,
     });
+
+    useEffect(() => {
+        if (!activeModule) {
+            return undefined;
+        }
+
+        const previousOverflow = document.body.style.overflow;
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') {
+                setActiveModule(null);
+            }
+        };
+
+        document.body.style.overflow = 'hidden';
+        window.addEventListener('keydown', closeOnEscape);
+
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            window.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [activeModule]);
 
     useEffect(() => {
         filterForm.setData({
@@ -840,12 +861,76 @@ export default function GuruPiketIndex({
         });
     };
 
-    const tabs = [
-        ['jadwal', 'Jadwal & Penugasan Guru Piket'],
-        ['absensi', 'Input Kehadiran Siswa'],
-        ['surat', 'Surat Izin Masuk & Keluar'],
-        ['guru-tidak-hadir', 'Laporan Guru Tidak Hadir'],
+    const recordedAttendance = siswas.filter((student) => student.has_attendance);
+    const attendanceStatusCounts = recordedAttendance.reduce((counts, student) => {
+        const status = student.jp_ke?.length ? 'B' : student.status;
+        counts[status] = (counts[status] ?? 0) + 1;
+
+        return counts;
+    }, {});
+    const attendanceStatusSummary = ['H', 'S', 'I', 'A', 'B', 'T']
+        .filter((status) => attendanceStatusCounts[status])
+        .map((status) => `${status} ${attendanceStatusCounts[status]}`)
+        .join(' · ');
+    const scheduleSummary = guruPiketSchedules.length
+        ? guruPiketSchedules.map((schedule) => schedule.guru).filter(Boolean).join(', ')
+        : 'Belum diatur';
+    const moduleCards = [
+        {
+            id: 'jadwal',
+            title: 'Jadwal & Penugasan Guru Piket',
+            description: 'Atur jadwal rutin dan lihat petugas tanggal ini.',
+            summary: scheduleSummary,
+            badge: `${guruPiketSchedules.length} petugas`,
+            icon: (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7" />
+                </svg>
+            ),
+        },
+        {
+            id: 'absensi',
+            title: 'Input Kehadiran Siswa',
+            description: kelas?.nama_kelas ?? 'Pilih kelas untuk melihat data.',
+            summary: kelas
+                ? `${recordedAttendance.length} catatan${attendanceStatusSummary ? ` · ${attendanceStatusSummary}` : ''}`
+                : 'Kelas belum dipilih',
+            badge: `${recordedAttendance.length} catatan`,
+            icon: (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+                    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                </svg>
+            ),
+        },
+        {
+            id: 'surat',
+            title: 'Surat Izin Masuk & Keluar',
+            description: 'Kelola surat izin siswa untuk tanggal terpilih.',
+            summary: `${suratIzin.length} surat hari ini`,
+            badge: `${suratIzin.length} surat`,
+            icon: (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+                    <path d="M5 3h10l4 4v14H5z" />
+                    <path d="M14 3v5h5M8 12h8M8 16h8" />
+                </svg>
+            ),
+        },
+        {
+            id: 'guru-tidak-hadir',
+            title: 'Laporan Guru Tidak Hadir',
+            description: 'Catat guru, jam, kelas, dan mapel sesuai jadwal.',
+            summary: `${guruTidakHadir.length} laporan hari ini`,
+            badge: `${guruTidakHadir.length} laporan`,
+            icon: (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M5 21a7 7 0 0 1 14 0M19 8h3M20.5 6.5v3" />
+                </svg>
+            ),
+        },
     ];
+    const activeModuleTitle = moduleCards.find((card) => card.id === activeModule)?.title;
 
     return (
         <DashboardLayout
@@ -888,94 +973,150 @@ export default function GuruPiketIndex({
                         </div>
                     </div>
                 </section>
-                <div role="tablist" aria-label="Modul Guru Piket" className="flex gap-2 overflow-x-auto border-b border-slate-200">
-                    {tabs.map(([id, label]) => (
+                <section aria-label="Modul Guru Piket" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {moduleCards.map((card) => (
                         <button
-                            key={id}
-                            id={`guru-piket-tab-${id}`}
+                            key={card.id}
                             type="button"
-                            role="tab"
-                            aria-selected={activeTab === id}
-                            aria-controls={`guru-piket-panel-${id}`}
-                            onClick={() => setActiveTab(id)}
-                            className={`min-h-11 shrink-0 border-b-2 px-4 text-sm font-semibold ${activeTab === id ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                            onClick={() => setActiveModule(card.id)}
+                            aria-haspopup="dialog"
+                            className="group flex min-h-48 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:ring-2 hover:ring-blue-100 focus:outline-none focus:ring-2 focus:ring-brand-blue"
                         >
-                            {label}
+                            <span className="flex w-full items-start justify-between gap-3">
+                                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white">
+                                    {card.icon}
+                                </span>
+                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                    {card.badge}
+                                </span>
+                            </span>
+                            <span className="mt-4 block text-base font-bold text-slate-900">{card.title}</span>
+                            <span className="mt-1 block text-sm text-slate-500">{card.description}</span>
+                            <span className="mt-auto block truncate pt-4 text-sm font-semibold text-brand-blue" title={card.summary}>
+                                {card.summary}
+                            </span>
                         </button>
                     ))}
-                </div>
-                <div id={`guru-piket-panel-${activeTab}`} role="tabpanel" aria-labelledby={`guru-piket-tab-${activeTab}`}>
-                    {activeTab === 'jadwal' && (
-                        <div className="flex flex-col gap-6">
-                            {canManageSchedules && (
-                                <RoutineScheduleAssignments
-                                    activeTerm={activeTerm}
-                                    routineSchedules={routineSchedules}
-                                    guruOptions={guruOptions}
-                                />
-                            )}
-                            <section className={sectionClassName}>
-                                <h2 className="mb-4 text-lg font-bold text-slate-900">Petugas Piket · {tanggal}</h2>
-                                {guruPiketSchedules.length === 0 ? (
-                                    <p className="text-sm text-slate-500">Belum ada petugas piket untuk tanggal ini.</p>
-                                ) : (
-                                    <ul className="flex flex-wrap gap-3">
-                                        {guruPiketSchedules.map((schedule) => (
-                                            <li key={schedule.id} className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-brand-blue">
-                                                {schedule.guru}
-                                            </li>
-                                        ))}
-                                    </ul>
+                </section>
+                {activeModule && (
+                    <div
+                        className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
+                        onClick={(event) => {
+                            if (event.target === event.currentTarget) {
+                                setActiveModule(null);
+                            }
+                        }}
+                    >
+                        <section
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="guru-piket-modal-title"
+                            className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/70 bg-white shadow-2xl"
+                        >
+                            <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 py-4 backdrop-blur sm:px-6">
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">Guru Piket · {tanggal}</p>
+                                    <h2 id="guru-piket-modal-title" className="truncate text-lg font-bold text-slate-900 sm:text-xl">
+                                        {activeModuleTitle}
+                                    </h2>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveModule(null)}
+                                    aria-label="Tutup modal"
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                                >
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                                        <path d="m6 6 12 12M18 6 6 18" />
+                                    </svg>
+                                </button>
+                            </header>
+                            <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+                                {activeModule === 'jadwal' && (
+                                    <div className="flex flex-col gap-6">
+                                        {canManageSchedules && (
+                                            <RoutineScheduleAssignments
+                                                activeTerm={activeTerm}
+                                                routineSchedules={routineSchedules}
+                                                guruOptions={guruOptions}
+                                            />
+                                        )}
+                                        <section className={sectionClassName}>
+                                            <h2 className="mb-4 text-lg font-bold text-slate-900">Petugas Piket · {tanggal}</h2>
+                                            {guruPiketSchedules.length === 0 ? (
+                                                <p className="text-sm text-slate-500">Belum ada petugas piket untuk tanggal ini.</p>
+                                            ) : (
+                                                <ul className="flex flex-wrap gap-3">
+                                                    {guruPiketSchedules.map((schedule) => (
+                                                        <li key={schedule.id} className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-brand-blue">
+                                                            {schedule.guru}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </section>
+                                    </div>
                                 )}
+                                {activeModule === 'absensi' && (
+                                    kelas ? (
+                                        <AttendanceSection
+                                            key={`absensi-${tanggal}-${kelas.id}`}
+                                            kelas={kelas}
+                                            tanggal={tanggal}
+                                            siswas={siswas}
+                                            jpOptions={jpOptions}
+                                            canEdit={canManagePiketActions}
+                                        />
+                                    ) : (
+                                        <section className={sectionClassName}>
+                                            <p className="text-sm text-slate-600">
+                                                {kelasOptions.length === 0
+                                                    ? 'Anda belum memiliki kelas wali atau jadwal piket untuk tanggal ini.'
+                                                    : 'Pilih kelas yang dapat Anda kelola untuk menginput kehadiran siswa.'}
+                                            </p>
+                                        </section>
+                                    )
+                                )}
+                                {activeModule === 'surat' && (
+                                    kelas ? (
+                                        <SuratIzinSection
+                                            key={`surat-${tanggal}-${kelas.id}`}
+                                            kelas={kelas}
+                                            tanggal={tanggal}
+                                            siswas={siswas}
+                                            guruOptions={guruOptions}
+                                            guruBkOptions={guruBkOptions}
+                                            guruPiketSchedules={guruPiketSchedules}
+                                            currentGuruId={currentGuruId}
+                                            suratIzin={suratIzin}
+                                            canEdit={canManagePiketActions}
+                                        />
+                                    ) : (
+                                        <section className={sectionClassName}>
+                                            <p className="text-sm text-slate-600">Pilih kelas untuk melihat surat izin.</p>
+                                        </section>
+                                    )
+                                )}
+                                {activeModule === 'guru-tidak-hadir' && (
+                                    kelas ? (
+                                        <GuruTidakHadirSection
+                                            key={`tidak-hadir-${tanggal}-${kelas.id}`}
+                                            tanggal={tanggal}
+                                            kelasId={kelas.id}
+                                            guruOptions={guruOptions}
+                                            guruTidakHadir={guruTidakHadir}
+                                            canEdit={canManagePiketActions}
+                                        />
+                                    ) : (
+                                        <section className={sectionClassName}>
+                                            <p className="text-sm text-slate-600">Pilih kelas untuk melihat laporan guru tidak hadir.</p>
+                                        </section>
+                                    )
+                                )}
+                            </div>
                             </section>
                         </div>
                     )}
-                    {activeTab === 'absensi' && (
-                        kelas ? (
-                            <AttendanceSection key={`absensi-${tanggal}-${kelas.id}`} kelas={kelas} tanggal={tanggal} siswas={siswas} jpOptions={jpOptions} canEdit={canManagePiketActions} />
-                        ) : (
-                            <section className={sectionClassName}>
-                                <p className="text-sm text-slate-600">
-                                    {kelasOptions.length === 0
-                                        ? 'Anda belum memiliki kelas wali atau jadwal piket untuk tanggal ini.'
-                                        : 'Pilih kelas yang dapat Anda kelola untuk menginput kehadiran siswa.'}
-                                </p>
-                            </section>
-                        )
-                    )}
-                    {activeTab === 'surat' && (
-                        kelas ? (
-                            <SuratIzinSection
-                                key={`surat-${tanggal}-${kelas.id}`}
-                                kelas={kelas}
-                                tanggal={tanggal}
-                                siswas={siswas}
-                                guruOptions={guruOptions}
-                                guruBkOptions={guruBkOptions}
-                                guruPiketSchedules={guruPiketSchedules}
-                                currentGuruId={currentGuruId}
-                                suratIzin={suratIzin}
-                                canEdit={canManagePiketActions}
-                            />
-                        ) : (
-                            <section className={sectionClassName}><p className="text-sm text-slate-600">Pilih kelas untuk melihat surat izin.</p></section>
-                        )
-                    )}
-                    {activeTab === 'guru-tidak-hadir' && (
-                        kelas ? (
-                            <GuruTidakHadirSection
-                                key={`tidak-hadir-${tanggal}-${kelas.id}`}
-                                tanggal={tanggal}
-                                kelasId={kelas.id}
-                                guruOptions={guruOptions}
-                                guruTidakHadir={guruTidakHadir}
-                                canEdit={canManagePiketActions}
-                            />
-                        ) : (
-                            <section className={sectionClassName}><p className="text-sm text-slate-600">Pilih kelas untuk melihat laporan guru tidak hadir.</p></section>
-                        )
-                    )}
-                </div>
             </div>
         </DashboardLayout>
     );
