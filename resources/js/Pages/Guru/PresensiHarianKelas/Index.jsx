@@ -287,7 +287,7 @@ export default function PresensiHarianKelasIndex({
                             </button>
                         </div>
 
-                        <div className="overflow-x-auto">
+                        <div className="hidden overflow-x-auto md:block">
                             <table className="min-w-full divide-y divide-slate-100 text-left">
                                 <thead className="bg-slate-50">
                                     <tr>
@@ -401,6 +401,115 @@ export default function PresensiHarianKelasIndex({
                                     )}
                                 </tbody>
                             </table>
+                        </div>
+                        <div className="space-y-3 overflow-x-hidden p-3.5 md:hidden">
+                            {students.map((siswa, index) => {
+                                const studentAttendance = attendance[siswa.id] ?? {
+                                    status: 'H',
+                                    keterangan: '',
+                                };
+
+                                return (
+                                    <article
+                                        key={siswa.id}
+                                        className="min-w-0 space-y-3.5 rounded-2xl border border-slate-200 bg-white p-3.5"
+                                    >
+                                        <div className="flex min-w-0 items-start gap-2.5">
+                                            <span className="mt-0.5 inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 px-1.5 text-xs font-bold text-blue-800">
+                                                {index + 1}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="break-words text-sm font-semibold text-slate-900">
+                                                    {siswa.nama_lengkap}
+                                                </p>
+                                                <p className="text-xs text-slate-500">
+                                                    NISN: {siswa.nisn || '—'}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div className="grid grid-cols-6 gap-1.5">
+                                                {attendanceStatuses.map((status) => (
+                                                    <button
+                                                        key={status.value}
+                                                        type="button"
+                                                        aria-label={`${status.label} untuk ${siswa.nama_lengkap}`}
+                                                        aria-pressed={studentAttendance.status === status.value}
+                                                        onClick={() => updateStatus(siswa.id, status.value)}
+                                                        className={`min-h-[40px] min-w-0 rounded-lg px-1 text-xs font-bold transition ${
+                                                            studentAttendance.status === status.value
+                                                                ? 'bg-indigo-700 text-white'
+                                                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                                        }`}
+                                                    >
+                                                        {status.value}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            {studentAttendance.status === 'T' && (
+                                                <label className="mt-3 block text-xs font-semibold text-slate-600">
+                                                    Menit terlambat
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        max="1440"
+                                                        value={studentAttendance.menit_terlambat}
+                                                        onChange={(event) => setAttendance((current) => ({
+                                                            ...current,
+                                                            [siswa.id]: {
+                                                                ...current[siswa.id],
+                                                                menit_terlambat: event.target.value,
+                                                            },
+                                                        }))}
+                                                        className="mt-1 block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    />
+                                                </label>
+                                            )}
+                                        </div>
+
+                                        <input
+                                            type="text"
+                                            maxLength="255"
+                                            aria-label={`Keterangan untuk ${siswa.nama_lengkap}`}
+                                            value={studentAttendance.keterangan}
+                                            disabled={studentAttendance.status === 'H'}
+                                            onChange={(event) => updateNote(siswa.id, event.target.value)}
+                                            placeholder="Keterangan (opsional)"
+                                            className="block w-full min-w-0 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                                        />
+
+                                        {(studentAttendance.menit_terlambat
+                                            || studentAttendance.jp_bolos?.length
+                                            || studentAttendance.catatan_piket
+                                            || studentAttendance.updated_by) && (
+                                            <div className="space-y-1 text-xs text-slate-500">
+                                                {studentAttendance.menit_terlambat && (
+                                                    <p>{studentAttendance.menit_terlambat} menit terlambat</p>
+                                                )}
+                                                {studentAttendance.jp_bolos?.length > 0 && (
+                                                    <p>Bolos JP {studentAttendance.jp_bolos.join(', ')}</p>
+                                                )}
+                                                {studentAttendance.catatan_piket && (
+                                                    <p>{studentAttendance.catatan_piket}</p>
+                                                )}
+                                                {studentAttendance.updated_by && (
+                                                    <p>
+                                                        {studentAttendance.sumber}
+                                                        {studentAttendance.sumber ? ' · ' : ''}
+                                                        {studentAttendance.updated_by}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </article>
+                                );
+                            })}
+                            {students.length === 0 && (
+                                <p className="py-10 text-center text-sm text-slate-500">
+                                    Belum ada siswa aktif pada kelas ini.
+                                </p>
+                            )}
                         </div>
                     </section>
 
