@@ -7,7 +7,6 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'penugasan-rapor', label: 'Penugasan BK & Ekstrakurikuler', href: route('admin.penugasan-rapor.index') },
         { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
         { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
-        { id: 'kepesantrenan', label: 'Rapor Kepesantrenan', href: route('admin.kepesantrenan.index') },
         { id: 'tugas-mengajar', label: 'Pembagian Tugas Guru (Pengampu)', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.tugas-mengajar.index') },
         { id: 'jadwal', label: 'Penyusunan & Generate Jadwal', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.jadwal.index') },
         { id: 'timetable-masters', label: 'Master Penjadwalan', href: route('admin.timetable.master.index') },
@@ -26,7 +25,6 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'pengaturan', label: 'Pengaturan Sekolah', href: route('admin.pengaturan.index') },
         { id: 'rapor-wali', label: 'Cetak Rapor Kelas', sectionTitle: 'Cetak Rapor & Sertifikat', href: route('admin.rapor-wali.index') },
         { id: 'rapor-pkl', label: 'Cetak Rapor PKL', href: route('admin.rapor-pkl.index') },
-        { id: 'rapor-pesantren', label: 'Cetak Rapor Kepesantrenan', href: route('admin.rapor-pesantren.index') },
         { id: 'sertifikat-pkl', label: 'Cetak Sertifikat PKL', href: route('admin.sertifikat-pkl.index') },
         { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
     ];
