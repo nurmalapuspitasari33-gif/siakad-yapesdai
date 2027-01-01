@@ -77,6 +77,21 @@ const groupIcons = {
     ),
 };
 
+const groupToneClasses = {
+    'Data Master': 'bg-[#eef2ff] text-[#4338ca]',
+    'Data Guru': 'bg-[#f0f9ff] text-[#0369a1]',
+    'Data Siswa': 'bg-[#f5f3ff] text-[#6d28d9]',
+    'Kurikulum & Jadwal': 'bg-[#ecfeff] text-[#0e7490]',
+    'Akademik & Ujian': 'bg-[#eff6ff] text-[#1d4ed8]',
+    'SPMB & PPDB': 'bg-[#fffbeb] text-[#b45309]',
+    'Laporan & Pengaturan': 'bg-[#ecfdf5] text-[#047857]',
+    'Wali Kelas': 'bg-[#f0fdfa] text-[#0f766e]',
+    'Guru Piket & Kehadiran': 'bg-[#fff1f2] text-[#be123c]',
+    Kesiswaan: 'bg-[#fff7ed] text-[#c2410c]',
+    Kepesantrenan: 'bg-[#faf5ff] text-[#7e22ce]',
+    'Cetak Rapor & Sertifikat': 'bg-[#eef2ff] text-[#4338ca]',
+};
+
 function groupNavigationItems(navigation) {
     const groups = [];
     const groupsByTitle = new Map();
@@ -125,54 +140,58 @@ export default function DashboardMenuGrid({
     return (
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-brand-navy">{title}</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-slate-900">{title}</h2>
                 <span className="text-xs text-slate-500">{groups.length} grup</span>
             </div>
             <div className={`grid gap-3 ${gridColumns}`}>
-                {groups.map((group) => (
-                    <article
-                        key={group.title}
-                        className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-blue">
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.8"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                >
-                                    {groupIcons[group.title] ?? groupIcons['Laporan & Pengaturan']}
-                                </svg>
-                            </span>
-                            <h3 className="min-w-0 break-words text-[10px] font-bold uppercase leading-4 tracking-wide text-slate-700 sm:text-xs">
-                                {group.title}
-                            </h3>
-                        </div>
-                        {metrics[group.title] && (
-                            <p className="min-h-8 text-xs leading-4 text-slate-500">
-                                {metrics[group.title]}
-                            </p>
-                        )}
-                        <div className="flex flex-wrap gap-1.5">
-                            {group.items.map((item) => (
-                                <Link
-                                    key={item.id}
-                                    href={item.href}
-                                    title={item.label}
-                                    aria-label={`Buka ${item.label}`}
-                                    className="inline-flex max-w-full items-center rounded-lg border border-blue-100 bg-blue-50/70 px-2 py-1 text-[10px] font-semibold text-brand-blue transition hover:border-blue-200 hover:bg-blue-100 sm:text-xs"
-                                >
-                                    <span className="truncate">{item.label}</span>
-                                </Link>
-                            ))}
-                        </div>
-                    </article>
-                ))}
+                {groups.map((group) => {
+                    const toneClass = groupToneClasses[group.title] ?? 'bg-[#eef2ff] text-[#4338ca]';
+
+                    return (
+                        <article
+                            key={group.title}
+                            className="group flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-slate-200/70 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-100 hover:shadow-sm"
+                        >
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    >
+                                        {groupIcons[group.title] ?? groupIcons['Laporan & Pengaturan']}
+                                    </svg>
+                                </span>
+                                <h3 title={group.title} className="min-w-0 flex-1 break-words text-[11px] font-bold uppercase leading-snug tracking-wide text-slate-700 sm:text-xs">
+                                    {group.title}
+                                </h3>
+                            </div>
+                            {metrics[group.title] && (
+                                <p className="min-h-8 text-xs leading-4 text-slate-500">
+                                    {metrics[group.title]}
+                                </p>
+                            )}
+                            <div className="flex flex-wrap gap-1.5">
+                                {group.items.map((item) => (
+                                    <Link
+                                        key={item.id}
+                                        href={item.href}
+                                        title={item.label}
+                                        aria-label={`Buka ${item.label}`}
+                                        className="inline-flex min-h-8 max-w-full items-center rounded-full border border-indigo-100 bg-indigo-50/70 px-3 py-1 text-[10px] font-semibold text-indigo-700 transition-all duration-150 hover:border-indigo-200 hover:bg-indigo-100 active:scale-[0.98] sm:text-xs"
+                                    >
+                                        <span className="truncate">{item.label}</span>
+                                    </Link>
+                                ))}
+                            </div>
+                        </article>
+                    );
+                })}
             </div>
         </section>
     );

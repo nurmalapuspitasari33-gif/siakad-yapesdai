@@ -388,7 +388,7 @@ export default function DashboardSidebar({
                                 return nextTitles;
                             })}
                             title={group.title}
-                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700"
+                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[11px] font-bold uppercase leading-snug tracking-wider text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700"
                         >
                             <span title={group.title} className="min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75">
                                 {group.title}
@@ -422,7 +422,7 @@ export default function DashboardSidebar({
             className={`print:hidden hidden shrink-0 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:max-w-none lg:flex-col lg:overflow-hidden lg:border-r lg:border-slate-200/70 lg:bg-white/85 lg:text-slate-700 lg:shadow-sm lg:backdrop-blur-xl lg:transition-[width,padding] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] ${
                 isSidebarCollapsed
                     ? 'lg:w-[68px] lg:p-2'
-                    : 'lg:w-[260px] lg:p-4'
+                    : 'lg:w-[280px] lg:p-4'
             }`}
         >
             <div className={`mb-2 flex min-h-11 shrink-0 items-center justify-between gap-3 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>

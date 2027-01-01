@@ -119,6 +119,17 @@ export default function GuruDashboard({
             tone: 'green',
         },
     ];
+    const quickActions = [
+        { id: 'jadwal', label: 'Jadwal Mengajar' },
+        { id: 'nilai', label: 'Input Nilai' },
+        {
+            id: isWaliKelas ? 'rapor-wali' : 'ujian',
+            label: isWaliKelas ? 'Rapor Wali' : 'Ujian & Bank Soal',
+        },
+    ].map((action) => ({
+        ...action,
+        href: navigationById.get(action.id)?.href,
+    })).filter((action) => action.href);
     const openStudentEditor = (siswa) => {
         setEditingStudent(siswa);
         studentForm.setData({
@@ -192,6 +203,48 @@ export default function GuruDashboard({
             <Head title="Dasbor Guru" />
 
             <div className="flex min-w-0 flex-col gap-4">
+                <section className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/90 via-white to-teal-50/70 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="min-w-0">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white/80 px-3 py-1 text-[11px] font-semibold text-indigo-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                Aktivitas hari ini · {hariIni}
+                            </span>
+                            <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+                                Ruang kerja Guru
+                            </h2>
+                            <p className="mt-1 text-sm text-slate-600">
+                                Pantau agenda mengajar, tugas kelas, dan progres perwalian.
+                            </p>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 lg:min-w-[24rem]">
+                            {[
+                                ['Jadwal', numberFormatter.format(jadwalHariIni.length)],
+                                ['Kelas diampu', numberFormatter.format(kelasCount)],
+                                ['Siswa perwalian', isWaliKelas ? numberFormatter.format(jumlahSiswaWalian) : '—'],
+                            ].map(([label, value]) => (
+                                <div key={label} className="min-w-0 rounded-xl border border-white/90 bg-white/80 px-2.5 py-2 text-center">
+                                    <p className="truncate text-[10px] font-medium text-slate-500 sm:text-xs">{label}</p>
+                                    <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-slate-900 sm:text-xl">
+                                        {value}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        {quickActions.map((action) => (
+                            <Link
+                                key={action.id}
+                                href={action.href}
+                                className="group flex min-h-11 items-center justify-between gap-3 rounded-xl border border-white/90 bg-white/80 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:text-indigo-700 hover:shadow-sm active:scale-[0.98]"
+                            >
+                                <span className="truncate">{action.label}</span>
+                                <span className="shrink-0 text-indigo-600 transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
                 <DashboardKpiStrip items={kpis} compact />
                 <DashboardMenuGrid
                     navigation={navigation}

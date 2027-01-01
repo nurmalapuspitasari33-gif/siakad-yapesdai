@@ -387,7 +387,29 @@ export default function GuruUjianIndex({
                             {ujians.length === 0 ? (
                                 <tr>
                                     <td colSpan="6" className="exam-empty-state">
-                                        Belum ada jadwal ujian.
+                                        <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
+                                            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                                                <svg
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="1.7"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    className="h-6 w-6"
+                                                    aria-hidden="true"
+                                                >
+                                                    <rect x="4" y="3" width="16" height="18" rx="2" />
+                                                    <path d="M8 8h8M8 12h5M8 16h3" />
+                                                </svg>
+                                            </span>
+                                            <span>
+                                                <span className="block font-semibold text-slate-800">Belum ada jadwal ujian</span>
+                                                <span className="mt-1 block text-sm font-normal text-slate-500">
+                                                    Jadwal yang Anda buat akan tampil di sini.
+                                                </span>
+                                            </span>
+                                        </div>
                                     </td>
                                 </tr>
                             ) : ujians.map((ujian) => (

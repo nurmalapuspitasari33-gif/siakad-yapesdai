@@ -23,8 +23,8 @@ export default function AdminDashboard({
         ?? statistics.siswaTanpaKelas
         ?? 0;
     const studentLevelProgress = [
-        { label: 'Kelas X', value: Number(activeStudentLevels.kelas_x ?? 0), tone: 'bg-blue-700' },
-        { label: 'Kelas XI', value: Number(activeStudentLevels.kelas_xi ?? 0), tone: 'bg-sky-500' },
+        { label: 'Kelas X', value: Number(activeStudentLevels.kelas_x ?? 0), tone: 'bg-[#4f46e5]' },
+        { label: 'Kelas XI', value: Number(activeStudentLevels.kelas_xi ?? 0), tone: 'bg-[#0ea5e9]' },
         { label: 'Kelas XII', value: Number(activeStudentLevels.kelas_xii ?? 0), tone: 'bg-amber-400' },
     ];
     const guruTotal = Number(statistics.guru ?? 0);
@@ -142,6 +142,36 @@ export default function AdminDashboard({
             <Head title="Dasbor Administrator" />
 
             <div className="flex min-w-0 flex-col gap-4">
+                <section className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/90 via-white to-sky-50/80 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
+                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                        <div className="min-w-0">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white/80 px-3 py-1 text-[11px] font-semibold text-indigo-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                Aktivitas hari ini · {hariIni}
+                            </span>
+                            <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+                                Selamat datang di pusat administrasi
+                            </h2>
+                            <p className="mt-1 text-sm text-slate-600">
+                                Pantau aktivitas sekolah dan tindak lanjut yang memerlukan perhatian.
+                            </p>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 sm:min-w-[21rem]">
+                            {[
+                                ['Siswa aktif', activeStudentTotal],
+                                ['Guru', guruTotal],
+                                ['Menunggu verifikasi', pendaftarMenunggu],
+                            ].map(([label, value]) => (
+                                <div key={label} className="min-w-0 rounded-xl border border-white/90 bg-white/80 px-2.5 py-2 text-center">
+                                    <p className="truncate text-[10px] font-medium text-slate-500 sm:text-xs">{label}</p>
+                                    <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-slate-900 sm:text-xl">
+                                        {numberFormatter.format(value)}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </section>
                 <DashboardKpiStrip items={kpis} compact />
                 <DashboardMenuGrid navigation={navigation} metrics={menuMetrics} />
 
@@ -150,15 +180,20 @@ export default function AdminDashboard({
                     description="Indikator ringkas untuk pemeriksaan rutin."
                     className="w-full"
                 >
-                        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                            {followUps.map((item) => (
-                                <li key={item.label} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-100 bg-white p-3">
+                    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {followUps.map((item) => (
+                            <li key={item.label} className="min-w-0">
+                                <Link
+                                    href={item.href}
+                                    aria-label={`Buka ${item.label}`}
+                                    className="group flex min-h-[4.5rem] min-w-0 items-center gap-2.5 rounded-xl border border-slate-200/70 bg-white p-3 transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-100 hover:bg-slate-50/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                >
                                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
                                         item.tone === 'amber'
                                             ? 'bg-amber-50 text-amber-800'
                                             : item.tone === 'green'
                                                 ? 'bg-emerald-50 text-emerald-800'
-                                                : 'bg-blue-50 text-brand-blue'
+                                                : 'bg-indigo-50 text-indigo-700'
                                     }`}>
                                         {numberFormatter.format(item.count)}
                                     </span>
@@ -172,31 +207,28 @@ export default function AdminDashboard({
                                                 ? 'bg-amber-500'
                                                 : item.tone === 'green'
                                                     ? 'bg-emerald-500'
-                                                    : 'bg-blue-600'
+                                                    : 'bg-indigo-600'
                                         }`} />
                                         <span className="hidden sm:inline">{item.status}</span>
                                         <span className="sm:hidden">{item.count > 0 ? 'Aktif' : 'OK'}</span>
                                     </span>
-                                    <Link
-                                        href={item.href}
-                                        aria-label={`Buka ${item.label}`}
-                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-brand-blue transition hover:bg-blue-50"
-                                    >
-                                        <span aria-hidden="true">→</span>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                        <Link
-                            href={route('admin.ekstrakurikuler.rekap')}
-                            className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
-                        >
-                            <span>
-                            <span className="block font-semibold text-brand-navy">Rekap Ekstrakurikuler</span>
+                                    <span className="shrink-0 text-sm font-semibold text-indigo-600 transition-transform group-hover:translate-x-0.5" aria-hidden="true">
+                                        →
+                                    </span>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                    <Link
+                        href={route('admin.ekstrakurikuler.rekap')}
+                        className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3.5 py-3 text-sm transition-all duration-150 hover:border-indigo-200 hover:bg-indigo-50"
+                    >
+                        <span className="min-w-0">
+                            <span className="block font-semibold text-indigo-900">Rekap Ekstrakurikuler</span>
                             <span className="text-xs text-slate-600">Daftar siswa per kegiatan</span>
-                            </span>
-                            <span className="shrink-0 font-semibold text-brand-blue" aria-hidden="true">→</span>
-                        </Link>
+                        </span>
+                        <span className="shrink-0 font-semibold text-indigo-700" aria-hidden="true">→</span>
+                    </Link>
                 </DashboardWorkPanel>
             </div>
         </DashboardLayout>

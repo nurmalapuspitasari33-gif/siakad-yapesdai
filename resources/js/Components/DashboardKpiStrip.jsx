@@ -54,7 +54,7 @@ const iconGraphics = {
 };
 
 const toneStyles = {
-    blue: 'bg-blue-50 text-brand-blue group-hover:bg-brand-blue group-hover:text-white',
+    blue: 'bg-indigo-50 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white',
     gold: 'bg-amber-50 text-amber-700 group-hover:bg-amber-500 group-hover:text-white',
     green: 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white',
 };
@@ -76,8 +76,8 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                     <Wrapper
                         key={item.label}
                         {...(item.href ? { href: item.href } : {})}
-                        className={`group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm ${
-                            item.href ? 'transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100' : ''
+                        className={`group flex h-full min-h-[112px] min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-4 ${
+                            item.href ? 'transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20' : ''
                         }`}
                     >
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
@@ -154,7 +154,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                             <span
                                 role="img"
                                 aria-label={item.progress.label}
-                                className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                                className="mt-2 flex h-1 w-full overflow-hidden rounded-full bg-slate-100"
                             >
                                 {item.progress.segments
                                     ? item.progress.segments.map((segment) => (
@@ -166,7 +166,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                                     ))
                                     : (
                                         <span
-                                            className={`h-full rounded-full ${item.progress.tone ?? 'bg-brand-blue'}`}
+                                            className={`h-full rounded-full ${item.progress.tone ?? 'bg-indigo-600'}`}
                                             style={{ width: `${Math.max(0, Math.min(100, item.progress.value))}%` }}
                                         />
                                     )}
@@ -179,7 +179,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                         ) : null}
                     </span>
                     {item.href ? (
-                        <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-blue" aria-hidden="true">
+                        <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600" aria-hidden="true">
                             →
                         </span>
                     ) : null}
