@@ -18,9 +18,22 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT }}
           script: |
+            set -e
             cd /home/yaps5718/repositories/siakad-yapesdai
             git pull origin HEAD
             mkdir -p /home/yaps5718/public_html/spmb
             cp -a public/spmb/. /home/yaps5718/public_html/spmb/
+            public_root=/home/yaps5718/public_html
+            mkdir -p "$public_root/icons"
+            for asset in manifest.webmanifest sw.js offline.html; do
+              if ! cmp -s "public/$asset" "$public_root/$asset"; then
+                cp "public/$asset" "$public_root/$asset"
+              fi
+            done
+            for asset in icon-192.png icon-512.png apple-touch-icon.png; do
+              if ! cmp -s "public/icons/$asset" "$public_root/icons/$asset"; then
+                cp "public/icons/$asset" "$public_root/icons/$asset"
+              fi
+            done
             php artisan migrate --force
             php artisan optimize:clear
