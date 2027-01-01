@@ -112,7 +112,7 @@ export default function ExamResults({
                             <button
                                 type="submit"
                                 disabled={filterForm.processing}
-                                className="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                                className="filter-submit-button inline-flex min-h-10 w-auto items-center justify-center rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
                             >
                                 Terapkan Filter
                             </button>

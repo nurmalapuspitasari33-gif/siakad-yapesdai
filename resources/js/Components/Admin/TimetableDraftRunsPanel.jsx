@@ -621,6 +621,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
         room_name_snapshot: '',
     });
     const [isLoadingRuns, setIsLoadingRuns] = useState(false);
+    const [isDraftRunsExpanded, setIsDraftRunsExpanded] = useState(true);
     const [isLoadingReview, setIsLoadingReview] = useState(false);
     const [busyAction, setBusyAction] = useState('');
     const [localSolverProgress, setLocalSolverProgress] = useState('');
@@ -1372,6 +1373,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
     };
 
     const isLocked = Boolean(runList?.term?.is_locked);
+    useEffect(() => {
+        setIsDraftRunsExpanded(!isLocked);
+    }, [isLocked]);
     const canMutate = Boolean(runList?.can_manage) && !isLocked && !isTermFilterPending;
     const reviewedRun = review?.run;
     const verification = review?.verification;
@@ -1642,8 +1646,19 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                 ) : isLoadingRuns && !runList ? (
                     <p className="animate-pulse text-sm text-slate-500">Memuat daftar draft...</p>
                 ) : runList?.runs?.length ? (
-                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                        {runList.runs.map((run) => {
+                    <details
+                        open={isDraftRunsExpanded}
+                        onToggle={(event) => setIsDraftRunsExpanded(event.currentTarget.open)}
+                        className="rounded-xl border border-slate-200 bg-white"
+                    >
+                        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm">
+                            <span className="font-semibold text-slate-800">Daftar Draft ({runList.runs.length})</span>
+                            <span className="text-xs font-medium text-slate-500">
+                                {isLocked ? 'Jadwal sudah Terbit · buka untuk melihat' : 'Tampilkan atau sembunyikan'}
+                            </span>
+                        </summary>
+                        <div className="grid grid-cols-1 gap-4 border-t border-slate-100 p-4 xl:grid-cols-2">
+                            {runList.runs.map((run) => {
                             const runSummary = run.diagnostics?.summary ?? {};
                             const isSelected = selectedRunId === run.id;
 
@@ -1767,8 +1782,9 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
                                     </div>
                                 </article>
                             );
-                        })}
-                    </div>
+                            })}
+                        </div>
+                    </details>
                 ) : runList?.published_run ? (
                     <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
                         Jadwal resmi sudah diterbitkan; tidak ada draft aktif untuk {runList.term?.nama_tahun ?? term?.nama_tahun} Semester {runList.term?.semester ?? term?.semester}.

@@ -159,14 +159,14 @@ export default function BeasiswaIndex({ kategoriBeasiswas, tarif }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditForm(category)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeletingCategory(category)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>

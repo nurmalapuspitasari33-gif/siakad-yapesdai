@@ -671,7 +671,7 @@ export default function AdministrasiKelasIndex({
                                         || !filters.kelas_id
                                         || (activeTab !== 'absen-kelas' && !filters.mapel_id)
                                     }
-                                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {loading ? 'Memuat...' : 'Tampilkan Data'}
                                 </button>
@@ -681,7 +681,7 @@ export default function AdministrasiKelasIndex({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-disabled={!canPrintPreview}
-                                className={`rounded-xl border px-4 py-2.5 text-center text-sm font-semibold ${
+                                className={`whitespace-nowrap rounded-xl border px-4 py-2.5 text-center text-sm font-semibold ${
                                     canPrintPreview
                                         ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
                                         : 'cursor-not-allowed border-slate-200 text-slate-400'

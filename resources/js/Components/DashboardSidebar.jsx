@@ -387,9 +387,10 @@ export default function DashboardSidebar({
 
                                 return nextTitles;
                             })}
+                            title={group.title}
                             className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs font-bold uppercase tracking-wider text-brand-gold transition hover:bg-white/10"
                         >
-                            <span className="min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75">
+                            <span title={group.title} className="min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75">
                                 {group.title}
                             </span>
                             <svg
@@ -445,7 +446,12 @@ export default function DashboardSidebar({
                         isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
                     }`}>
                         <span className="block text-[13px] font-bold leading-4 text-white">YAPESDAI</span>
-                        <span className="block text-xs text-brand-gold">Yayasan Pengembangan Sumberdaya Insani</span>
+                        <span
+                            title="Yayasan Pengembangan Sumberdaya Insani"
+                            className="block max-w-full truncate text-xs text-brand-gold"
+                        >
+                            Yayasan Pengembangan Sumberdaya Insani
+                        </span>
                     </span>
                 </Link>
                 <button

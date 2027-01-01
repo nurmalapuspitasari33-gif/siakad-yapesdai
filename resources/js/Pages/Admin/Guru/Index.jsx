@@ -230,8 +230,8 @@ export default function GuruIndex({
                         Atur akses kurikulum, kesiswaan, dan kepala sekolah dalam satu panel.
                     </p>
                 </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <h3 className="font-semibold text-slate-900">Hak Akses Kurikulum</h3>
                         <p className="mt-1 text-xs leading-5 text-slate-600">
                             Tetapkan Waka Kurikulum dan Asisten Waka kepada dua guru berbeda. Akses dibatasi pada penugasan, jadwal, susunan mapel rapor, dan templat kokurikuler.
@@ -271,7 +271,7 @@ export default function GuruIndex({
                         </form>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <h3 className="font-semibold text-slate-900">Hak Akses Waka Kesiswaan</h3>
                         <p className="mt-1 text-xs leading-5 text-slate-600">
                             Pilih satu guru untuk mengelola rekap pelanggaran kehadiran bulanan.
@@ -304,7 +304,7 @@ export default function GuruIndex({
                         </form>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <h3 className="font-semibold text-slate-900">Hak Akses Kepala Sekolah</h3>
                         <p className="mt-1 text-xs leading-5 text-slate-600">
                             Pilih satu guru untuk melihat rekap kehadiran seluruh kelas.
@@ -440,13 +440,19 @@ export default function GuruIndex({
                     Membuat PDF akan mereset password seluruh akun guru. Setiap guru mendapat password sementara unik dan wajib menggantinya saat login.
                 </p>
 
-                <div className="px-5 py-4 sm:px-7">
-                    <ExcelImportPanel
-                        templateUrl={route('admin.guru.template')}
-                        importUrl={route('admin.guru.import')}
-                        description="Kolom NIKY dan nama wajib. Kode Guru (maksimal 10 karakter), email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dan password sementara dibuat otomatis; simpan password yang ditampilkan setelah impor."
-                    />
-                </div>
+                <details className="border-t border-slate-100 px-5 py-4 sm:px-7">
+                    <summary className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">
+                        <span>Template dan Impor Excel</span>
+                        <span className="text-xs font-medium text-slate-500">Buka atau tutup</span>
+                    </summary>
+                    <div className="pt-3">
+                        <ExcelImportPanel
+                            templateUrl={route('admin.guru.template')}
+                            importUrl={route('admin.guru.import')}
+                            description="Kolom NIKY dan nama wajib. Kode Guru (maksimal 10 karakter), email, WhatsApp, dan data wali kelas boleh dikosongkan. Username dan password sementara dibuat otomatis; simpan password yang ditampilkan setelah impor."
+                        />
+                    </div>
+                </details>
 
                 <div className="w-full overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-100 text-left">
@@ -509,7 +515,7 @@ export default function GuruIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => openEditForm(guru)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                className="admin-table-action admin-table-action-edit"
                                             >
                                                 Edit
                                             </button>
@@ -523,7 +529,7 @@ export default function GuruIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => setDeletingGuru(guru)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                className="admin-table-action admin-table-action-delete"
                                             >
                                                 Hapus
                                             </button>

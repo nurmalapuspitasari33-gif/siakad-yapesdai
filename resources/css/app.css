@@ -105,6 +105,29 @@
     }
 }
 
+@layer components {
+    button.admin-table-action {
+        @apply inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold leading-4 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    button.admin-table-action-edit {
+        @apply border-slate-200 bg-white text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 focus-visible:ring-amber-400;
+    }
+
+    button.admin-table-action-delete {
+        @apply border-rose-200 bg-white text-rose-700 hover:border-rose-300 hover:bg-rose-50 focus-visible:ring-rose-400;
+    }
+
+    button.filter-submit-button {
+        @apply px-5;
+    }
+
+    .admin-compact-table th,
+    .admin-compact-table td {
+        @apply px-3 py-2.5;
+    }
+}
+
 @layer utilities {
     @keyframes dashboard-tooltip-enter {
         from {

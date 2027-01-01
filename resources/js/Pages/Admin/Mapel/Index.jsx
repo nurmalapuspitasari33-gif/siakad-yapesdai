@@ -530,14 +530,14 @@ export default function MataPelajaranIndex({
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditForm(mapel)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeletingMapel(mapel)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>
@@ -697,25 +697,25 @@ export default function MataPelajaranIndex({
                     </form>
 
                     <div className="w-full overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-100 text-left">
+                        <table className="admin-compact-table min-w-full divide-y divide-slate-100 text-left">
                             <thead className="bg-slate-50">
                                 <tr>
-                                    <th>Nama Ekstrakurikuler</th>
-                                    <th>Status</th>
-                                    <th className="text-right">Aksi</th>
+                                    <th className="px-3 py-2.5">Nama Ekstrakurikuler</th>
+                                    <th className="px-3 py-2.5">Status</th>
+                                    <th className="px-3 py-2.5 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {ekstrakurikulers.length === 0 ? (
                                     <tr>
-                                        <td colSpan="3" className="px-5 py-8 text-center text-sm text-slate-500">
+                                        <td colSpan="3" className="px-3 py-6 text-center text-sm text-slate-500">
                                             Belum ada ekstrakurikuler.
                                         </td>
                                     </tr>
                                 ) : ekstrakurikulers.map((ekstrakurikuler) => (
                                     <tr key={ekstrakurikuler.id}>
-                                        <td className="font-medium text-slate-800">{ekstrakurikuler.nama_ekstra}</td>
-                                        <td>
+                                        <td className="px-3 py-2.5 font-medium text-slate-800">{ekstrakurikuler.nama_ekstra}</td>
+                                        <td className="px-3 py-2.5">
                                             <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
                                                 ekstrakurikuler.is_aktif
                                                     ? 'bg-emerald-50 text-emerald-700'
@@ -724,12 +724,12 @@ export default function MataPelajaranIndex({
                                                 {ekstrakurikuler.is_aktif ? 'Aktif' : 'Nonaktif'}
                                             </span>
                                         </td>
-                                        <td>
+                                        <td className="px-3 py-2.5">
                                             <div className="flex justify-end">
                                                 <button
                                                     type="button"
                                                     onClick={() => openEkstrakurikulerForm(ekstrakurikuler)}
-                                                    className="rounded-xl px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
@@ -983,7 +983,7 @@ export default function MataPelajaranIndex({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => removeMapelFromRapor(mapel.id)}
-                                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                                className="admin-table-action admin-table-action-delete"
                                                             >
                                                                 Hapus
                                                             </button>

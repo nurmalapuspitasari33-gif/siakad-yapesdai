@@ -533,14 +533,14 @@ export default function SpmbIndex({
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditModal(pendaftaran)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => deletePendaftaran(pendaftaran)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>

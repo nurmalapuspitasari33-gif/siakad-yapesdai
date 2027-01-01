@@ -179,7 +179,7 @@ export default function TahunAjaranIndex({ tahunAjarans }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditForm(tahunAjaran)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
@@ -188,7 +188,7 @@ export default function TahunAjaranIndex({ tahunAjarans }) {
                                                     onClick={() => setDeletingTahunAjaran(tahunAjaran)}
                                                     disabled={tahunAjaran.is_aktif}
                                                     title={tahunAjaran.is_aktif ? 'Tahun ajaran aktif tidak dapat dihapus.' : undefined}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>

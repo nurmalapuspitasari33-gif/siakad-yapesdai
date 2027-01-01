@@ -430,7 +430,7 @@ export default function TagihanIndex({ tagihans, kelasOptions, filters, tarif })
                                                 <button
                                                     type="button"
                                                     onClick={() => openSingleDelete(tagihan)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>

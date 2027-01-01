@@ -804,7 +804,7 @@ export default function SiswaIndex({
                                                     <button
                                                         type="button"
                                                         onClick={() => openEditForm(siswa)}
-                                                        className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                                                        className="admin-table-action admin-table-action-edit"
                                                     >
                                                         Edit
                                                     </button>
@@ -846,7 +846,7 @@ export default function SiswaIndex({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setDeletingSiswa(siswa)}
-                                                                className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                                className="admin-table-action admin-table-action-delete w-full justify-start text-left"
                                                             >
                                                                 Hapus
                                                             </button>

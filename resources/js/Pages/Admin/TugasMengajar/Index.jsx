@@ -586,7 +586,7 @@ export default function TugasMengajarIndex({
                                                 onClick={() => openEditForm(tugasMengajar)}
                                                 disabled={tugasMengajar.status !== 'draft'}
                                                 title={tugasMengajar.status !== 'draft' ? 'Penugasan sudah terbit dan tidak dapat diubah.' : undefined}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                                                className="admin-table-action admin-table-action-edit"
                                             >
                                                 Edit
                                             </button>
@@ -595,7 +595,7 @@ export default function TugasMengajarIndex({
                                                 onClick={() => setDeletingAssignment(tugasMengajar)}
                                                 disabled={tugasMengajar.status !== 'draft'}
                                                 title={tugasMengajar.status !== 'draft' ? 'Penugasan sudah terbit dan tidak dapat dihapus.' : undefined}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                                                className="admin-table-action admin-table-action-delete"
                                             >
                                                 Hapus
                                             </button>
@@ -666,14 +666,14 @@ export default function TugasMengajarIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => openEditNonScheduled(assignment)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                                                className="admin-table-action admin-table-action-edit"
                                             >
                                                 Edit
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => deleteNonScheduled(assignment)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                                className="admin-table-action admin-table-action-delete"
                                             >
                                                 Hapus
                                             </button>

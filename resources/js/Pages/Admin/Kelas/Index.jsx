@@ -287,14 +287,14 @@ export default function KelasIndex({
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditForm(kelas)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                    className="admin-table-action admin-table-action-edit"
                                                 >
                                                     Edit
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeletingKelas(kelas)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                    className="admin-table-action admin-table-action-delete"
                                                 >
                                                     Hapus
                                                 </button>
@@ -356,14 +356,14 @@ export default function KelasIndex({
                                     <button
                                         type="button"
                                         onClick={() => openProgramForm(program)}
-                                        className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                        className="admin-table-action admin-table-action-edit"
                                     >
                                         Edit Program
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setDeletingMaster({ type: 'program', record: program })}
-                                        className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                        className="admin-table-action admin-table-action-delete"
                                     >
                                         Hapus
                                     </button>
@@ -380,14 +380,14 @@ export default function KelasIndex({
                                         <button
                                             type="button"
                                             onClick={() => openConcentrationForm(program, concentration)}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                            className="admin-table-action admin-table-action-edit"
                                         >
                                             Edit
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setDeletingMaster({ type: 'concentration', record: concentration })}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                            className="admin-table-action admin-table-action-delete"
                                         >
                                             Hapus
                                         </button>

@@ -517,7 +517,7 @@ export default function TimetableMastersIndex({
                                                                         onClick={() => editPeriod(period)}
                                                                         disabled={isLocked}
                                                                         title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
-                                                                        className={`${secondaryButtonClassName} disabled:cursor-not-allowed disabled:opacity-50`}
+                                                                        className="admin-table-action admin-table-action-edit"
                                                                     >
                                                                         Ubah
                                                                     </button>
@@ -526,7 +526,7 @@ export default function TimetableMastersIndex({
                                                                         onClick={() => deletePeriod(period)}
                                                                         disabled={isLocked}
                                                                         title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
-                                                                        className="rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                        className="admin-table-action admin-table-action-delete"
                                                                     >
                                                                         Hapus
                                                                     </button>
@@ -567,8 +567,8 @@ export default function TimetableMastersIndex({
                                             </div>
                                             {permissions.manageRules ? (
                                                 <div className="flex gap-2">
-                                                    <button type="button" onClick={() => editRoomGroup(group)} className="text-sm font-semibold text-indigo-700">Ubah</button>
-                                                    <button type="button" onClick={() => deleteRoomGroup(group)} className="text-sm font-semibold text-red-700">Hapus</button>
+                                                    <button type="button" onClick={() => editRoomGroup(group)} className="admin-table-action admin-table-action-edit">Ubah</button>
+                                                    <button type="button" onClick={() => deleteRoomGroup(group)} className="admin-table-action admin-table-action-delete">Hapus</button>
                                                 </div>
                                             ) : null}
                                         </div>

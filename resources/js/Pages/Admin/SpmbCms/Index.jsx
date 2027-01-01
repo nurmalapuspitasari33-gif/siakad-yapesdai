@@ -344,7 +344,7 @@ function SpmbCmsPage({
                                                     <p className="mt-2 text-xs font-semibold text-slate-700">{wave.pendaftaran_spmbs_count} pendaftar terkait</p>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
-                                                    <button type="button" onClick={() => openWaveForm(wave)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700">Edit</button>
+                                                    <button type="button" onClick={() => openWaveForm(wave)} className="admin-table-action admin-table-action-edit">Edit</button>
                                                     {wave.is_active ? (
                                                         <button type="button" onClick={() => updateWaveStatus(wave, 'close')} className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800">Tutup</button>
                                                     ) : (
@@ -359,7 +359,7 @@ function SpmbCmsPage({
                                                             : Number(wave.pendaftaran_spmbs_count) > 0
                                                                 ? 'Gelombang yang memiliki pendaftar tidak dapat dihapus.'
                                                                 : undefined}
-                                                        className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        className="admin-table-action admin-table-action-delete"
                                                     >
                                                         Hapus
                                                     </button>
@@ -447,8 +447,8 @@ function SpmbCmsPage({
                                                     </span>
                                                 </div>
                                                 <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
-                                                    <button type="button" onClick={() => openBannerForm(banner)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700">Edit</button>
-                                                    <button type="button" onClick={() => deleteBanner(banner)} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Hapus</button>
+                                                    <button type="button" onClick={() => openBannerForm(banner)} className="admin-table-action admin-table-action-edit">Edit</button>
+                                                    <button type="button" onClick={() => deleteBanner(banner)} className="admin-table-action admin-table-action-delete">Hapus</button>
                                                 </div>
                                             </div>
                                         </article>

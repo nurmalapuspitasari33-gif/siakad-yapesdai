@@ -729,7 +729,7 @@ export default function JadwalIndex({
                                                 type="button"
                                                 onClick={() => openEditForm(jadwal)}
                                                 disabled={isTermLocked}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                className="admin-table-action admin-table-action-edit"
                                             >
                                                 Edit
                                             </button>
@@ -740,7 +740,7 @@ export default function JadwalIndex({
                                                     setDeletingJadwal(jadwal);
                                                 }}
                                                 disabled={isTermLocked}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                className="admin-table-action admin-table-action-delete"
                                             >
                                                 Hapus
                                             </button>
