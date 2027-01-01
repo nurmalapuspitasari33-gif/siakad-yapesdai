@@ -906,6 +906,10 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
         String(currentDate.getMonth() + 1).padStart(2, '0'),
         String(currentDate.getDate()).padStart(2, '0'),
     ].join('-'));
+    const semester = activeTahunAjaran?.semester;
+    const printedSemester = semester
+        ? `${semester.charAt(0).toLocaleUpperCase('id-ID')}${semester.slice(1)}`
+        : '—';
 
     useEffect(() => {
         setSelectedMonth(String(bulan));
@@ -964,16 +968,25 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                     .monthly-report-print td {
                         border: 1px solid #000 !important;
                         font-size: 12pt !important;
-                        padding: 4px 6px !important;
-                        vertical-align: top;
+                        padding: 6px 5px !important;
+                        vertical-align: middle;
                     }
                     .monthly-report-print th {
                         background: #ffffff !important;
+                        line-height: 1.2;
+                        overflow-wrap: break-word;
                         text-align: center;
+                        white-space: normal !important;
+                        word-wrap: break-word;
                     }
                     .monthly-report-print .monthly-report-number {
                         text-align: center;
                         white-space: nowrap;
+                    }
+                    .monthly-report-signatures .monthly-signature-row {
+                        height: 1.3em;
+                        line-height: 1.3;
+                        margin: 0;
                     }
                     .monthly-report-print tr,
                     .monthly-report-signatures {
@@ -1051,14 +1064,24 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                     <div style={{ display: 'flex', gap: '4px 18px', justifyContent: 'center', marginTop: '8px' }}>
                         <span><strong>Bulan / Tahun:</strong> {printedMonth} {tahun}</span>
                         <span><strong>Tahun Ajaran:</strong> {activeTahunAjaran?.nama_tahun ?? activeTahunAjaran?.tahun ?? '—'}</span>
-                        <span><strong>Semester:</strong> {activeTahunAjaran?.semester ?? '—'}</span>
+                        <span><strong>Semester:</strong> {printedSemester}</span>
                     </div>
                 </header>
                 <table>
+                    <colgroup>
+                        {['4%', '18%', '9%', '8%', '16%', '9%', '9%', '27%'].map((width, index) => (
+                            <col key={index} style={{ width }} />
+                        ))}
+                    </colgroup>
                     <thead>
                         <tr>
                             {['NO', 'SISWA', 'KELAS', 'JUMLAH ALPHA', 'TANGGAL ALPHA', 'JUMLAH HARI BOLOS', 'JUMLAH JP BOLOS', 'RINCIAN BOLOS (TANGGAL/JP)'].map((label, index) => (
-                                <th key={label} className={index === 0 || index === 2 || index === 3 || index === 5 || index === 6 ? 'monthly-report-number' : ''}>{label}</th>
+                                <th
+                                    key={label}
+                                    style={{ textAlign: index === 1 || index === 4 || index === 7 ? 'left' : 'center' }}
+                                >
+                                    {label}
+                                </th>
                             ))}
                         </tr>
                     </thead>
@@ -1084,17 +1107,26 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                 <footer className="monthly-report-signatures" style={{ marginTop: '32px', width: '100%' }}>
                     <div style={{ alignItems: 'start', display: 'grid', gap: '48px', gridTemplateColumns: '1fr 1fr', textAlign: 'center' }}>
                         <div>
-                            <p style={{ minHeight: '1.3em', visibility: 'hidden' }}>&nbsp;</p>
-                            <p>Waka Kesiswaan</p>
+                            <p className="monthly-signature-row">&nbsp;</p>
+                            <p className="monthly-signature-row">&nbsp;</p>
+                            <p className="monthly-signature-row">Waka Kesiswaan</p>
                             <div style={{ height: '60px' }} />
-                            <p style={{ borderTop: '1px solid #000', fontWeight: 700, paddingTop: '4px' }}>{wakaKesiswaanName || 'Waka Kesiswaan'}</p>
+                            <p style={{ margin: 0 }}>
+                                <span style={{ borderBottom: '1px solid #000', display: 'inline-block', fontWeight: 700, minWidth: '220px', paddingBottom: '4px' }}>
+                                    {wakaKesiswaanName || 'Waka Kesiswaan'}
+                                </span>
+                            </p>
                         </div>
                         <div>
-                            <p>Kesugihan, {printedDate}</p>
-                            <p>Mengetahui,</p>
-                            <p>Kepala Sekolah</p>
+                            <p className="monthly-signature-row">Kesugihan, {printedDate}</p>
+                            <p className="monthly-signature-row">Mengetahui,</p>
+                            <p className="monthly-signature-row">Kepala Sekolah</p>
                             <div style={{ height: '60px' }} />
-                            <p style={{ borderTop: '1px solid #000', fontWeight: 700, paddingTop: '4px' }}>Mochammad Habibulloh, M.Pd.</p>
+                            <p style={{ margin: 0 }}>
+                                <span style={{ borderBottom: '1px solid #000', display: 'inline-block', fontWeight: 700, minWidth: '220px', paddingBottom: '4px' }}>
+                                    Mochammad Habibulloh, M.Pd.
+                                </span>
+                            </p>
                         </div>
                     </div>
                 </footer>
@@ -1125,6 +1157,9 @@ export default function RekapKehadiranIndex({
     const canAccessMonthly = canViewMonthly
         || user?.role === 'admin'
         || user?.role === 'waka_kesiswaan';
+    const wakaKesiswaanName = user?.role === 'admin'
+        ? user?.name?.replace(/^Admin_/i, '')
+        : user?.name;
     const navigation = roleNavigationItems(
         user?.role ?? 'guru',
         isMonthly ? 'rekap-kehadiran-bulanan' : 'rekap-kehadiran',
@@ -1181,7 +1216,7 @@ export default function RekapKehadiranIndex({
                     tahun={tahun}
                     siswaPelanggaran={siswaPelanggaran}
                     activeTahunAjaran={activeTahunAjaran}
-                    wakaKesiswaanName={user?.name}
+                    wakaKesiswaanName={wakaKesiswaanName}
                 />
             ) : (
                 <DailyReport
