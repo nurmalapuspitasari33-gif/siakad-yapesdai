@@ -2,7 +2,6 @@ import { AdminResourceModal } from '@/Components/AdminResourceModal';
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
 import DashboardMenuGrid from '@/Components/DashboardMenuGrid';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
-import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import InputError from '@/Components/InputError';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import StudentIdentityFields, { studentIdentityDefaults } from '@/Components/StudentIdentityFields';
@@ -62,6 +61,7 @@ export default function GuruDashboard({
                 : null,
     };
     const [selectedClassId, setSelectedClassId] = useState(String(kelasWalian[0]?.id ?? ''));
+    const [isStudentListOpen, setIsStudentListOpen] = useState(false);
     const [editingStudent, setEditingStudent] = useState(null);
     const studentForm = useForm({
         nis: '',
@@ -74,6 +74,10 @@ export default function GuruDashboard({
     const selectedClass = kelasWalian.find(
         (kelas) => String(kelas.id) === String(selectedClassId),
     );
+    const selectedClassStudents = selectedClass?.siswas ?? [];
+    const studentsMissingGuardianContact = selectedClassStudents.filter(
+        (siswa) => !String(siswa.no_wa_wali ?? '').trim(),
+    ).length;
     const kpis = [
         {
             label: 'Kelas & Mapel Diampu',
@@ -115,13 +119,6 @@ export default function GuruDashboard({
             tone: 'green',
         },
     ];
-    const quickLinks = [
-        { id: 'nilai', label: 'Input Nilai' },
-        { id: 'ujian', label: 'Ujian & Bank Soal' },
-        { id: 'hasil-ujian', label: 'Hasil Ujian' },
-        { id: 'nilai-pesantren', label: 'Nilai Kepesantrenan' },
-    ].filter((item) => visibleNavigationIds.has(item.id));
-
     const openStudentEditor = (siswa) => {
         setEditingStudent(siswa);
         studentForm.setData({
@@ -202,12 +199,14 @@ export default function GuruDashboard({
                     title="Pusat Menu Guru"
                 />
 
-                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
                     <DashboardWorkPanel
                         title="Jadwal Mengajar Hari Ini"
                         description={`Jadwal tahun ajaran aktif · ${hariIni}.`}
                         actionHref={navigationById.get('jadwal')?.href}
                         actionLabel="Jadwal lengkap"
+                        className="flex h-full flex-col"
+                        contentClassName="flex flex-1 flex-col"
                     >
                         {jadwalHariIni.length === 0 ? (
                             <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
@@ -264,11 +263,12 @@ export default function GuruDashboard({
                     </DashboardWorkPanel>
 
                     <DashboardWorkPanel
-                        title="Status Wali Kelas & Akses Cepat"
-                        description="Akses yang tersedia sesuai tugas dan peran akun Anda."
+                        title="Status Wali Kelas"
+                        description="Ringkasan perwalian dan progres catatan rapor."
+                        className="flex h-full flex-col"
+                        contentClassName="flex flex-1 flex-col"
                     >
-                        <div className="flex flex-col gap-2">
-                            <GuruInputNilaiDeadlineBadge />
+                        <div className="flex flex-1 flex-col gap-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
                                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                                     isWaliKelas ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
@@ -277,59 +277,53 @@ export default function GuruDashboard({
                                 </span>
                                 {isWaliKelas && (
                                     <span className="text-xs font-semibold text-slate-700">
-                                        {numberFormatter.format(jumlahSiswaWalian)} siswa · {numberFormatter.format(kelasWalian.length)} kelas
+                                        {numberFormatter.format(kelasWalian.length)} kelas · {numberFormatter.format(jumlahSiswaWalian)} siswa
                                     </span>
                                 )}
                             </div>
-                            {quickLinks.length > 0 && (
-                                <div className="grid grid-cols-2 gap-2">
-                                    {quickLinks.map((item) => (
-                                        <Link
-                                            key={item.id}
-                                            href={navigationById.get(item.id).href}
-                                            className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-brand-blue transition hover:border-blue-200 hover:bg-blue-50/60"
-                                        >
-                                            <span className="min-w-0 truncate">{item.label}</span>
-                                            <span aria-hidden="true">→</span>
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
-
                             {isWaliKelas && (
-                                <div className="mt-2 border-t border-slate-100 pt-4">
-                                    <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-slate-900">Rapor kelas wali</h3>
-                                            <p className="mt-0.5 text-xs text-slate-600">
-                                                {numberFormatter.format(jumlahSiswaWalian)} siswa perwalian.
-                                            </p>
+                                <>
+                                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3.5 py-3">
+                                        <div className="flex items-center justify-between gap-3 text-sm">
+                                            <span className="font-medium text-slate-700">Catatan rapor terisi</span>
+                                            <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                                                {numberFormatter.format(jumlahCatatanRapor)} dari {numberFormatter.format(jumlahSiswaWalian)}
+                                            </span>
                                         </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            <Link
-                                                href={route('guru.rapor-wali.index')}
-                                                className="inline-flex min-h-11 items-center rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                                            >
-                                                Rapor Umum
-                                            </Link>
-                                            <Link
-                                                href={route('walikelas.rapor-pesantren.index')}
-                                                className="inline-flex min-h-11 items-center rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                                            >
-                                                Rapor Kepesantrenan
-                                            </Link>
-                                            {hasRaporPkl && (
-                                                <Link
-                                                    href={route('walikelas.rapor-pkl.index')}
-                                                    className="inline-flex min-h-11 items-center rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-xs font-semibold text-brand-navy transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
-                                                >
-                                                    Cetak Rapor PKL
-                                                </Link>
-                                            )}
+                                        <div
+                                            role="img"
+                                            aria-label={`${jumlahCatatanRapor} dari ${jumlahSiswaWalian} catatan rapor terisi`}
+                                            className="mt-2 h-2 overflow-hidden rounded-full bg-white"
+                                        >
+                                            <span
+                                                className="block h-full rounded-full bg-emerald-500"
+                                                style={{ width: `${progresRapor}%` }}
+                                            />
                                         </div>
-
                                     </div>
-
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Link
+                                            href={route('guru.rapor-wali.index')}
+                                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+                                        >
+                                            Rapor Umum
+                                        </Link>
+                                        <Link
+                                            href={route('walikelas.rapor-pesantren.index')}
+                                            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+                                        >
+                                            Rapor Kepesantrenan
+                                        </Link>
+                                    </div>
+                                </>
+                            )}
+                            {!isWaliKelas && (
+                                <p className="rounded-xl border border-dashed border-slate-200 px-3.5 py-4 text-sm text-slate-500">
+                                    Tidak ada kelas perwalian yang aktif.
+                                </p>
+                            )}
+                            {isWaliKelas && (
+                                <>
                                     <AdminResourceModal
                                         show={Boolean(editingStudent)}
                                         title="Edit Data Siswa"
@@ -412,37 +406,7 @@ export default function GuruDashboard({
                                             includeAdmissionFields
                                         />
                                     </AdminResourceModal>
-                                    <ul className="flex flex-col gap-2">
-                                        {kelasWalian.map((kelas) => (
-                                            <li key={kelas.nama_kelas} className="rounded-xl bg-slate-50 px-3 py-2.5">
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <span className="text-sm font-semibold text-slate-800">{kelas.nama_kelas}</span>
-                                                    <span className="tabular-nums text-xs text-slate-600">{kelas.jumlah_siswa} siswa</span>
-                                                </div>
-                                                <div className="mt-2 flex items-center justify-between gap-3 text-xs">
-                                                    <span className="text-slate-600">Catatan rapor terisi</span>
-                                                    <span className="font-semibold text-slate-800">
-                                                        {kelas.jumlah_catatan_rapor}/{kelas.jumlah_siswa}
-                                                    </span>
-                                                </div>
-                                                <div
-                                                    role="img"
-                                                    aria-label={`${kelas.jumlah_catatan_rapor} dari ${kelas.jumlah_siswa} catatan rapor terisi`}
-                                                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"
-                                                >
-                                                    <span
-                                                        className="block h-full rounded-full bg-emerald-500"
-                                                        style={{
-                                                            width: `${kelas.jumlah_siswa > 0
-                                                                ? Math.min(100, (kelas.jumlah_catatan_rapor / kelas.jumlah_siswa) * 100)
-                                                                : 0}%`,
-                                                        }}
-                                                    />
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
+                                </>
                             )}
                         </div>
                     </DashboardWorkPanel>
@@ -451,23 +415,42 @@ export default function GuruDashboard({
                 {isWaliKelas && (
                     <section className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                         <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-                            <div>
+                            <div className="min-w-0">
                                 <h2 className="text-base font-bold text-slate-900">Data Siswa Perwalian</h2>
-                                <p className="mt-1 text-sm text-slate-600">Periksa dan perbaiki data siswa pada kelas yang Anda wali.</p>
+                                <p className="mt-1 text-sm text-slate-600">
+                                    {numberFormatter.format(selectedClassStudents.length)} siswa · {numberFormatter.format(studentsMissingGuardianContact)} belum memiliki kontak wali
+                                </p>
                             </div>
-                            {kelasWalian.length > 1 && (
-                                <select
-                                    value={selectedClassId}
-                                    onChange={(event) => setSelectedClassId(event.target.value)}
-                                    className="rounded-xl border-slate-300 text-sm"
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                                {kelasWalian.length > 1 && (
+                                    <select
+                                        value={selectedClassId}
+                                        onChange={(event) => setSelectedClassId(event.target.value)}
+                                        className="rounded-xl border-slate-300 text-sm"
+                                    >
+                                        {kelasWalian.map((kelas) => (
+                                            <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
+                                        ))}
+                                    </select>
+                                )}
+                                <button
+                                    type="button"
+                                    aria-expanded={isStudentListOpen}
+                                    aria-controls="wali-student-list"
+                                    onClick={() => setIsStudentListOpen((isOpen) => !isOpen)}
+                                    className="inline-flex min-h-10 items-center justify-center rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-sm font-semibold text-brand-blue transition hover:border-blue-200 hover:bg-blue-50"
                                 >
-                                    {kelasWalian.map((kelas) => (
-                                        <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
-                                    ))}
-                                </select>
-                            )}
+                                    {isStudentListOpen
+                                        ? 'Sembunyikan'
+                                        : `Lihat Daftar Siswa (${numberFormatter.format(selectedClassStudents.length)})`}
+                                </button>
+                            </div>
                         </div>
-                        <div className="max-h-[65vh] w-full overflow-auto">
+                        <div
+                            id="wali-student-list"
+                            hidden={!isStudentListOpen}
+                            className="max-h-[65vh] w-full overflow-auto"
+                        >
                             <table className="min-w-full divide-y divide-slate-100 text-left">
                                 <thead className="sticky top-0 bg-slate-50">
                                     <tr>

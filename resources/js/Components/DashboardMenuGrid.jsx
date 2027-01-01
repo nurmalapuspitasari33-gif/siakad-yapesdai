@@ -112,6 +112,15 @@ export default function DashboardMenuGrid({
     title = 'Pusat Menu Sidebar',
 }) {
     const groups = groupNavigationItems(navigation);
+    const gridColumns = groups.length === 5
+        ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+        : groups.length === 4
+            ? 'grid-cols-2 md:grid-cols-2 lg:grid-cols-4'
+            : groups.length === 3
+                ? 'grid-cols-2 md:grid-cols-3'
+                : groups.length <= 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-2 md:grid-cols-4';
 
     return (
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -119,7 +128,7 @@ export default function DashboardMenuGrid({
                 <h2 className="text-sm font-bold text-brand-navy">{title}</h2>
                 <span className="text-xs text-slate-500">{groups.length} grup</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className={`grid gap-3 ${gridColumns}`}>
                 {groups.map((group) => (
                     <article
                         key={group.title}
