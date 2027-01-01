@@ -59,6 +59,35 @@ class DashboardAccessTest extends TestCase
         ])->assertRedirect(route('admin.dashboard', absolute: false));
     }
 
+    public function test_admin_navigation_capabilities_are_shared_by_inertia_middleware(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('roleCapabilities.can_access_guru_piket', true)
+                ->where('roleCapabilities.can_view_rekap_kehadiran', true));
+    }
+
+    public function test_waka_kesiswaan_navigation_keeps_both_role_labels_with_a_guru_profile(): void
+    {
+        $waka = User::factory()->create(['role' => 'waka_kesiswaan']);
+        Guru::create([
+            'user_id' => $waka->id,
+            'nama_lengkap' => 'Guru Waka',
+            'nip' => '19870009',
+        ]);
+
+        $this->actingAs($waka)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('roleCapabilities.role_labels', ['Guru', 'Waka Kesiswaan'])
+                ->where('roleCapabilities.is_waka_kesiswaan', true));
+    }
+
     public function test_teacher_login_redirects_to_the_teacher_dashboard(): void
     {
         $teacher = User::factory()->create(['role' => 'guru']);

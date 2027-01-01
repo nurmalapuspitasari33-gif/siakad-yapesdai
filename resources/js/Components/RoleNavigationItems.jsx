@@ -34,10 +34,10 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'nilai', label: 'Input Nilai', href: route('guru.nilai.index') },
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
+        { id: 'administrasi-kelas', label: 'Administrasi Kelas', sectionTitle: 'Laporan & Pengaturan', href: route('guru.administrasi-kelas.index') },
         { id: 'presensi-harian-kelas', label: 'Presensi Harian Kelas', sectionTitle: 'Laporan & Pengaturan', href: route('guru.presensi-harian-kelas.index') },
         { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
-        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
-        { id: 'administrasi-kelas', label: 'Administrasi Kelas', href: route('guru.administrasi-kelas.index') },
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', sectionTitle: 'Guru Piket & Kehadiran', href: route('rekap-kehadiran.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Wali Kelas', href: route('guru.rapor-wali.index') },
         ...(options.hasPklClass
             ? [{ id: 'rapor-pkl', label: 'Rapor PKL', href: route('walikelas.rapor-pkl.index') }]
@@ -64,23 +64,103 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'rekap-kehadiran-bulanan', label: 'Rekap Bulanan', sectionTitle: 'Kesiswaan', href: route('rekap-kehadiran.bulanan') },
     ];
     const kepalaSekolahItems = [
-        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', sectionTitle: 'Laporan & Pengaturan', href: route('rekap-kehadiran.index') },
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', sectionTitle: 'Guru Piket & Kehadiran', href: route('rekap-kehadiran.index') },
         { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
     ];
+    const curriculumNavigationItems = options.can_manage_kurikulum && role !== 'admin'
+        ? [
+            { id: 'tugas-mengajar', label: 'Pembagian Tugas Guru (Pengampu)', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.tugas-mengajar.index'), active: route().current('admin.tugas-mengajar.*') },
+            { id: 'jadwal', label: 'Penyusunan & Generate Jadwal', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.jadwal.index'), active: route().current('admin.jadwal.*') },
+            { id: 'timetable-masters', label: 'Master Penjadwalan', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.timetable.master.index'), active: route().current('admin.timetable.master.*') },
+            { id: 'timetable-constraints', label: 'Matriks & Aturan Jadwal', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.timetable.constraints.index'), active: route().current('admin.timetable.constraints.*') },
+            { id: 'susunan-mapel-rapor', label: 'Mapel, Rapor & Kokurikuler', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.mapel.index', { tab: 'urutan-rapor' }), active: route().current('admin.mapel.*') },
+        ]
+        : [];
     const teacherNavigationItems = guruItems
         .filter((item) => item.id !== 'presensi-harian-kelas' || options.isWaliKelas)
         .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
         .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
         .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
-        .filter((item) => item.id !== 'guru-piket' || options.hasGuruPiketSchedule)
+        .filter((item) => item.id !== 'guru-piket'
+            || options.canAccessGuruPiket
+            || options.hasGuruPiketSchedule)
         .filter((item) => item.id !== 'rekap-kehadiran' || options.canViewRekap || role === 'waka_kesiswaan')
+        .filter((item) => item.id !== 'jadwal' || curriculumNavigationItems.length === 0)
         .map((item) => item.id === 'rapor-wali'
             ? { ...item, badge: options.waliKelasName }
             : item);
+    if (options.can_manage_kurikulum && role !== 'admin') {
+        const administrationItem = teacherNavigationItems.find((item) => item.id === 'administrasi-kelas');
+        if (administrationItem) {
+            administrationItem.href = route('admin.administrasi-kelas.index');
+            administrationItem.active = false;
+        }
+        teacherNavigationItems.splice(1, 0, ...curriculumNavigationItems);
+    }
     const wakaNavigationItems = [
         ...teacherNavigationItems,
         ...wakaKesiswaanItems,
     ];
+    const capabilityNavigationItems = [];
+
+    if (options.has_nilai_pesantren) {
+        capabilityNavigationItems.push({
+            id: 'nilai-pesantren',
+            label: 'Input Nilai Pesantren',
+            sectionTitle: 'Kepesantrenan',
+            href: route('guru.nilai-pesantren.index'),
+            active: route().current('guru.nilai-pesantren.index'),
+        });
+    }
+
+    if (options.is_kaprog_kepesantrenan) {
+        capabilityNavigationItems.push({
+            id: 'rekap-sholat',
+            label: 'Rekap Sholat Pesantren',
+            sectionTitle: 'Kepesantrenan',
+            href: route('kepesantrenan.rekap-sholat.index'),
+            active: route().current('kepesantrenan.rekap-sholat.index'),
+        });
+    }
+
+    if (options.is_kaprog_pkl) {
+        capabilityNavigationItems.push(
+            {
+                id: 'nilai-pkl',
+                label: 'Nilai PKL',
+                sectionTitle: 'Praktik Kerja Lapangan',
+                href: route('guru.nilai-pkl.index'),
+                active: route().current('guru.nilai-pkl.index'),
+            },
+            {
+                id: 'sertifikat-pkl',
+                label: 'Sertifikat PKL',
+                href: route('guru.sertifikat-pkl.index'),
+                active: route().current('guru.sertifikat-pkl.index')
+                    || route().current('guru.sertifikat-pkl.cetak'),
+            },
+        );
+    }
+
+    if (options.guru_bk) {
+        capabilityNavigationItems.push({
+            id: 'rekap-absensi',
+            label: 'Rekap Absensi Rapor',
+            sectionTitle: 'Bimbingan Konseling',
+            href: route('bk.rekap-absensi.index'),
+            active: route().current('bk.rekap-absensi.index'),
+        });
+    }
+
+    if (options.pembina_ekstra) {
+        capabilityNavigationItems.push({
+            id: 'input-nilai-ekstra',
+            label: 'Input Nilai Ekstra',
+            sectionTitle: 'Ekstrakurikuler',
+            href: route('ekstrakurikuler.input-nilai.index'),
+            active: route().current('ekstrakurikuler.input-nilai.index'),
+        });
+    }
     const roleItems = {
         admin: adminItems,
         guru: teacherNavigationItems,
@@ -88,11 +168,45 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         waka_kesiswaan: wakaNavigationItems,
         kepala_sekolah: kepalaSekolahItems,
     };
+    const baseItems = [...(roleItems[role] ?? [])];
 
-    return (roleItems[role] ?? []).map((item) => ({
+    if (role !== 'admin' && (options.canAccessGuruPiket || options.hasGuruPiketSchedule)
+        && !baseItems.some((item) => item.id === 'guru-piket')) {
+        const rekapIndex = baseItems.findIndex((item) => item.id === 'rekap-kehadiran');
+        const guruPiketItem = {
+            id: 'guru-piket',
+            label: 'Guru Piket',
+            sectionTitle: 'Guru Piket & Kehadiran',
+            href: route('guru-piket.index'),
+            active: route().current('guru-piket.index'),
+        };
+        baseItems.splice(rekapIndex === -1 ? baseItems.length : rekapIndex, 0, guruPiketItem);
+    }
+
+    if (options.canViewRekap && !baseItems.some((item) => item.id === 'rekap-kehadiran')) {
+        const anchorIndex = baseItems.findIndex((item) => ['rapor-wali', 'pengaturan-akun'].includes(item.id));
+        baseItems.splice(anchorIndex === -1 ? baseItems.length : anchorIndex, 0, {
+            id: 'rekap-kehadiran',
+            label: 'Rekap Kehadiran',
+            sectionTitle: 'Guru Piket & Kehadiran',
+            href: route('rekap-kehadiran.index'),
+            active: route().current('rekap-kehadiran.index'),
+        });
+    }
+
+    const extraItems = ['guru', 'waka_kesiswaan'].includes(role)
+        ? capabilityNavigationItems.filter(
+            (item) => !baseItems.some((baseItem) => baseItem.id === item.id),
+        )
+        : [];
+    const accountIndex = baseItems.findIndex((item) => item.id === 'pengaturan-akun');
+    baseItems.splice(accountIndex === -1 ? baseItems.length : accountIndex, 0, ...extraItems);
+
+    return [...new Map(baseItems.map((item) => [item.id, item])).values()].map((item) => ({
         ...item,
         isRoute: true,
         active: item.id === activeItem
+            || item.active === true
             || (item.id === 'pengaturan-akun' && route().current('profile.edit')),
     }));
 }

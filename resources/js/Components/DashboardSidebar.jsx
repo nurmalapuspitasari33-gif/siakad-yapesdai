@@ -167,21 +167,32 @@ export default function DashboardSidebar({
     const userName = user.name ?? 'Pengguna';
     const accountItem = navigation.find((item) => item.id === 'pengaturan-akun');
     const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
-    const navigationGroups = useMemo(() => visibleNavigation.reduce((groups, item) => {
-        const currentGroup = groups[groups.length - 1];
-        const sectionTitle = item.sectionTitle ?? currentGroup?.title ?? 'Navigasi utama';
+    const navigationGroups = useMemo(() => {
+        const groupsByKey = new Map();
+        let currentSectionTitle = 'Navigasi utama';
 
-        if (!currentGroup || sectionTitle !== currentGroup.title) {
-            groups.push({
-                title: sectionTitle,
-                items: [item],
-            });
-        } else {
-            currentGroup.items.push(item);
-        }
+        return visibleNavigation.reduce((groups, item) => {
+            currentSectionTitle = item.sectionTitle ?? currentSectionTitle;
+            const key = currentSectionTitle
+                .toLocaleLowerCase('id-ID')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '');
+            let group = groupsByKey.get(key);
 
-        return groups;
-    }, []), [visibleNavigation]);
+            if (!group) {
+                group = {
+                    title: currentSectionTitle,
+                    items: [],
+                };
+                groupsByKey.set(key, group);
+                groups.push(group);
+            }
+
+            group.items.push(item);
+
+            return groups;
+        }, []);
+    }, [visibleNavigation]);
     const activeGroupTitle = navigationGroups.find((group) =>
         group.items.some((item) => item.active),
     )?.title ?? null;

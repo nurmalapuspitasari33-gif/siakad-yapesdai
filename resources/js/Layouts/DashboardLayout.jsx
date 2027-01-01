@@ -80,275 +80,29 @@ function DashboardFrame({
         : roleLabel;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
-    const isKurikulumManager = user?.role !== 'admin' && roleCapabilities.can_manage_kurikulum;
-    const isKurikulumAdminPage = route().current('admin.tugas-mengajar.*')
-        || route().current('admin.jadwal.*')
-        || route().current('admin.administrasi-kelas.*')
-        || route().current('admin.timetable.master.*')
-        || route().current('admin.timetable.constraints.*')
-        || route().current('admin.mapel.*')
-        || route().current('admin.kepesantrenan.*');
-    const curriculumActiveItem = route().current('admin.tugas-mengajar.*')
-        ? 'tugas-mengajar'
-        : route().current('admin.jadwal.*')
-            ? 'jadwal'
-            : route().current('admin.administrasi-kelas.*')
-                ? 'administrasi-kelas'
-                : route().current('admin.timetable.master.*')
-                    ? 'timetable-masters'
-                    : route().current('admin.timetable.constraints.*')
-                        ? 'timetable-constraints'
-                        : 'susunan-mapel-rapor';
-    const curriculumNavigationItems = isKurikulumManager
-        ? [
-            {
-                id: 'tugas-mengajar',
-                label: 'Pembagian Tugas Guru (Pengampu)',
-                sectionTitle: 'Kurikulum & Jadwal',
-                href: route('admin.tugas-mengajar.index'),
-                isRoute: true,
-                active: route().current('admin.tugas-mengajar.*'),
-            },
-            {
-                id: 'jadwal',
-                label: 'Penyusunan & Generate Jadwal',
-                sectionTitle: 'Kurikulum & Jadwal',
-                href: route('admin.jadwal.index'),
-                isRoute: true,
-                active: route().current('admin.jadwal.*'),
-            },
-            {
-                id: 'timetable-masters',
-                label: 'Master Penjadwalan',
-                href: route('admin.timetable.master.index'),
-                isRoute: true,
-                active: route().current('admin.timetable.master.*'),
-            },
-            {
-                id: 'timetable-constraints',
-                label: 'Matriks & Aturan Jadwal',
-                href: route('admin.timetable.constraints.index'),
-                isRoute: true,
-                active: route().current('admin.timetable.constraints.*'),
-            },
-            {
-                id: 'susunan-mapel-rapor',
-                label: 'Mapel, Rapor & Kokurikuler',
-                sectionTitle: 'Kurikulum & Jadwal',
-                href: route('admin.mapel.index', { tab: 'urutan-rapor' }),
-                isRoute: true,
-                active: route().current('admin.mapel.*'),
-            },
-            ...(user?.role === 'guru' ? [] : [{
-                id: 'administrasi-kelas',
-                label: 'Administrasi Kelas',
-                sectionTitle: 'Laporan & Pengaturan',
-                href: route('admin.administrasi-kelas.index'),
-                isRoute: true,
-                active: route().current('admin.administrasi-kelas.*'),
-            }]),
-        ]
-        : [];
-    const curriculumNavigationIds = new Set(curriculumNavigationItems.map((item) => item.id));
-    const managerBaseNavigation = isKurikulumManager
-        ? user?.role === 'guru'
-            ? roleNavigationItems(
-                'guru',
-                isKurikulumAdminPage
-                    ? curriculumActiveItem
-                    : navigation.find((item) => item.active)?.id ?? 'dashboard',
-                {
-                    isWaliKelas: roleCapabilities.is_wali_kelas,
-                    waliKelasName: roleCapabilities.wali_kelas_name,
-                    hasPklClass: roleCapabilities.has_rapor_pkl,
-                },
-            ).map((item) => item.id === 'administrasi-kelas'
-                ? {
-                    ...item,
-                    href: route('admin.administrasi-kelas.index'),
-                    active: route().current('admin.administrasi-kelas.*')
-                        || item.active,
-                }
-                : item)
-            : []
-        : navigation;
-    const managerNavigation = isKurikulumManager
-        ? [
-            ...managerBaseNavigation.filter((item) => !curriculumNavigationIds.has(item.id)),
-            ...curriculumNavigationItems,
-        ]
-        : navigation;
-    const additionalNavigationItems = [
-        ...(roleCapabilities.guru_bk && !managerNavigation.some((item) => item.id === 'rekap-absensi')
-            ? [{
-                id: 'rekap-absensi',
-                label: 'Rekap Absensi Rapor',
-                sectionTitle: 'Bimbingan Konseling',
-                href: route('bk.rekap-absensi.index'),
-                isRoute: true,
-                active: route().current('bk.rekap-absensi.index'),
-            }]
-            : []),
-        ...(roleCapabilities.pembina_ekstra && !managerNavigation.some((item) => item.id === 'input-nilai-ekstra')
-            ? [{
-                id: 'input-nilai-ekstra',
-                label: 'Input Nilai Ekstra',
-                sectionTitle: 'Ekstrakurikuler',
-                href: route('ekstrakurikuler.input-nilai.index'),
-                isRoute: true,
-                active: route().current('ekstrakurikuler.input-nilai.index'),
-            }]
-            : []),
-    ];
-    const navigationItems = [...managerNavigation, ...additionalNavigationItems];
-    const insertNavigationItem = (item, anchors) => {
-        if (navigationItems.some((navigationItem) => navigationItem.id === item.id)) {
-            return;
-        }
-
-        const anchorIndex = navigationItems.findIndex((navigationItem) => anchors.includes(navigationItem.id));
-        navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, item);
-    };
-    const insertNavigationGroup = (items, anchors) => {
-        const newItems = items.filter((item) =>
-            !navigationItems.some((navigationItem) => navigationItem.id === item.id),
-        );
-
-        if (newItems.length === 0) {
-            return;
-        }
-
-        const anchorIndex = navigationItems.findIndex((navigationItem) => anchors.includes(navigationItem.id));
-        navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, ...newItems);
-    };
-
-    if (user?.role === 'guru' || user?.role === 'waka_kesiswaan') {
-        const reportAnchors = ['rapor-wali', 'rapor-pkl', 'rapor-pesantren', 'pengaturan-akun'];
-        const kepesantrenanItems = [];
-
-        if (roleCapabilities.has_nilai_pesantren) {
-            kepesantrenanItems.push({
-                id: 'nilai-pesantren',
-                label: 'Input Nilai Pesantren',
-                href: route('guru.nilai-pesantren.index'),
-                isRoute: true,
-                active: route().current('guru.nilai-pesantren.index'),
-            });
-        }
-
-        if (user?.is_kaprog_kepesantrenan) {
-            kepesantrenanItems.push({
-                id: 'rekap-sholat',
-                label: 'Rekap Sholat Pesantren',
-                href: route('kepesantrenan.rekap-sholat.index'),
-                isRoute: true,
-                active: route().current('kepesantrenan.rekap-sholat.index'),
-            });
-        }
-
-        if (kepesantrenanItems.length > 0) {
-            kepesantrenanItems[0].sectionTitle = 'Kepesantrenan';
-            insertNavigationGroup(kepesantrenanItems, reportAnchors);
-        }
-
-        if (roleCapabilities.is_kaprog_pkl) {
-            insertNavigationGroup([
-                {
-                    id: 'nilai-pkl',
-                    label: 'Nilai PKL',
-                    sectionTitle: 'Praktik Kerja Lapangan',
-                    href: route('guru.nilai-pkl.index'),
-                    isRoute: true,
-                    active: route().current('guru.nilai-pkl.index'),
-                },
-                {
-                    id: 'sertifikat-pkl',
-                    label: 'Sertifikat PKL',
-                    href: route('guru.sertifikat-pkl.index'),
-                    isRoute: true,
-                    active: route().current('guru.sertifikat-pkl.index')
-                        || route().current('guru.sertifikat-pkl.cetak'),
-                },
-            ], reportAnchors);
-        }
-
-        if (roleCapabilities.is_wali_kelas) {
-            insertNavigationItem({
-                id: 'rapor-wali',
-                label: 'Rapor Kelas Wali',
-                sectionTitle: 'Wali Kelas',
-                href: route('guru.rapor-wali.index'),
-                isRoute: true,
-                active: route().current('guru.rapor-wali.index'),
-                badge: roleCapabilities.wali_kelas_name,
-            }, ['rapor-pkl', 'rapor-pesantren', 'pengaturan-akun']);
-
-            if (roleCapabilities.has_rapor_pkl) {
-                insertNavigationItem({
-                    id: 'rapor-pkl',
-                    label: 'Rapor PKL',
-                    href: route('walikelas.rapor-pkl.index'),
-                    isRoute: true,
-                    active: route().current('walikelas.rapor-pkl.index'),
-                }, ['rapor-pesantren', 'pengaturan-akun']);
-            }
-
-            insertNavigationItem({
-                id: 'rapor-pesantren',
-                label: 'Rapor Kepesantrenan',
-                href: route('walikelas.rapor-pesantren.index'),
-                isRoute: true,
-                active: route().current('walikelas.rapor-pesantren.index'),
-            }, ['pengaturan-akun']);
-        }
-    }
-
-    const isAdmin = user?.role === 'admin';
-    const canAccessGuruPiket = isAdmin || roleCapabilities.has_guru_piket_schedule;
-    const canViewAttendanceRekap = isAdmin
-        || user?.role === 'waka_kesiswaan'
-        || user?.role === 'kepala_sekolah'
-        || roleCapabilities.is_guru_piket_today;
-
-    if (canAccessGuruPiket && !navigationItems.some((item) => item.id === 'guru-piket')) {
-        insertNavigationItem({
-            id: 'guru-piket',
-            label: 'Guru Piket',
-            sectionTitle: 'Guru Piket & Kehadiran',
-            href: route('guru-piket.index'),
-            isRoute: true,
-            active: route().current('guru-piket.index'),
-        }, ['rekap-kehadiran', 'presensi-harian-kelas', 'rapor-wali']);
-    }
-
-    if (canViewAttendanceRekap && !navigationItems.some((item) => item.id === 'rekap-kehadiran')) {
-        insertNavigationItem({
-            id: 'rekap-kehadiran',
-            label: 'Rekap Kehadiran',
-            sectionTitle: 'Guru Piket & Kehadiran',
-            href: route('rekap-kehadiran.index'),
-            isRoute: true,
-            active: route().current('rekap-kehadiran.index'),
-        }, ['rapor-wali', 'rapor-pkl', 'rapor-pesantren', 'pengaturan-akun']);
-    }
-
-    if (user?.role === 'waka_kesiswaan' && !navigationItems.some((item) => item.id === 'rekap-kehadiran-bulanan')) {
-        insertNavigationItem({
-            id: 'rekap-kehadiran-bulanan',
-            label: 'Rekap Bulanan',
-            sectionTitle: 'Kesiswaan',
-            href: route('rekap-kehadiran.bulanan'),
-            isRoute: true,
-            active: route().current('rekap-kehadiran.bulanan'),
-        }, ['rekap-kehadiran', 'pengaturan-akun']);
-    }
+    const activeItem = navigation.find((item) => item.active)?.id ?? null;
+    const canViewRekap = roleCapabilities.can_view_rekap_kehadiran;
+    const isCandidate = navigation.some((item) =>
+        item.id === 'spmb' && item.label === 'Formulir SPMB',
+    );
+    const navigationItems = roleNavigationItems(user?.role ?? 'guru', activeItem, {
+        ...roleCapabilities,
+        canViewRekap,
+        canAccessGuruPiket: roleCapabilities.can_access_guru_piket,
+        hasGuruPiketSchedule: roleCapabilities.has_guru_piket_schedule,
+        hasPklClass: roleCapabilities.has_rapor_pkl,
+        isCandidate,
+        is_kaprog_kepesantrenan: user?.is_kaprog_kepesantrenan,
+        isWaliKelas: roleCapabilities.is_wali_kelas,
+        waliKelasName: roleCapabilities.wali_kelas_name,
+    });
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
         typeof window !== 'undefined'
         && window.localStorage.getItem(SIDEBAR_PREFERENCE_KEY) === 'true',
     );
-    const activePageLabel = title ?? managerNavigation.find((item) => item.active)?.label ?? 'Dasbor';
+    const activePageLabel = title ?? navigationItems.find((item) => item.active)?.label ?? 'Dasbor';
     const academicTerm = activeTahunAjaran?.label ?? 'Belum ditetapkan';
 
     useEffect(() => {
@@ -388,7 +142,7 @@ function DashboardFrame({
             <header className="sticky top-0 z-40 border-b border-slate-200 bg-white print:hidden">
                 <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                        {managerNavigation.length > 0 && (
+                        {navigationItems.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setIsNavigationOpen((open) => !open)}
@@ -402,7 +156,7 @@ function DashboardFrame({
                                 </svg>
                             </button>
                         )}
-                        {managerNavigation.length > 0 && (
+                        {navigationItems.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
@@ -494,7 +248,7 @@ function DashboardFrame({
             </header>
 
             <div className="flex w-full">
-                {managerNavigation.length > 0 && (
+                {navigationItems.length > 0 && (
                     <>
                         <button
                             type="button"

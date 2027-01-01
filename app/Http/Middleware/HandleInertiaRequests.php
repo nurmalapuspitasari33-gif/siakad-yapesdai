@@ -80,6 +80,8 @@ class HandleInertiaRequests extends Middleware
                         'is_kepala_sekolah' => false,
                         'is_guru_piket_today' => false,
                         'has_guru_piket_schedule' => false,
+                        'can_access_guru_piket' => false,
+                        'can_view_rekap_kehadiran' => false,
                         'is_waka_kurikulum' => false,
                         'is_asisten_waka_kurikulum' => false,
                         'can_manage_kurikulum' => false,
@@ -121,6 +123,11 @@ class HandleInertiaRequests extends Middleware
                 $isWakaKurikulum = $user->isWakaKurikulum();
                 $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
+                $canAccessGuruPiket = $isAdmin || $hasGuruPiketSchedule;
+                $canViewRekapKehadiran = $isAdmin
+                    || $isWakaKesiswaan
+                    || $isKepalaSekolah
+                    || $isGuruPiketToday;
                 $roleLabels = array_values(array_filter([
                     $isAdmin ? 'Admin' : null,
                     $isGuru ? 'Guru' : null,
@@ -150,6 +157,8 @@ class HandleInertiaRequests extends Middleware
                     'is_kepala_sekolah' => $isKepalaSekolah,
                     'is_guru_piket_today' => $isGuruPiketToday,
                     'has_guru_piket_schedule' => $hasGuruPiketSchedule,
+                    'can_access_guru_piket' => $canAccessGuruPiket,
+                    'can_view_rekap_kehadiran' => $canViewRekapKehadiran,
                     'is_waka_kurikulum' => $isWakaKurikulum,
                     'is_asisten_waka_kurikulum' => $isAsistenWakaKurikulum,
                     'can_manage_kurikulum' => $isAdmin || $isWakaKurikulum || $isAsistenWakaKurikulum,
