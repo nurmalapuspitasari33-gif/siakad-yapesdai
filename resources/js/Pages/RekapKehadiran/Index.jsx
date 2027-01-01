@@ -40,6 +40,18 @@ function formatTanggal(tanggal) {
     }).format(new Date(`${tanggal}T00:00:00`));
 }
 
+function formatTanggalSingkat(tanggal) {
+    if (!tanggal) {
+        return '—';
+    }
+
+    return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    }).format(new Date(`${tanggal}T00:00:00`));
+}
+
 function printNote(student, bolosJp) {
     const notes = [];
 
@@ -51,11 +63,66 @@ function printNote(student, bolosJp) {
         notes.push(`Bolos JP ${bolosJp?.join(', ') || '—'}`);
     }
 
-    if (student.keterangan) {
+    const normalizedKeterangan = student.keterangan?.toLocaleLowerCase('id-ID');
+    const hasDuplicateNote = normalizedKeterangan
+        && notes.some((note) => {
+            const normalizedNote = note.toLocaleLowerCase('id-ID');
+
+            return normalizedNote.includes(normalizedKeterangan)
+                || normalizedKeterangan.includes(normalizedNote);
+        });
+
+    if (student.keterangan && !hasDuplicateNote) {
         notes.push(student.keterangan);
     }
 
     return notes.join(' · ') || '—';
+}
+
+function OfficialReportHeading({ title, tanggal, activeTahunAjaran }) {
+    const tahunAjaran = activeTahunAjaran?.nama_tahun
+        ?? activeTahunAjaran?.tahun
+        ?? '—';
+    const semester = activeTahunAjaran?.semester
+        ? `${activeTahunAjaran.semester.charAt(0).toLocaleUpperCase('id-ID')}${activeTahunAjaran.semester.slice(1)}`
+        : '—';
+
+    return (
+        <header className="attendance-report-heading">
+            <p className="attendance-report-school">SMK AL MU&apos;ALLIM KESUGIHAN</p>
+            <h1 className="attendance-report-title">{title}</h1>
+            <div className="attendance-report-meta">
+                <span><strong>Tahun Ajaran:</strong> {tahunAjaran}</span>
+                <span><strong>Semester:</strong> {semester}</span>
+                <span><strong>Hari/Tanggal:</strong> {formatTanggal(tanggal)}</span>
+            </div>
+        </header>
+    );
+}
+
+function OfficialReportSignatures({ tanggal, guruPiketSchedules }) {
+    return (
+        <footer className="attendance-report-signatures">
+            <p className="attendance-report-signature-date">Kesugihan, {formatTanggalSingkat(tanggal)}</p>
+            <div className="attendance-report-signature-grid">
+                <div>
+                    <p>Guru Piket</p>
+                    <div className="attendance-report-signature-space" />
+                    <p className="attendance-report-signature-name">
+                        {guruPiketSchedules.length
+                            ? guruPiketSchedules.join(', ')
+                            : 'Petugas belum terjadwal'}
+                    </p>
+                </div>
+                <div>
+                    <p>Mengetahui,</p>
+                    <p>Kepala Sekolah</p>
+                    <div className="attendance-report-signature-space" />
+                    <p className="attendance-report-signature-name">Mochammad Habibulloh, M.Pd.</p>
+                </div>
+            </div>
+        </footer>
+    );
 }
 
 function hasAttendanceIssues(kelas) {
@@ -64,6 +131,7 @@ function hasAttendanceIssues(kelas) {
 
 function DailyReport({
     tanggal,
+    activeTahunAjaran,
     kelasRekap,
     guruTidakHadir,
     guruPiketSchedules,
@@ -121,10 +189,21 @@ function DailyReport({
         setExportError('');
 
         try {
+            if (document.fonts?.ready) {
+                await document.fonts.ready;
+            }
+
+            const { scrollWidth, scrollHeight } = reportRef.current;
+            if (scrollWidth === 0 || scrollHeight === 0) {
+                throw new Error('Area laporan belum memiliki ukuran untuk diekspor.');
+            }
+
             const image = await toPng(reportRef.current, {
                 backgroundColor: '#ffffff',
                 cacheBust: true,
-                pixelRatio: 2,
+                height: scrollHeight,
+                pixelRatio: 3,
+                width: scrollWidth,
             });
             const link = document.createElement('a');
             link.download = `laporan-guru-tidak-hadir-${tanggal}.png`;
@@ -137,6 +216,115 @@ function DailyReport({
 
     return (
         <>
+            <style>{`
+                @page { size: A4 portrait; margin: 10mm; }
+                .attendance-report-heading {
+                    border-bottom: 1px solid #000;
+                    margin-bottom: 12px;
+                    padding-bottom: 10px;
+                    text-align: center;
+                }
+                .attendance-report-school {
+                    font-size: 15pt !important;
+                    font-weight: 700;
+                    line-height: 1.2 !important;
+                }
+                .attendance-report-title {
+                    font-size: 13pt !important;
+                    font-weight: 700;
+                    line-height: 1.2 !important;
+                    margin-top: 5px;
+                }
+                .attendance-report-meta {
+                    display: flex;
+                    flex-wrap: wrap;
+                    font-size: 9pt !important;
+                    gap: 4px 18px;
+                    justify-content: center;
+                    margin-top: 8px;
+                }
+                .attendance-report-formal-table {
+                    border-collapse: collapse;
+                    table-layout: fixed;
+                    width: 100%;
+                }
+                .attendance-report-formal-table th,
+                .attendance-report-formal-table td {
+                    border: 1px solid #000;
+                    font-size: 7.5pt !important;
+                    line-height: 1.15 !important;
+                    overflow-wrap: anywhere;
+                    padding: 4px 3px;
+                    vertical-align: top;
+                }
+                .attendance-report-formal-table th {
+                    font-weight: 700;
+                    text-align: center;
+                }
+                .attendance-report-signatures {
+                    margin-left: auto;
+                    margin-top: 24px;
+                    width: 58%;
+                }
+                .attendance-report-signature-date {
+                    font-size: 9pt !important;
+                    margin-bottom: 6px;
+                    text-align: center;
+                }
+                .attendance-report-signature-grid {
+                    display: grid;
+                    font-size: 9pt !important;
+                    gap: 16px;
+                    grid-template-columns: 1fr 1fr;
+                    text-align: center;
+                }
+                .attendance-report-signature-space {
+                    height: 52px;
+                }
+                .attendance-report-signature-name {
+                    border-top: 1px solid #000;
+                    font-size: 8.5pt !important;
+                    font-weight: 700;
+                    padding-top: 4px;
+                }
+                .teacher-absence-export {
+                    background: #fff;
+                    box-sizing: border-box;
+                    color: #000;
+                    display: flex;
+                    flex-direction: column;
+                    font-family: Cambria, "Times New Roman", serif;
+                    min-height: 1123px;
+                    padding: 48px;
+                    width: 794px;
+                }
+                .teacher-absence-export,
+                .teacher-absence-export * {
+                    box-sizing: border-box;
+                    color: #000;
+                }
+                .teacher-absence-export .attendance-report-formal-table th,
+                .teacher-absence-export .attendance-report-formal-table td {
+                    font-size: 8pt !important;
+                    padding: 7px 5px;
+                }
+                .teacher-absence-export .attendance-report-signatures {
+                    margin-top: auto;
+                    padding-top: 28px;
+                    width: 58%;
+                }
+                @media print {
+                    .attendance-print-document {
+                        color: #000 !important;
+                        font-family: Cambria, "Times New Roman", serif !important;
+                    }
+                    .attendance-report-formal-table tr,
+                    .attendance-report-signatures {
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                    }
+                }
+            `}</style>
             <div className="flex flex-col gap-6 print:hidden">
                 <section className={cardClassName}>
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -323,107 +511,135 @@ function DailyReport({
                     </div>
                 </section>
             </div>
-            <div className="hidden print:block">
-                <style>{`
-                    @page { size: A4 portrait; margin: 12mm; }
-                    @media print {
-                        body { color: #000; background: #fff; }
-                        .attendance-print-row { break-inside: avoid; }
-                    }
-                `}</style>
-                <header className="mb-6 border-b-2 border-black pb-4 text-center text-black">
-                    <p className="text-sm font-semibold capitalize">{formatTanggal(tanggal)}</p>
-                    <h1 className="mt-2 text-2xl font-bold">Absen Anak</h1>
-                </header>
-                <div className="flex flex-col gap-5 text-black">
-                    {kelasRekap.map((kelas) => {
-                        const absentStudents = (kelas.students ?? [])
-                            .filter((student) => student.status !== 'H' || student.has_bolos);
-                        const bolosDetails = kelas.details.B ?? [];
+            <section className="print-document attendance-print-document hidden bg-white text-black print:block">
+                <OfficialReportHeading
+                    title="REKAPITULASI KEHADIRAN HARIAN SISWA"
+                    tanggal={tanggal}
+                    activeTahunAjaran={activeTahunAjaran}
+                />
+                <table className="attendance-report-formal-table">
+                    <colgroup>
+                        <col style={{ width: '3%' }} />
+                        <col style={{ width: '7%' }} />
+                        <col style={{ width: '7%' }} />
+                        {statuses.map(({ key }) => (
+                            <col key={key} style={{ width: '4.5%' }} />
+                        ))}
+                        <col style={{ width: '54%' }} />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            {['No', 'Kelas', 'Jumlah Siswa', 'H', 'S', 'I', 'A', 'B', 'T', 'Daftar Siswa Tidak Hadir (Keterangan / JP)'].map((label) => (
+                                <th key={label}>{label}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {kelasRekap.length === 0 ? (
+                            <tr>
+                                <td colSpan="10" className="text-center">Belum ada data kelas.</td>
+                            </tr>
+                        ) : kelasRekap.map((kelas, index) => {
+                            const absentStudents = (kelas.students ?? [])
+                                .filter((student) => student.status !== 'H' || student.has_bolos);
+                            const bolosDetails = kelas.details.B ?? [];
 
-                        return (
-                            <section key={kelas.id} className="attendance-print-row">
-                                <h2 className="mb-2 border-b border-black pb-1 text-base font-bold">{kelas.nama_kelas}</h2>
-                                <table className="w-full border-collapse text-left text-xs">
-                                    <thead>
-                                        <tr>
-                                            {['No.', 'Nama Anak', 'S', 'I', 'A', 'B', 'T', 'Keterangan'].map((label) => (
-                                                <th key={label} className="border border-black px-2 py-1 text-center">{label}</th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {absentStudents.length === 0 ? (
-                                            <tr><td colSpan="8" className="border border-black px-2 py-2 text-center">Tidak ada siswa absen.</td></tr>
-                                        ) : absentStudents.map((student, index) => (
-                                            <tr key={student.id}>
-                                                <td className="border border-black px-2 py-1 text-center">{index + 1}</td>
-                                                <td className="border border-black px-2 py-1">{student.nama_lengkap}</td>
-                                                {['S', 'I', 'A'].map((status) => (
-                                                    <td key={status} className="border border-black px-2 py-1 text-center">
-                                                        {student.status === status ? 'X' : ''}
-                                                    </td>
-                                                ))}
-                                                <td className="border border-black px-2 py-1 text-center">{student.has_bolos ? 'X' : ''}</td>
-                                                <td className="border border-black px-2 py-1 text-center">{student.status === 'T' ? 'X' : ''}</td>
-                                                <td className="border border-black px-2 py-1">
-                                                    {printNote(
-                                                        student,
-                                                        bolosDetails.find((detail) => detail.id === student.id)?.jp_ke,
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </section>
-                        );
-                    })}
-                </div>
-            </div>
+                            return (
+                                <tr key={kelas.id}>
+                                    <td className="text-center">{index + 1}</td>
+                                    <td>{kelas.nama_kelas}</td>
+                                    <td className="text-center">{kelas.jumlah_siswa}</td>
+                                    {statuses.map(({ key }) => (
+                                        <td key={key} className="text-center">{kelas.counts[key] ?? 0}</td>
+                                    ))}
+                                    <td>
+                                        {absentStudents.length === 0
+                                            ? 'Tidak ada siswa absen.'
+                                            : absentStudents.map((student) => {
+                                                const statusLabels = [];
+                                                if (student.status !== 'H') {
+                                                    statusLabels.push(student.status);
+                                                }
+                                                if (student.has_bolos) {
+                                                    statusLabels.push('B');
+                                                }
+                                                const statusLabel = [...new Set(statusLabels)]
+                                                    .map((status) => ({
+                                                        S: 'Sakit',
+                                                        I: 'Izin',
+                                                        A: 'Alpha',
+                                                        B: 'Bolos',
+                                                        T: 'Terlambat',
+                                                    })[status] ?? status)
+                                                    .join('/');
+                                                const note = printNote(
+                                                    student,
+                                                    bolosDetails.find((detail) => detail.id === student.id)?.jp_ke,
+                                                );
+
+                                                return `${student.nama_lengkap} (${statusLabel}${note !== '—' ? `: ${note}` : ''})`;
+                                            }).join('; ')}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+                <OfficialReportSignatures
+                    tanggal={tanggal}
+                    guruPiketSchedules={guruPiketSchedules}
+                />
+            </section>
             {canDownloadPng && (
-                <div
+                <section
                     ref={reportRef}
                     aria-hidden="true"
-                    className="fixed left-[-10000px] top-0 z-[-1] w-[1100px] bg-white p-10 text-black"
+                    className="teacher-absence-export"
+                    style={{ left: '-10000px', position: 'fixed', top: 0 }}
                 >
-                    <header className="mb-6 border-b-2 border-black pb-4 text-center">
-                        <p className="text-sm font-semibold capitalize">{formatTanggal(tanggal)}</p>
-                        <h1 className="mt-2 text-2xl font-bold">Laporan Guru Tidak Hadir</h1>
-                    </header>
-                    <table className="w-full border-collapse text-left text-sm">
+                    <OfficialReportHeading
+                        title="LAPORAN GURU TIDAK HADIR"
+                        tanggal={tanggal}
+                        activeTahunAjaran={activeTahunAjaran}
+                    />
+                    <table className="attendance-report-formal-table">
+                        <colgroup>
+                            <col style={{ width: '5%' }} />
+                            <col style={{ width: '20%' }} />
+                            <col style={{ width: '8%' }} />
+                            <col style={{ width: '12%' }} />
+                            <col style={{ width: '15%' }} />
+                            <col style={{ width: '20%' }} />
+                            <col style={{ width: '20%' }} />
+                        </colgroup>
                         <thead>
                             <tr>
-                                {['Nama Guru', 'Jam ke', 'Mapel', 'Kelas', 'Tugas', 'Keterangan'].map((label) => (
-                                    <th key={label} className="border border-black px-3 py-2 text-center">{label}</th>
+                                {['No', 'Nama Guru', 'Jam Ke', 'Kelas', 'Mapel', 'Rincian Tugas', 'Alasan Tidak Hadir'].map((label) => (
+                                    <th key={label}>{label}</th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody>
                             {guruTidakHadir.length === 0 ? (
-                                <tr><td colSpan="6" className="border border-black px-3 py-5 text-center">Belum ada laporan guru tidak hadir.</td></tr>
-                            ) : guruTidakHadir.map((report) => (
+                                <tr><td colSpan="7" className="text-center">Belum ada laporan guru tidak hadir.</td></tr>
+                            ) : guruTidakHadir.map((report, index) => (
                                 <tr key={report.id}>
-                                    <td className="border border-black px-3 py-2">{report.guru}</td>
-                                    <td className="border border-black px-3 py-2 text-center">{report.jp_ke}</td>
-                                    <td className="border border-black px-3 py-2">{report.mapel || '—'}</td>
-                                    <td className="border border-black px-3 py-2">{report.kelas}</td>
-                                    <td className="border border-black px-3 py-2">{report.rincian_tugas || '—'}</td>
-                                    <td className="border border-black px-3 py-2">{report.alasan}</td>
+                                    <td className="text-center">{index + 1}</td>
+                                    <td>{report.guru}</td>
+                                    <td className="text-center">{report.jp_ke}</td>
+                                    <td>{report.kelas}</td>
+                                    <td>{report.mapel || '—'}</td>
+                                    <td>{report.rincian_tugas || '—'}</td>
+                                    <td>{report.alasan}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
-                    <footer className="mt-10 flex justify-end text-center">
-                        <div className="min-w-64">
-                            <p>TTD Guru Piket</p>
-                            <div className="h-16" />
-                            <p className="border-t border-black pt-2 font-semibold">
-                                {guruPiketSchedules.length ? guruPiketSchedules.join(', ') : 'Petugas belum terjadwal'}
-                            </p>
-                        </div>
-                    </footer>
-                </div>
+                    <OfficialReportSignatures
+                        tanggal={tanggal}
+                        guruPiketSchedules={guruPiketSchedules}
+                    />
+                </section>
             )}
         </>
     );
@@ -523,7 +739,11 @@ export default function RekapKehadiranIndex({
     tahun = new Date().getFullYear(),
     siswaPelanggaran = [],
 }) {
-    const { auth = {}, roleCapabilities = {} } = usePage().props;
+    const {
+        activeTahunAjaran = null,
+        auth = {},
+        roleCapabilities = {},
+    } = usePage().props;
     const user = auth?.user;
     const isMonthly = mode === 'bulanan';
     const canAccessMonthly = canViewMonthly || user?.role === 'waka_kesiswaan';
@@ -582,6 +802,7 @@ export default function RekapKehadiranIndex({
             ) : (
                 <DailyReport
                     tanggal={tanggal}
+                    activeTahunAjaran={activeTahunAjaran}
                     kelasRekap={kelasRekap}
                     guruTidakHadir={guruTidakHadir}
                     guruPiketSchedules={guruPiketSchedules}
