@@ -896,9 +896,16 @@ function DailyReport({
     );
 }
 
-function MonthlyReport({ bulan, tahun, siswaPelanggaran }) {
+function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, wakaKesiswaanName }) {
     const [selectedMonth, setSelectedMonth] = useState(String(bulan));
     const [selectedYear, setSelectedYear] = useState(String(tahun));
+    const printedMonth = monthOptions[Number(bulan) - 1] ?? '—';
+    const currentDate = new Date();
+    const printedDate = formatTanggalSingkat([
+        currentDate.getFullYear(),
+        String(currentDate.getMonth() + 1).padStart(2, '0'),
+        String(currentDate.getDate()).padStart(2, '0'),
+    ].join('-'));
 
     useEffect(() => {
         setSelectedMonth(String(bulan));
@@ -918,63 +925,174 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran }) {
     };
 
     return (
-        <div className="flex flex-col gap-6">
-            <section className={cardClassName}>
-                <form onSubmit={submitFilters} className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <h2 className="text-lg font-bold text-slate-900">Rekap Pelanggaran Bulanan</h2>
-                        <p className="mt-1 text-sm text-slate-600">Daftar siswa dengan catatan Alpha dan Bolos beserta tanggal dan JP.</p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-[minmax(9rem,1fr)_8rem_auto]">
+        <>
+            <style>{`
+                @media print {
+                    @page { size: A4 landscape; margin: 10mm 12mm; }
+                    .monthly-report-screen { display: none !important; }
+                    .monthly-report-print {
+                        background: #ffffff !important;
+                        border: 0 !important;
+                        border-radius: 0 !important;
+                        color: #000000 !important;
+                        display: block !important;
+                        font-family: "Times New Roman", Times, serif !important;
+                        font-size: 12pt !important;
+                        width: 100% !important;
+                    }
+                    .monthly-report-print,
+                    .monthly-report-print * {
+                        background-color: #ffffff !important;
+                        border-radius: 0 !important;
+                        box-shadow: none !important;
+                        color: #000000 !important;
+                        font-family: "Times New Roman", Times, serif !important;
+                    }
+                    .monthly-report-print table {
+                        border-collapse: collapse !important;
+                        table-layout: fixed;
+                        width: 100% !important;
+                    }
+                    .monthly-report-print th,
+                    .monthly-report-print td {
+                        border: 1px solid #000 !important;
+                        font-size: 12pt !important;
+                        padding: 4px 6px !important;
+                        vertical-align: top;
+                    }
+                    .monthly-report-print th {
+                        background: #ffffff !important;
+                        text-align: center;
+                    }
+                    .monthly-report-print .monthly-report-number {
+                        text-align: center;
+                        white-space: nowrap;
+                    }
+                    .monthly-report-print tr,
+                    .monthly-report-signatures {
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                    }
+                }
+            `}</style>
+            <div className="monthly-report-screen flex flex-col gap-6 print:hidden">
+                <section className={cardClassName}>
+                    <form onSubmit={submitFilters} className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <label htmlFor="rekap-month" className="mb-2 block text-sm font-semibold text-slate-800">Bulan</label>
-                            <select id="rekap-month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue">
-                                {monthOptions.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
-                            </select>
+                            <h2 className="text-lg font-bold text-slate-900">Rekap Pelanggaran Bulanan</h2>
+                            <p className="mt-1 text-sm text-slate-600">Daftar siswa dengan catatan Alpha dan Bolos beserta tanggal dan JP.</p>
                         </div>
-                        <div>
-                            <label htmlFor="rekap-year" className="mb-2 block text-sm font-semibold text-slate-800">Tahun</label>
-                            <input id="rekap-year" type="number" min="2000" max="2100" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue" />
+                        <div className="grid gap-3 sm:grid-cols-[minmax(9rem,1fr)_8rem_auto_auto]">
+                            <div>
+                                <label htmlFor="rekap-month" className="mb-2 block text-sm font-semibold text-slate-800">Bulan</label>
+                                <select id="rekap-month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue">
+                                    {monthOptions.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label htmlFor="rekap-year" className="mb-2 block text-sm font-semibold text-slate-800">Tahun</label>
+                                <input id="rekap-year" type="number" min="2000" max="2100" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue" />
+                            </div>
+                            <button type="submit" className="min-h-11 self-end rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy">Tampilkan</button>
+                            <button type="button" onClick={() => window.print()} className="min-h-11 self-end rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                                Cetak / PDF A4
+                            </button>
                         </div>
-                        <button type="submit" className="min-h-11 self-end rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy">Tampilkan</button>
+                    </form>
+                    <button type="button" onClick={() => router.get(route('rekap-kehadiran.index'))} className="mt-4 text-sm font-semibold text-brand-blue hover:underline">
+                        Kembali ke rekap harian
+                    </button>
+                </section>
+                <section className={cardClassName}>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>{['Siswa', 'Kelas', 'Jumlah Alpha', 'Tanggal Alpha', 'Jumlah Hari Bolos', 'Jumlah JP Bolos', 'Rincian Bolos (Tanggal/JP)'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {siswaPelanggaran.length === 0 ? (
+                                    <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-500">Tidak ada catatan Alpha atau Bolos pada bulan ini.</td></tr>
+                                ) : siswaPelanggaran.map((student) => (
+                                    <tr key={student.siswa_id} className="align-top">
+                                        <td className="whitespace-nowrap px-4 py-3">
+                                            <p className="font-semibold text-slate-800">{student.nama_lengkap}</p>
+                                            <p className="text-xs text-slate-500">{student.nis || '—'}</p>
+                                        </td>
+                                        <td className="whitespace-nowrap px-4 py-3">{student.kelas || '—'}</td>
+                                        <td className="px-4 py-3 font-semibold">{student.alpha_count}</td>
+                                        <td className="min-w-36 px-4 py-3">{student.alpha_dates.length ? student.alpha_dates.join(', ') : '—'}</td>
+                                        <td className="px-4 py-3 font-semibold">{student.bolos_count}</td>
+                                        <td className="px-4 py-3 font-semibold">{student.bolos_jp_count}</td>
+                                        <td className="min-w-48 px-4 py-3">
+                                            {student.bolos_jp.length
+                                                ? student.bolos_jp.map((absence) => `${absence.tanggal} (JP ${absence.jp_ke})`).join('; ')
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
-                </form>
-                <button type="button" onClick={() => router.get(route('rekap-kehadiran.index'))} className="mt-4 text-sm font-semibold text-brand-blue hover:underline">
-                    Kembali ke rekap harian
-                </button>
-            </section>
-            <section className={cardClassName}>
-                <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
-                        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr>{['Siswa', 'Kelas', 'Jumlah Alpha', 'Tanggal Alpha', 'Jumlah Hari Bolos', 'Jumlah JP Bolos', 'Rincian Bolos (Tanggal/JP)'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {siswaPelanggaran.length === 0 ? (
-                                <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-500">Tidak ada catatan Alpha atau Bolos pada bulan ini.</td></tr>
-                            ) : siswaPelanggaran.map((student) => (
-                                <tr key={student.siswa_id} className="align-top">
-                                    <td className="whitespace-nowrap px-4 py-3">
-                                        <p className="font-semibold text-slate-800">{student.nama_lengkap}</p>
-                                        <p className="text-xs text-slate-500">{student.nis || '—'}</p>
-                                    </td>
-                                    <td className="whitespace-nowrap px-4 py-3">{student.kelas || '—'}</td>
-                                    <td className="px-4 py-3 font-semibold">{student.alpha_count}</td>
-                                    <td className="min-w-36 px-4 py-3">{student.alpha_dates.length ? student.alpha_dates.join(', ') : '—'}</td>
-                                    <td className="px-4 py-3 font-semibold">{student.bolos_count}</td>
-                                    <td className="px-4 py-3 font-semibold">{student.bolos_jp_count}</td>
-                                    <td className="min-w-48 px-4 py-3">
-                                        {student.bolos_jp.length
-                                            ? student.bolos_jp.map((absence) => `${absence.tanggal} (JP ${absence.jp_ke})`).join('; ')
-                                            : '—'}
-                                    </td>
-                                </tr>
+                </section>
+            </div>
+            <section className="monthly-report-print attendance-print-document hidden" aria-label="Cetak rekap pelanggaran bulanan">
+                <header style={{ borderBottom: '1px solid #000', marginBottom: '16px', paddingBottom: '12px', textAlign: 'center' }}>
+                    <p style={{ fontWeight: 700, lineHeight: 1.2 }}>SMK AL MU&apos;ALLIM KESUGIHAN</p>
+                    <h1 style={{ fontSize: '15pt', fontWeight: 700, lineHeight: 1.2, marginTop: '5px' }}>
+                        REKAPITULASI PELANGGARAN KEHADIRAN BULANAN (ALPHA &amp; BOLOS)
+                    </h1>
+                    <div style={{ display: 'flex', gap: '4px 18px', justifyContent: 'center', marginTop: '8px' }}>
+                        <span><strong>Bulan / Tahun:</strong> {printedMonth} {tahun}</span>
+                        <span><strong>Tahun Ajaran:</strong> {activeTahunAjaran?.nama_tahun ?? activeTahunAjaran?.tahun ?? '—'}</span>
+                        <span><strong>Semester:</strong> {activeTahunAjaran?.semester ?? '—'}</span>
+                    </div>
+                </header>
+                <table>
+                    <thead>
+                        <tr>
+                            {['NO', 'SISWA', 'KELAS', 'JUMLAH ALPHA', 'TANGGAL ALPHA', 'JUMLAH HARI BOLOS', 'JUMLAH JP BOLOS', 'RINCIAN BOLOS (TANGGAL/JP)'].map((label, index) => (
+                                <th key={label} className={index === 0 || index === 2 || index === 3 || index === 5 || index === 6 ? 'monthly-report-number' : ''}>{label}</th>
                             ))}
-                        </tbody>
-                    </table>
-                </div>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {siswaPelanggaran.length === 0 ? (
+                            <tr><td colSpan="8" style={{ textAlign: 'center' }}>Tidak ada catatan Alpha atau Bolos pada bulan ini.</td></tr>
+                        ) : siswaPelanggaran.map((student, index) => (
+                            <tr key={student.siswa_id}>
+                                <td className="monthly-report-number">{index + 1}</td>
+                                <td>{student.nama_lengkap}{student.nis ? ` (${student.nis})` : ''}</td>
+                                <td className="monthly-report-number">{student.kelas || '—'}</td>
+                                <td className="monthly-report-number">{student.alpha_count}</td>
+                                <td>{student.alpha_dates.length ? student.alpha_dates.join(', ') : '—'}</td>
+                                <td className="monthly-report-number">{student.bolos_count}</td>
+                                <td className="monthly-report-number">{student.bolos_jp_count}</td>
+                                <td>{student.bolos_jp.length
+                                    ? student.bolos_jp.map((absence) => `${absence.tanggal} (JP ${absence.jp_ke})`).join('; ')
+                                    : '—'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                <footer className="monthly-report-signatures" style={{ marginTop: '32px', width: '100%' }}>
+                    <div style={{ alignItems: 'start', display: 'grid', gap: '48px', gridTemplateColumns: '1fr 1fr', textAlign: 'center' }}>
+                        <div>
+                            <p style={{ minHeight: '1.3em', visibility: 'hidden' }}>&nbsp;</p>
+                            <p>Waka Kesiswaan</p>
+                            <div style={{ height: '60px' }} />
+                            <p style={{ borderTop: '1px solid #000', fontWeight: 700, paddingTop: '4px' }}>{wakaKesiswaanName || 'Waka Kesiswaan'}</p>
+                        </div>
+                        <div>
+                            <p>Kesugihan, {printedDate}</p>
+                            <p>Mengetahui,</p>
+                            <p>Kepala Sekolah</p>
+                            <div style={{ height: '60px' }} />
+                            <p style={{ borderTop: '1px solid #000', fontWeight: 700, paddingTop: '4px' }}>Mochammad Habibulloh, M.Pd.</p>
+                        </div>
+                    </div>
+                </footer>
             </section>
-        </div>
+        </>
     );
 }
 
@@ -1049,7 +1167,13 @@ export default function RekapKehadiranIndex({
                 )}
             </div>
             {isMonthly ? (
-                <MonthlyReport bulan={bulan} tahun={tahun} siswaPelanggaran={siswaPelanggaran} />
+                <MonthlyReport
+                    bulan={bulan}
+                    tahun={tahun}
+                    siswaPelanggaran={siswaPelanggaran}
+                    activeTahunAjaran={activeTahunAjaran}
+                    wakaKesiswaanName={user?.name}
+                />
             ) : (
                 <DailyReport
                     tanggal={tanggal}
