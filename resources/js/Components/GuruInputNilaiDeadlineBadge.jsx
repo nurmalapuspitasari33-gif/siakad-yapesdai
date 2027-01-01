@@ -60,35 +60,51 @@ export default function GuruInputNilaiDeadlineBadge() {
 
     return (
         <div className={`rounded-xl border px-3.5 py-3 text-sm ${tone}`} aria-live="off">
-            <p className="font-semibold">{remainingLabel}</p>
-            <div className="mt-2 flex items-center gap-1.5 sm:gap-2" aria-label={`${countdown.days} Hari, ${countdown.hours} Jam, ${countdown.minutes} Menit, ${countdown.seconds} Detik`}>
-                {[
-                    ['Hari', countdown.days],
-                    ['Jam', countdown.hours],
-                    ['Menit', countdown.minutes],
-                    ['Detik', countdown.seconds],
-                ].map(([label, value], index) => (
-                    <div className="contents" key={label}>
-                        {index > 0 && (
-                            <span className="animate-pulse text-xs font-semibold opacity-70" aria-hidden="true">:</span>
-                        )}
-                        <div className="flex min-w-0 flex-1 flex-col items-center rounded-lg border border-white/80 bg-white/70 px-1.5 py-1.5 shadow-sm backdrop-blur-md sm:px-2.5">
-                            <span key={`${label}-${value}`} className="animate-countdown-tick tabular-nums text-base font-bold leading-tight sm:text-lg">
-                                {value}
-                            </span>
-                            <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wide opacity-75 sm:text-[10px]">
-                                {label}
-                            </span>
-                        </div>
+            {isOverdue ? (
+                <div
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-rose-800"
+                    role="alert"
+                >
+                    <p className="font-semibold" title={remainingLabel}>
+                        Batas input terlewati: {deadlineDate} · Cetak rapor: {reportDate}
+                    </p>
+                    <p>
+                        Progres nilai Rapor Umum &amp; Kepesantrenan: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
+                    </p>
+                </div>
+            ) : (
+                <>
+                    <p className="font-semibold">{remainingLabel}</p>
+                    <div className="mt-2 flex items-center gap-1.5 sm:gap-2" aria-label={`${countdown.days} Hari, ${countdown.hours} Jam, ${countdown.minutes} Menit, ${countdown.seconds} Detik`}>
+                        {[
+                            ['Hari', countdown.days],
+                            ['Jam', countdown.hours],
+                            ['Menit', countdown.minutes],
+                            ['Detik', countdown.seconds],
+                        ].map(([label, value], index) => (
+                            <div className="contents" key={label}>
+                                {index > 0 && (
+                                    <span className="animate-pulse text-xs font-semibold opacity-70" aria-hidden="true">:</span>
+                                )}
+                                <div className="flex min-w-0 flex-1 flex-col items-center rounded-lg border border-white/80 bg-white/70 px-1.5 py-1.5 shadow-sm backdrop-blur-md sm:px-2.5">
+                                    <span key={`${label}-${value}`} className="animate-countdown-tick tabular-nums text-base font-bold leading-tight sm:text-lg">
+                                        {value}
+                                    </span>
+                                    <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wide opacity-75 sm:text-[10px]">
+                                        {label}
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
-            <p className="mt-1 text-xs">
-                Batas Input: {deadlineDate} • Cetak Rapor: {reportDate}
-            </p>
-            <p className="mt-1 text-xs">
-                Progres nilai Rapor Umum &amp; Kepesantrenan: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
-            </p>
+                    <p className="mt-1 text-xs">
+                        Batas Input: {deadlineDate} • Cetak Rapor: {reportDate}
+                    </p>
+                    <p className="mt-1 text-xs">
+                        Progres nilai Rapor Umum &amp; Kepesantrenan: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
+                    </p>
+                </>
+            )}
         </div>
     );
 }

@@ -126,6 +126,19 @@
     .admin-compact-table td {
         @apply px-3 py-2.5;
     }
+
+    a.report-student-print-action,
+    button.report-student-print-action {
+        @apply inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1;
+    }
+
+    button.guru-attendance-journal-action {
+        @apply inline-flex w-full items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    td.exam-empty-state {
+        @apply px-5 py-16 text-center text-sm text-slate-500;
+    }
 }
 
 @layer utilities {

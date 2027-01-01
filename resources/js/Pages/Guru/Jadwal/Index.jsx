@@ -159,7 +159,7 @@ export default function GuruJadwalIndex({
                                 setSelectedJadwal(jadwal);
                             }}
                             disabled={jadwal.siswas.length === 0}
-                            className="mt-3 w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="guru-attendance-journal-action mt-3"
                         >
                             Isi Presensi &amp; Jurnal
                         </button>

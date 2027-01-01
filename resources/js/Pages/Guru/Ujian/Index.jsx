@@ -386,7 +386,7 @@ export default function GuruUjianIndex({
                         <tbody className="divide-y divide-slate-100">
                             {ujians.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-5 py-12 text-center text-sm text-slate-500">
+                                    <td colSpan="6" className="exam-empty-state">
                                         Belum ada jadwal ujian.
                                     </td>
                                 </tr>

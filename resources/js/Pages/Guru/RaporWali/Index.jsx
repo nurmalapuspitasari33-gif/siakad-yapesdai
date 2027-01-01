@@ -334,7 +334,7 @@ export default function GuruRaporWaliIndex({
                     classOptions={kelasOptions}
                     selectedClassId={selectedKelasId}
                     onClassChange={changeClass}
-                    classLabel={isAdmin ? 'Pilih kelas' : 'Pilih kelas wali'}
+                    classLabel="Pilih kelas"
                     summary={`${tahunAjaranAktif ?? 'Tahun ajaran aktif belum ditetapkan'} · Wali kelas: ${
                         namaWaliKelas ?? '—'
                     }${waliNiky ? ` · NIKY ${waliNiky}` : ''}`}

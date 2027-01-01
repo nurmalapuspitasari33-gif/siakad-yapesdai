@@ -278,9 +278,12 @@ export default function DashboardSidebar({
                         <span className="absolute right-0.5 top-0.5 hidden h-2 w-2 rounded-full bg-brand-gold ring-2 ring-[#16336B] lg:block" />
                     )}
                 </span>
-                <span className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75 ${
-                    isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
-                }`}>
+                <span
+                    title={item.label}
+                    className={`min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75 ${
+                        isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
+                    }`}
+                >
                     {item.label}
                 </span>
                 {item.badge && (
@@ -442,13 +445,13 @@ export default function DashboardSidebar({
                             isSidebarCollapsed ? 'h-11 w-11' : 'h-12 w-12'
                         }`}
                     />
-                    <span className={`min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75 ${
+                    <span className={`min-w-0 flex-1 transition-[opacity,transform] duration-200 delay-75 ${
                         isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
                     }`}>
                         <span className="block text-[13px] font-bold leading-4 text-white">YAPESDAI</span>
                         <span
                             title="Yayasan Pengembangan Sumberdaya Insani"
-                            className="block max-w-full truncate text-xs text-brand-gold"
+                            className="block max-w-full text-[10px] leading-3 text-brand-gold"
                         >
                             Yayasan Pengembangan Sumberdaya Insani
                         </span>

@@ -5,9 +5,9 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
 
 const tabs = [
-    { id: 'absen-kelas', label: 'ABSEN SISWA (kelas)' },
-    { id: 'absen-guru', label: 'ABSEN SISWA (guru)' },
-    { id: 'nilai-akhir', label: 'NILAI AKHIR' },
+    { id: 'absen-kelas', label: 'Absen Siswa (Kelas)' },
+    { id: 'absen-guru', label: 'Absen Siswa (Guru)' },
+    { id: 'nilai-akhir', label: 'Nilai Akhir' },
 ];
 
 const monthNames = [
@@ -511,37 +511,39 @@ export default function AdministrasiKelasIndex({
             <Head title="Administrasi Kelas" />
 
             <div className="space-y-6 print:hidden">
-                {!canAccessAllClasses && guruId && filters.kelas_id && filters.mapel_id && (
-                    <Link
-                        href={route('guru.administrasi-kelas.penilaian.index', {
-                            kelas_id: filters.kelas_id,
-                            mapel_id: filters.mapel_id,
-                        })}
-                        className="inline-flex items-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-                    >
-                        Input Nilai TP &amp; Lingkup Materi
-                    </Link>
-                )}
                 <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                    <div className="flex flex-wrap gap-2">
-                        {visibleTabs.map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => {
-                                    setActiveTab(tab.id);
-                                    setData(null);
-                                    setErrorMessage('');
-                                }}
-                                className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-                                    activeTab === tab.id
-                                        ? 'bg-indigo-700 text-white'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="flex flex-wrap gap-2">
+                            {visibleTabs.map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveTab(tab.id);
+                                        setData(null);
+                                        setErrorMessage('');
+                                    }}
+                                    className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                                        activeTab === tab.id
+                                            ? 'bg-indigo-700 text-white'
+                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+                        {!canAccessAllClasses && guruId && filters.kelas_id && filters.mapel_id && (
+                            <Link
+                                href={route('guru.administrasi-kelas.penilaian.index', {
+                                    kelas_id: filters.kelas_id,
+                                    mapel_id: filters.mapel_id,
+                                })}
+                                className="inline-flex shrink-0 items-center whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                             >
-                                {tab.label}
-                            </button>
-                        ))}
+                                Input Nilai TP &amp; Lingkup Materi
+                            </Link>
+                        )}
                     </div>
 
                     <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -572,8 +574,8 @@ export default function AdministrasiKelasIndex({
                         ))}
                     </div>
 
-                    <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                        <label className="text-sm font-semibold text-slate-700">
+                    <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                        <label className="min-w-0 text-sm font-semibold text-slate-700">
                             Tahun Ajaran
                             <select
                                 value={filters.tahun_ajaran_id}
@@ -587,7 +589,7 @@ export default function AdministrasiKelasIndex({
                                 ))}
                             </select>
                         </label>
-                        <label className="text-sm font-semibold text-slate-700">
+                        <label className="min-w-0 text-sm font-semibold text-slate-700">
                             Semester
                             <select
                                 value={filters.semester}
@@ -599,7 +601,7 @@ export default function AdministrasiKelasIndex({
                             </select>
                         </label>
                         {!isBulkBlanko && (canAccessAllClasses || kelasOptions.length > 1) && (
-                            <label className="text-sm font-semibold text-slate-700">
+                            <label className="min-w-0 text-sm font-semibold text-slate-700">
                                 Kelas
                                 <select
                                     value={filters.kelas_id}
@@ -630,7 +632,7 @@ export default function AdministrasiKelasIndex({
                         )}
                         {!isBlanko && (
                             activeTab === 'absen-kelas' ? (
-                                <label className="text-sm font-semibold text-slate-700">
+                                <label className="min-w-0 text-sm font-semibold text-slate-700">
                                     Bulan
                                     <select
                                         value={filters.bulan}
@@ -643,7 +645,7 @@ export default function AdministrasiKelasIndex({
                                     </select>
                                 </label>
                             ) : (
-                                <label className="text-sm font-semibold text-slate-700">
+                                <label className="min-w-0 text-sm font-semibold text-slate-700">
                                     Mata Pelajaran
                                     <select
                                         value={filters.mapel_id}
@@ -659,7 +661,7 @@ export default function AdministrasiKelasIndex({
                                 </label>
                             )
                         )}
-                        <div className="flex items-end gap-2">
+                        <div className="flex min-w-0 flex-wrap items-end gap-2 md:col-span-2 xl:col-span-2">
                             {!isBlanko && (
                                 <button
                                     type="button"

@@ -34,6 +34,7 @@ export default function RaporIndex({ kelasOptions = [], selectedKelasId = '', ke
                 classOptions={kelasOptions}
                 selectedClassId={selectedKelasId}
                 onClassChange={changeClass}
+                classLabel="Pilih kelas"
                 summary={`${kelas?.nama_kelas ?? 'Pilih kelas'} · ${
                     tahunAjaran
                         ? `${tahunAjaran.nama_tahun} · Semester ${tahunAjaran.semester}`

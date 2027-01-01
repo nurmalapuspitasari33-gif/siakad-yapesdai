@@ -170,7 +170,7 @@ export default function ReportStudentList({
                                                         event.preventDefault();
                                                     }
                                                 }}
-                                                className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                className="report-student-print-action"
                                             >
                                                 Cetak Rapor
                                             </a>
@@ -188,7 +188,7 @@ export default function ReportStudentList({
 
                                                     onPrintStudent?.(student);
                                                 }}
-                                                className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                className="report-student-print-action"
                                             >
                                                 Cetak Rapor
                                             </button>
