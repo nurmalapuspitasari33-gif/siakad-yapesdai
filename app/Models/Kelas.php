@@ -63,6 +63,26 @@ class Kelas extends Model
         return $this->hasMany(Siswa::class);
     }
 
+    public function absensiHarianKelas(): HasMany
+    {
+        return $this->hasMany(AbsensiHarianKelas::class);
+    }
+
+    public function absensiJpPikets(): HasMany
+    {
+        return $this->hasMany(AbsensiJpPiket::class);
+    }
+
+    public function suratIzinPikets(): HasMany
+    {
+        return $this->hasMany(SuratIzinPiket::class);
+    }
+
+    public function guruTidakHadirPikets(): HasMany
+    {
+        return $this->hasMany(GuruTidakHadirPiket::class);
+    }
+
     public function jadwals(): HasMany
     {
         return $this->hasMany(Jadwal::class);

@@ -37,6 +37,7 @@ class AuthenticatedSessionController extends Controller
             'admin' => 'admin.dashboard',
             'guru' => 'guru.dashboard',
             'siswa' => 'siswa.dashboard',
+            'waka_kesiswaan' => 'rekap-kehadiran.index',
             default => 'dashboard',
         };
 

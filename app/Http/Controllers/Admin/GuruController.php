@@ -66,7 +66,7 @@ class GuruController extends Controller
 
         return Inertia::render('Admin/Guru/Index', [
             'gurus' => Guru::query()
-                ->with('user:id,name,username,email,no_wa,is_kaprog_kepesantrenan')
+                ->with('user:id,name,username,email,no_wa,role,is_kaprog_kepesantrenan')
                 ->orderBy('nama_lengkap')
                 ->paginate(10)
                 ->withQueryString(),
@@ -74,6 +74,18 @@ class GuruController extends Controller
                 'waka_guru_id' => Guru::query()->where('jabatan_kurikulum', 'waka_kurikulum')->value('id'),
                 'asisten_guru_id' => Guru::query()->where('jabatan_kurikulum', 'asisten_waka_kurikulum')->value('id'),
             ],
+            'wakaKesiswaanUserId' => User::query()
+                ->where('role', 'waka_kesiswaan')
+                ->whereHas('guru')
+                ->value('id'),
+            'wakaKesiswaanGuruOptions' => Guru::query()
+                ->whereHas('user', fn ($query) => $query->whereIn('role', ['guru', 'waka_kesiswaan']))
+                ->orderBy('nama_lengkap')
+                ->get(['user_id', 'nama_lengkap'])
+                ->map(fn (Guru $guru): array => [
+                    'id' => $guru->user_id,
+                    'nama_lengkap' => $guru->nama_lengkap,
+                ]),
             'kurikulumGuruOptions' => Guru::query()
                 ->whereHas('user', fn ($query) => $query->where('role', 'guru'))
                 ->orderBy('nama_lengkap')
@@ -140,6 +152,41 @@ class GuruController extends Controller
         });
 
         return to_route('admin.guru.index')->with('success', 'Jabatan Waka Kurikulum berhasil diperbarui.');
+    }
+
+    public function updateWakaKesiswaan(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
+        ]);
+
+        if (
+            ($validated['user_id'] ?? null) !== null
+            && ! User::query()
+                ->whereKey($validated['user_id'])
+                ->whereIn('role', ['guru', 'waka_kesiswaan'])
+                ->whereHas('guru')
+                ->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'user_id' => 'Pilih akun guru yang memiliki data guru.',
+            ]);
+        }
+
+        DB::transaction(function () use ($validated): void {
+            User::query()
+                ->where('role', 'waka_kesiswaan')
+                ->whereHas('guru')
+                ->update(['role' => 'guru']);
+
+            if ($validated['user_id'] ?? null) {
+                User::query()
+                    ->whereKey($validated['user_id'])
+                    ->update(['role' => 'waka_kesiswaan']);
+            }
+        });
+
+        return to_route('admin.guru.index')->with('success', 'Penugasan Waka Kesiswaan berhasil diperbarui.');
     }
 
     public function updateKaprogKonsentrasi(Request $request): RedirectResponse
@@ -260,8 +307,7 @@ class GuruController extends Controller
         Request $request,
         UsernameGenerator $usernames,
         TemporaryPasswordGenerator $passwords,
-    ): RedirectResponse
-    {
+    ): RedirectResponse {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120'],
         ]);

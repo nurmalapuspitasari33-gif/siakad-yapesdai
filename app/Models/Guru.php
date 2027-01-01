@@ -69,6 +69,26 @@ class Guru extends Model
         return $this->hasMany(Jadwal::class);
     }
 
+    public function guruPiketSchedules(): HasMany
+    {
+        return $this->hasMany(GuruPiketSchedule::class);
+    }
+
+    public function suratIzinPiketAsGuruPiket(): HasMany
+    {
+        return $this->hasMany(SuratIzinPiket::class, 'guru_piket_id');
+    }
+
+    public function guruTidakHadirPikets(): HasMany
+    {
+        return $this->hasMany(GuruTidakHadirPiket::class);
+    }
+
+    public function guruTidakHadirPiketsAsGuruPiket(): HasMany
+    {
+        return $this->hasMany(GuruTidakHadirPiket::class, 'guru_piket_id');
+    }
+
     public function tugasMengajars(): HasMany
     {
         return $this->hasMany(TugasMengajar::class);

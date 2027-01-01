@@ -22,6 +22,41 @@ class GuruControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_assign_and_clear_waka_kesiswaan_access_for_a_teacher(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $teacher = User::factory()->create(['role' => 'guru']);
+        Guru::create([
+            'user_id' => $teacher->id,
+            'nip' => '19870039',
+            'nama_lengkap' => 'Guru Waka Kesiswaan',
+            'is_wali_kelas' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-waka-kesiswaan.update'), [
+                'user_id' => $teacher->id,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHas('success', 'Penugasan Waka Kesiswaan berhasil diperbarui.');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $teacher->id,
+            'role' => 'waka_kesiswaan',
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-waka-kesiswaan.update'), [
+                'user_id' => null,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false));
+
+        $this->assertDatabaseHas('users', [
+            'id' => $teacher->id,
+            'role' => 'guru',
+        ]);
+    }
+
     public function test_admin_can_assign_multiple_kaprog_concentrations_and_replace_an_assignment(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

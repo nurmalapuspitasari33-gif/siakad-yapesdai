@@ -137,6 +137,7 @@ class GoogleAuthController extends Controller
         return redirect()->route(match ($user->role) {
             'admin' => 'admin.dashboard',
             'guru', 'wali_kelas' => 'guru.dashboard',
+            'waka_kesiswaan' => 'rekap-kehadiran.index',
             default => 'siswa.dashboard',
         });
     }

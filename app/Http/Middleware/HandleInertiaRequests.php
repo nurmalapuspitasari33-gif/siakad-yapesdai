@@ -72,6 +72,7 @@ class HandleInertiaRequests extends Middleware
                         'has_rapor_pkl' => false,
                         'wali_kelas_name' => '',
                         'is_admin' => false,
+                        'is_waka_kesiswaan' => false,
                         'is_waka_kurikulum' => false,
                         'is_asisten_waka_kurikulum' => false,
                         'can_manage_kurikulum' => false,
@@ -106,6 +107,7 @@ class HandleInertiaRequests extends Middleware
                     ->where('tahun_ajaran_id', $activeYearId)
                     ->exists();
                 $isWaliKelas = $waliClasses->isNotEmpty();
+                $isWakaKesiswaan = $user->isWakaKesiswaan();
                 $isWakaKurikulum = $user->isWakaKurikulum();
                 $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
@@ -117,6 +119,7 @@ class HandleInertiaRequests extends Middleware
                     $hasNilaiPesantren ? 'Kepesantrenan' : null,
                     $hasGuruBk ? 'Guru BK' : null,
                     $isPembinaEkstra ? 'Pembina Ekstrakurikuler' : null,
+                    $isWakaKesiswaan ? 'Waka Kesiswaan' : null,
                     $isWakaKurikulum ? 'Waka Kurikulum' : null,
                     $isAsistenWakaKurikulum ? 'Asisten Waka Kurikulum' : null,
                 ]));
@@ -132,6 +135,7 @@ class HandleInertiaRequests extends Middleware
                         && $waliClasses->contains(fn ($kelas): bool => (int) $kelas->tingkat === 12),
                     'wali_kelas_name' => $waliClasses->pluck('nama_kelas')->implode(', '),
                     'is_admin' => $isAdmin,
+                    'is_waka_kesiswaan' => $isWakaKesiswaan,
                     'is_waka_kurikulum' => $isWakaKurikulum,
                     'is_asisten_waka_kurikulum' => $isAsistenWakaKurikulum,
                     'can_manage_kurikulum' => $isAdmin || $isWakaKurikulum || $isAsistenWakaKurikulum,

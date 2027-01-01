@@ -17,6 +17,8 @@ export default function GuruIndex({
     kaprogGuruOptions = [],
     kurikulumAssignments = {},
     kurikulumGuruOptions = [],
+    wakaKesiswaanUserId = '',
+    wakaKesiswaanGuruOptions = [],
 }) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingGuru, setEditingGuru] = useState(null);
@@ -51,6 +53,9 @@ export default function GuruIndex({
     const kurikulumForm = useForm({
         waka_guru_id: String(kurikulumAssignments.waka_guru_id ?? ''),
         asisten_guru_id: String(kurikulumAssignments.asisten_guru_id ?? ''),
+    });
+    const wakaKesiswaanForm = useForm({
+        user_id: String(wakaKesiswaanUserId ?? ''),
     });
 
     useEffect(() => {
@@ -169,6 +174,13 @@ export default function GuruIndex({
         });
     };
 
+    const submitWakaKesiswaanAssignment = (event) => {
+        event.preventDefault();
+        wakaKesiswaanForm.put(route('admin.guru.penugasan-waka-kesiswaan.update'), {
+            preserveScroll: true,
+        });
+    };
+
     const submitCredentialsPdf = (event) => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         const csrfInput = event.currentTarget.querySelector('input[name="_token"]');
@@ -240,6 +252,41 @@ export default function GuruIndex({
                             {kurikulumForm.processing ? 'Menyimpan...' : 'Simpan Hak Akses Kurikulum'}
                         </button>
                     </div>
+                </form>
+            </section>
+
+            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <div className="mb-5">
+                    <h2 className="font-bold text-slate-900">Hak Akses Waka Kesiswaan</h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                        Pilih satu guru untuk mengelola rekap pelanggaran kehadiran bulanan.
+                    </p>
+                </div>
+                <form onSubmit={submitWakaKesiswaanAssignment} className="flex flex-col gap-4 sm:max-w-xl">
+                    <div>
+                        <label htmlFor="waka-kesiswaan-user" className="mb-2 block text-sm font-semibold text-slate-800">
+                            Waka Kesiswaan
+                        </label>
+                        <select
+                            id="waka-kesiswaan-user"
+                            value={wakaKesiswaanForm.data.user_id}
+                            onChange={(event) => wakaKesiswaanForm.setData('user_id', event.target.value)}
+                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                        >
+                            <option value="">Belum ditugaskan</option>
+                            {wakaKesiswaanGuruOptions.map((guru) => (
+                                <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
+                            ))}
+                        </select>
+                        <InputError message={wakaKesiswaanForm.errors.user_id} className="mt-2" />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={wakaKesiswaanForm.processing}
+                        className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {wakaKesiswaanForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
+                    </button>
                 </form>
             </section>
 
@@ -402,6 +449,8 @@ export default function GuruIndex({
                                         }`}>
                                             {guru.user.is_kaprog_kepesantrenan
                                                 ? 'Kaprog Kepesantrenan'
+                                                : guru.user.role === 'waka_kesiswaan'
+                                                    ? 'Waka Kesiswaan'
                                                 : guru.is_wali_kelas ? 'Wali Kelas' : 'Guru'}
                                         </span>
                                     </td>

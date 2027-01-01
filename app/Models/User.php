@@ -51,6 +51,11 @@ class User extends Authenticatable
             ));
     }
 
+    public function isWakaKesiswaan(): bool
+    {
+        return $this->role === 'waka_kesiswaan';
+    }
+
     public function guru(): HasOne
     {
         return $this->hasOne(Guru::class);
@@ -69,6 +74,21 @@ class User extends Authenticatable
     public function penugasanGuruBks(): HasMany
     {
         return $this->hasMany(PenugasanGuruBk::class);
+    }
+
+    public function absensiHarianKelasUpdated(): HasMany
+    {
+        return $this->hasMany(AbsensiHarianKelas::class, 'updated_by');
+    }
+
+    public function absensiJpPiketsUpdated(): HasMany
+    {
+        return $this->hasMany(AbsensiJpPiket::class, 'updated_by');
+    }
+
+    public function suratIzinPiketGuruBks(): HasMany
+    {
+        return $this->hasMany(SuratIzinPiket::class, 'guru_bk_id');
     }
 
     public function penugasanPembinaEkstras(): HasMany

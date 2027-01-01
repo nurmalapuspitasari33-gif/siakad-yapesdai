@@ -31,12 +31,14 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Ekstrakurikuler\NilaiController as EkstrakurikulerNilaiController;
 use App\Http\Controllers\Guru\AbsensiHarianKelasController;
 use App\Http\Controllers\Guru\AdministrasiKelasController;
+use App\Http\Controllers\Guru\GuruPiketController;
 use App\Http\Controllers\Guru\JadwalController as GuruJadwalController;
 use App\Http\Controllers\Guru\NilaiController as GuruNilaiController;
 use App\Http\Controllers\Guru\NilaiPesantrenController as GuruNilaiPesantrenController;
 use App\Http\Controllers\Guru\NilaiPklController;
 use App\Http\Controllers\Guru\RaporPklController;
 use App\Http\Controllers\Guru\RaporWaliController;
+use App\Http\Controllers\Guru\RekapKehadiranController;
 use App\Http\Controllers\Guru\SertifikatPklController;
 use App\Http\Controllers\Guru\UjianController as GuruUjianController;
 use App\Http\Controllers\Guru\WaliKelasSiswaController;
@@ -131,6 +133,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
             ->name('guru.penugasan-kaprog.update');
         Route::put('guru/penugasan-kurikulum', [AdminGuruController::class, 'updateKurikulumRoles'])
             ->name('guru.penugasan-kurikulum.update');
+        Route::put('guru/penugasan-waka-kesiswaan', [AdminGuruController::class, 'updateWakaKesiswaan'])
+            ->middleware('role:admin')
+            ->name('guru.penugasan-waka-kesiswaan.update');
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
@@ -553,6 +558,42 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])
         Route::get('ujian/{ujian}', [SiswaUjianController::class, 'show'])->name('ujian.show');
         Route::get('rapor', [SiswaRaporController::class, 'index'])->name('rapor.index');
     });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan'])
+    ->prefix('guru-piket')
+    ->name('guru-piket.')
+    ->group(function (): void {
+        Route::get('/', [GuruPiketController::class, 'index'])->name('index');
+        Route::put('jadwal', [GuruPiketController::class, 'updateSchedules'])->name('schedules.update');
+        Route::post('absensi', [GuruPiketController::class, 'storeAttendance'])->name('absensi.store');
+
+        Route::post('surat-izin', [GuruPiketController::class, 'storeSuratIzin'])->name('surat-izin.store');
+        Route::put('surat-izin/{suratIzinPiket}', [GuruPiketController::class, 'updateSuratIzin'])
+            ->whereNumber('suratIzinPiket')
+            ->name('surat-izin.update');
+        Route::delete('surat-izin/{suratIzinPiket}', [GuruPiketController::class, 'destroySuratIzin'])
+            ->whereNumber('suratIzinPiket')
+            ->name('surat-izin.destroy');
+
+        Route::get('guru-tidak-hadir/jadwal', [GuruPiketController::class, 'jadwalGuru'])
+            ->name('guru-tidak-hadir.jadwal');
+        Route::post('guru-tidak-hadir', [GuruPiketController::class, 'storeGuruTidakHadir'])
+            ->name('guru-tidak-hadir.store');
+        Route::put('guru-tidak-hadir/{guruTidakHadirPiket}', [GuruPiketController::class, 'updateGuruTidakHadir'])
+            ->whereNumber('guruTidakHadirPiket')
+            ->name('guru-tidak-hadir.update');
+        Route::delete('guru-tidak-hadir/{guruTidakHadirPiket}', [GuruPiketController::class, 'destroyGuruTidakHadir'])
+            ->whereNumber('guruTidakHadirPiket')
+            ->name('guru-tidak-hadir.destroy');
+    });
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan'])
+    ->get('rekap-kehadiran', [RekapKehadiranController::class, 'index'])
+    ->name('rekap-kehadiran.index');
+
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:waka_kesiswaan'])
+    ->get('rekap-kehadiran/bulanan', [RekapKehadiranController::class, 'monthly'])
+    ->name('rekap-kehadiran.bulanan');
 
 Route::middleware(['auth', 'force-password-change'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

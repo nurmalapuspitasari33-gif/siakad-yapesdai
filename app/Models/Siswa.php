@@ -90,6 +90,21 @@ class Siswa extends Model
         return $this->hasMany(PresensiKelas::class);
     }
 
+    public function absensiHarianKelas(): HasMany
+    {
+        return $this->hasMany(AbsensiHarianKelas::class);
+    }
+
+    public function absensiJpPikets(): HasMany
+    {
+        return $this->hasMany(AbsensiJpPiket::class);
+    }
+
+    public function suratIzinPikets(): HasMany
+    {
+        return $this->hasMany(SuratIzinPiket::class);
+    }
+
     public function hasilUjians(): HasMany
     {
         return $this->hasMany(HasilUjian::class);

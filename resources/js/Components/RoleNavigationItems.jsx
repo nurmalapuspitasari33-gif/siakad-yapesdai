@@ -5,6 +5,8 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'kelas', label: 'Kelas', href: route('admin.kelas.index') },
         { id: 'guru', label: 'Data Guru', sectionTitle: 'Data Guru', href: route('admin.guru.index') },
         { id: 'penugasan-rapor', label: 'Penugasan BK & Ekstrakurikuler', href: route('admin.penugasan-rapor.index') },
+        { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
         { id: 'kepesantrenan', label: 'Rapor Kepesantrenan', href: route('admin.kepesantrenan.index') },
         { id: 'tugas-mengajar', label: 'Pembagian Tugas Guru (Pengampu)', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.tugas-mengajar.index') },
         { id: 'jadwal', label: 'Penyusunan & Generate Jadwal', sectionTitle: 'Kurikulum & Jadwal', href: route('admin.jadwal.index') },
@@ -35,6 +37,8 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'ujian', label: 'Ujian & Bank Soal', href: route('guru.ujian.index') },
         { id: 'hasil-ujian', label: 'Hasil Ujian', href: route('guru.hasil-ujian.index') },
         { id: 'presensi-harian-kelas', label: 'Presensi Harian Kelas', sectionTitle: 'Laporan & Pengaturan', href: route('guru.presensi-harian-kelas.index') },
+        { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
         { id: 'administrasi-kelas', label: 'Administrasi Kelas', href: route('guru.administrasi-kelas.index') },
         { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
         ...(options.hasPklClass
@@ -58,6 +62,12 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
               { id: 'tagihan', label: 'Tagihan Sekolah', href: route('siswa.tagihan.index') },
               { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
           ];
+    const wakaKesiswaanItems = [
+        { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
+        { id: 'rekap-kehadiran-bulanan', label: 'Rekap Bulanan', href: route('rekap-kehadiran.bulanan') },
+        { id: 'pengaturan-akun', label: 'Pengaturan Akun', sectionTitle: 'Laporan & Pengaturan', href: route('profile.edit') },
+    ];
     const roleItems = {
         admin: adminItems,
         guru: guruItems
@@ -69,6 +79,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
                 ? { ...item, badge: options.waliKelasName }
                 : item),
         siswa: siswaItems,
+        waka_kesiswaan: wakaKesiswaanItems,
     };
 
     return (roleItems[role] ?? []).map((item) => ({

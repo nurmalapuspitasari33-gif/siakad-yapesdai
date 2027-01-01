@@ -142,19 +142,32 @@ class AbsensiHarianKelasController extends Controller
         }
 
         $term = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
-        DB::transaction(function () use ($validated, $kelas, $term, $guru): void {
+        DB::transaction(function () use ($validated, $kelas, $term, $guru, $user): void {
             foreach ($validated['presensi'] as $row) {
-                AbsensiHarianKelas::query()->updateOrCreate([
-                    'kelas_id' => $kelas->id,
-                    'siswa_id' => $row['siswa_id'],
-                    'tanggal' => $validated['tanggal'],
-                ], [
+                $attendance = AbsensiHarianKelas::query()
+                    ->where('kelas_id', $kelas->id)
+                    ->where('siswa_id', $row['siswa_id'])
+                    ->whereDate('tanggal', $validated['tanggal'])
+                    ->first()
+                    ?? new AbsensiHarianKelas([
+                        'kelas_id' => $kelas->id,
+                        'siswa_id' => $row['siswa_id'],
+                        'tanggal' => $validated['tanggal'],
+                    ]);
+
+                if ($attendance->exists && $attendance->status === 'T' && $row['status'] !== 'T') {
+                    $attendance->menit_terlambat = null;
+                }
+
+                $attendance->fill([
                     'tahun_ajaran_id' => $term->id,
                     'semester' => $term->semester,
                     'status' => $row['status'],
                     'keterangan' => $row['keterangan'] ?? null,
                     'dicatat_oleh' => $guru?->id,
+                    'updated_by' => $user->id,
                 ]);
+                $attendance->save();
             }
         });
 
