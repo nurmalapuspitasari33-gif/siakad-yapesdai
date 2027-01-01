@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureGuruPiketAccess;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KurikulumAccessMiddleware;
 use App\Http\Middleware\RequirePasswordChange;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => RoleMiddleware::class,
+            'guru-piket.active' => EnsureGuruPiketAccess::class,
             'kurikulum-access' => KurikulumAccessMiddleware::class,
             'force-password-change' => RequirePasswordChange::class,
         ]);

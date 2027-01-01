@@ -125,6 +125,19 @@ class RekapKehadiranControllerTest extends TestCase
                 ->where('guruTidakHadir.0.mapel', 'Ilmu Pengetahuan Alam'));
     }
 
+    public function test_kepala_sekolah_can_view_daily_recap_but_not_the_monthly_waka_report(): void
+    {
+        $user = User::factory()->create(['role' => 'kepala_sekolah']);
+
+        $this->actingAs($user)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('rekap-kehadiran.bulanan'))
+            ->assertForbidden();
+    }
+
     /**
      * @return array{TahunAjaran, Kelas, array{Siswa, Siswa}}
      */

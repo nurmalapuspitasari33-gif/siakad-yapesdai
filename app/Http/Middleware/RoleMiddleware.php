@@ -15,7 +15,12 @@ class RoleMiddleware
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        abort_unless(in_array($request->user()?->role, $roles, true), 403);
+        $user = $request->user();
+        $wakaIsTeacher = $user?->role === 'waka_kesiswaan'
+            && in_array('guru', $roles, true)
+            && $user->guru()->exists();
+
+        abort_unless(in_array($user?->role, $roles, true) || $wakaIsTeacher, 403);
 
         return $next($request);
     }

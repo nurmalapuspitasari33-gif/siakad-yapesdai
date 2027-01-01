@@ -56,6 +56,11 @@ class User extends Authenticatable
         return $this->role === 'waka_kesiswaan';
     }
 
+    public function isKepalaSekolah(): bool
+    {
+        return $this->role === 'kepala_sekolah';
+    }
+
     public function guru(): HasOne
     {
         return $this->hasOne(Guru::class);

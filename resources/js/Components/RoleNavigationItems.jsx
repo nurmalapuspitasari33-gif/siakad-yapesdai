@@ -40,7 +40,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
         { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
         { id: 'administrasi-kelas', label: 'Administrasi Kelas', href: route('guru.administrasi-kelas.index') },
-        { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Laporan & Pengaturan', href: route('guru.rapor-wali.index') },
+        { id: 'rapor-wali', label: 'Rapor Kelas Wali', sectionTitle: 'Wali Kelas', href: route('guru.rapor-wali.index') },
         ...(options.hasPklClass
             ? [{ id: 'rapor-pkl', label: 'Rapor PKL', href: route('walikelas.rapor-pkl.index') }]
             : []),
@@ -63,23 +63,32 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
               { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
           ];
     const wakaKesiswaanItems = [
-        { id: 'guru-piket', label: 'Guru Piket', sectionTitle: 'Guru Piket & Kehadiran', href: route('guru-piket.index') },
-        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', href: route('rekap-kehadiran.index') },
-        { id: 'rekap-kehadiran-bulanan', label: 'Rekap Bulanan', href: route('rekap-kehadiran.bulanan') },
-        { id: 'pengaturan-akun', label: 'Pengaturan Akun', sectionTitle: 'Laporan & Pengaturan', href: route('profile.edit') },
+        { id: 'rekap-kehadiran-bulanan', label: 'Rekap Bulanan', sectionTitle: 'Kesiswaan', href: route('rekap-kehadiran.bulanan') },
+    ];
+    const kepalaSekolahItems = [
+        { id: 'rekap-kehadiran', label: 'Rekap Kehadiran', sectionTitle: 'Laporan & Pengaturan', href: route('rekap-kehadiran.index') },
+        { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
+    ];
+    const teacherNavigationItems = guruItems
+        .filter((item) => item.id !== 'presensi-harian-kelas' || options.isWaliKelas)
+        .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
+        .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
+        .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
+        .filter((item) => item.id !== 'guru-piket' || options.isGuruPiketToday)
+        .filter((item) => item.id !== 'rekap-kehadiran' || options.canViewRekap || role === 'waka_kesiswaan')
+        .map((item) => item.id === 'rapor-wali'
+            ? { ...item, badge: options.waliKelasName }
+            : item);
+    const wakaNavigationItems = [
+        ...teacherNavigationItems,
+        ...wakaKesiswaanItems,
     ];
     const roleItems = {
         admin: adminItems,
-        guru: guruItems
-            .filter((item) => item.id !== 'presensi-harian-kelas' || options.isWaliKelas)
-            .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
-            .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
-            .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
-            .map((item) => item.id === 'rapor-wali'
-                ? { ...item, badge: options.waliKelasName }
-                : item),
+        guru: teacherNavigationItems,
         siswa: siswaItems,
-        waka_kesiswaan: wakaKesiswaanItems,
+        waka_kesiswaan: wakaNavigationItems,
+        kepala_sekolah: kepalaSekolahItems,
     };
 
     return (roleItems[role] ?? []).map((item) => ({

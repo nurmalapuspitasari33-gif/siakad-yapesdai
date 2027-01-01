@@ -65,6 +65,7 @@ class GuruPiketController extends Controller
         ]);
         $user = $request->user();
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
+        $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         $kelasOptions = $this->access->classesFor($user, $tanggal);
         $kelas = isset($validated['kelas_id'])
             ? $kelasOptions->firstWhere('id', (int) $validated['kelas_id'])
@@ -74,7 +75,7 @@ class GuruPiketController extends Controller
             abort(404);
         }
 
-        $term = $kelas ? TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id) : null;
+        $term = $activeTerm;
         $attendanceByStudent = $kelas
             ? AbsensiHarianKelas::query()
                 ->where('kelas_id', $kelas->id)
@@ -96,7 +97,6 @@ class GuruPiketController extends Controller
             ->orderBy('id')
             ->get();
         $guruOptions = $this->guruOptions();
-        $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         $routineSchedules = $this->weeklyScheduleValues($activeTerm);
         $termIds = $activeTerm?->kelasTahunAjaranIds() ?? [];
 
@@ -236,137 +236,55 @@ class GuruPiketController extends Controller
         ]);
     }
 
-    public function updateSchedules(Request $request): RedirectResponse
+    public function updateWeeklySchedules(Request $request): RedirectResponse
     {
         abort_unless($this->access->canManageSchedules($request->user()), 403);
 
         $validated = $request->validate([
-            'tanggal' => ['required', 'date_format:Y-m-d'],
-            'assignments' => ['present', 'array'],
-            'assignments.*.guru_id' => ['required', 'integer', 'distinct', Rule::exists('gurus', 'id')],
-            'assignments.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'hari' => ['required', Rule::in(array_values(self::WEEKDAYS))],
+            'guru_id' => ['required', 'integer', Rule::exists('gurus', 'id')],
+            'action' => ['required', Rule::in(['add', 'remove'])],
         ]);
-        $guruIds = collect($validated['assignments'])->pluck('guru_id')->unique();
-        $eligibleGuruCount = Guru::query()
-            ->whereIn('id', $guruIds)
-            ->whereHas('user', fn ($query) => $query->whereIn('role', ['guru', 'waka_kesiswaan']))
+        $eligibleGuru = Guru::query()
+            ->whereKey($validated['guru_id'])
+            ->whereHas('user', fn ($query) => $query->whereIn('role', [
+                'guru',
+                'waka_kesiswaan',
+                'kepala_sekolah',
+            ]))
             ->count();
 
-        if ($eligibleGuruCount !== $guruIds->count()) {
+        if ($eligibleGuru !== 1) {
             throw ValidationException::withMessages([
-                'assignments' => 'Pilih guru yang memiliki akun guru aktif.',
-            ]);
-        }
-
-        DB::transaction(function () use ($validated): void {
-            GuruPiketSchedule::query()
-                ->whereDate('tanggal', $validated['tanggal'])
-                ->lockForUpdate()
-                ->get();
-            GuruPiketSchedule::query()
-                ->whereDate('tanggal', $validated['tanggal'])
-                ->delete();
-
-            foreach ($validated['assignments'] as $assignment) {
-                GuruPiketSchedule::query()->create([
-                    'tanggal' => $validated['tanggal'],
-                    'guru_id' => $assignment['guru_id'],
-                    'keterangan' => $assignment['keterangan'] ?? null,
-                    'is_rutin' => false,
-                ]);
-            }
-        });
-
-        return to_route('guru-piket.index', ['tanggal' => $validated['tanggal']])
-            ->with('success', 'Jadwal guru piket berhasil diperbarui.');
-    }
-
-    public function generateWeeklySchedules(Request $request): RedirectResponse
-    {
-        abort_unless($this->access->canManageSchedules($request->user()), 403);
-
-        $rules = ['schedule' => ['required', 'array']];
-
-        foreach (self::WEEKDAYS as $day) {
-            $rules["schedule.{$day}"] = ['sometimes', 'array'];
-            $rules["schedule.{$day}.*"] = [
-                'integer',
-                'distinct',
-                Rule::exists('gurus', 'id'),
-            ];
-        }
-
-        $validated = $request->validate($rules);
-        $scheduleByDay = collect($validated['schedule'])
-            ->map(fn (array $guruIds): array => array_map('intval', $guruIds))
-            ->all();
-        $guruIds = collect($scheduleByDay)->flatten()->unique()->values();
-        $eligibleGuruCount = Guru::query()
-            ->whereIn('id', $guruIds)
-            ->whereHas('user', fn ($query) => $query->whereIn('role', ['guru', 'waka_kesiswaan']))
-            ->count();
-
-        if ($eligibleGuruCount !== $guruIds->count()) {
-            throw ValidationException::withMessages([
-                'schedule' => 'Pilih guru yang memiliki akun guru aktif.',
+                'guru_id' => 'Pilih guru yang memiliki akun guru aktif.',
             ]);
         }
 
         $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         if (! $activeTerm) {
             throw ValidationException::withMessages([
-                'schedule' => 'Tahun ajaran aktif belum ditentukan.',
+                'hari' => 'Tahun ajaran aktif belum ditentukan.',
             ]);
         }
 
-        $dateRange = $this->semesterDateRange($activeTerm);
-        if ($dateRange === null) {
-            throw ValidationException::withMessages([
-                'schedule' => 'Format tahun ajaran harus berupa YYYY/YYYY agar semester dapat dibuat.',
-            ]);
+        $scheduleByDay = $this->weeklyScheduleValues($activeTerm);
+        $guruIds = $scheduleByDay[$validated['hari']];
+
+        if ($validated['action'] === 'add') {
+            $guruIds[] = (int) $validated['guru_id'];
+        } else {
+            $guruIds = array_values(array_filter(
+                $guruIds,
+                fn (int $guruId): bool => $guruId !== (int) $validated['guru_id'],
+            ));
         }
 
-        [$startDate, $endDate] = $dateRange;
-        DB::transaction(function () use ($scheduleByDay, $startDate, $endDate): void {
-            $overrideDates = GuruPiketSchedule::query()
-                ->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()])
-                ->where('is_rutin', false)
-                ->pluck('tanggal')
-                ->map(fn ($date): string => CarbonImmutable::parse($date)->toDateString())
-                ->flip();
+        $scheduleByDay[$validated['hari']] = array_values(array_unique($guruIds));
+        $this->replaceRoutineSchedules($activeTerm, $scheduleByDay);
 
-            GuruPiketSchedule::query()
-                ->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()])
-                ->where('is_rutin', true)
-                ->delete();
+        $actionLabel = $validated['action'] === 'add' ? 'ditambahkan' : 'dihapus';
 
-            $now = now();
-            $rows = [];
-
-            for ($date = $startDate; $date->lte($endDate); $date = $date->addDay()) {
-                $day = self::WEEKDAYS[$date->dayOfWeekIso] ?? null;
-                if ($day === null || $overrideDates->has($date->toDateString())) {
-                    continue;
-                }
-
-                foreach ($scheduleByDay[$day] ?? [] as $guruId) {
-                    $rows[] = [
-                        'tanggal' => $date->toDateString(),
-                        'guru_id' => $guruId,
-                        'keterangan' => 'Jadwal rutin',
-                        'is_rutin' => true,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
-                }
-            }
-
-            foreach (array_chunk($rows, 500) as $chunk) {
-                GuruPiketSchedule::query()->insert($chunk);
-            }
-        });
-
-        return back()->with('success', 'Jadwal piket rutin berhasil diterapkan ke semester aktif.');
+        return back()->with('success', "Jadwal piket {$validated['hari']} berhasil {$actionLabel} untuk semester aktif.");
     }
 
     public function storeAttendance(Request $request): RedirectResponse
@@ -394,7 +312,7 @@ class GuruPiketController extends Controller
         ]);
         $user = $request->user();
         $kelas = $this->authorizedClass($user, $validated['kelas_id'], $validated['tanggal']);
-        $term = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
+        $term = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
         $jpKe = collect($validated['jp_ke'] ?? [])
             ->map(fn ($jp): int => (int) $jp)
             ->unique()
@@ -573,7 +491,11 @@ class GuruPiketController extends Controller
         abort_unless($kelasOptions->isNotEmpty() || $this->access->canManageSchedules($user), 403);
 
         $guru = Guru::query()
-            ->whereHas('user', fn ($query) => $query->whereIn('role', ['guru', 'waka_kesiswaan']))
+            ->whereHas('user', fn ($query) => $query->whereIn('role', [
+                'guru',
+                'waka_kesiswaan',
+                'kepala_sekolah',
+            ]))
             ->findOrFail($validated['guru_id']);
         $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         abort_unless($activeTerm, 422, 'Tahun ajaran aktif belum ditentukan.');
@@ -857,6 +779,59 @@ class GuruPiketController extends Controller
     }
 
     /**
+     * @param  array<string, array<int, int>>  $scheduleByDay
+     */
+    private function replaceRoutineSchedules(TahunAjaran $activeTerm, array $scheduleByDay): void
+    {
+        $dateRange = $this->semesterDateRange($activeTerm);
+        if ($dateRange === null) {
+            throw ValidationException::withMessages([
+                'hari' => 'Format tahun ajaran aktif harus berupa YYYY/YYYY.',
+            ]);
+        }
+
+        [$startDate, $endDate] = $dateRange;
+        DB::transaction(function () use ($scheduleByDay, $startDate, $endDate): void {
+            $overrideDates = GuruPiketSchedule::query()
+                ->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()])
+                ->where('is_rutin', false)
+                ->pluck('tanggal')
+                ->map(fn ($date): string => CarbonImmutable::parse($date)->toDateString())
+                ->flip();
+
+            GuruPiketSchedule::query()
+                ->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()])
+                ->where('is_rutin', true)
+                ->delete();
+
+            $timestamp = now();
+            $rows = [];
+
+            for ($date = $startDate; $date->lte($endDate); $date = $date->addDay()) {
+                $day = self::WEEKDAYS[$date->dayOfWeekIso] ?? null;
+                if ($day === null || $overrideDates->has($date->toDateString())) {
+                    continue;
+                }
+
+                foreach ($scheduleByDay[$day] ?? [] as $guruId) {
+                    $rows[] = [
+                        'tanggal' => $date->toDateString(),
+                        'guru_id' => $guruId,
+                        'keterangan' => 'Jadwal rutin',
+                        'is_rutin' => true,
+                        'created_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                    ];
+                }
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                GuruPiketSchedule::query()->insert($chunk);
+            }
+        });
+    }
+
+    /**
      * @return array{CarbonImmutable, CarbonImmutable}|null
      */
     private function semesterDateRange(TahunAjaran $activeTerm): ?array
@@ -1002,7 +977,7 @@ class GuruPiketController extends Controller
         int $menitTerlambat,
     ): void {
         $kelas = Kelas::query()->findOrFail($kelasId);
-        $term = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
+        $term = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
         $attendance = AbsensiHarianKelas::query()
             ->where('kelas_id', $kelasId)
             ->where('siswa_id', $siswaId)
@@ -1030,7 +1005,11 @@ class GuruPiketController extends Controller
     private function guruOptions(): array
     {
         return Guru::query()
-            ->whereHas('user', fn ($query) => $query->whereIn('role', ['guru', 'waka_kesiswaan']))
+            ->whereHas('user', fn ($query) => $query->whereIn('role', [
+                'guru',
+                'waka_kesiswaan',
+                'kepala_sekolah',
+            ]))
             ->orderBy('nama_lengkap')
             ->get(['id', 'nama_lengkap'])
             ->map(fn (Guru $guru): array => [

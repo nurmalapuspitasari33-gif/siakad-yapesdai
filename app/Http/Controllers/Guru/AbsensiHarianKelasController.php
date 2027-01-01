@@ -49,18 +49,28 @@ class AbsensiHarianKelasController extends Controller
         abort_unless($kelas, 404);
 
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
-        $term = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
         $students = Siswa::query()
             ->where('kelas_id', $kelas->id)
             ->where('status_siswa', 'aktif')
             ->orderBy('nama_lengkap')
             ->get(['id', 'nis', 'nisn', 'nama_lengkap', 'jenis_kelamin']);
         $attendance = AbsensiHarianKelas::query()
-            ->where('tahun_ajaran_id', $term->id)
-            ->where('semester', $term->semester)
             ->where('kelas_id', $kelas->id)
             ->whereDate('tanggal', $tanggal)
-            ->get(['siswa_id', 'status', 'keterangan']);
+            ->with([
+                'updatedBy:id,name,role',
+                'updatedBy.guru:id,user_id',
+                'absensiJpPikets:id,absensi_harian_kelas_id,jp_ke,status',
+            ])
+            ->get([
+                'id',
+                'siswa_id',
+                'status',
+                'keterangan',
+                'menit_terlambat',
+                'catatan_piket',
+                'updated_by',
+            ]);
 
         return Inertia::render('Guru/PresensiHarianKelas/Index', [
             'pengaturanSekolah' => $this->schoolSettings(),
@@ -77,7 +87,7 @@ class AbsensiHarianKelasController extends Controller
                     'nip' => $option->waliKelas->nip,
                 ] : null,
             ]),
-            'tahunAjaran' => $term->only(['id', 'nama_tahun', 'semester']),
+            'tahunAjaran' => $activeTerm->only(['id', 'nama_tahun', 'semester']),
             'tanggal' => $tanggal,
             'siswas' => $students->map(fn (Siswa $student): array => [
                 'id' => $student->id,
@@ -91,6 +101,25 @@ class AbsensiHarianKelasController extends Controller
                     $row->siswa_id => [
                         'status' => $row->status,
                         'keterangan' => $row->keterangan,
+                        'menit_terlambat' => $row->menit_terlambat,
+                        'catatan_piket' => $row->catatan_piket,
+                        'jp_bolos' => $row->absensiJpPikets
+                            ->where('status', 'B')
+                            ->pluck('jp_ke')
+                            ->map(fn ($jp): int => (int) $jp)
+                            ->sort()
+                            ->values()
+                            ->all(),
+                        'updated_by' => $row->updatedBy?->name,
+                        'sumber' => $row->updatedBy === null
+                            ? null
+                            : (
+                                $row->updatedBy->role === 'admin'
+                                    ? 'Input Admin'
+                                    : ((int) $row->updatedBy->guru?->id === (int) $kelas->wali_kelas_id
+                                    ? 'Koreksi Wali Kelas'
+                                    : 'Input Piket')
+                            ),
                     ],
                 ],
             ),
@@ -110,11 +139,23 @@ class AbsensiHarianKelasController extends Controller
             'tanggal' => ['required', 'date'],
             'presensi' => ['required', 'array', 'min:1'],
             'presensi.*.siswa_id' => ['required', 'integer', 'distinct'],
-            'presensi.*.status' => ['required', Rule::in(['H', 'S', 'I', 'A'])],
+            'presensi.*.status' => ['required', Rule::in(['H', 'S', 'I', 'A', 'B', 'T'])],
             'presensi.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'presensi.*.menit_terlambat' => [
+                'nullable',
+                'integer',
+                'required_if:presensi.*.status,T',
+                'min:1',
+                'max:1440',
+            ],
         ]);
 
         $kelas = Kelas::query()->findOrFail($validated['kelas_id']);
+        $term = TahunAjaran::query()->where('is_aktif', true)->firstOrFail();
+        abort_unless(
+            in_array((int) $kelas->tahun_ajaran_id, $term->kelasTahunAjaranIds(), true),
+            404,
+        );
         if (! $isAdmin) {
             abort_unless(
                 $guru->kelasWalianAktif()->contains('id', $kelas->id),
@@ -141,7 +182,6 @@ class AbsensiHarianKelasController extends Controller
             ]);
         }
 
-        $term = TahunAjaran::query()->findOrFail($kelas->tahun_ajaran_id);
         DB::transaction(function () use ($validated, $kelas, $term, $guru, $user): void {
             foreach ($validated['presensi'] as $row) {
                 $attendance = AbsensiHarianKelas::query()
@@ -164,9 +204,12 @@ class AbsensiHarianKelasController extends Controller
                     'semester' => $term->semester,
                     'status' => $row['status'],
                     'keterangan' => $row['keterangan'] ?? null,
-                    'dicatat_oleh' => $guru?->id,
+                    'menit_terlambat' => $row['status'] === 'T'
+                        ? $row['menit_terlambat']
+                        : null,
                     'updated_by' => $user->id,
                 ]);
+                $attendance->dicatat_oleh ??= $guru?->id;
                 $attendance->save();
             }
         });

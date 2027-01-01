@@ -222,7 +222,7 @@ function DashboardFrame({
         navigationItems.splice(anchorIndex === -1 ? navigationItems.length : anchorIndex, 0, ...newItems);
     };
 
-    if (user?.role === 'guru') {
+    if (user?.role === 'guru' || user?.role === 'waka_kesiswaan') {
         const reportAnchors = ['rapor-wali', 'rapor-pkl', 'rapor-pesantren', 'pengaturan-akun'];
         const kepesantrenanItems = [];
 
@@ -276,7 +276,7 @@ function DashboardFrame({
             insertNavigationItem({
                 id: 'rapor-wali',
                 label: 'Rapor Kelas Wali',
-                sectionTitle: 'Laporan & Pengaturan',
+                sectionTitle: 'Wali Kelas',
                 href: route('guru.rapor-wali.index'),
                 isRoute: true,
                 active: route().current('guru.rapor-wali.index'),
@@ -301,6 +301,46 @@ function DashboardFrame({
                 active: route().current('walikelas.rapor-pesantren.index'),
             }, ['pengaturan-akun']);
         }
+    }
+
+    const isAdmin = user?.role === 'admin';
+    const canAccessGuruPiket = isAdmin || roleCapabilities.is_guru_piket_today;
+    const canViewAttendanceRekap = isAdmin
+        || user?.role === 'waka_kesiswaan'
+        || user?.role === 'kepala_sekolah'
+        || roleCapabilities.is_guru_piket_today;
+
+    if (canAccessGuruPiket && !navigationItems.some((item) => item.id === 'guru-piket')) {
+        insertNavigationItem({
+            id: 'guru-piket',
+            label: 'Guru Piket',
+            sectionTitle: 'Guru Piket & Kehadiran',
+            href: route('guru-piket.index'),
+            isRoute: true,
+            active: route().current('guru-piket.index'),
+        }, ['rekap-kehadiran', 'presensi-harian-kelas', 'rapor-wali']);
+    }
+
+    if (canViewAttendanceRekap && !navigationItems.some((item) => item.id === 'rekap-kehadiran')) {
+        insertNavigationItem({
+            id: 'rekap-kehadiran',
+            label: 'Rekap Kehadiran',
+            sectionTitle: 'Guru Piket & Kehadiran',
+            href: route('rekap-kehadiran.index'),
+            isRoute: true,
+            active: route().current('rekap-kehadiran.index'),
+        }, ['rapor-wali', 'rapor-pkl', 'rapor-pesantren', 'pengaturan-akun']);
+    }
+
+    if (user?.role === 'waka_kesiswaan' && !navigationItems.some((item) => item.id === 'rekap-kehadiran-bulanan')) {
+        insertNavigationItem({
+            id: 'rekap-kehadiran-bulanan',
+            label: 'Rekap Bulanan',
+            sectionTitle: 'Kesiswaan',
+            href: route('rekap-kehadiran.bulanan'),
+            isRoute: true,
+            active: route().current('rekap-kehadiran.bulanan'),
+        }, ['rekap-kehadiran', 'pengaturan-akun']);
     }
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);

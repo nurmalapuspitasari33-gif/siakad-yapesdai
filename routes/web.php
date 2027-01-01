@@ -136,6 +136,9 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'kurikulum-acces
         Route::put('guru/penugasan-waka-kesiswaan', [AdminGuruController::class, 'updateWakaKesiswaan'])
             ->middleware('role:admin')
             ->name('guru.penugasan-waka-kesiswaan.update');
+        Route::put('guru/penugasan-kepala-sekolah', [AdminGuruController::class, 'updateKepalaSekolah'])
+            ->middleware('role:admin')
+            ->name('guru.penugasan-kepala-sekolah.update');
         Route::resource('guru', AdminGuruController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['guru' => 'guru']);
@@ -559,14 +562,14 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])
         Route::get('rapor', [SiswaRaporController::class, 'index'])->name('rapor.index');
     });
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan,kepala_sekolah'])
     ->prefix('guru-piket')
     ->name('guru-piket.')
+    ->middleware('guru-piket.active')
     ->group(function (): void {
         Route::get('/', [GuruPiketController::class, 'index'])->name('index');
-        Route::put('jadwal', [GuruPiketController::class, 'updateSchedules'])->name('schedules.update');
-        Route::post('jadwal/generate', [GuruPiketController::class, 'generateWeeklySchedules'])
-            ->name('schedules.generate');
+        Route::post('jadwal/mingguan', [GuruPiketController::class, 'updateWeeklySchedules'])
+            ->name('schedules.weekly.update');
         Route::post('absensi', [GuruPiketController::class, 'storeAttendance'])->name('absensi.store');
         Route::delete('absensi/{absensiHarianKelas}', [GuruPiketController::class, 'destroyAttendance'])
             ->whereNumber('absensiHarianKelas')
@@ -592,7 +595,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru
             ->name('guru-tidak-hadir.destroy');
     });
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan,kepala_sekolah'])
     ->get('rekap-kehadiran', [RekapKehadiranController::class, 'index'])
     ->name('rekap-kehadiran.index');
 

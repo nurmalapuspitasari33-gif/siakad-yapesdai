@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Guru;
 use App\Http\Controllers\Controller;
 use App\Models\AbsensiHarianKelas;
 use App\Models\AbsensiJpPiket;
+use App\Models\GuruPiketSchedule;
 use App\Models\GuruTidakHadirPiket;
 use App\Models\Kelas;
 use App\Models\Siswa;
@@ -25,9 +26,9 @@ class RekapKehadiranController extends Controller
         ]);
         $user = $request->user();
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
-        $kelasOptions = $this->access->classesFor($user, $tanggal);
-        $canViewAllClasses = $this->access->canManagePiketActions($user, $tanggal);
-        abort_unless($canViewAllClasses || $kelasOptions->isNotEmpty(), 403);
+        $canViewAllClasses = $this->access->canViewRekap($user);
+        abort_unless($canViewAllClasses, 403);
+        $kelasOptions = $this->access->classesFor($user, $tanggal, true);
 
         $classIds = $kelasOptions->modelKeys();
         $siswasByClass = Siswa::query()
@@ -73,11 +74,17 @@ class RekapKehadiranController extends Controller
                     'B' => 0,
                     'T' => 0,
                 ];
+                $printRows = [];
 
                 foreach ($students as $student) {
                     $attendance = $attendanceRows->get($student->id);
                     $status = $attendance?->status ?? 'H';
                     $bolosRows = $bolosByStudent->get($student->id, collect());
+                    $jpBolos = $bolosRows->pluck('jp_ke')
+                        ->map(fn ($jp): int => (int) $jp)
+                        ->sort()
+                        ->values()
+                        ->all();
                     $studentPayload = [
                         'id' => $student->id,
                         'nama_lengkap' => $student->nama_lengkap,
@@ -94,6 +101,7 @@ class RekapKehadiranController extends Controller
                         $details['T'][] = [
                             ...$studentPayload,
                             'menit_terlambat' => $attendance->menit_terlambat,
+                            'catatan_piket' => $attendance->catatan_piket,
                         ];
                     }
 
@@ -109,11 +117,19 @@ class RekapKehadiranController extends Controller
                         $counts['B']++;
                         $details['B'][] = [
                             ...$studentPayload,
-                            'jp_ke' => $bolosRows->pluck('jp_ke')
-                                ->map(fn ($jp): int => (int) $jp)
-                                ->sort()
-                                ->values()
-                                ->all(),
+                            'jp_ke' => $jpBolos,
+                        ];
+                    }
+
+                    if (in_array($status, ['S', 'I', 'A', 'T', 'B'], true) || $bolosRows->isNotEmpty()) {
+                        $printRows[] = [
+                            ...$studentPayload,
+                            'status' => $status,
+                            'has_bolos' => $status === 'B' || $bolosRows->isNotEmpty(),
+                            'menit_terlambat' => $attendance?->menit_terlambat,
+                            'keterangan' => $attendance?->catatan_piket
+                                ?: $attendance?->keterangan
+                                ?: ($jpBolos !== [] ? 'JP '.implode(', ', $jpBolos) : null),
                         ];
                     }
                 }
@@ -124,6 +140,7 @@ class RekapKehadiranController extends Controller
                     'jumlah_siswa' => $students->count(),
                     'counts' => $counts,
                     'details' => $details,
+                    'students' => $printRows,
                 ];
             })
             ->values();
@@ -152,13 +169,23 @@ class RekapKehadiranController extends Controller
                 'alasan' => $laporan->alasan,
                 'mapel' => $laporan->mapel?->nama_mapel,
             ]);
+        $guruPiketSchedules = GuruPiketSchedule::query()
+            ->whereDate('tanggal', $tanggal)
+            ->with('guru:id,nama_lengkap')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (GuruPiketSchedule $schedule): string => $schedule->guru?->nama_lengkap ?? '')
+            ->filter()
+            ->values();
 
         return Inertia::render('RekapKehadiran/Index', [
             'mode' => 'harian',
             'tanggal' => $tanggal,
             'canViewMonthly' => $user->isWakaKesiswaan(),
+            'canDownloadPng' => $this->access->canAccessGuruPiket($user),
             'kelasRekap' => $kelasRekap,
             'guruTidakHadir' => $guruTidakHadir,
+            'guruPiketSchedules' => $guruPiketSchedules,
         ]);
     }
 

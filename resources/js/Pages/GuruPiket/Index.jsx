@@ -17,100 +17,6 @@ const attendanceStatuses = [
     { value: 'T', label: 'Terlambat' },
 ];
 
-function ScheduleAssignments({ tanggal, schedules, guruOptions }) {
-    const form = useForm({
-        tanggal,
-        assignments: schedules.map(({ guru_id, keterangan }) => ({
-            guru_id: String(guru_id),
-            keterangan: keterangan ?? '',
-        })),
-    });
-
-    useEffect(() => {
-        form.setData({
-            tanggal,
-            assignments: schedules.map(({ guru_id, keterangan }) => ({
-                guru_id: String(guru_id),
-                keterangan: keterangan ?? '',
-            })),
-        });
-    }, [tanggal, schedules]);
-
-    const updateAssignment = (index, field, value) => {
-        const assignments = form.data.assignments.map((assignment, rowIndex) => (
-            rowIndex === index ? { ...assignment, [field]: value } : assignment
-        ));
-        form.setData('assignments', assignments);
-    };
-
-    const addAssignment = () => {
-        form.setData('assignments', [...form.data.assignments, { guru_id: '', keterangan: '' }]);
-    };
-
-    const removeAssignment = (index) => {
-        form.setData('assignments', form.data.assignments.filter((_, rowIndex) => rowIndex !== index));
-    };
-
-    const submit = (event) => {
-        event.preventDefault();
-        form.put(route('guru-piket.schedules.update'), { preserveScroll: true });
-    };
-
-    return (
-        <section className={sectionClassName}>
-            <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900">Override Piket Harian</h2>
-                <p className="mt-1 text-sm text-slate-600">Atur petugas khusus tanggal {tanggal}. Perubahan tanggal ini tidak mengubah jadwal rutin.</p>
-            </div>
-            <form onSubmit={submit} className="flex flex-col gap-4">
-                {form.data.assignments.map((assignment, index) => (
-                    <div key={`${index}-${assignment.guru_id}`} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-800">Guru</label>
-                            <select
-                                value={assignment.guru_id}
-                                onChange={(event) => updateAssignment(index, 'guru_id', event.target.value)}
-                                className={inputClassName}
-                            >
-                                <option value="">Pilih guru</option>
-                                {guruOptions.map((guru) => (
-                                    <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
-                                ))}
-                            </select>
-                            <InputError message={form.errors[`assignments.${index}.guru_id`]} className="mt-2" />
-                        </div>
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-800">Keterangan</label>
-                            <input
-                                value={assignment.keterangan}
-                                onChange={(event) => updateAssignment(index, 'keterangan', event.target.value)}
-                                className={inputClassName}
-                                placeholder="Opsional"
-                            />
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => removeAssignment(index)}
-                            className="min-h-11 self-end rounded-lg border border-rose-200 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
-                        >
-                            Hapus
-                        </button>
-                    </div>
-                ))}
-                <InputError message={form.errors.assignments} />
-                <div className="flex flex-wrap gap-3">
-                    <button type="button" onClick={addAssignment} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                        Tambah Guru
-                    </button>
-                    <button type="submit" disabled={form.processing} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
-                        {form.processing ? 'Menyimpan...' : 'Simpan Jadwal Piket'}
-                    </button>
-                </div>
-            </form>
-        </section>
-    );
-}
-
 const weekdays = [
     ['senin', 'Senin'],
     ['selasa', 'Selasa'],
@@ -121,82 +27,108 @@ const weekdays = [
 ];
 
 function RoutineScheduleAssignments({ activeTerm, routineSchedules, guruOptions }) {
-    const form = useForm({
-        schedule: Object.fromEntries(weekdays.map(([day]) => [
-            day,
-            (routineSchedules?.[day] ?? []).map(String),
-        ])),
-    });
-
-    useEffect(() => {
-        form.setData('schedule', Object.fromEntries(weekdays.map(([day]) => [
-            day,
-            (routineSchedules?.[day] ?? []).map(String),
-        ])));
-    }, [routineSchedules]);
-
-    const toggleGuru = (day, guruId) => {
-        const selected = form.data.schedule[day] ?? [];
-        const next = selected.includes(String(guruId))
-            ? selected.filter((id) => id !== String(guruId))
-            : [...selected, String(guruId)];
-        form.setData('schedule', { ...form.data.schedule, [day]: next });
-    };
-
+    const form = useForm({ hari: 'senin', guru_id: '' });
     const submit = (event) => {
         event.preventDefault();
-        form.post(route('guru-piket.schedules.generate'), { preserveScroll: true });
+        form.transform((data) => ({ ...data, action: 'add' }));
+        form.post(route('guru-piket.schedules.weekly.update'), {
+            preserveScroll: true,
+            onSuccess: () => form.setData('guru_id', ''),
+        });
+    };
+
+    const removeTeacher = (day, guruId) => {
+        router.post(route('guru-piket.schedules.weekly.update'), {
+            hari: day,
+            guru_id: guruId,
+            action: 'remove',
+        }, { preserveScroll: true });
     };
 
     return (
         <section className={sectionClassName}>
             <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900">Jadwal Piket Rutin Mingguan</h2>
+                <h2 className="text-lg font-bold text-slate-900">Penugasan Guru Piket Mingguan</h2>
                 <p className="mt-1 text-sm text-slate-600">
                     {activeTerm
                         ? `Semester ${activeTerm.semester} · ${activeTerm.nama_tahun}`
                         : 'Tahun ajaran aktif belum ditentukan.'}
-                    {' '}Pilih satu atau beberapa guru untuk setiap hari.
+                    {' '}Penugasan otomatis berlaku setiap pekan hingga akhir semester.
                 </p>
             </div>
-            <form onSubmit={submit} className="flex flex-col gap-4">
-                {weekdays.map(([day, label]) => (
-                    <fieldset key={day} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                        <legend className="sr-only">{label}</legend>
-                        <p className="font-semibold text-slate-800">{label}</p>
-                        {guruOptions.length ? (
-                            <div className="flex flex-wrap gap-2">
-                                {guruOptions.map((guru) => {
-                                    const checked = (form.data.schedule[day] ?? []).includes(String(guru.id));
-
-                                    return (
-                                        <label key={guru.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-sm ${checked ? 'border-brand-blue bg-blue-50 text-brand-blue' : 'border-slate-200 text-slate-700'}`}>
-                                            <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                onChange={() => toggleGuru(day, guru.id)}
-                                                className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
-                                            />
-                                            {guru.nama_lengkap}
-                                        </label>
-                                    );
-                                })}
-                            </div>
-                        ) : <p className="text-sm text-slate-500">Belum ada data guru.</p>}
-                    </fieldset>
-                ))}
-                <InputError message={form.errors.schedule} />
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs text-slate-500">Override harian yang sudah dibuat akan dipertahankan saat generate ulang.</p>
-                    <button
-                        type="submit"
-                        disabled={form.processing || !activeTerm}
-                        className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50"
+            <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto]">
+                <label className="block text-sm font-semibold text-slate-800">
+                    Hari
+                    <select
+                        value={form.data.hari}
+                        onChange={(event) => form.setData('hari', event.target.value)}
+                        className={`${inputClassName} mt-2`}
                     >
-                        {form.processing ? 'Menerapkan...' : 'Terapkan ke Semester / Generate'}
-                    </button>
-                </div>
+                        {weekdays.map(([day, label]) => <option key={day} value={day}>{label}</option>)}
+                    </select>
+                    <InputError message={form.errors.hari} className="mt-2" />
+                </label>
+                <label className="block text-sm font-semibold text-slate-800">
+                    Nama Guru
+                    <select
+                        value={form.data.guru_id}
+                        onChange={(event) => form.setData('guru_id', event.target.value)}
+                        className={`${inputClassName} mt-2`}
+                    >
+                        <option value="">Pilih guru</option>
+                        {guruOptions.map((guru) => <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>)}
+                    </select>
+                    <InputError message={form.errors.guru_id} className="mt-2" />
+                </label>
+                <button
+                    type="submit"
+                    disabled={form.processing || !activeTerm || !form.data.guru_id}
+                    className="min-h-11 self-end rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50"
+                >
+                    {form.processing ? 'Menyimpan...' : 'Tambah / Simpan'}
+                </button>
             </form>
+            <div className="mt-6 overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th className="px-4 py-3">Hari</th>
+                            <th className="px-4 py-3">Petugas Piket</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {weekdays.map(([day, label]) => (
+                            <tr key={day}>
+                                <th scope="row" className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">{label}</th>
+                                <td className="px-4 py-3">
+                                    <div className="flex flex-wrap gap-2">
+                                        {(routineSchedules?.[day] ?? []).map((guruId) => {
+                                            const guru = guruOptions.find((option) => Number(option.id) === Number(guruId));
+
+                                            return (
+                                                <span key={guruId} className="inline-flex items-center gap-2 rounded-full bg-blue-50 py-1 pl-3 pr-1 text-xs font-semibold text-brand-blue">
+                                                    {guru?.nama_lengkap ?? 'Guru'}
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Hapus ${guru?.nama_lengkap ?? 'guru'} dari jadwal ${label}`}
+                                                        onClick={() => removeTeacher(day, guruId)}
+                                                        className="rounded-full px-2 py-1 text-rose-700 hover:bg-rose-100"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                </span>
+                                            );
+                                        })}
+                                        {(routineSchedules?.[day] ?? []).length === 0 && (
+                                            <span className="text-slate-400">Belum diatur</span>
+                                        )}
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </section>
     );
 }
@@ -970,13 +902,6 @@ export default function GuruPiketIndex({
                                     guruOptions={guruOptions}
                                 />
                             )}
-                            {canManageSchedules && (
-                                <ScheduleAssignments
-                                    tanggal={tanggal}
-                                    schedules={guruPiketSchedules}
-                                    guruOptions={guruOptions}
-                                />
-                            )}
                             <section className={sectionClassName}>
                                 <h2 className="mb-4 text-lg font-bold text-slate-900">Petugas Piket · {tanggal}</h2>
                                 {guruPiketSchedules.length === 0 ? (
@@ -986,9 +911,6 @@ export default function GuruPiketIndex({
                                         {guruPiketSchedules.map((schedule) => (
                                             <li key={schedule.id} className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-brand-blue">
                                                 {schedule.guru}
-                                                <span className="ml-2 text-xs font-normal text-slate-500">
-                                                    {schedule.is_rutin ? 'Rutin semester' : 'Override harian'}
-                                                </span>
                                             </li>
                                         ))}
                                     </ul>

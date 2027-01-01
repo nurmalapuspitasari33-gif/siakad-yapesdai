@@ -15,6 +15,7 @@ use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class GuruPiketControllerTest extends TestCase
@@ -288,10 +289,10 @@ class GuruPiketControllerTest extends TestCase
             ->assertJsonPath('jadwals.0.periods.0.mapel', 'Matematika');
     }
 
-    public function test_weekly_schedule_generation_preserves_daily_overrides(): void
+    public function test_admin_can_update_weekly_schedules_without_replacing_daily_overrides(): void
     {
-        [, $guru] = $this->createPiketContext();
-        $waka = User::factory()->create(['role' => 'waka_kesiswaan']);
+        [$teacher, $guru] = $this->createPiketContext();
+        $teacher->update(['role' => 'waka_kesiswaan']);
         GuruPiketSchedule::query()->create([
             'tanggal' => '2026-07-06',
             'guru_id' => $guru->id,
@@ -299,12 +300,23 @@ class GuruPiketControllerTest extends TestCase
             'is_rutin' => 0,
         ]);
 
-        $this->actingAs($waka)
+        $this->actingAs($teacher)
             ->from(route('guru-piket.index'))
-            ->post(route('guru-piket.schedules.generate'), [
-                'schedule' => [
-                    'senin' => [$guru->id],
-                ],
+            ->post(route('guru-piket.schedules.weekly.update'), [
+                'hari' => 'senin',
+                'guru_id' => $guru->id,
+                'action' => 'add',
+            ])
+            ->assertForbidden();
+
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->from(route('guru-piket.index'))
+            ->post(route('guru-piket.schedules.weekly.update'), [
+                'hari' => 'senin',
+                'guru_id' => $guru->id,
+                'action' => 'add',
             ])
             ->assertRedirect(route('guru-piket.index'));
 
@@ -368,9 +380,84 @@ class GuruPiketControllerTest extends TestCase
                 'siswa_id' => $student->id,
                 'status' => 'A',
             ])
-            ->assertNotFound();
+            ->assertForbidden();
 
         $this->assertDatabaseCount('absensi_harian_kelas', 0);
+    }
+
+    public function test_only_a_teacher_scheduled_today_can_access_guru_piket_and_daily_recap(): void
+    {
+        [$piketUser] = $this->createPiketContext();
+        $this->withoutVite();
+
+        $this->actingAs($piketUser)
+            ->get(route('guru-piket.index'))
+            ->assertOk();
+
+        $this->actingAs($piketUser)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canDownloadPng', true));
+
+        $piketUser->update(['role' => 'kepala_sekolah']);
+
+        $this->actingAs($piketUser)
+            ->get(route('guru-piket.index'))
+            ->assertOk();
+
+        $nonPiketUser = User::factory()->create(['role' => 'guru']);
+        Guru::query()->create([
+            'user_id' => $nonPiketUser->id,
+            'nip' => '19870008',
+            'nama_lengkap' => 'Guru Tidak Piket',
+        ]);
+
+        $this->actingAs($nonPiketUser)
+            ->get(route('guru-piket.index'))
+            ->assertForbidden();
+
+        $this->actingAs($nonPiketUser)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertForbidden();
+
+        $unassignedWaka = User::factory()->create(['role' => 'waka_kesiswaan']);
+
+        $this->actingAs($unassignedWaka)
+            ->get(route('guru-piket.index'))
+            ->assertForbidden();
+
+        $this->actingAs($unassignedWaka)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canDownloadPng', false));
+
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('guru-piket.index'))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canDownloadPng', true));
+    }
+
+    public function test_sunday_schedule_does_not_grant_guru_piket_access(): void
+    {
+        [$piketUser, $piketGuru] = $this->createPiketContext();
+        GuruPiketSchedule::query()->create([
+            'tanggal' => '2027-01-10',
+            'guru_id' => $piketGuru->id,
+        ]);
+        $this->travelTo('2027-01-10 08:00:00');
+
+        $this->actingAs($piketUser)
+            ->get(route('guru-piket.index'))
+            ->assertForbidden();
     }
 
     /**
@@ -378,6 +465,8 @@ class GuruPiketControllerTest extends TestCase
      */
     private function createPiketContext(): array
     {
+        $this->travelTo('2027-01-04 08:00:00');
+
         $term = TahunAjaran::query()->create([
             'nama_tahun' => '2026/2027',
             'semester' => 'ganjil',

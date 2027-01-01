@@ -57,6 +57,50 @@ class GuruControllerTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_assign_and_clear_kepala_sekolah_access_for_a_teacher(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $teacher = User::factory()->create(['role' => 'guru']);
+        $guru = Guru::create([
+            'user_id' => $teacher->id,
+            'nip' => '19870043',
+            'nama_lengkap' => 'Guru Kepala Sekolah',
+            'is_wali_kelas' => false,
+        ]);
+        $this->withoutVite();
+
+        $this->actingAs($admin)
+            ->get(route('admin.guru.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('kepalaSekolahUserId', null)
+                ->where('kepalaSekolahGuruOptions.0.id', $teacher->id)
+                ->where('kepalaSekolahGuruOptions.0.nama_lengkap', $guru->nama_lengkap));
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-kepala-sekolah.update'), [
+                'user_id' => $teacher->id,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false))
+            ->assertSessionHas('success', 'Penugasan Kepala Sekolah berhasil diperbarui.');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $teacher->id,
+            'role' => 'kepala_sekolah',
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.guru.penugasan-kepala-sekolah.update'), [
+                'user_id' => null,
+            ])
+            ->assertRedirect(route('admin.guru.index', absolute: false));
+
+        $this->assertDatabaseHas('users', [
+            'id' => $teacher->id,
+            'role' => 'guru',
+        ]);
+    }
+
     public function test_admin_can_assign_multiple_kaprog_concentrations_and_replace_an_assignment(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

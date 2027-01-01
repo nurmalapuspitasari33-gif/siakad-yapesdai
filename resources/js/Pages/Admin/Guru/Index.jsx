@@ -19,6 +19,8 @@ export default function GuruIndex({
     kurikulumGuruOptions = [],
     wakaKesiswaanUserId = '',
     wakaKesiswaanGuruOptions = [],
+    kepalaSekolahUserId = '',
+    kepalaSekolahGuruOptions = [],
 }) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingGuru, setEditingGuru] = useState(null);
@@ -56,6 +58,9 @@ export default function GuruIndex({
     });
     const wakaKesiswaanForm = useForm({
         user_id: String(wakaKesiswaanUserId ?? ''),
+    });
+    const kepalaSekolahForm = useForm({
+        user_id: String(kepalaSekolahUserId ?? ''),
     });
 
     useEffect(() => {
@@ -181,6 +186,13 @@ export default function GuruIndex({
         });
     };
 
+    const submitKepalaSekolahAssignment = (event) => {
+        event.preventDefault();
+        kepalaSekolahForm.put(route('admin.guru.penugasan-kepala-sekolah.update'), {
+            preserveScroll: true,
+        });
+    };
+
     const submitCredentialsPdf = (event) => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         const csrfInput = event.currentTarget.querySelector('input[name="_token"]');
@@ -286,6 +298,41 @@ export default function GuruIndex({
                         className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {wakaKesiswaanForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
+                    </button>
+                </form>
+            </section>
+
+            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <div className="mb-5">
+                    <h2 className="font-bold text-slate-900">Hak Akses Kepala Sekolah</h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                        Pilih satu guru untuk melihat rekap kehadiran seluruh kelas.
+                    </p>
+                </div>
+                <form onSubmit={submitKepalaSekolahAssignment} className="flex flex-col gap-4 sm:max-w-xl">
+                    <div>
+                        <label htmlFor="kepala-sekolah-user" className="mb-2 block text-sm font-semibold text-slate-800">
+                            Kepala Sekolah
+                        </label>
+                        <select
+                            id="kepala-sekolah-user"
+                            value={kepalaSekolahForm.data.user_id}
+                            onChange={(event) => kepalaSekolahForm.setData('user_id', event.target.value)}
+                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                        >
+                            <option value="">Belum ditugaskan</option>
+                            {kepalaSekolahGuruOptions.map((guru) => (
+                                <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
+                            ))}
+                        </select>
+                        <InputError message={kepalaSekolahForm.errors.user_id} className="mt-2" />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={kepalaSekolahForm.processing}
+                        className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {kepalaSekolahForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
                     </button>
                 </form>
             </section>

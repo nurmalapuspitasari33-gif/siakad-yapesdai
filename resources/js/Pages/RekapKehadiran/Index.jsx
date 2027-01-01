@@ -19,7 +19,45 @@ const monthOptions = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
-function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
+function formatTanggal(tanggal) {
+    if (!tanggal) {
+        return '—';
+    }
+
+    return new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    }).format(new Date(`${tanggal}T00:00:00`));
+}
+
+function printNote(student, bolosJp) {
+    const notes = [];
+
+    if (student.status === 'T' && student.menit_terlambat) {
+        notes.push(`Terlambat ${student.menit_terlambat} menit`);
+    }
+
+    if (student.has_bolos) {
+        notes.push(`Bolos JP ${bolosJp?.join(', ') || '—'}`);
+    }
+
+    if (student.keterangan) {
+        notes.push(student.keterangan);
+    }
+
+    return notes.join(' · ') || '—';
+}
+
+function DailyReport({
+    tanggal,
+    kelasRekap,
+    guruTidakHadir,
+    guruPiketSchedules,
+    canViewMonthly,
+    canDownloadPng,
+}) {
     const reportRef = useRef(null);
     const [exportError, setExportError] = useState('');
 
@@ -44,10 +82,9 @@ function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
                 backgroundColor: '#ffffff',
                 cacheBust: true,
                 pixelRatio: 2,
-                filter: (element) => !element.classList?.contains('report-export-controls'),
             });
             const link = document.createElement('a');
-            link.download = `rekap-kehadiran-${tanggal}.png`;
+            link.download = `laporan-guru-tidak-hadir-${tanggal}.png`;
             link.href = image;
             link.click();
         } catch (error) {
@@ -56,125 +93,235 @@ function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
     };
 
     return (
-        <div ref={reportRef} id="daily-attendance-report" className="flex flex-col gap-6">
-            <style>{`
-                @page { size: A4 portrait; margin: 12mm; }
-                @media print {
-                    body * { visibility: hidden !important; }
-                    #daily-attendance-report, #daily-attendance-report * { visibility: visible !important; }
-                    #daily-attendance-report { position: absolute; inset: 0 auto auto 0; width: 100%; }
-                }
-            `}</style>
-            <section className={cardClassName}>
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <h2 className="text-lg font-bold text-slate-900">Rekap Harian Semua Kelas</h2>
-                        <p className="mt-1 text-sm text-slate-600">Ringkasan status kehadiran dan daftar siswa per kelas.</p>
-                    </div>
-                    <div className="report-export-controls flex flex-wrap items-end gap-3 print:hidden">
+        <>
+            <div className="flex flex-col gap-6 print:hidden">
+                <section className={cardClassName}>
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <label htmlFor="rekap-harian-date" className="mb-2 block text-sm font-semibold text-slate-800">Tanggal</label>
-                            <input
-                                id="rekap-harian-date"
-                                type="date"
-                                value={tanggal}
-                                onChange={changeDate}
-                                className="block min-h-11 rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
-                            />
+                            <h2 className="text-lg font-bold text-slate-900">Rekap Harian Semua Kelas</h2>
+                            <p className="mt-1 text-sm text-slate-600">Ringkasan status kehadiran dan daftar siswa per kelas.</p>
                         </div>
-                        {canViewMonthly && (
+                        <div className="flex flex-wrap items-end gap-3">
+                            <div>
+                                <label htmlFor="rekap-harian-date" className="mb-2 block text-sm font-semibold text-slate-800">Tanggal</label>
+                                <input
+                                    id="rekap-harian-date"
+                                    type="date"
+                                    value={tanggal}
+                                    onChange={changeDate}
+                                    className="block min-h-11 rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                />
+                            </div>
+                            {canViewMonthly && (
+                                <button
+                                    type="button"
+                                    onClick={() => router.get(route('rekap-kehadiran.bulanan'))}
+                                    className="min-h-11 rounded-lg border border-brand-blue px-4 text-sm font-semibold text-brand-blue hover:bg-blue-50"
+                                >
+                                    Rekap Bulanan
+                                </button>
+                            )}
                             <button
                                 type="button"
-                                onClick={() => router.get(route('rekap-kehadiran.bulanan'))}
-                                className="min-h-11 rounded-lg border border-brand-blue px-4 text-sm font-semibold text-brand-blue hover:bg-blue-50"
+                                onClick={() => window.print()}
+                                className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                             >
-                                Rekap Bulanan
+                                Cetak / PDF A4
                             </button>
-                        )}
-                        <button type="button" onClick={() => window.print()} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Cetak / PDF A4
-                        </button>
-                        <button type="button" onClick={downloadPng} className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800">
-                            Download Gambar (PNG)
-                        </button>
+                            {canDownloadPng && (
+                                <button
+                                    type="button"
+                                    onClick={downloadPng}
+                                    className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"
+                                >
+                                    Download Gambar (PNG)
+                                </button>
+                            )}
+                        </div>
                     </div>
-                </div>
-                {exportError && <p className="mt-3 text-sm text-rose-700" role="alert">{exportError}</p>}
-            </section>
-            {kelasRekap.length === 0 ? (
+                    {exportError && <p className="mt-3 text-sm text-rose-700" role="alert">{exportError}</p>}
+                </section>
+                {kelasRekap.length === 0 ? (
+                    <section className={cardClassName}>
+                        <p className="text-sm text-slate-600">Belum ada kelas aktif yang dapat ditampilkan.</p>
+                    </section>
+                ) : kelasRekap.map((kelas) => (
+                    <section key={kelas.id} className={cardClassName}>
+                        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+                            <h3 className="text-base font-bold text-slate-900">{kelas.nama_kelas}</h3>
+                            <p className="text-sm text-slate-500">{kelas.jumlah_siswa} siswa aktif</p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                            {statuses.map((status) => (
+                                <div key={status.key} className="rounded-xl bg-slate-50 px-4 py-3">
+                                    <p className={`text-xs font-semibold uppercase tracking-wide ${status.color}`}>{status.label}</p>
+                                    <p className="mt-1 text-2xl font-bold text-slate-900">{kelas.counts[status.key] ?? 0}</p>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            {[
+                                ['S', 'Sakit'],
+                                ['I', 'Izin'],
+                                ['A', 'Alpha'],
+                                ['B', 'Bolos'],
+                                ['T', 'Terlambat'],
+                            ].map(([key, label]) => (
+                                <div key={key} className="rounded-xl border border-slate-100 p-4">
+                                    <h4 className="mb-2 text-sm font-bold text-slate-800">{label}</h4>
+                                    {kelas.details[key]?.length ? (
+                                        <ul className="flex flex-col gap-2 text-sm text-slate-600">
+                                            {kelas.details[key].map((student) => (
+                                                <li key={student.id} className="flex flex-wrap justify-between gap-2">
+                                                    <span>{student.nama_lengkap}</span>
+                                                    <span className="text-xs text-slate-500">
+                                                        {key === 'B'
+                                                            ? `JP ${student.jp_ke.join(', ') || '—'}`
+                                                            : key === 'T'
+                                                                ? `${student.menit_terlambat ?? '—'} menit`
+                                                                : ''}
+                                                    </span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : <p className="text-sm text-slate-400">Tidak ada siswa.</p>}
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                ))}
                 <section className={cardClassName}>
-                    <p className="text-sm text-slate-600">Belum ada kelas aktif yang dapat ditampilkan.</p>
+                    <h2 className="mb-4 text-lg font-bold text-slate-900">Guru Tidak Hadir</h2>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    {['Nama Guru', 'Jam ke', 'Kelas', 'Mapel', 'Rincian Tugas', 'Alasan Tidak Hadir'].map((label) => (
+                                        <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {guruTidakHadir.length === 0 ? (
+                                    <tr><td colSpan="6" className="px-4 py-7 text-center text-slate-500">Belum ada laporan guru tidak hadir.</td></tr>
+                                ) : guruTidakHadir.map((report) => (
+                                    <tr key={report.id}>
+                                        <td className="px-4 py-3 font-medium text-slate-800">{report.guru}</td>
+                                        <td className="px-4 py-3">{report.jp_ke}</td>
+                                        <td className="px-4 py-3">{report.kelas}</td>
+                                        <td className="px-4 py-3">{report.mapel || '—'}</td>
+                                        <td className="px-4 py-3">{report.rincian_tugas || '—'}</td>
+                                        <td className="px-4 py-3">{report.alasan}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
-            ) : kelasRekap.map((kelas) => (
-                <section key={kelas.id} className={cardClassName}>
-                    <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="text-base font-bold text-slate-900">{kelas.nama_kelas}</h3>
-                        <p className="text-sm text-slate-500">{kelas.jumlah_siswa} siswa aktif</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                        {statuses.map((status) => (
-                            <div key={status.key} className="rounded-xl bg-slate-50 px-4 py-3">
-                                <p className={`text-xs font-semibold uppercase tracking-wide ${status.color}`}>{status.label}</p>
-                                <p className="mt-1 text-2xl font-bold text-slate-900">{kelas.counts[status.key] ?? 0}</p>
-                            </div>
-                        ))}
-                    </div>
-                    <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {[
-                            ['S', 'Sakit'],
-                            ['I', 'Izin'],
-                            ['A', 'Alpha'],
-                            ['B', 'Bolos'],
-                            ['T', 'Terlambat'],
-                        ].map(([key, label]) => (
-                            <div key={key} className="rounded-xl border border-slate-100 p-4">
-                                <h4 className="mb-2 text-sm font-bold text-slate-800">{label}</h4>
-                                {kelas.details[key]?.length ? (
-                                    <ul className="flex flex-col gap-2 text-sm text-slate-600">
-                                        {kelas.details[key].map((student) => (
-                                            <li key={student.id} className="flex flex-wrap justify-between gap-2">
-                                                <span>{student.nama_lengkap}</span>
-                                                <span className="text-xs text-slate-500">
-                                                    {key === 'B'
-                                                        ? `JP ${student.jp_ke.join(', ') || '—'}`
-                                                        : key === 'T'
-                                                            ? `${student.menit_terlambat ?? '—'} menit`
-                                                            : ''}
-                                                </span>
-                                            </li>
+            </div>
+            <div className="hidden print:block">
+                <style>{`
+                    @page { size: A4 portrait; margin: 12mm; }
+                    @media print {
+                        body { color: #000; background: #fff; }
+                        .attendance-print-row { break-inside: avoid; }
+                    }
+                `}</style>
+                <header className="mb-6 border-b-2 border-black pb-4 text-center text-black">
+                    <p className="text-sm font-semibold capitalize">{formatTanggal(tanggal)}</p>
+                    <h1 className="mt-2 text-2xl font-bold">Absen Anak</h1>
+                </header>
+                <div className="flex flex-col gap-5 text-black">
+                    {kelasRekap.map((kelas) => {
+                        const absentStudents = (kelas.students ?? [])
+                            .filter((student) => student.status !== 'H' || student.has_bolos);
+                        const bolosDetails = kelas.details.B ?? [];
+
+                        return (
+                            <section key={kelas.id} className="attendance-print-row">
+                                <h2 className="mb-2 border-b border-black pb-1 text-base font-bold">{kelas.nama_kelas}</h2>
+                                <table className="w-full border-collapse text-left text-xs">
+                                    <thead>
+                                        <tr>
+                                            {['No.', 'Nama Anak', 'S', 'I', 'A', 'B', 'T', 'Keterangan'].map((label) => (
+                                                <th key={label} className="border border-black px-2 py-1 text-center">{label}</th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {absentStudents.length === 0 ? (
+                                            <tr><td colSpan="8" className="border border-black px-2 py-2 text-center">Tidak ada siswa absen.</td></tr>
+                                        ) : absentStudents.map((student, index) => (
+                                            <tr key={student.id}>
+                                                <td className="border border-black px-2 py-1 text-center">{index + 1}</td>
+                                                <td className="border border-black px-2 py-1">{student.nama_lengkap}</td>
+                                                {['S', 'I', 'A'].map((status) => (
+                                                    <td key={status} className="border border-black px-2 py-1 text-center">
+                                                        {student.status === status ? 'X' : ''}
+                                                    </td>
+                                                ))}
+                                                <td className="border border-black px-2 py-1 text-center">{student.has_bolos ? 'X' : ''}</td>
+                                                <td className="border border-black px-2 py-1 text-center">{student.status === 'T' ? 'X' : ''}</td>
+                                                <td className="border border-black px-2 py-1">
+                                                    {printNote(
+                                                        student,
+                                                        bolosDetails.find((detail) => detail.id === student.id)?.jp_ke,
+                                                    )}
+                                                </td>
+                                            </tr>
                                         ))}
-                                    </ul>
-                                ) : <p className="text-sm text-slate-400">Tidak ada siswa.</p>}
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            ))}
-            <section className={cardClassName}>
-                <h2 className="mb-4 text-lg font-bold text-slate-900">Guru Tidak Hadir</h2>
-                <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
-                        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr>{['Nama Guru', 'Jam ke', 'Kelas', 'Mapel', 'Rincian Tugas', 'Alasan Tidak Hadir'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
+                                    </tbody>
+                                </table>
+                            </section>
+                        );
+                    })}
+                </div>
+            </div>
+            {canDownloadPng && (
+                <div
+                    ref={reportRef}
+                    aria-hidden="true"
+                    className="fixed left-[-10000px] top-0 z-[-1] w-[1100px] bg-white p-10 text-black"
+                >
+                    <header className="mb-6 border-b-2 border-black pb-4 text-center">
+                        <p className="text-sm font-semibold capitalize">{formatTanggal(tanggal)}</p>
+                        <h1 className="mt-2 text-2xl font-bold">Laporan Guru Tidak Hadir</h1>
+                    </header>
+                    <table className="w-full border-collapse text-left text-sm">
+                        <thead>
+                            <tr>
+                                {['Nama Guru', 'Jam ke', 'Mapel', 'Kelas', 'Tugas', 'Keterangan'].map((label) => (
+                                    <th key={label} className="border border-black px-3 py-2 text-center">{label}</th>
+                                ))}
+                            </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody>
                             {guruTidakHadir.length === 0 ? (
-                                <tr><td colSpan="6" className="px-4 py-7 text-center text-slate-500">Belum ada laporan guru tidak hadir.</td></tr>
+                                <tr><td colSpan="6" className="border border-black px-3 py-5 text-center">Belum ada laporan guru tidak hadir.</td></tr>
                             ) : guruTidakHadir.map((report) => (
                                 <tr key={report.id}>
-                                    <td className="px-4 py-3 font-medium text-slate-800">{report.guru}</td>
-                                    <td className="px-4 py-3">{report.jp_ke}</td>
-                                    <td className="px-4 py-3">{report.kelas}</td>
-                                    <td className="px-4 py-3">{report.mapel || '—'}</td>
-                                    <td className="px-4 py-3">{report.rincian_tugas || '—'}</td>
-                                    <td className="px-4 py-3">{report.alasan}</td>
+                                    <td className="border border-black px-3 py-2">{report.guru}</td>
+                                    <td className="border border-black px-3 py-2 text-center">{report.jp_ke}</td>
+                                    <td className="border border-black px-3 py-2">{report.mapel || '—'}</td>
+                                    <td className="border border-black px-3 py-2">{report.kelas}</td>
+                                    <td className="border border-black px-3 py-2">{report.rincian_tugas || '—'}</td>
+                                    <td className="border border-black px-3 py-2">{report.alasan}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
+                    <footer className="mt-10 flex justify-end text-center">
+                        <div className="min-w-64">
+                            <p>TTD Guru Piket</p>
+                            <div className="h-16" />
+                            <p className="border-t border-black pt-2 font-semibold">
+                                {guruPiketSchedules.length ? guruPiketSchedules.join(', ') : 'Petugas belum terjadwal'}
+                            </p>
+                        </div>
+                    </footer>
                 </div>
-            </section>
-        </div>
+            )}
+        </>
     );
 }
 
@@ -264,8 +411,10 @@ export default function RekapKehadiranIndex({
     mode = 'harian',
     tanggal = '',
     canViewMonthly = false,
+    canDownloadPng = false,
     kelasRekap = [],
     guruTidakHadir = [],
+    guruPiketSchedules = [],
     bulan = 1,
     tahun = new Date().getFullYear(),
     siswaPelanggaran = [],
@@ -281,6 +430,8 @@ export default function RekapKehadiranIndex({
             isWaliKelas: roleCapabilities.is_wali_kelas,
             hasPklClass: roleCapabilities.has_rapor_pkl,
             waliKelasName: roleCapabilities.wali_kelas_name,
+            isGuruPiketToday: roleCapabilities.is_guru_piket_today,
+            canViewRekap: true,
         },
     );
 
@@ -288,11 +439,17 @@ export default function RekapKehadiranIndex({
         <DashboardLayout
             title={isMonthly ? 'Rekap Kehadiran Bulanan' : 'Rekap Kehadiran'}
             subtitle={isMonthly ? 'Pemantauan Alpha dan Bolos oleh Waka Kesiswaan.' : 'Pantau kehadiran siswa dan laporan guru tidak hadir.'}
-            roleLabel={user?.role === 'waka_kesiswaan' ? 'Waka Kesiswaan' : 'Guru'}
+            roleLabel={user?.role === 'waka_kesiswaan'
+                ? 'Waka Kesiswaan'
+                : user?.role === 'kepala_sekolah'
+                    ? 'Kepala Sekolah'
+                    : user?.role === 'admin'
+                        ? 'Administrator'
+                        : 'Guru'}
             navigation={navigation}
         >
             <Head title={isMonthly ? 'Rekap Kehadiran Bulanan' : 'Rekap Kehadiran'} />
-            <div role="tablist" aria-label="Periode rekap kehadiran" className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200">
+            <div role="tablist" aria-label="Periode rekap kehadiran" className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 print:hidden">
                 <button
                     id="rekap-tab-harian"
                     type="button"
@@ -323,7 +480,9 @@ export default function RekapKehadiranIndex({
                     tanggal={tanggal}
                     kelasRekap={kelasRekap}
                     guruTidakHadir={guruTidakHadir}
+                    guruPiketSchedules={guruPiketSchedules}
                     canViewMonthly={canViewMonthly}
+                    canDownloadPng={canDownloadPng}
                 />
             )}
         </DashboardLayout>

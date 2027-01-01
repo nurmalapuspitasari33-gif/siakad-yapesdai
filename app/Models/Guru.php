@@ -57,6 +57,7 @@ class Guru extends Model
                 'id',
                 'nama_kelas',
                 'tahun_ajaran_id',
+                'wali_kelas_id',
                 'program_keahlian_id',
                 'konsentrasi_keahlian_id',
                 'tingkat',

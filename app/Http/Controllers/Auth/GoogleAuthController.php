@@ -138,6 +138,7 @@ class GoogleAuthController extends Controller
             'admin' => 'admin.dashboard',
             'guru', 'wali_kelas' => 'guru.dashboard',
             'waka_kesiswaan' => 'rekap-kehadiran.index',
+            'kepala_sekolah' => 'rekap-kehadiran.index',
             default => 'siswa.dashboard',
         });
     }

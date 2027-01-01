@@ -14,6 +14,7 @@ class DashboardController extends Controller
             'guru' => 'guru.dashboard',
             'siswa' => 'siswa.dashboard',
             'waka_kesiswaan' => 'rekap-kehadiran.index',
+            'kepala_sekolah' => 'rekap-kehadiran.index',
             default => abort(403),
         };
 

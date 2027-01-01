@@ -9,6 +9,8 @@ const attendanceStatuses = [
     { value: 'S', label: 'Sakit' },
     { value: 'I', label: 'Izin' },
     { value: 'A', label: 'Alfa' },
+    { value: 'B', label: 'Bolos' },
+    { value: 'T', label: 'Terlambat' },
 ];
 
 function localDateString() {
@@ -29,6 +31,11 @@ function normalizeAttendance(presensi, siswas) {
             {
                 status: saved?.status ?? 'H',
                 keterangan: saved?.keterangan ?? '',
+                menit_terlambat: saved?.menit_terlambat ?? '',
+                catatan_piket: saved?.catatan_piket ?? '',
+                jp_bolos: saved?.jp_bolos ?? [],
+                updated_by: saved?.updated_by ?? '',
+                sumber: saved?.sumber ?? '',
             },
         ];
     }));
@@ -103,8 +110,12 @@ export default function PresensiHarianKelasIndex({
         setAttendance((current) => ({
             ...current,
             [studentId]: {
+                ...current[studentId],
                 status,
                 keterangan: status === 'H' ? '' : (current[studentId]?.keterangan ?? ''),
+                menit_terlambat: status === 'T'
+                    ? (current[studentId]?.menit_terlambat ?? '')
+                    : '',
             },
         }));
         setSuccessMessage('');
@@ -114,6 +125,7 @@ export default function PresensiHarianKelasIndex({
         setAttendance((current) => ({
             ...current,
             [studentId]: {
+                ...current[studentId],
                 status: current[studentId]?.status ?? 'H',
                 keterangan,
             },
@@ -124,7 +136,7 @@ export default function PresensiHarianKelasIndex({
     const setAllPresent = () => {
         setAttendance(Object.fromEntries(students.map((siswa) => [
             siswa.id,
-            { status: 'H', keterangan: '' },
+            { ...attendance[siswa.id], status: 'H', keterangan: '', menit_terlambat: '' },
         ])));
         setSuccessMessage('');
     };
@@ -157,6 +169,9 @@ export default function PresensiHarianKelasIndex({
                         siswa_id: siswa.id,
                         status: attendance[siswa.id]?.status ?? 'H',
                         keterangan: attendance[siswa.id]?.keterangan?.trim() || null,
+                        menit_terlambat: attendance[siswa.id]?.status === 'T'
+                            ? attendance[siswa.id]?.menit_terlambat || null
+                            : null,
                     })),
                 }),
             });
@@ -167,6 +182,11 @@ export default function PresensiHarianKelasIndex({
             }
 
             setSuccessMessage(data.message ?? 'Presensi harian kelas berhasil disimpan.');
+            router.reload({
+                only: ['presensi'],
+                preserveScroll: true,
+                preserveState: true,
+            });
         } catch (error) {
             setErrorMessage(error.message ?? 'Presensi harian kelas gagal disimpan.');
         } finally {
@@ -275,6 +295,8 @@ export default function PresensiHarianKelasIndex({
                                         <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">Siswa</th>
                                         <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">Status</th>
                                         <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">Keterangan</th>
+                                        <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">Detail Piket</th>
+                                        <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">Sumber / Pengubah</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -310,6 +332,25 @@ export default function PresensiHarianKelasIndex({
                                                             </button>
                                                         ))}
                                                     </div>
+                                                    {studentAttendance.status === 'T' && (
+                                                        <label className="mt-3 block text-xs font-semibold text-slate-600">
+                                                            Menit terlambat
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                max="1440"
+                                                                value={studentAttendance.menit_terlambat}
+                                                                onChange={(event) => setAttendance((current) => ({
+                                                                    ...current,
+                                                                    [siswa.id]: {
+                                                                        ...current[siswa.id],
+                                                                        menit_terlambat: event.target.value,
+                                                                    },
+                                                                }))}
+                                                                className="mt-1 block w-28 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                            />
+                                                        </label>
+                                                    )}
                                                 </td>
                                                 <td className="px-4 py-3">
                                                     <input
@@ -322,12 +363,38 @@ export default function PresensiHarianKelasIndex({
                                                         className="w-full min-w-56 rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
                                                     />
                                                 </td>
+                                                <td className="px-4 py-3 text-sm text-slate-600">
+                                                    {studentAttendance.menit_terlambat
+                                                        ? <p>{studentAttendance.menit_terlambat} menit terlambat</p>
+                                                        : null}
+                                                    {studentAttendance.jp_bolos?.length
+                                                        ? <p>Bolos JP {studentAttendance.jp_bolos.join(', ')}</p>
+                                                        : null}
+                                                    {studentAttendance.catatan_piket
+                                                        ? <p>{studentAttendance.catatan_piket}</p>
+                                                        : null}
+                                                    {!studentAttendance.menit_terlambat
+                                                        && !studentAttendance.jp_bolos?.length
+                                                        && !studentAttendance.catatan_piket
+                                                        ? '—'
+                                                        : null}
+                                                </td>
+                                                <td className="px-4 py-3 text-sm text-slate-600">
+                                                    {studentAttendance.updated_by ? (
+                                                        <>
+                                                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                                                                {studentAttendance.sumber}
+                                                            </span>
+                                                            <p className="mt-1">{studentAttendance.updated_by}</p>
+                                                        </>
+                                                    ) : '—'}
+                                                </td>
                                             </tr>
                                         );
                                     })}
                                     {students.length === 0 && (
                                         <tr>
-                                            <td colSpan="4" className="px-4 py-10 text-center text-sm text-slate-500">
+                                            <td colSpan="6" className="px-4 py-10 text-center text-sm text-slate-500">
                                                 Belum ada siswa aktif pada kelas ini.
                                             </td>
                                         </tr>

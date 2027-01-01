@@ -8,13 +8,17 @@ use App\Models\PenugasanGuruPesantren;
 use App\Models\PenugasanPembinaEkstra;
 use App\Models\TahunAjaran;
 use App\Support\GuruInputNilaiDeadline;
+use App\Support\GuruPiketAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    public function __construct(private GuruInputNilaiDeadline $guruInputNilaiDeadline) {}
+    public function __construct(
+        private GuruInputNilaiDeadline $guruInputNilaiDeadline,
+        private GuruPiketAccess $guruPiketAccess,
+    ) {}
 
     /**
      * The root template that is loaded on the first page visit.
@@ -73,6 +77,8 @@ class HandleInertiaRequests extends Middleware
                         'wali_kelas_name' => '',
                         'is_admin' => false,
                         'is_waka_kesiswaan' => false,
+                        'is_kepala_sekolah' => false,
+                        'is_guru_piket_today' => false,
                         'is_waka_kurikulum' => false,
                         'is_asisten_waka_kurikulum' => false,
                         'can_manage_kurikulum' => false,
@@ -108,6 +114,8 @@ class HandleInertiaRequests extends Middleware
                     ->exists();
                 $isWaliKelas = $waliClasses->isNotEmpty();
                 $isWakaKesiswaan = $user->isWakaKesiswaan();
+                $isKepalaSekolah = $user->isKepalaSekolah();
+                $isGuruPiketToday = $this->guruPiketAccess->isScheduledToday($user);
                 $isWakaKurikulum = $user->isWakaKurikulum();
                 $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
@@ -120,6 +128,7 @@ class HandleInertiaRequests extends Middleware
                     $hasGuruBk ? 'Guru BK' : null,
                     $isPembinaEkstra ? 'Pembina Ekstrakurikuler' : null,
                     $isWakaKesiswaan ? 'Waka Kesiswaan' : null,
+                    $isKepalaSekolah ? 'Kepala Sekolah' : null,
                     $isWakaKurikulum ? 'Waka Kurikulum' : null,
                     $isAsistenWakaKurikulum ? 'Asisten Waka Kurikulum' : null,
                 ]));
@@ -136,6 +145,8 @@ class HandleInertiaRequests extends Middleware
                     'wali_kelas_name' => $waliClasses->pluck('nama_kelas')->implode(', '),
                     'is_admin' => $isAdmin,
                     'is_waka_kesiswaan' => $isWakaKesiswaan,
+                    'is_kepala_sekolah' => $isKepalaSekolah,
+                    'is_guru_piket_today' => $isGuruPiketToday,
                     'is_waka_kurikulum' => $isWakaKurikulum,
                     'is_asisten_waka_kurikulum' => $isAsistenWakaKurikulum,
                     'can_manage_kurikulum' => $isAdmin || $isWakaKurikulum || $isAsistenWakaKurikulum,
