@@ -26,6 +26,8 @@ const weekdays = [
     ['sabtu', 'Sabtu'],
 ];
 
+const teacherAbsenceReasons = ['Sakit', 'Izin', 'Dinas Luar', 'Cuti', 'Lainnya'];
+
 function RoutineScheduleAssignments({ activeTerm, routineSchedules, guruOptions }) {
     const form = useForm({ hari: 'senin', guru_id: '' });
     const submit = (event) => {
@@ -606,7 +608,8 @@ function GuruTidakHadirSection({
         kelas_id: String(kelasId),
         jp_ke: [],
         rincian_tugas: '',
-        alasan: '',
+        alasan: 'Sakit',
+        alasan_manual: '',
     });
 
     useEffect(() => {
@@ -617,7 +620,8 @@ function GuruTidakHadirSection({
             kelas_id: String(kelasId),
             jp_ke: [],
             rincian_tugas: '',
-            alasan: '',
+            alasan: 'Sakit',
+            alasan_manual: '',
         });
     }, [tanggal, kelasId]);
 
@@ -673,7 +677,21 @@ function GuruTidakHadirSection({
     ));
     const submit = (event) => {
         event.preventDefault();
-        const options = { preserveScroll: true, onSuccess: () => setEditingReport(null) };
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setEditingReport(null);
+                form.reset('alasan_manual');
+            },
+        };
+        form.transform((data) => {
+            const { alasan_manual: manualReason, ...payload } = data;
+
+            return {
+                ...payload,
+                alasan: manualReason.trim() || data.alasan,
+            };
+        });
 
         if (editingReport) {
             form.put(route('guru-piket.guru-tidak-hadir.update', editingReport), options);
@@ -683,6 +701,7 @@ function GuruTidakHadirSection({
     };
 
     const editReport = (report) => {
+        const isKnownReason = teacherAbsenceReasons.includes(report.alasan);
         setEditingReport(report.id);
         form.setData({
             tanggal: report.tanggal,
@@ -690,7 +709,8 @@ function GuruTidakHadirSection({
             kelas_id: String(report.kelas_id),
             jp_ke: String(report.jp_ke).split(',').map((period) => Number(period.trim())).filter(Number.isFinite),
             rincian_tugas: report.rincian_tugas ?? '',
-            alasan: report.alasan,
+            alasan: isKnownReason ? report.alasan : 'Lainnya',
+            alasan_manual: isKnownReason ? '' : report.alasan,
         });
     };
 
@@ -781,11 +801,27 @@ function GuruTidakHadirSection({
                     <InputError message={form.errors.rincian_tugas} className="mt-2" />
                 </div>
                 <div>
-                    <label className="mb-2 block text-sm font-semibold text-slate-800">Alasan tidak hadir</label>
-                    <input list="teacher-absence-reasons" value={form.data.alasan} onChange={(event) => form.setData('alasan', event.target.value)} className={inputClassName} placeholder="Pilih atau tulis alasan" disabled={!canEdit} />
-                    <datalist id="teacher-absence-reasons">
-                        {['Sakit', 'Izin', 'Tugas kedinasan', 'Cuti', 'Keperluan keluarga', 'Lainnya'].map((reason) => <option key={reason} value={reason} />)}
-                    </datalist>
+                    <label htmlFor="teacher-absence-reason" className="mb-2 block text-sm font-semibold text-slate-800">Alasan tidak hadir</label>
+                    <select
+                        id="teacher-absence-reason"
+                        value={form.data.alasan}
+                        onChange={(event) => form.setData('alasan', event.target.value)}
+                        className={inputClassName}
+                        disabled={!canEdit}
+                    >
+                        {teacherAbsenceReasons.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+                    </select>
+                    <label htmlFor="teacher-absence-reason-manual" className="sr-only">Alasan manual</label>
+                    <input
+                        id="teacher-absence-reason-manual"
+                        type="text"
+                        value={form.data.alasan_manual}
+                        onChange={(event) => form.setData('alasan_manual', event.target.value)}
+                        className={`${inputClassName} mt-2`}
+                        placeholder="Ketik alasan manual (opsional, menimpa pilihan di atas)..."
+                        maxLength={1000}
+                        disabled={!canEdit}
+                    />
                     <InputError message={form.errors.alasan} className="mt-2" />
                 </div>
                 <div className="flex items-end">
