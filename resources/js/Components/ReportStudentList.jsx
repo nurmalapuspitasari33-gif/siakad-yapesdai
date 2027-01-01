@@ -35,7 +35,7 @@ export default function ReportStudentList({
     const readyCount = visibleStudents.filter((student) => student.status_nilai_lengkap).length;
 
     return (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between">
                 <div className="w-full min-w-0 lg:max-w-md">
                     <h2 className="font-bold text-slate-900">Daftar Siswa</h2>
@@ -52,18 +52,18 @@ export default function ReportStudentList({
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder="Cari nama atau NISN..."
-                        className="mt-3 block min-h-10 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        className="mt-3 block min-h-[42px] w-full rounded-lg border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                     />
                 </div>
 
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end lg:w-auto xl:flex-nowrap">
+                <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end lg:w-auto">
                     <label className="text-sm font-semibold text-slate-700 sm:min-w-52">
                         {classLabel}
                         <select
                             value={selectedClassId}
                             onChange={onClassChange}
                             disabled={classOptions.length === 0}
-                            className="mt-1 block min-h-10 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                            className="mt-1 block min-h-[42px] w-full rounded-lg border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm"
                         >
                             {classOptions.length === 0 && <option value="">Belum ada kelas</option>}
                             {classOptions.map((item) => (
@@ -78,7 +78,7 @@ export default function ReportStudentList({
                             href={classPrintHref}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                            className="inline-flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:min-h-[38px]"
                         >
                             {classPrintLabel}
                         </a>
@@ -87,7 +87,7 @@ export default function ReportStudentList({
                             type="button"
                             onClick={onPrintClass}
                             disabled={classPrintDisabled || students.length === 0}
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                         >
                             {classPrintLabel}
                         </button>
@@ -98,7 +98,7 @@ export default function ReportStudentList({
                             type="button"
                             onClick={action.onClick}
                             disabled={action.disabled}
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                         >
                             {action.label}
                         </button>
@@ -106,7 +106,7 @@ export default function ReportStudentList({
                     {extraActionHref && extraActionLabel && (
                         <a
                             href={extraActionHref}
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            className="inline-flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:min-h-[38px]"
                         >
                             {extraActionLabel}
                         </a>
@@ -170,7 +170,7 @@ export default function ReportStudentList({
                                                         event.preventDefault();
                                                     }
                                                 }}
-                                                className="report-student-print-action"
+                                                className="report-student-print-action min-h-[42px] sm:min-h-[38px]"
                                             >
                                                 Cetak Rapor
                                             </a>
@@ -188,7 +188,7 @@ export default function ReportStudentList({
 
                                                     onPrintStudent?.(student);
                                                 }}
-                                                className="report-student-print-action"
+                                                className="report-student-print-action min-h-[42px] sm:min-h-[38px]"
                                             >
                                                 Cetak Rapor
                                             </button>

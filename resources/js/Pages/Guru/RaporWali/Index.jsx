@@ -690,7 +690,7 @@ export default function GuruRaporWaliIndex({
                                             value={printSelectionId}
                                             onChange={(event) => setSelectedPrintStudentId(event.target.value)}
                                             disabled={siswas.length === 0}
-                                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                                            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm"
                                         >
                                             <option value="all">Semua siswa</option>
                                             {siswas.map((siswa) => (
@@ -708,7 +708,7 @@ export default function GuruRaporWaliIndex({
                                             type="button"
                                             onClick={() => setPrint('identity')}
                                             disabled={selectedPrintStudents.length === 0}
-                                            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                            className="min-h-[42px] whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                                         >
                                             Cetak Identitas Murid
                                         </button>
@@ -716,7 +716,7 @@ export default function GuruRaporWaliIndex({
                                             type="button"
                                             onClick={() => setPrint('cover')}
                                             disabled={selectedPrintStudents.length === 0}
-                                            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                            className="min-h-[42px] whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                                         >
                                             Cetak Cover Rapor
                                         </button>
@@ -724,7 +724,7 @@ export default function GuruRaporWaliIndex({
                                             type="button"
                                             onClick={() => setPrint('semester')}
                                             disabled={!tahunAjaran || selectedPrintStudents.length === 0}
-                                            className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                            className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                                         >
                                             Cetak Rapor Semester
                                         </button>
@@ -736,7 +736,7 @@ export default function GuruRaporWaliIndex({
                                                 id="orientasi-leger"
                                                 value={ledgerOrientation}
                                                 onChange={(event) => setLedgerOrientation(event.target.value)}
-                                                className="rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                className="min-h-[42px] rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                                             >
                                                 <option value="landscape">Landscape (Disarankan)</option>
                                                 <option value="portrait">Portrait</option>
@@ -746,7 +746,7 @@ export default function GuruRaporWaliIndex({
                                             type="button"
                                             onClick={printLedger}
                                             disabled={selectedPrintStudents.length === 0}
-                                            className="rounded-xl bg-slate-800 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                            className="min-h-[42px] whitespace-nowrap rounded-xl bg-slate-800 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                                         >
                                             Cetak Leger Kelas
                                         </button>

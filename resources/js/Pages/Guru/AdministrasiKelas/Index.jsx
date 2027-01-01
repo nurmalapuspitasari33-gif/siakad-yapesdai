@@ -511,9 +511,9 @@ export default function AdministrasiKelasIndex({
             <Head title="Administrasi Kelas" />
 
             <div className="space-y-6 print:hidden">
-                <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                        <div className="flex flex-wrap gap-2">
+                <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
+                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                        <div className="flex min-w-0 flex-wrap gap-2">
                             {visibleTabs.map((tab) => (
                                 <button
                                     key={tab.id}
@@ -523,7 +523,7 @@ export default function AdministrasiKelasIndex({
                                         setData(null);
                                         setErrorMessage('');
                                     }}
-                                    className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                                    className={`min-h-[42px] whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold transition sm:min-h-[38px] ${
                                         activeTab === tab.id
                                             ? 'bg-indigo-700 text-white'
                                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -539,7 +539,7 @@ export default function AdministrasiKelasIndex({
                                     kelas_id: filters.kelas_id,
                                     mapel_id: filters.mapel_id,
                                 })}
-                                className="inline-flex shrink-0 items-center whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                                className="inline-flex min-h-[42px] w-full max-w-full items-center justify-center whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:min-h-[38px] sm:w-auto sm:shrink-0"
                             >
                                 Input Nilai TP &amp; Lingkup Materi
                             </Link>
@@ -574,13 +574,13 @@ export default function AdministrasiKelasIndex({
                         ))}
                     </div>
 
-                    <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         <label className="min-w-0 text-sm font-semibold text-slate-700">
                             Tahun Ajaran
                             <select
                                 value={filters.tahun_ajaran_id}
                                 onChange={(event) => changeFilter('tahun_ajaran_id', event.target.value)}
-                                className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                className="mt-2 block w-full rounded-xl border-slate-300 text-base sm:text-sm"
                             >
                                 {tahunAjaranOptions.map((term) => (
                                     <option key={term.id} value={term.id}>
@@ -594,7 +594,7 @@ export default function AdministrasiKelasIndex({
                             <select
                                 value={filters.semester}
                                 onChange={(event) => changeFilter('semester', event.target.value)}
-                                className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                className="mt-2 block w-full rounded-xl border-slate-300 text-base sm:text-sm"
                             >
                                 <option value="ganjil">GANJIL</option>
                                 <option value="genap">GENAP</option>
@@ -606,7 +606,7 @@ export default function AdministrasiKelasIndex({
                                 <select
                                     value={filters.kelas_id}
                                     onChange={(event) => changeFilter('kelas_id', event.target.value)}
-                                    className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                    className="mt-2 block w-full rounded-xl border-slate-300 text-base sm:text-sm"
                                 >
                                     {kelasOptions.map((kelas) => (
                                         <option key={kelas.id} value={kelas.id}>
@@ -637,7 +637,7 @@ export default function AdministrasiKelasIndex({
                                     <select
                                         value={filters.bulan}
                                         onChange={(event) => changeFilter('bulan', event.target.value)}
-                                        className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                        className="mt-2 block w-full rounded-xl border-slate-300 text-base sm:text-sm"
                                     >
                                         {monthNames.slice(1).map((month, index) => (
                                             <option key={month} value={index + 1}>{month}</option>
@@ -650,7 +650,7 @@ export default function AdministrasiKelasIndex({
                                     <select
                                         value={filters.mapel_id}
                                         onChange={(event) => changeFilter('mapel_id', event.target.value)}
-                                        className="mt-2 block w-full rounded-xl border-slate-300 text-sm"
+                                        className="mt-2 block w-full rounded-xl border-slate-300 text-base sm:text-sm"
                                     >
                                         {visibleMapelOptions.map((mapel) => (
                                             <option key={`${mapel.kelas_id ?? 'all'}-${mapel.id}`} value={mapel.id}>
@@ -661,7 +661,7 @@ export default function AdministrasiKelasIndex({
                                 </label>
                             )
                         )}
-                        <div className="flex min-w-0 flex-wrap items-end gap-2 md:col-span-2 xl:col-span-2">
+                        <div className="col-span-full flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                             {!isBlanko && (
                                 <button
                                     type="button"
@@ -673,7 +673,7 @@ export default function AdministrasiKelasIndex({
                                         || !filters.kelas_id
                                         || (activeTab !== 'absen-kelas' && !filters.mapel_id)
                                     }
-                                    className="whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex min-h-[42px] w-full items-center justify-center whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px] sm:w-auto"
                                 >
                                     {loading ? 'Memuat...' : 'Tampilkan Data'}
                                 </button>
@@ -683,7 +683,7 @@ export default function AdministrasiKelasIndex({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-disabled={!canPrintPreview}
-                                className={`whitespace-nowrap rounded-xl border px-4 py-2.5 text-center text-sm font-semibold ${
+                                className={`inline-flex min-h-[42px] w-full items-center justify-center whitespace-nowrap rounded-xl border px-4 py-2.5 text-center text-sm font-semibold sm:min-h-[38px] sm:w-auto ${
                                     canPrintPreview
                                         ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
                                         : 'cursor-not-allowed border-slate-200 text-slate-400'

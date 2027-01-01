@@ -45,7 +45,7 @@ export default function Edit({
                     </div>
                 )}
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
                     <UpdateProfileInformationForm
                         mustVerifyEmail={mustVerifyEmail}
                         status={status}
@@ -53,17 +53,17 @@ export default function Edit({
                 </section>
 
                 {user.role === 'siswa' && (
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                    <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
                         <UpdateUsernameForm />
                     </section>
                 )}
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
                     <UpdatePasswordForm />
                 </section>
 
                 {user.role !== 'admin' && (
-                    <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm sm:p-7">
+                    <section className="rounded-2xl border border-rose-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
                         <DeleteUserForm className="max-w-xl" />
                     </section>
                 )}

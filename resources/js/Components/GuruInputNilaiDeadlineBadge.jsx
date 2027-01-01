@@ -59,17 +59,18 @@ export default function GuruInputNilaiDeadlineBadge() {
             : 'Sisa waktu input nilai';
 
     return (
-        <div className={`rounded-xl border px-3.5 py-3 text-sm ${tone}`} aria-live="off">
+        <div className={`rounded-xl border px-3.5 py-2.5 text-sm ${tone}`} aria-live="off">
             {isOverdue ? (
                 <div
-                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-rose-800"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-rose-800"
                     role="alert"
                 >
-                    <p className="font-semibold" title={remainingLabel}>
+                    <p className="font-semibold">
                         Batas input terlewati: {deadlineDate} · Cetak rapor: {reportDate}
                     </p>
-                    <p>
-                        Progres nilai Rapor Umum &amp; Kepesantrenan: {progress.completed_assignments}/{progress.total_assignments} penugasan lengkap
+                    <p className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-white/70 px-2.5 py-1 font-medium">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" aria-hidden="true" />
+                        Progres: {progress.completed_assignments}/{progress.total_assignments} penugasan
                     </p>
                 </div>
             ) : (
