@@ -92,6 +92,21 @@ const groupToneClasses = {
     'Cetak Rapor & Sertifikat': 'bg-[#eef2ff] text-[#4338ca]',
 };
 
+const groupCardToneClasses = {
+    'Data Master': 'ui-card-tint-indigo',
+    'Data Guru': 'ui-card-tint-amber',
+    'Data Siswa': 'ui-card-tint-violet',
+    'Kurikulum & Jadwal': 'ui-card-tint-sky',
+    'Akademik & Ujian': 'ui-card-tint-indigo',
+    'SPMB & PPDB': 'ui-card-tint-amber',
+    'Laporan & Pengaturan': 'ui-card-tint-emerald',
+    'Wali Kelas': 'ui-card-tint-sky',
+    'Guru Piket & Kehadiran': 'ui-card-tint-rose',
+    Kesiswaan: 'ui-card-tint-amber',
+    Kepesantrenan: 'ui-card-tint-violet',
+    'Cetak Rapor & Sertifikat': 'ui-card-tint-violet',
+};
+
 function groupNavigationItems(navigation) {
     const groups = [];
     const groupsByTitle = new Map();
@@ -138,7 +153,7 @@ export default function DashboardMenuGrid({
                     : 'grid-cols-2 md:grid-cols-4';
 
     return (
-        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="ui-card min-w-0 p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold tracking-tight text-slate-900">{title}</h2>
                 <span className="text-xs text-slate-500">{groups.length} grup</span>
@@ -150,7 +165,7 @@ export default function DashboardMenuGrid({
                     return (
                         <article
                             key={group.title}
-                            className="group flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-slate-200/70 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-100 hover:shadow-sm"
+                            className={`group flex h-full min-w-0 flex-col gap-3 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${groupCardToneClasses[group.title] ?? 'ui-card-tint-indigo'}`}
                         >
                             <div className="flex min-w-0 items-center gap-2">
                                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>

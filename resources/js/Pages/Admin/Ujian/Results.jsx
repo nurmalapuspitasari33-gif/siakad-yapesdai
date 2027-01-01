@@ -1,6 +1,7 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import AdminPagination from '@/Components/AdminPagination';
 import InputError from '@/Components/InputError';
+import StatisticCard from '@/Components/StatisticCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, useForm } from '@inertiajs/react';
 
@@ -11,18 +12,6 @@ const scoreFormatter = new Intl.NumberFormat('id-ID', {
 
 function formatScore(value) {
     return value === null || value === undefined ? '—' : scoreFormatter.format(Number(value));
-}
-
-function StatisticCard({ label, value, accent }) {
-    return (
-        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className={`h-1 ${accent}`} />
-            <div className="p-5">
-                <p className="text-sm font-medium text-slate-500">{label}</p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{formatScore(value)}</p>
-            </div>
-        </article>
-    );
 }
 
 export default function ExamResults({
@@ -121,9 +110,9 @@ export default function ExamResults({
                 </section>
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Statistik nilai ujian">
-                    <StatisticCard label="Rata-rata kelas" value={statistics.rataRata} accent="bg-indigo-500" />
-                    <StatisticCard label="Nilai tertinggi" value={statistics.nilaiTertinggi} accent="bg-emerald-500" />
-                    <StatisticCard label="Nilai terendah" value={statistics.nilaiTerendah} accent="bg-amber-500" />
+                    <StatisticCard label="Rata-rata kelas" value={formatScore(statistics.rataRata)} accent="bg-indigo-500" />
+                    <StatisticCard label="Nilai tertinggi" value={formatScore(statistics.nilaiTertinggi)} accent="bg-emerald-500" icon="check" />
+                    <StatisticCard label="Nilai terendah" value={formatScore(statistics.nilaiTerendah)} accent="bg-amber-500" />
                 </section>
 
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

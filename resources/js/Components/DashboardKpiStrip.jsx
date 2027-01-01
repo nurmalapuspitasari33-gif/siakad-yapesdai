@@ -59,6 +59,12 @@ const toneStyles = {
     green: 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white',
 };
 
+const cardToneClasses = {
+    blue: 'ui-card-kpi--indigo',
+    gold: 'ui-card-kpi--amber',
+    green: 'ui-card-kpi--emerald',
+};
+
 export default function DashboardKpiStrip({ items = [], compact = false }) {
     return (
         <section
@@ -71,13 +77,14 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
         >
                 {items.map((item) => {
                     const Wrapper = item.href ? Link : 'div';
+                    const cardTone = item.ring ? 'gold' : (item.tone ?? 'blue');
 
                     return (
                     <Wrapper
                         key={item.label}
                         {...(item.href ? { href: item.href } : {})}
-                        className={`group flex h-full min-h-[112px] min-w-0 items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-4 ${
-                            item.href ? 'transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20' : ''
+                        className={`ui-card-kpi ${cardToneClasses[cardTone] ?? cardToneClasses.blue} group flex min-h-[112px] min-w-0 items-center gap-3 ${
+                            item.href ? 'focus:outline-none focus:ring-2 focus:ring-indigo-500/20' : ''
                         }`}
                     >
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
@@ -128,18 +135,16 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                         )}
                     </span>
                     <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-slate-600">
+                        <span className="ui-card-kpi-label block truncate">
                             {item.label}
                         </span>
-                        <span className={`mt-0.5 block truncate font-bold text-slate-950 ${
-                            item.details ? 'text-2xl leading-7' : 'text-lg leading-6'
-                        }`}>
+                        <span className="ui-card-kpi-value mt-0.5 block truncate">
                             {item.value}
                         </span>
                         {item.details ? (
                             <span className="mt-2 grid grid-cols-3 gap-1.5">
                                 {item.details.map((detail) => (
-                                    <span key={detail.label} className="min-w-0 rounded-lg bg-slate-50 px-1.5 py-1 text-center">
+                                    <span key={detail.label} className="min-w-0 rounded-xl border border-white/80 bg-white/70 px-1.5 py-1 text-center">
                                         <span className="block truncate text-[10px] leading-3 text-slate-500">
                                             {detail.label}
                                         </span>

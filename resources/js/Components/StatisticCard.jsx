@@ -48,10 +48,30 @@ const iconGraphics = {
 };
 
 const toneStyles = {
-    indigo: 'bg-blue-50 text-brand-blue',
-    emerald: 'bg-blue-50 text-brand-blue',
-    amber: 'bg-amber-50 text-amber-600',
-    sky: 'bg-blue-50 text-brand-blue',
+    indigo: {
+        card: 'ui-card-kpi--indigo',
+        icon: 'bg-indigo-50 text-indigo-700',
+    },
+    emerald: {
+        card: 'ui-card-kpi--emerald',
+        icon: 'bg-emerald-50 text-emerald-700',
+    },
+    amber: {
+        card: 'ui-card-kpi--amber',
+        icon: 'bg-amber-50 text-amber-700',
+    },
+    sky: {
+        card: 'ui-card-kpi--sky',
+        icon: 'bg-sky-50 text-sky-700',
+    },
+    rose: {
+        card: 'ui-card-kpi--rose',
+        icon: 'bg-rose-50 text-rose-700',
+    },
+    violet: {
+        card: 'ui-card-kpi--violet',
+        icon: 'bg-violet-50 text-violet-700',
+    },
 };
 
 const accentTones = {
@@ -59,15 +79,19 @@ const accentTones = {
     'bg-emerald-500': 'emerald',
     'bg-amber-500': 'amber',
     'bg-sky-500': 'sky',
+    'bg-rose-500': 'rose',
+    'bg-violet-500': 'violet',
+    'bg-slate-400': 'sky',
 };
 
 export default function StatisticCard({ label, value, detail, icon = 'document', tone, accent }) {
     const cardTone = tone ?? accentTones[accent] ?? 'emerald';
+    const styles = toneStyles[cardTone] ?? toneStyles.emerald;
 
     return (
-        <article className="rounded-3xl border border-white/80 bg-white/80 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] ring-1 ring-slate-900/5 backdrop-blur-xl transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-gold hover:shadow-md">
+        <article className={`ui-card-kpi ${styles.card}`}>
             <div className="flex items-start justify-between gap-3">
-                <span className={`flex h-10 w-10 items-center justify-center rounded-2xl p-2.5 ${toneStyles[cardTone] ?? toneStyles.emerald}`}>
+                <span className={`ui-card-icon ${styles.icon}`}>
                     <svg
                         viewBox="0 0 24 24"
                         fill="none"
@@ -83,11 +107,13 @@ export default function StatisticCard({ label, value, detail, icon = 'document',
                 </span>
                 <span className={`mt-1 h-2 w-2 rounded-full ${accent ?? 'bg-slate-200'}`} aria-hidden="true" />
             </div>
-            <p className="mt-3 text-sm font-medium text-slate-600">{label}</p>
-            <p className="mt-1 break-words text-2xl font-bold tabular-nums tracking-tight text-slate-950">
+            <p className="ui-card-kpi-label mt-3">{label}</p>
+            <p className="ui-card-kpi-value mt-1 break-words tabular-nums">
                 {value}
             </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>
+            {detail !== undefined && detail !== null && detail !== '' && (
+                <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>
+            )}
         </article>
     );
 }

@@ -2,6 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+    .ui-card {
+        @apply rounded-2xl border border-slate-200/75 bg-white/95 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)];
+    }
+
+    .ui-card-kpi {
+        @apply h-full rounded-2xl border bg-gradient-to-br p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] transition-all duration-150 hover:-translate-y-0.5 sm:p-5;
+    }
+
+    .ui-card-kpi--indigo,
+    .ui-card-tint-indigo {
+        @apply border-indigo-200/60 from-white via-white to-indigo-50/70;
+    }
+
+    .ui-card-kpi--emerald,
+    .ui-card-tint-emerald {
+        @apply border-emerald-200/60 from-white via-white to-emerald-50/70;
+    }
+
+    .ui-card-kpi--amber,
+    .ui-card-tint-amber {
+        @apply border-amber-200/60 from-white via-white to-amber-50/70;
+    }
+
+    .ui-card-kpi--sky,
+    .ui-card-tint-sky {
+        @apply border-sky-200/60 from-white via-white to-sky-50/70;
+    }
+
+    .ui-card-kpi--rose,
+    .ui-card-tint-rose {
+        @apply border-rose-200/60 from-white via-white to-rose-50/60;
+    }
+
+    .ui-card-kpi--violet,
+    .ui-card-tint-violet {
+        @apply border-violet-200/60 from-white via-white to-violet-50/70;
+    }
+
+    .ui-card-tint-indigo,
+    .ui-card-tint-emerald,
+    .ui-card-tint-amber,
+    .ui-card-tint-sky,
+    .ui-card-tint-rose,
+    .ui-card-tint-violet {
+        @apply rounded-2xl border bg-gradient-to-br shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)];
+    }
+
+    .ui-card-icon {
+        @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-xl;
+    }
+
+    .ui-card-kpi-label {
+        @apply text-xs font-medium text-slate-600;
+    }
+
+    .ui-card-kpi-value {
+        @apply text-2xl font-bold tracking-tight text-slate-900;
+    }
+}
+
 @layer base {
     body,
     input,
@@ -233,12 +294,13 @@
         color: #4338ca;
     }
 
-    .dashboard-theme main section[class*="rounded-"][class*="bg-white"],
-    .dashboard-theme main article[class*="rounded-"][class*="bg-white"],
-    .dashboard-theme main div[class*="rounded-2xl"][class*="bg-white"][class*="shadow"] {
-        background-color: #fff;
-        border-color: rgb(226 232 240 / 0.7);
-        box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+    section[class*="rounded-"][class*="bg-white"][class*="border"],
+    article[class*="rounded-"][class*="bg-white"][class*="border"],
+    div[class*="rounded-"]:not([class*="rounded-full"])[class*="bg-white"][class*="border"][class*="p-"] {
+        background-color: rgb(255 255 255 / 0.95);
+        border-color: rgb(226 232 240 / 0.75);
+        border-radius: 1rem;
+        box-shadow: 0 2px 10px -4px rgb(15 23 42 / 0.06);
         backdrop-filter: none;
     }
 
@@ -265,10 +327,10 @@
         background-color: #fff1f2;
     }
 
-    .dashboard-theme main section[class*="rounded-"][class*="bg-white"][class*="hover:bg-"]:hover,
-    .dashboard-theme main article[class*="rounded-"][class*="bg-white"][class*="hover:bg-"]:hover,
-    .dashboard-theme main div[class*="rounded-2xl"][class*="bg-white"][class*="shadow"][class*="hover:bg-"]:hover {
-        background-color: #f8fafc;
+    section[class*="rounded-"][class*="bg-white"][class*="border"][class*="hover:bg-"]:hover,
+    article[class*="rounded-"][class*="bg-white"][class*="border"][class*="hover:bg-"]:hover,
+    div[class*="rounded-"]:not([class*="rounded-full"])[class*="bg-white"][class*="border"][class*="p-"][class*="hover:bg-"]:hover {
+        background-color: rgb(248 250 252 / 0.95);
     }
 
     .dashboard-modal-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
@@ -324,9 +386,9 @@
         overscroll-behavior-x: contain;
     }
 
-    .dashboard-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
-    .dashboard-theme main select,
-    .dashboard-theme main textarea {
+    main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    main select,
+    main textarea {
         border-color: #cbd5e1;
         border-radius: 0.75rem;
         background-color: #fff;
@@ -336,23 +398,23 @@
         transition: border-color 150ms ease, box-shadow 150ms ease;
     }
 
-    .dashboard-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):focus,
-    .dashboard-theme main select:focus,
-    .dashboard-theme main textarea:focus {
+    main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):focus,
+    main select:focus,
+    main textarea:focus {
         border-color: #6366f1;
         background-color: #fff;
         box-shadow: 0 0 0 3px rgb(99 102 241 / 0.16);
         outline: none;
     }
 
-    .dashboard-theme main button,
-    .dashboard-theme main a[class*="px-"] {
+    main button,
+    main a[class*="px-"] {
         min-height: 2.375rem;
         transition: all 150ms ease;
     }
 
-    .dashboard-theme main button:active,
-    .dashboard-theme main a[class*="px-"]:active {
+    main button:active,
+    main a[class*="px-"]:active {
         transform: scale(0.98);
     }
 
@@ -473,14 +535,14 @@
 }
 
 @media screen and (max-width: 767px) {
-    .dashboard-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
-    .dashboard-theme main select,
-    .dashboard-theme main textarea {
+    main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    main select,
+    main textarea {
         min-height: 2.625rem;
     }
 
-    .dashboard-theme main button,
-    .dashboard-theme main a[class*="px-"] {
+    main button,
+    main a[class*="px-"] {
         min-height: 2.625rem;
     }
 
@@ -491,9 +553,9 @@
 }
 
 @media screen and (min-width: 640px) {
-    .dashboard-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
-    .dashboard-theme main select,
-    .dashboard-theme main textarea {
+    main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    main select,
+    main textarea {
         font-size: 14px;
     }
 

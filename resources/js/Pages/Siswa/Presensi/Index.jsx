@@ -1,5 +1,6 @@
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
+import StatisticCard from '@/Components/StatisticCard';
 import { Head, Link } from '@inertiajs/react';
 
 const percentageFormatter = new Intl.NumberFormat('id-ID', {
@@ -37,11 +38,12 @@ export default function SiswaPresensiIndex({
             label: 'Persentase kehadiran',
             value: `${percentageFormatter.format(Number(ringkasan.persentase_kehadiran ?? 0))}%`,
             detail: `${ringkasan.hadir ?? 0} dari ${ringkasan.total_sesi ?? 0} sesi`,
-            color: 'text-emerald-800',
+            icon: 'check',
+            tone: 'emerald',
         },
-        { label: 'Sakit', value: ringkasan.sakit ?? 0, color: 'text-amber-700' },
-        { label: 'Izin', value: ringkasan.izin ?? 0, color: 'text-sky-700' },
-        { label: 'Alfa', value: ringkasan.alfa ?? 0, color: 'text-rose-700' },
+        { label: 'Sakit', value: ringkasan.sakit ?? 0, icon: 'document', tone: 'amber' },
+        { label: 'Izin', value: ringkasan.izin ?? 0, icon: 'document', tone: 'sky' },
+        { label: 'Alfa', value: ringkasan.alfa ?? 0, icon: 'document', tone: 'rose' },
     ];
 
     return (
@@ -72,11 +74,14 @@ export default function SiswaPresensiIndex({
 
                 <section aria-label="Ringkasan kehadiran" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {cards.map((card) => (
-                        <article key={card.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <p className="text-sm font-medium text-slate-500">{card.label}</p>
-                            <p className={`mt-2 text-3xl font-bold ${card.color}`}>{card.value}</p>
-                            {card.detail && <p className="mt-1 text-xs text-slate-500">{card.detail}</p>}
-                        </article>
+                        <StatisticCard
+                            key={card.label}
+                            label={card.label}
+                            value={card.value}
+                            detail={card.detail}
+                            icon={card.icon}
+                            tone={card.tone}
+                        />
                     ))}
                 </section>
 

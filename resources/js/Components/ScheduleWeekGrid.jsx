@@ -1,10 +1,10 @@
 const weekDays = [
-    { key: 'senin', label: 'Senin', tone: 'border-emerald-200 bg-emerald-50 text-emerald-700', bar: 'bg-emerald-500' },
-    { key: 'selasa', label: 'Selasa', tone: 'border-sky-200 bg-sky-50 text-sky-700', bar: 'bg-sky-500' },
-    { key: 'rabu', label: 'Rabu', tone: 'border-violet-200 bg-violet-50 text-violet-700', bar: 'bg-violet-500' },
-    { key: 'kamis', label: 'Kamis', tone: 'border-amber-200 bg-amber-50 text-amber-700', bar: 'bg-amber-500' },
-    { key: 'jumat', label: 'Jumat', tone: 'border-rose-200 bg-rose-50 text-rose-700', bar: 'bg-rose-500' },
-    { key: 'sabtu', label: 'Sabtu', tone: 'border-teal-200 bg-teal-50 text-teal-700', bar: 'bg-teal-500' },
+    { key: 'senin', label: 'Senin', cardTone: 'ui-card-tint-emerald', tone: 'border-emerald-200 bg-emerald-50 text-emerald-700', bar: 'bg-emerald-500' },
+    { key: 'selasa', label: 'Selasa', cardTone: 'ui-card-tint-sky', tone: 'border-sky-200 bg-sky-50 text-sky-700', bar: 'bg-sky-500' },
+    { key: 'rabu', label: 'Rabu', cardTone: 'ui-card-tint-sky', tone: 'border-sky-200 bg-sky-50 text-sky-700', bar: 'bg-sky-500' },
+    { key: 'kamis', label: 'Kamis', cardTone: 'ui-card-tint-amber', tone: 'border-amber-200 bg-amber-50 text-amber-700', bar: 'bg-amber-500' },
+    { key: 'jumat', label: 'Jumat', cardTone: 'ui-card-tint-rose', tone: 'border-rose-200 bg-rose-50 text-rose-700', bar: 'bg-rose-500' },
+    { key: 'sabtu', label: 'Sabtu', cardTone: 'ui-card-tint-violet', tone: 'border-violet-200 bg-violet-50 text-violet-700', bar: 'bg-violet-500' },
 ];
 
 export default function ScheduleWeekGrid({
@@ -38,7 +38,7 @@ export default function ScheduleWeekGrid({
                 <section
                     key={day.key}
                     aria-label={`Jadwal hari ${day.label}`}
-                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                    className={`${day.cardTone} p-4`}
                 >
                     <div className="mb-3 flex items-center justify-between gap-3">
                         <h3 className="font-bold text-slate-800">{day.label}</h3>

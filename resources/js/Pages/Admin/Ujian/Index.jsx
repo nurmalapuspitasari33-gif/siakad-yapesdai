@@ -1,6 +1,7 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
 import { AdminDeleteModal } from '@/Components/AdminResourceModal';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import StatisticCard from '@/Components/StatisticCard';
 import { Head, router, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -70,10 +71,10 @@ export default function ExamMonitoring({ examOptions, selectedExam, filters, sta
     }
 
     const summaryCards = [
-        { label: 'Total peserta kelas', value: statistics.totalPeserta, accent: 'bg-indigo-500' },
-        { label: 'Sedang mengerjakan', value: statistics.sedangMengerjakan, accent: 'bg-amber-500' },
-        { label: 'Sudah selesai', value: statistics.sudahSelesai, accent: 'bg-emerald-500' },
-        { label: 'Belum mulai', value: statistics.belumMulai, accent: 'bg-slate-400' },
+        { label: 'Total peserta kelas', value: statistics.totalPeserta, accent: 'bg-indigo-500', icon: 'users' },
+        { label: 'Sedang mengerjakan', value: statistics.sedangMengerjakan, accent: 'bg-amber-500', icon: 'document' },
+        { label: 'Sudah selesai', value: statistics.sudahSelesai, accent: 'bg-emerald-500', icon: 'check' },
+        { label: 'Belum mulai', value: statistics.belumMulai, accent: 'bg-slate-400', icon: 'calendar' },
     ];
 
     return (
@@ -132,15 +133,13 @@ export default function ExamMonitoring({ examOptions, selectedExam, filters, sta
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Ringkasan peserta">
                     {summaryCards.map((card) => (
-                        <article key={card.label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                            <div className={`h-1 ${card.accent}`} />
-                            <div className="p-5">
-                                <p className="text-sm font-medium text-slate-500">{card.label}</p>
-                                <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-                                    {numberFormatter.format(card.value)}
-                                </p>
-                            </div>
-                        </article>
+                        <StatisticCard
+                            key={card.label}
+                            label={card.label}
+                            value={numberFormatter.format(card.value)}
+                            icon={card.icon}
+                            accent={card.accent}
+                        />
                     ))}
                 </section>
 

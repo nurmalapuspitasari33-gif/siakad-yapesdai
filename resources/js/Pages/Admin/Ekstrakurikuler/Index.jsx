@@ -1,4 +1,5 @@
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
+import StatisticCard from '@/Components/StatisticCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
@@ -36,9 +37,9 @@ export default function EkstrakurikulerIndex({
     }, []);
 
     const summaryCards = [
-        { label: 'Kegiatan', value: summary.jumlah_kegiatan ?? 0 },
-        { label: 'Siswa terdata', value: summary.jumlah_siswa ?? 0 },
-        { label: 'Total keikutsertaan', value: summary.total_keikutsertaan ?? 0 },
+        { label: 'Kegiatan', value: summary.jumlah_kegiatan ?? 0, icon: 'book', tone: 'indigo' },
+        { label: 'Siswa terdata', value: summary.jumlah_siswa ?? 0, icon: 'users', tone: 'violet' },
+        { label: 'Total keikutsertaan', value: summary.total_keikutsertaan ?? 0, icon: 'check', tone: 'emerald' },
     ];
 
     return (
@@ -59,15 +60,13 @@ export default function EkstrakurikulerIndex({
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {summaryCards.map((card) => (
-                        <section
+                        <StatisticCard
                             key={card.label}
-                            className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-                        >
-                            <p className="text-sm font-medium text-slate-500">{card.label}</p>
-                            <p className="mt-2 text-2xl font-bold text-slate-900">
-                                {numberFormatter.format(card.value)}
-                            </p>
-                        </section>
+                            label={card.label}
+                            value={numberFormatter.format(card.value)}
+                            icon={card.icon}
+                            tone={card.tone}
+                        />
                     ))}
                 </div>
 

@@ -10,7 +10,7 @@ export default function DashboardWorkPanel({
     children,
 }) {
     return (
-        <section className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`}>
+        <section className={`ui-card min-w-0 overflow-hidden ${className}`}>
             <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/40 px-4 py-4 sm:px-5">
                 <div className="min-w-0">
                     <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>
