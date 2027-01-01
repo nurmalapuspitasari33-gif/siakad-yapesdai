@@ -101,6 +101,45 @@ class SertifikatPklControllerTest extends TestCase
                 ->where('students.0.siap_cetak', true));
     }
 
+    public function test_admin_cannot_list_or_print_pkl_certificates_when_genap_is_active(): void
+    {
+        [, $ganjilYear, $program, $concentration, $class] = $this->createKaprogFixture();
+        $ganjilYear->update(['is_aktif' => false]);
+        TahunAjaran::create([
+            'nama_tahun' => $ganjilYear->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = $this->createStudent($class, $program->id, $concentration->id, 'Ayu');
+        $this->createNilaiPkl($student, $class, $ganjilYear, 85);
+
+        $this->actingAs($admin)
+            ->get(route('admin.sertifikat-pkl.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Guru/SertifikatPkl/Index')
+                ->has('kelasOptions', 0)
+                ->has('students', 0)
+                ->where('tahunAjaran.semester', 'genap'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.sertifikat-pkl.cetak', [
+                'kelas_id' => $class->id,
+                'semua' => true,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($admin)
+            ->post(route('admin.sertifikat-pkl.pengaturan.update'), [
+                'kelas_id' => $class->id,
+                'nomor_awal' => '015',
+                'tempat_terbit' => 'Kesugihan',
+                'tanggal_terbit' => '2026-12-20',
+            ])
+            ->assertNotFound();
+    }
+
     public function test_admin_can_print_certificates_from_kaprog_entered_scores(): void
     {
         [, $year, $program, $concentration, $class] = $this->createKaprogFixture();

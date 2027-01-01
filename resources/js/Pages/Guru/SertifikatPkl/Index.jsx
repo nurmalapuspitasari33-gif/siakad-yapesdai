@@ -230,7 +230,9 @@ export default function SertifikatPklIndex({
 
                         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm text-slate-500">
-                                {tahunAjaran ? `Tahun ajaran ${tahunAjaran.nama_tahun} · ${tahunAjaran.semester}` : 'Tidak ada tahun ajaran aktif ganjil.'}
+                                {tahunAjaran
+                                    ? `Tahun ajaran ${tahunAjaran.nama_tahun} · Arsip Semester Ganjil`
+                                    : 'Tidak ada tahun ajaran aktif.'}
                             </p>
                             <button
                                 type="submit"
@@ -298,7 +300,9 @@ export default function SertifikatPklIndex({
                                 {students.length === 0 ? (
                                     <tr>
                                         <td colSpan="7" className="px-4 py-10 text-center text-slate-500">
-                                            Belum ada siswa aktif untuk kelas ini.
+                                            {tahunAjaran?.semester === 'genap'
+                                                ? 'PKL dilaksanakan satu kali pada Semester Ganjil kelas XII. Pada Semester Genap, kelas XII menggunakan Rapor Kelas reguler.'
+                                                : 'Belum ada siswa aktif untuk kelas ini.'}
                                         </td>
                                     </tr>
                                 ) : students.map((student) => (

@@ -134,13 +134,16 @@ export default function ExamResults({
                                 {hasilUjians.total} hasil ujian selesai
                             </p>
                         </div>
-                        <a
-                            href={exportUrl}
-                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                        <button
+                            type="button"
+                            onClick={() => window.location.assign(exportUrl)}
+                            disabled={hasilUjians.total === 0}
+                            title={hasilUjians.total === 0 ? 'Belum ada hasil ujian selesai untuk diekspor.' : undefined}
+                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <span aria-hidden="true">↓</span>
                             Export Nilai ke Excel (.xlsx)
-                        </a>
+                        </button>
                     </div>
                     <div className="w-full overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-100 text-left">

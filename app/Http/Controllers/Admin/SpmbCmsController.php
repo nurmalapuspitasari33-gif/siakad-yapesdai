@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\GelombangSpmb;
 use App\Models\SpmbBanner;
 use App\Models\SpmbContent;
+use App\Models\TahunAjaran;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,22 @@ class SpmbCmsController extends Controller
         $unit = is_string($requestedUnit) && array_key_exists($requestedUnit, SpmbContent::UNITS)
             ? $requestedUnit
             : 'smk';
+        $gelombangs = GelombangSpmb::query()
+            ->withCount('pendaftaranSpmbs')
+            ->orderByDesc('is_active')
+            ->orderByDesc('tanggal_mulai')
+            ->get();
+        $nextWave = $gelombangs
+            ->filter(fn (GelombangSpmb $wave): bool => (
+                $wave->tanggal_mulai->toDateString() >= today()->toDateString()
+            ))
+            ->sortBy('tanggal_mulai')
+            ->first();
+        $defaultWaveYear = $gelombangs->firstWhere('is_active', true)?->tahun_ajaran
+            ?? $nextWave?->tahun_ajaran
+            ?? TahunAjaran::query()->where('is_aktif', true)->value('nama_tahun')
+            ?? $gelombangs->first()?->tahun_ajaran
+            ?? '';
 
         return Inertia::render('Admin/SpmbCms/Index', [
             'unit' => $unit,
@@ -31,11 +48,8 @@ class SpmbCmsController extends Controller
             'units' => collect(SpmbContent::UNITS)
                 ->map(fn (array $unitData, string $key): array => ['key' => $key, ...$unitData])
                 ->values(),
-            'gelombangs' => GelombangSpmb::query()
-                ->withCount('pendaftaranSpmbs')
-                ->orderByDesc('is_active')
-                ->orderByDesc('tanggal_mulai')
-                ->get()
+            'defaultWaveYear' => $defaultWaveYear,
+            'gelombangs' => $gelombangs
                 ->map(fn (GelombangSpmb $wave): array => [
                     ...$wave->toArray(),
                     'tanggal_mulai' => $wave->tanggal_mulai->format('Y-m-d'),

@@ -94,7 +94,6 @@ function SelectionBadge({ status }) {
 export default function SpmbIndex({
     pendaftarans,
     kelasOptions,
-    tahunAjaranAktif,
     fotoSiswaUrls = {},
     programKeahlians = [],
     kategoriBeasiswas = [],
@@ -334,12 +333,6 @@ export default function SpmbIndex({
                         >
                             Cetak Rekap Pendaftar
                         </button>
-                        <p className="rounded-xl bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800">
-                            Tahun ajaran aktif:{' '}
-                            {tahunAjaranAktif
-                                ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}`
-                                : 'belum ditetapkan'}
-                        </p>
                     </div>
                 </div>
 
@@ -506,7 +499,6 @@ export default function SpmbIndex({
                                         <div className="flex flex-col gap-2">
                                             {(pendaftaran.target_options ?? []).map((target) => (
                                                 <div key={`${target.unit}-${target.no_pendaftaran}`} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                                                    <p className="text-xs font-semibold text-slate-800">{target.unit_label}</p>
                                                     <p className="mt-1 break-all font-mono text-[11px] text-slate-500">{target.no_pendaftaran}</p>
                                                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                                         <SelectionBadge status={target.status_seleksi} />
@@ -521,9 +513,6 @@ export default function SpmbIndex({
                                         <div className="flex flex-col items-end gap-1">
                                             {(pendaftaran.target_options ?? []).map((target) => target.status_seleksi === 'pending' ? (
                                                 <div key={`${target.unit}-${target.no_pendaftaran}`} className="flex items-center justify-end gap-1">
-                                                    <span className="mr-1 max-w-28 truncate text-right text-[11px] text-slate-500">
-                                                        {target.unit_label}
-                                                    </span>
                                                     <button
                                                         type="button"
                                                         onClick={() => openAcceptModal(pendaftaran, target)}

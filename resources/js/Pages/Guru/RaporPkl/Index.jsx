@@ -37,6 +37,7 @@ export default function RaporPklIndex({
         kelas_id: selectedKelasId,
         catatan: makeInitialNotes(siswas),
     });
+    const isGenap = tahunAjaran?.semester === 'genap';
 
     useEffect(() => {
         form.setData({
@@ -104,7 +105,14 @@ export default function RaporPklIndex({
             <Head title={isAdmin ? 'Cetak Rapor PKL' : 'Rapor PKL'} />
 
             <div className="flex flex-col gap-5">
-                <ReportStudentList
+                {isGenap ? (
+                    <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
+                        <p className="mx-auto max-w-2xl text-sm leading-6 text-slate-600">
+                            PKL dilaksanakan satu kali pada Semester Ganjil kelas XII. Pada Semester Genap, kelas XII menggunakan Rapor Kelas reguler.
+                        </p>
+                    </section>
+                ) : (
+                    <ReportStudentList
                     key={selectedKelasId}
                     students={siswas.map((siswa) => ({
                         ...siswa,
@@ -117,7 +125,7 @@ export default function RaporPklIndex({
                     summary={`${kelas?.nama_kelas ?? 'Pilih kelas'} · ${
                         tahunAjaran
                             ? `${tahunAjaran.nama_tahun} · Semester Ganjil`
-                            : 'Rapor PKL hanya tersedia saat tahun ajaran aktif berada pada Semester Ganjil.'
+                            : 'Tahun ajaran aktif belum ditetapkan.'
                     }`}
                     classPrintLabel="Cetak Semua Rapor PKL"
                     classPrintHref={kelas
@@ -129,8 +137,10 @@ export default function RaporPklIndex({
                             siswa: student.id,
                         })
                         : null}
-                />
-                {canEdit && (
+                    confirmIncompletePrint={isAdmin}
+                        />
+                )}
+                {canEdit && !isGenap && (
                 <>
                 <InputError message={form.errors.kelas_id} />
 
@@ -240,7 +250,7 @@ export default function RaporPklIndex({
                     )
                 ) : (
                     <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
-                        <h2 className="font-semibold text-slate-900">Kelas XII Semester Ganjil belum tersedia</h2>
+                        <h2 className="font-semibold text-slate-900">Kelas XII belum tersedia</h2>
                         <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
                             Periksa tahun ajaran aktif, tingkat kelas, dan penugasan wali kelas. Nilai serta ketidakhadiran PKL hanya dapat diubah oleh Kaprog.
                         </p>

@@ -161,9 +161,22 @@ class TugasMengajarController extends Controller
                 'jp' => $assignment->jp,
                 'sort_order' => $assignment->sort_order,
             ]);
+        $hasPublishedAssignments = $tahunAjaranAktif
+            && (
+                TugasMengajar::query()
+                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->where('status', 'published')
+                    ->exists()
+                || PenugasanGuruPesantren::query()
+                    ->where('tahun_ajaran_id', $tahunAjaranAktif->id)
+                    ->where('semester', $tahunAjaranAktif->semester)
+                    ->exists()
+            );
 
         return Inertia::render('Admin/TugasMengajar/Index', [
             'tugasMengajars' => $tugasMengajars,
+            'hasPublishedAssignments' => (bool) $hasPublishedAssignments,
             'nonScheduledAssignments' => $nonScheduledAssignments,
             'guruOptions' => Guru::query()
                 ->orderBy('nama_lengkap')

@@ -13,6 +13,7 @@ import { useRef, useState } from 'react';
 
 export default function TugasMengajarIndex({
     tugasMengajars,
+    hasPublishedAssignments = false,
     guruOptions,
     nonScheduledAssignments = [],
     kelasOptions,
@@ -424,7 +425,8 @@ export default function TugasMengajarIndex({
                         <button
                             type="button"
                             onClick={openDeleteAllModal}
-                            disabled={!tahunAjaranAktif || deleteAllForm.processing || isTermFilterPending || tugasMengajars.total === 0}
+                            disabled={!tahunAjaranAktif || deleteAllForm.processing || isTermFilterPending || tugasMengajars.total === 0 || hasPublishedAssignments}
+                            title={hasPublishedAssignments ? 'Penugasan yang sudah terbit tidak dapat dihapus.' : undefined}
                             className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             Hapus Semua
@@ -582,14 +584,18 @@ export default function TugasMengajarIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => openEditForm(tugasMengajar)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                disabled={tugasMengajar.status !== 'draft'}
+                                                title={tugasMengajar.status !== 'draft' ? 'Penugasan sudah terbit dan tidak dapat diubah.' : undefined}
+                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                             >
                                                 Edit
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setDeletingAssignment(tugasMengajar)}
-                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                disabled={tugasMengajar.status !== 'draft'}
+                                                title={tugasMengajar.status !== 'draft' ? 'Penugasan sudah terbit dan tidak dapat dihapus.' : undefined}
+                                                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                             >
                                                 Hapus
                                             </button>

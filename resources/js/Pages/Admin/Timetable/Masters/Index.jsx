@@ -91,6 +91,7 @@ export default function TimetableMastersIndex({
     lessons,
     terms,
     term,
+    isLocked = false,
     activeTab,
     permissions,
 }) {
@@ -453,7 +454,15 @@ export default function TimetableMastersIndex({
                             description="Atur slot jam berbeda per hari, termasuk Jumat, istirahat, ibadah, dan upacara."
                         >
                             {permissions.manageRules ? (
-                                <button type="button" onClick={openNewPeriod} className={buttonClassName}>Tambah slot</button>
+                                <button
+                                    type="button"
+                                    onClick={openNewPeriod}
+                                    disabled={isLocked}
+                                    title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
+                                    className={buttonClassName}
+                                >
+                                    Tambah slot
+                                </button>
                             ) : null}
                         </SectionHeading>
                         {periodCount === 0 && permissions.manageRules ? (
@@ -467,7 +476,8 @@ export default function TimetableMastersIndex({
                                 <button
                                     type="button"
                                     onClick={initializeStandardPeriods}
-                                    disabled={isInitializingPeriods}
+                                    disabled={isInitializingPeriods || isLocked}
+                                    title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
                                     className={buttonClassName}
                                 >
                                     {isInitializingPeriods ? 'Mengisi pola…' : 'Isi Pola Standar (61 slot)'}
@@ -502,8 +512,24 @@ export default function TimetableMastersIndex({
                                                             </div>
                                                             {permissions.manageRules ? (
                                                                 <div className="flex gap-2">
-                                                                    <button type="button" onClick={() => editPeriod(period)} className={secondaryButtonClassName}>Ubah</button>
-                                                                    <button type="button" onClick={() => deletePeriod(period)} className="rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Hapus</button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => editPeriod(period)}
+                                                                        disabled={isLocked}
+                                                                        title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
+                                                                        className={`${secondaryButtonClassName} disabled:cursor-not-allowed disabled:opacity-50`}
+                                                                    >
+                                                                        Ubah
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => deletePeriod(period)}
+                                                                        disabled={isLocked}
+                                                                        title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
+                                                                        className="rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                    >
+                                                                        Hapus
+                                                                    </button>
                                                                 </div>
                                                             ) : null}
                                                         </div>
@@ -675,7 +701,14 @@ export default function TimetableMastersIndex({
                             </select>
                         </Field>
                         <div className="flex items-end gap-2 sm:col-span-2">
-                            <button type="submit" disabled={periodForm.processing} className={buttonClassName}>{periodForm.processing ? 'Menyimpan…' : 'Simpan slot'}</button>
+                            <button
+                                type="submit"
+                                disabled={periodForm.processing || isLocked}
+                                title={isLocked ? 'Semester sudah terbit atau terkunci.' : undefined}
+                                className={buttonClassName}
+                            >
+                                {periodForm.processing ? 'Menyimpan…' : 'Simpan slot'}
+                            </button>
                             <button type="button" onClick={resetPeriodForm} className={secondaryButtonClassName}>Batal</button>
                         </div>
                     </form>

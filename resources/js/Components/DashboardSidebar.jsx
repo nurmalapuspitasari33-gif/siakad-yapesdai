@@ -301,6 +301,7 @@ export default function DashboardSidebar({
             onBlur: scheduleTooltipDismiss,
             'aria-current': isActive ? (item.isRoute ? 'page' : 'location') : undefined,
             'aria-label': isSidebarCollapsed ? item.label : undefined,
+            title: item.label,
             className,
         };
 
@@ -500,6 +501,7 @@ export default function DashboardSidebar({
                                         }}
                                         onFocus={cancelTooltipDismiss}
                                         onBlur={scheduleTooltipDismiss}
+                                        title={child.label}
                                         className={`flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
                                             child.active ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
                                         }`}

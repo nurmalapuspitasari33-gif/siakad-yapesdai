@@ -62,7 +62,7 @@ export default function Edit({
                     <UpdatePasswordForm />
                 </section>
 
-                {user.role === 'admin' && (
+                {user.role !== 'admin' && (
                     <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm sm:p-7">
                         <DeleteUserForm className="max-w-xl" />
                     </section>

@@ -19,7 +19,8 @@ class UjianController extends Controller
     {
         $examOptions = Ujian::query()
             ->with([
-                'kelas:id,nama_kelas',
+                'kelas:id,nama_kelas,tahun_ajaran_id',
+                'kelas.tahunAjaran:id,nama_tahun,semester',
                 'mataPelajaran:id,nama_mapel',
             ])
             ->orderByDesc('waktu_mulai')
@@ -36,7 +37,8 @@ class UjianController extends Controller
             ? null
             : Ujian::query()
                 ->with([
-                    'kelas:id,nama_kelas',
+                    'kelas:id,nama_kelas,tahun_ajaran_id',
+                    'kelas.tahunAjaran:id,nama_tahun,semester',
                     'mataPelajaran:id,nama_mapel',
                 ])
                 ->findOrFail($selectedExamId);
@@ -75,12 +77,16 @@ class UjianController extends Controller
                 'waktu_mulai' => $ujian->waktu_mulai?->toIso8601String(),
                 'kelas' => $ujian->kelas?->nama_kelas,
                 'mata_pelajaran' => $ujian->mataPelajaran?->nama_mapel,
+                'tahun_ajaran' => $ujian->kelas?->tahunAjaran?->nama_tahun,
+                'semester' => $ujian->kelas?->tahunAjaran?->semester,
             ]),
             'selectedExam' => $selectedExam ? [
                 'id' => $selectedExam->id,
                 'judul_ujian' => $selectedExam->judul_ujian,
                 'kelas' => $selectedExam->kelas?->nama_kelas,
                 'mata_pelajaran' => $selectedExam->mataPelajaran?->nama_mapel,
+                'tahun_ajaran' => $selectedExam->kelas?->tahunAjaran?->nama_tahun,
+                'semester' => $selectedExam->kelas?->tahunAjaran?->semester,
             ] : null,
             'filters' => [
                 'ujian_id' => $selectedExamId === null ? '' : (string) $selectedExamId,

@@ -225,116 +225,118 @@ export default function GuruIndex({
 
             <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                 <div className="mb-5">
-                    <h2 className="font-bold text-slate-900">Hak Akses Kurikulum</h2>
+                    <h2 className="font-bold text-slate-900">Hak Akses dan Penugasan Khusus</h2>
                     <p className="mt-1 text-sm text-slate-600">
-                        Tetapkan Waka Kurikulum dan Asisten Waka kepada dua guru berbeda. Akses mereka dibatasi pada penugasan, jadwal, susunan mapel rapor, dan templat kokurikuler.
+                        Atur akses kurikulum, kesiswaan, dan kepala sekolah dalam satu panel.
                     </p>
                 </div>
-                <form onSubmit={submitKurikulumAssignments} className="flex flex-col gap-4">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {[
-                            ['waka_guru_id', 'Waka Kurikulum'],
-                            ['asisten_guru_id', 'Asisten Waka Kurikulum'],
-                        ].map(([field, label]) => (
-                            <div key={field}>
-                                <label htmlFor={field} className="mb-2 block text-sm font-semibold text-slate-800">
-                                    {label}
+                <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                        <h3 className="font-semibold text-slate-900">Hak Akses Kurikulum</h3>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">
+                            Tetapkan Waka Kurikulum dan Asisten Waka kepada dua guru berbeda. Akses dibatasi pada penugasan, jadwal, susunan mapel rapor, dan templat kokurikuler.
+                        </p>
+                        <form onSubmit={submitKurikulumAssignments} className="mt-4 flex flex-col gap-4">
+                            <div className="grid grid-cols-1 gap-4">
+                                {[
+                                    ['waka_guru_id', 'Waka Kurikulum'],
+                                    ['asisten_guru_id', 'Asisten Waka Kurikulum'],
+                                ].map(([field, label]) => (
+                                    <div key={field}>
+                                        <label htmlFor={field} className="mb-2 block text-sm font-semibold text-slate-800">
+                                            {label}
+                                        </label>
+                                        <select
+                                            id={field}
+                                            value={kurikulumForm.data[field]}
+                                            onChange={(event) => kurikulumForm.setData(field, event.target.value)}
+                                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                        >
+                                            <option value="">Belum ditugaskan</option>
+                                            {kurikulumGuruOptions.map((guru) => (
+                                                <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
+                                            ))}
+                                        </select>
+                                        <InputError message={kurikulumForm.errors[field]} className="mt-2" />
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={kurikulumForm.processing}
+                                className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {kurikulumForm.processing ? 'Menyimpan...' : 'Simpan Hak Akses Kurikulum'}
+                            </button>
+                        </form>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                        <h3 className="font-semibold text-slate-900">Hak Akses Waka Kesiswaan</h3>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">
+                            Pilih satu guru untuk mengelola rekap pelanggaran kehadiran bulanan.
+                        </p>
+                        <form onSubmit={submitWakaKesiswaanAssignment} className="mt-4 flex flex-col gap-4">
+                            <div>
+                                <label htmlFor="waka-kesiswaan-user" className="mb-2 block text-sm font-semibold text-slate-800">
+                                    Waka Kesiswaan
                                 </label>
                                 <select
-                                    id={field}
-                                    value={kurikulumForm.data[field]}
-                                    onChange={(event) => kurikulumForm.setData(field, event.target.value)}
+                                    id="waka-kesiswaan-user"
+                                    value={wakaKesiswaanForm.data.user_id}
+                                    onChange={(event) => wakaKesiswaanForm.setData('user_id', event.target.value)}
                                     className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
                                 >
                                     <option value="">Belum ditugaskan</option>
-                                    {kurikulumGuruOptions.map((guru) => (
+                                    {wakaKesiswaanGuruOptions.map((guru) => (
                                         <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
                                     ))}
                                 </select>
-                                <InputError message={kurikulumForm.errors[field]} className="mt-2" />
+                                <InputError message={wakaKesiswaanForm.errors.user_id} className="mt-2" />
                             </div>
-                        ))}
+                            <button
+                                type="submit"
+                                disabled={wakaKesiswaanForm.processing}
+                                className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {wakaKesiswaanForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
+                            </button>
+                        </form>
                     </div>
-                    <div>
-                        <button
-                            type="submit"
-                            disabled={kurikulumForm.processing}
-                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {kurikulumForm.processing ? 'Menyimpan...' : 'Simpan Hak Akses Kurikulum'}
-                        </button>
-                    </div>
-                </form>
-            </section>
 
-            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                <div className="mb-5">
-                    <h2 className="font-bold text-slate-900">Hak Akses Waka Kesiswaan</h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                        Pilih satu guru untuk mengelola rekap pelanggaran kehadiran bulanan.
-                    </p>
-                </div>
-                <form onSubmit={submitWakaKesiswaanAssignment} className="flex flex-col gap-4 sm:max-w-xl">
-                    <div>
-                        <label htmlFor="waka-kesiswaan-user" className="mb-2 block text-sm font-semibold text-slate-800">
-                            Waka Kesiswaan
-                        </label>
-                        <select
-                            id="waka-kesiswaan-user"
-                            value={wakaKesiswaanForm.data.user_id}
-                            onChange={(event) => wakaKesiswaanForm.setData('user_id', event.target.value)}
-                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
-                        >
-                            <option value="">Belum ditugaskan</option>
-                            {wakaKesiswaanGuruOptions.map((guru) => (
-                                <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
-                            ))}
-                        </select>
-                        <InputError message={wakaKesiswaanForm.errors.user_id} className="mt-2" />
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                        <h3 className="font-semibold text-slate-900">Hak Akses Kepala Sekolah</h3>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">
+                            Pilih satu guru untuk melihat rekap kehadiran seluruh kelas.
+                        </p>
+                        <form onSubmit={submitKepalaSekolahAssignment} className="mt-4 flex flex-col gap-4">
+                            <div>
+                                <label htmlFor="kepala-sekolah-user" className="mb-2 block text-sm font-semibold text-slate-800">
+                                    Kepala Sekolah
+                                </label>
+                                <select
+                                    id="kepala-sekolah-user"
+                                    value={kepalaSekolahForm.data.user_id}
+                                    onChange={(event) => kepalaSekolahForm.setData('user_id', event.target.value)}
+                                    className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                >
+                                    <option value="">Belum ditugaskan</option>
+                                    {kepalaSekolahGuruOptions.map((guru) => (
+                                        <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
+                                    ))}
+                                </select>
+                                <InputError message={kepalaSekolahForm.errors.user_id} className="mt-2" />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={kepalaSekolahForm.processing}
+                                className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {kepalaSekolahForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
+                            </button>
+                        </form>
                     </div>
-                    <button
-                        type="submit"
-                        disabled={wakaKesiswaanForm.processing}
-                        className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        {wakaKesiswaanForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
-                    </button>
-                </form>
-            </section>
-
-            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                <div className="mb-5">
-                    <h2 className="font-bold text-slate-900">Hak Akses Kepala Sekolah</h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                        Pilih satu guru untuk melihat rekap kehadiran seluruh kelas.
-                    </p>
                 </div>
-                <form onSubmit={submitKepalaSekolahAssignment} className="flex flex-col gap-4 sm:max-w-xl">
-                    <div>
-                        <label htmlFor="kepala-sekolah-user" className="mb-2 block text-sm font-semibold text-slate-800">
-                            Kepala Sekolah
-                        </label>
-                        <select
-                            id="kepala-sekolah-user"
-                            value={kepalaSekolahForm.data.user_id}
-                            onChange={(event) => kepalaSekolahForm.setData('user_id', event.target.value)}
-                            className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
-                        >
-                            <option value="">Belum ditugaskan</option>
-                            {kepalaSekolahGuruOptions.map((guru) => (
-                                <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>
-                            ))}
-                        </select>
-                        <InputError message={kepalaSekolahForm.errors.user_id} className="mt-2" />
-                    </div>
-                    <button
-                        type="submit"
-                        disabled={kepalaSekolahForm.processing}
-                        className="inline-flex min-h-11 items-center justify-center self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-navy focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        {kepalaSekolahForm.processing ? 'Menyimpan...' : 'Simpan Penugasan'}
-                    </button>
-                </form>
             </section>
 
             <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -412,7 +414,8 @@ export default function GuruIndex({
                             <input type="hidden" name="_token" value="" readOnly />
                             <button
                                 type="submit"
-                                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto"
+                                title="Aksi ini mereset password seluruh akun guru."
+                                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 sm:w-auto"
                             >
                                 Simpan Semua Kredensial ke PDF
                             </button>

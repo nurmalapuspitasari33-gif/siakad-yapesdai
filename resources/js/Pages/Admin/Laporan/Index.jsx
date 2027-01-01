@@ -96,7 +96,17 @@ function ReportAccordion({ id, title, description, isOpen, onToggle, onPrint, ch
                         onClick={onPrint}
                         className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:self-center"
                     >
-                        <span aria-hidden="true">⎙</span>
+                        <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            className="h-4 w-4"
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 14h12v7H6zM18 11h.01" />
+                        </svg>
                         Cetak Laporan (Print A4)
                     </button>
                 )}

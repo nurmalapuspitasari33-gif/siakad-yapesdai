@@ -661,14 +661,18 @@ export default function SiswaIndex({
                     </div>
                 )}
 
-                {/* Import Excel Panel */}
-                <div className="px-5 py-4 sm:px-7">
-                    <ExcelImportPanel
-                        templateUrl={route('admin.siswa.template')}
-                        importUrl={route('admin.siswa.import')}
-                        description="Nama lengkap dan kelas mencocokkan siswa. Gunakan template lengkap: data file menggantikan data lama, kolom kosong menghapus nilai lama, dan tipe program kosong menjadi reguler. NIK/NISN/NIS/email yang dipakai siswa lain dipindahkan ke siswa yang cocok; akun asal tetap ada. Siswa yang tidak tercantum tetap dipertahankan. Format NIK sebagai teks agar nol di depan tersimpan. Password akun baru ditampilkan satu kali."
-                    />
-                </div>
+                <details className="border-b border-slate-100 px-5 py-4 sm:px-7">
+                    <summary className="cursor-pointer list-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">
+                        Template dan Impor Excel
+                    </summary>
+                    <div className="pt-3">
+                        <ExcelImportPanel
+                            templateUrl={route('admin.siswa.template')}
+                            importUrl={route('admin.siswa.import')}
+                            description="Nama lengkap dan kelas mencocokkan siswa. Gunakan template lengkap: data file menggantikan data lama, kolom kosong menghapus nilai lama, dan tipe program kosong menjadi reguler. NIK/NISN/NIS/email yang dipakai siswa lain dipindahkan ke siswa yang cocok; akun asal tetap ada. Siswa yang tidak tercantum tetap dipertahankan. Format NIK sebagai teks agar nol di depan tersimpan. Password akun baru ditampilkan satu kali."
+                        />
+                    </div>
+                </details>
 
                 {/* Table */}
                 <div className="w-full overflow-x-auto">
@@ -797,60 +801,57 @@ export default function SiswaIndex({
                                             </td>
                                             <td className="whitespace-nowrap px-5 py-4 text-right sm:px-7">
                                                 <div className="flex items-center justify-end gap-1.5">
-                                                    {/* Quick Action: Atur / Pindah Kelas */}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openAssignClass(siswa)}
-                                                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                                                            !siswa.kelas_id
-                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100'
-                                                                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                                                        }`}
-                                                        title={siswa.kelas_id ? 'Pindahkan ke kelas lain' : 'Masukkan ke dalam kelas'}
-                                                    >
-                                                        {siswa.kelas_id ? 'Pindah Kelas' : 'Atur Kelas'}
-                                                    </button>
-
-                                                    {/* Quick Action: Keluarkan dari Kelas */}
-                                                    {siswa.kelas_id && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openRemoveClass(siswa)}
-                                                            className="rounded-lg px-2.5 py-1 text-xs font-semibold text-amber-700 transition hover:bg-amber-50"
-                                                            title="Keluarkan siswa dari kelas"
-                                                        >
-                                                            Keluarkan
-                                                        </button>
-                                                    )}
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openCredentialPrint(siswa)}
-                                                        className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50"
-                                                    >
-                                                        Cetak Username & Password
-                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => openEditForm(siswa)}
-                                                        className="rounded-lg px-2 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                                                        className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                     >
                                                         Edit
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setResettingSiswa(siswa)}
-                                                        className="rounded-lg px-2 py-1 text-xs font-medium text-amber-700 transition hover:bg-amber-50"
-                                                    >
-                                                        Reset PW
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setDeletingSiswa(siswa)}
-                                                        className="rounded-lg px-2 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-50"
-                                                    >
-                                                        Hapus
-                                                    </button>
+                                                    <details className="text-left">
+                                                        <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                                            Aksi ▾
+                                                        </summary>
+                                                        <div className="mt-2 flex min-w-48 flex-col gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openAssignClass(siswa)}
+                                                                className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                            >
+                                                                {siswa.kelas_id ? 'Pindah Kelas' : 'Atur Kelas'}
+                                                            </button>
+                                                            {siswa.kelas_id && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openRemoveClass(siswa)}
+                                                                    className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-amber-700 transition hover:bg-amber-50"
+                                                                >
+                                                                    Keluarkan
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openCredentialPrint(siswa)}
+                                                                className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                                            >
+                                                                Cetak Username & Password
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setResettingSiswa(siswa)}
+                                                                className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-amber-700 transition hover:bg-amber-50"
+                                                            >
+                                                                Reset PW
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setDeletingSiswa(siswa)}
+                                                                className="rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                            >
+                                                                Hapus
+                                                            </button>
+                                                        </div>
+                                                    </details>
                                                 </div>
                                             </td>
                                         </tr>

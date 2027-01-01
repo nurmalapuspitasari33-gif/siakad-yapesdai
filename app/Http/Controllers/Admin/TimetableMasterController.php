@@ -11,6 +11,7 @@ use App\Models\TimetableRoomGroup;
 use App\Services\Timetable\TimetablePeriodNormalizer;
 use App\Support\TimetableLessonSynchronizer;
 use App\Support\TimetablePeriodSchedule;
+use App\Support\TimetableTermGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -37,6 +38,8 @@ class TimetableMasterController extends Controller
         'prayer' => 'Ibadah',
         'ceremony' => 'Upacara',
     ];
+
+    public function __construct(private TimetableTermGuard $termGuard) {}
 
     public function index(Request $request): Response
     {
@@ -130,6 +133,7 @@ class TimetableMasterController extends Controller
                 'semester' => $term->semester,
                 'is_aktif' => $term->is_aktif,
             ] : null,
+            'isLocked' => $term ? $this->termGuard->isLocked($term) : false,
             'activeTab' => $filters['tab'] ?? 'periods',
             'permissions' => [
                 'manageRules' => $request->user()->can('manageRules', ScheduleRun::class),

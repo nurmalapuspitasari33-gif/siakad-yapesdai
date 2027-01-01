@@ -15,6 +15,7 @@ export default function ReportStudentList({
     headerActions = [],
     getStudentPrintHref,
     onPrintStudent,
+    confirmIncompletePrint = false,
     summary = '',
 }) {
     const [search, setSearch] = useState('');
@@ -160,6 +161,15 @@ export default function ReportStudentList({
                                                 href={printHref}
                                                 target="_blank"
                                                 rel="noreferrer"
+                                                onClick={(event) => {
+                                                    if (
+                                                        confirmIncompletePrint
+                                                        && !student.status_nilai_lengkap
+                                                        && !window.confirm(`Nilai ${student.nama_lengkap} belum lengkap. Tetap cetak rapor?`)
+                                                    ) {
+                                                        event.preventDefault();
+                                                    }
+                                                }}
                                                 className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
                                             >
                                                 Cetak Rapor
@@ -167,7 +177,17 @@ export default function ReportStudentList({
                                         ) : (
                                             <button
                                                 type="button"
-                                                onClick={() => onPrintStudent?.(student)}
+                                                onClick={() => {
+                                                    if (
+                                                        confirmIncompletePrint
+                                                        && !student.status_nilai_lengkap
+                                                        && !window.confirm(`Nilai ${student.nama_lengkap} belum lengkap. Tetap cetak rapor?`)
+                                                    ) {
+                                                        return;
+                                                    }
+
+                                                    onPrintStudent?.(student);
+                                                }}
                                                 className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
                                             >
                                                 Cetak Rapor

@@ -102,6 +102,8 @@ export default function ExamMonitoring({ examOptions, selectedExam, filters, sta
                                 {examOptions.map((exam) => (
                                     <option key={exam.id} value={exam.id}>
                                         {exam.judul_ujian} · {exam.kelas ?? 'Kelas tidak tersedia'} · {exam.mata_pelajaran ?? 'Mapel tidak tersedia'}
+                                        {exam.tahun_ajaran ? ` · ${exam.tahun_ajaran}` : ''}
+                                        {exam.semester ? ` · Data kelas: Semester ${exam.semester === 'ganjil' ? 'Ganjil' : 'Genap'}` : ''}
                                     </option>
                                 ))}
                             </select>
@@ -112,9 +114,19 @@ export default function ExamMonitoring({ examOptions, selectedExam, filters, sta
                         </div>
                     </div>
                     {selectedExam && (
-                        <p className="mt-4 text-sm text-slate-500">
-                            {selectedExam.kelas} · {selectedExam.mata_pelajaran}
-                        </p>
+                        <>
+                            <p className="mt-4 text-sm text-slate-500">
+                                {selectedExam.kelas} · {selectedExam.mata_pelajaran}
+                                {selectedExam.semester
+                                    ? ` · Data kelas ${selectedExam.tahun_ajaran ?? ''} Semester ${selectedExam.semester === 'ganjil' ? 'Ganjil' : 'Genap'}`
+                                    : ''}
+                            </p>
+                            {selectedExam.semester && (
+                                <p className="mt-1 text-xs text-slate-400">
+                                    Semester mengikuti data tahun ajaran kelas; jadwal ujian tidak menyimpan semester terpisah.
+                                </p>
+                            )}
+                        </>
                     )}
                 </section>
 

@@ -82,15 +82,6 @@ export default function PenugasanRaporIndex({
             <Head title="Penugasan BK & Ekstrakurikuler" />
 
             <div className="flex flex-col gap-6">
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                    <h2 className="font-bold text-slate-900">Tahun ajaran aktif</h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                        {tahunAjaranAktif
-                            ? `${tahunAjaranAktif.nama_tahun} · ${tahunAjaranAktif.semester}`
-                            : 'Tahun ajaran aktif belum ditetapkan.'}
-                    </p>
-                </section>
-
                 {!tahunAjaranAktif && (
                     <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                         Aktifkan tahun ajaran terlebih dahulu sebelum mengatur penugasan.

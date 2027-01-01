@@ -368,6 +368,7 @@ export default function GuruRaporWaliIndex({
                         : null}
                     extraActionLabel="Cetak Rapor PKL"
                     onPrintStudent={(student) => setPrint('semester', [student])}
+                    confirmIncompletePrint={isAdmin}
                 />
 
                 {kelas ? (

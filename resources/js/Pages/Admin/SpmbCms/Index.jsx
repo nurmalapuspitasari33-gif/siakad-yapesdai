@@ -85,6 +85,7 @@ export default function SpmbCmsIndex(props) {
 
 function SpmbCmsPage({
     gelombangs = [],
+    defaultWaveYear = '',
     banners = [],
     contents = {},
     unit = 'smk',
@@ -92,12 +93,16 @@ function SpmbCmsPage({
     units = [],
 }) {
     const isSmk = unit === 'smk';
+    const waveYearDefault = defaultWaveYear
+        || gelombangs.find((wave) => wave.is_active)?.tahun_ajaran
+        || gelombangs[0]?.tahun_ajaran
+        || '';
     const availableTabs = isSmk ? tabs : tabs.filter((tab) => tab.id !== 'gelombang');
     const [activeTab, setActiveTab] = useState(isSmk ? 'gelombang' : 'banner');
     const [editingWave, setEditingWave] = useState(null);
     const [editingBanner, setEditingBanner] = useState(null);
     const [isBannerSubmitting, setIsBannerSubmitting] = useState(false);
-    const waveForm = useForm(emptyWave);
+    const waveForm = useForm({ ...emptyWave, tahun_ajaran: waveYearDefault });
     const bannerDefaults = isSmk
         ? { ...emptyBanner, unit }
         : { ...emptyBanner, unit, cta_label: 'Lihat Informasi', cta_url: '/#jalur-seleksi' };
@@ -121,7 +126,7 @@ function SpmbCmsPage({
             tanggal_selesai: wave.tanggal_selesai,
             kuota: wave.kuota,
             keterangan: wave.keterangan ?? '',
-        } : emptyWave);
+        } : { ...emptyWave, tahun_ajaran: waveYearDefault });
     };
 
     const submitWave = (event) => {
@@ -345,7 +350,19 @@ function SpmbCmsPage({
                                                     ) : (
                                                         <button type="button" onClick={() => updateWaveStatus(wave, 'activate')} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Aktifkan</button>
                                                     )}
-                                                    <button type="button" onClick={() => updateWaveStatus(wave, 'destroy')} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Hapus</button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updateWaveStatus(wave, 'destroy')}
+                                                        disabled={wave.is_active || Number(wave.pendaftaran_spmbs_count) > 0}
+                                                        title={wave.is_active
+                                                            ? 'Gelombang aktif tidak dapat dihapus.'
+                                                            : Number(wave.pendaftaran_spmbs_count) > 0
+                                                                ? 'Gelombang yang memiliki pendaftar tidak dapat dihapus.'
+                                                                : undefined}
+                                                        className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                                                    >
+                                                        Hapus
+                                                    </button>
                                                 </div>
                                             </div>
                                             {wave.keterangan && <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">{wave.keterangan}</p>}

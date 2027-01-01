@@ -186,7 +186,9 @@ export default function TahunAjaranIndex({ tahunAjarans }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeletingTahunAjaran(tahunAjaran)}
-                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                    disabled={tahunAjaran.is_aktif}
+                                                    title={tahunAjaran.is_aktif ? 'Tahun ajaran aktif tidak dapat dihapus.' : undefined}
+                                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                                 >
                                                     Hapus
                                                 </button>

@@ -316,40 +316,42 @@ export default function TimetableConstraintsIndex({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {Object.entries(days).map(([day, dayLabel]) => (
-                                    <tr key={day}>
-                                        <th className="sticky left-0 whitespace-nowrap bg-white px-4 py-3 text-left text-sm font-semibold text-slate-800">
-                                            {dayLabel}
-                                        </th>
-                                        {periodNumbers.map((periodNumber) => {
-                                            const period = periodByDayAndNumber.get(`${day}|${periodNumber}`);
+                                {Object.entries(days)
+                                    .filter(([day]) => day !== 'minggu' || periods.some((period) => period.day_of_week === day))
+                                    .map(([day, dayLabel]) => (
+                                        <tr key={day}>
+                                            <th className="sticky left-0 whitespace-nowrap bg-white px-4 py-3 text-left text-sm font-semibold text-slate-800">
+                                                {dayLabel}
+                                            </th>
+                                            {periodNumbers.map((periodNumber) => {
+                                                const period = periodByDayAndNumber.get(`${day}|${periodNumber}`);
 
-                                            if (!period) {
-                                                return <td key={periodNumber} className="px-3 py-2 text-slate-300">—</td>;
-                                            }
+                                                if (!period) {
+                                                    return <td key={periodNumber} className="px-3 py-2 text-slate-300">—</td>;
+                                                }
 
-                                            const status = statuses[period.id] ?? null;
+                                                const status = statuses[period.id] ?? null;
 
-                                            return (
-                                                <td key={periodNumber} className="px-2 py-2">
-                                                    <button
-                                                        type="button"
-                                                        className={`${buttonClass} w-full border ${status ? statusClasses[status] : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
-                                                        onClick={() => changeCell(period.id)}
-                                                        disabled={!canEditMatrix}
-                                                        aria-label={`${dayLabel}, JP ${period.period_number}: ${statusLabels[status] ?? 'tanpa aturan'}`}
-                                                        title={`${period.start_time}–${period.end_time}`}
-                                                    >
-                                                        <span className="block text-xs">{statusLabels[status] ?? '—'}</span>
-                                                        <span className="mt-1 block text-[11px] font-normal opacity-75">
-                                                            {period.start_time}–{period.end_time}
-                                                        </span>
-                                                    </button>
-                                                </td>
-                                            );
-                                        })}
-                                    </tr>
-                                ))}
+                                                return (
+                                                    <td key={periodNumber} className="px-2 py-2">
+                                                        <button
+                                                            type="button"
+                                                            className={`${buttonClass} w-full border ${status ? statusClasses[status] : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                                                            onClick={() => changeCell(period.id)}
+                                                            disabled={!canEditMatrix}
+                                                            aria-label={`${dayLabel}, JP ${period.period_number}: ${statusLabels[status] ?? 'tanpa aturan'}`}
+                                                            title={`${period.start_time}–${period.end_time}`}
+                                                        >
+                                                            <span className="block text-xs">{statusLabels[status] ?? '—'}</span>
+                                                            <span className="mt-1 block text-[11px] font-normal opacity-75">
+                                                                {period.start_time}–{period.end_time}
+                                                            </span>
+                                                        </button>
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
                                 {!periodNumbers.length ? (
                                     <tr>
                                         <td colSpan={1} className="px-4 py-8 text-sm text-slate-500">
