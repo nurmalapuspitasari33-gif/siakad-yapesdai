@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'rincian_tugas',
     'alasan',
     'guru_piket_id',
+    'mapel_id',
 ])]
 class GuruTidakHadirPiket extends Model
 {
@@ -37,5 +38,10 @@ class GuruTidakHadirPiket extends Model
     public function guruPiket(): BelongsTo
     {
         return $this->belongsTo(Guru::class, 'guru_piket_id');
+    }
+
+    public function mapel(): BelongsTo
+    {
+        return $this->belongsTo(MataPelajaran::class, 'mapel_id');
     }
 }

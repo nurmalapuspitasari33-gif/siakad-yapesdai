@@ -565,7 +565,12 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru
     ->group(function (): void {
         Route::get('/', [GuruPiketController::class, 'index'])->name('index');
         Route::put('jadwal', [GuruPiketController::class, 'updateSchedules'])->name('schedules.update');
+        Route::post('jadwal/generate', [GuruPiketController::class, 'generateWeeklySchedules'])
+            ->name('schedules.generate');
         Route::post('absensi', [GuruPiketController::class, 'storeAttendance'])->name('absensi.store');
+        Route::delete('absensi/{absensiHarianKelas}', [GuruPiketController::class, 'destroyAttendance'])
+            ->whereNumber('absensiHarianKelas')
+            ->name('absensi.destroy');
 
         Route::post('surat-izin', [GuruPiketController::class, 'storeSuratIzin'])->name('surat-izin.store');
         Route::put('surat-izin/{suratIzinPiket}', [GuruPiketController::class, 'updateSuratIzin'])

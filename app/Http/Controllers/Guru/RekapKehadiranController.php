@@ -133,6 +133,7 @@ class RekapKehadiranController extends Controller
                 'guru:id,nama_lengkap',
                 'kelas:id,nama_kelas',
                 'guruPiket:id,nama_lengkap',
+                'mapel:id,nama_mapel',
             ]);
 
         if (! $canViewAllClasses) {
@@ -149,6 +150,7 @@ class RekapKehadiranController extends Controller
                 'kelas' => $laporan->kelas?->nama_kelas,
                 'rincian_tugas' => $laporan->rincian_tugas,
                 'alasan' => $laporan->alasan,
+                'mapel' => $laporan->mapel?->nama_mapel,
             ]);
 
         return Inertia::render('RekapKehadiran/Index', [

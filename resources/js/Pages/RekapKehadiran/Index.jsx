@@ -1,7 +1,8 @@
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { toPng } from 'html-to-image';
+import { useEffect, useRef, useState } from 'react';
 
 const cardClassName = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
 const statuses = [
@@ -19,6 +20,9 @@ const monthOptions = [
 ];
 
 function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
+    const reportRef = useRef(null);
+    const [exportError, setExportError] = useState('');
+
     const changeDate = (event) => {
         router.get(route('rekap-kehadiran.index'), { tanggal: event.target.value }, {
             preserveScroll: true,
@@ -27,15 +31,47 @@ function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
         });
     };
 
+    const downloadPng = async () => {
+        if (!reportRef.current) {
+            setExportError('Area laporan belum siap untuk diekspor.');
+            return;
+        }
+
+        setExportError('');
+
+        try {
+            const image = await toPng(reportRef.current, {
+                backgroundColor: '#ffffff',
+                cacheBust: true,
+                pixelRatio: 2,
+                filter: (element) => !element.classList?.contains('report-export-controls'),
+            });
+            const link = document.createElement('a');
+            link.download = `rekap-kehadiran-${tanggal}.png`;
+            link.href = image;
+            link.click();
+        } catch (error) {
+            setExportError(error.message || 'Gagal membuat gambar laporan.');
+        }
+    };
+
     return (
-        <div className="flex flex-col gap-6">
+        <div ref={reportRef} id="daily-attendance-report" className="flex flex-col gap-6">
+            <style>{`
+                @page { size: A4 portrait; margin: 12mm; }
+                @media print {
+                    body * { visibility: hidden !important; }
+                    #daily-attendance-report, #daily-attendance-report * { visibility: visible !important; }
+                    #daily-attendance-report { position: absolute; inset: 0 auto auto 0; width: 100%; }
+                }
+            `}</style>
             <section className={cardClassName}>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h2 className="text-lg font-bold text-slate-900">Rekap Harian Semua Kelas</h2>
                         <p className="mt-1 text-sm text-slate-600">Ringkasan status kehadiran dan daftar siswa per kelas.</p>
                     </div>
-                    <div className="flex flex-wrap items-end gap-3">
+                    <div className="report-export-controls flex flex-wrap items-end gap-3 print:hidden">
                         <div>
                             <label htmlFor="rekap-harian-date" className="mb-2 block text-sm font-semibold text-slate-800">Tanggal</label>
                             <input
@@ -55,8 +91,15 @@ function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
                                 Rekap Bulanan
                             </button>
                         )}
+                        <button type="button" onClick={() => window.print()} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                            Cetak / PDF A4
+                        </button>
+                        <button type="button" onClick={downloadPng} className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800">
+                            Download Gambar (PNG)
+                        </button>
                     </div>
                 </div>
+                {exportError && <p className="mt-3 text-sm text-rose-700" role="alert">{exportError}</p>}
             </section>
             {kelasRekap.length === 0 ? (
                 <section className={cardClassName}>
@@ -112,16 +155,17 @@ function DailyReport({ tanggal, kelasRekap, guruTidakHadir, canViewMonthly }) {
                 <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
                         <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr>{['Nama Guru', 'Jam ke', 'Kelas', 'Rincian Tugas', 'Alasan Tidak Hadir'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
+                            <tr>{['Nama Guru', 'Jam ke', 'Kelas', 'Mapel', 'Rincian Tugas', 'Alasan Tidak Hadir'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {guruTidakHadir.length === 0 ? (
-                                <tr><td colSpan="5" className="px-4 py-7 text-center text-slate-500">Belum ada laporan guru tidak hadir.</td></tr>
+                                <tr><td colSpan="6" className="px-4 py-7 text-center text-slate-500">Belum ada laporan guru tidak hadir.</td></tr>
                             ) : guruTidakHadir.map((report) => (
                                 <tr key={report.id}>
                                     <td className="px-4 py-3 font-medium text-slate-800">{report.guru}</td>
                                     <td className="px-4 py-3">{report.jp_ke}</td>
                                     <td className="px-4 py-3">{report.kelas}</td>
+                                    <td className="px-4 py-3">{report.mapel || '—'}</td>
                                     <td className="px-4 py-3">{report.rincian_tugas || '—'}</td>
                                     <td className="px-4 py-3">{report.alasan}</td>
                                 </tr>
@@ -229,6 +273,7 @@ export default function RekapKehadiranIndex({
     const { auth = {}, roleCapabilities = {} } = usePage().props;
     const user = auth?.user;
     const isMonthly = mode === 'bulanan';
+    const canAccessMonthly = canViewMonthly || user?.role === 'waka_kesiswaan';
     const navigation = roleNavigationItems(
         user?.role ?? 'guru',
         isMonthly ? 'rekap-kehadiran-bulanan' : 'rekap-kehadiran',
@@ -247,6 +292,30 @@ export default function RekapKehadiranIndex({
             navigation={navigation}
         >
             <Head title={isMonthly ? 'Rekap Kehadiran Bulanan' : 'Rekap Kehadiran'} />
+            <div role="tablist" aria-label="Periode rekap kehadiran" className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200">
+                <button
+                    id="rekap-tab-harian"
+                    type="button"
+                    role="tab"
+                    aria-selected={!isMonthly}
+                    onClick={() => router.get(route('rekap-kehadiran.index'))}
+                    className={`min-h-11 shrink-0 border-b-2 px-4 text-sm font-semibold ${!isMonthly ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                >
+                    Harian
+                </button>
+                {canAccessMonthly && (
+                    <button
+                        id="rekap-tab-bulanan"
+                        type="button"
+                        role="tab"
+                        aria-selected={isMonthly}
+                        onClick={() => router.get(route('rekap-kehadiran.bulanan'))}
+                        className={`min-h-11 shrink-0 border-b-2 px-4 text-sm font-semibold ${isMonthly ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                    >
+                        Bulanan
+                    </button>
+                )}
+            </div>
             {isMonthly ? (
                 <MonthlyReport bulan={bulan} tahun={tahun} siswaPelanggaran={siswaPelanggaran} />
             ) : (

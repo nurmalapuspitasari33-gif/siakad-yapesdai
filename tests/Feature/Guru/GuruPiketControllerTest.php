@@ -12,6 +12,7 @@ use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruBk;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
+use App\Models\TugasMengajar;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -191,8 +192,163 @@ class GuruPiketControllerTest extends TestCase
             ]))
             ->assertOk()
             ->assertJsonPath('jadwals.0.kelas_id', $kelas->id)
-            ->assertJsonPath('jadwals.0.periods.0', 5)
-            ->assertJsonPath('jadwals.0.periods.1', 6);
+            ->assertJsonPath('jadwals.0.periods.0.jp_ke', 5)
+            ->assertJsonPath('jadwals.0.periods.0.mapel_id', $mapel->id)
+            ->assertJsonPath('jadwals.0.periods.0.mapel', 'Matematika')
+            ->assertJsonPath('jadwals.0.periods.1.jp_ke', 6);
+    }
+
+    public function test_teacher_absence_report_saves_subject_from_selected_schedule(): void
+    {
+        [$piketUser, , $term, $kelas] = $this->createPiketContext();
+        $teacher = User::factory()->create(['role' => 'guru']);
+        $guru = Guru::query()->create([
+            'user_id' => $teacher->id,
+            'nip' => '19870005',
+            'nama_lengkap' => 'Guru Jadwal',
+        ]);
+        $mapel = MataPelajaran::query()->create([
+            'kode_mapel' => 'MAT-002',
+            'nama_mapel' => 'Matematika',
+        ]);
+        Jadwal::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'guru_id' => $guru->id,
+            'hari' => 'senin',
+            'jam_mulai' => '10:00',
+            'jam_selesai' => '11:20',
+            'jumlah_jp' => 2,
+        ]);
+
+        $this->actingAs($piketUser)
+            ->post(route('guru-piket.guru-tidak-hadir.store'), [
+                'tanggal' => '2027-01-04',
+                'guru_id' => $guru->id,
+                'kelas_id' => $kelas->id,
+                'jp_ke' => [5, 6],
+                'rincian_tugas' => 'Latihan mandiri',
+                'alasan' => 'Sakit',
+            ])
+            ->assertRedirect(route('guru-piket.index', [
+                'tanggal' => '2027-01-04',
+                'kelas_id' => $kelas->id,
+            ]));
+
+        $this->assertDatabaseHas('guru_tidak_hadir_pikets', [
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_ke' => '5, 6',
+        ]);
+    }
+
+    public function test_schedule_endpoint_falls_back_to_teaching_assignment_subject(): void
+    {
+        [$piketUser, , $term, $kelas] = $this->createPiketContext();
+        $teacher = User::factory()->create(['role' => 'guru']);
+        $guru = Guru::query()->create([
+            'user_id' => $teacher->id,
+            'nip' => '19870007',
+            'nama_lengkap' => 'Guru Jadwal',
+        ]);
+        $mapel = MataPelajaran::query()->create([
+            'kode_mapel' => 'MAT-003',
+            'nama_mapel' => 'Matematika',
+        ]);
+        $assignment = TugasMengajar::query()->create([
+            'academic_year_id' => $term->academic_year_id,
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_per_minggu' => 2,
+        ]);
+        Jadwal::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'kelas_id' => $kelas->id,
+            'tugas_mengajar_id' => $assignment->id,
+            'mapel_id' => null,
+            'guru_id' => $guru->id,
+            'hari' => 'senin',
+            'jam_mulai' => '10:00',
+            'jam_selesai' => '11:20',
+            'jumlah_jp' => 2,
+        ]);
+
+        $this->actingAs($piketUser)
+            ->getJson(route('guru-piket.guru-tidak-hadir.jadwal', [
+                'guru_id' => $guru->id,
+                'tanggal' => '2027-01-04',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('jadwals.0.periods.0.mapel_id', $mapel->id)
+            ->assertJsonPath('jadwals.0.periods.0.mapel', 'Matematika');
+    }
+
+    public function test_weekly_schedule_generation_preserves_daily_overrides(): void
+    {
+        [, $guru] = $this->createPiketContext();
+        $waka = User::factory()->create(['role' => 'waka_kesiswaan']);
+        GuruPiketSchedule::query()->create([
+            'tanggal' => '2026-07-06',
+            'guru_id' => $guru->id,
+            'keterangan' => 'Tukar piket',
+            'is_rutin' => 0,
+        ]);
+
+        $this->actingAs($waka)
+            ->from(route('guru-piket.index'))
+            ->post(route('guru-piket.schedules.generate'), [
+                'schedule' => [
+                    'senin' => [$guru->id],
+                ],
+            ])
+            ->assertRedirect(route('guru-piket.index'));
+
+        $this->assertDatabaseHas('guru_piket_schedules', [
+            'tanggal' => '2026-07-13',
+            'guru_id' => $guru->id,
+            'is_rutin' => true,
+        ]);
+        $this->assertDatabaseHas('guru_piket_schedules', [
+            'tanggal' => '2026-07-06 00:00:00',
+            'guru_id' => $guru->id,
+            'keterangan' => 'Tukar piket',
+            'is_rutin' => 0,
+        ]);
+    }
+
+    public function test_deleting_attendance_also_removes_its_jp_details(): void
+    {
+        [$teacher, , $term, $kelas, $student] = $this->createPiketContext();
+        $attendance = AbsensiHarianKelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'kelas_id' => $kelas->id,
+            'siswa_id' => $student->id,
+            'tanggal' => '2027-01-04',
+            'status' => 'H',
+        ]);
+        $detail = $attendance->absensiJpPikets()->create([
+            'tanggal' => '2027-01-04',
+            'kelas_id' => $kelas->id,
+            'siswa_id' => $student->id,
+            'jp_ke' => 5,
+            'status' => 'B',
+        ]);
+
+        $this->actingAs($teacher)
+            ->delete(route('guru-piket.absensi.destroy', $attendance))
+            ->assertRedirect(route('guru-piket.index', [
+                'tanggal' => '2027-01-04',
+                'kelas_id' => $kelas->id,
+            ]));
+
+        $this->assertDatabaseMissing('absensi_harian_kelas', ['id' => $attendance->id]);
+        $this->assertDatabaseMissing('absensi_jp_pikets', ['id' => $detail->id]);
     }
 
     public function test_unassigned_teacher_cannot_change_attendance_for_another_class(): void

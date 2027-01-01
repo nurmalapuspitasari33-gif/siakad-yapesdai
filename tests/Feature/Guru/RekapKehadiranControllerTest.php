@@ -4,7 +4,10 @@ namespace Tests\Feature\Guru;
 
 use App\Models\AbsensiHarianKelas;
 use App\Models\AbsensiJpPiket;
+use App\Models\Guru;
+use App\Models\GuruTidakHadirPiket;
 use App\Models\Kelas;
+use App\Models\MataPelajaran;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
@@ -89,6 +92,37 @@ class RekapKehadiranControllerTest extends TestCase
                 ->where('siswaPelanggaran.0.bolos_jp_count', 2)
                 ->where('siswaPelanggaran.0.bolos_jp.0.jp_ke', 2)
                 ->where('siswaPelanggaran.0.bolos_jp.1.jp_ke', 3));
+    }
+
+    public function test_daily_report_includes_subject_for_teacher_absence_rows(): void
+    {
+        $user = User::factory()->create(['role' => 'waka_kesiswaan']);
+        [, $kelas] = $this->createClassWithStudents();
+        $teacherUser = User::factory()->create(['role' => 'guru']);
+        $guru = Guru::query()->create([
+            'user_id' => $teacherUser->id,
+            'nip' => '19870006',
+            'nama_lengkap' => 'Guru Tidak Hadir',
+        ]);
+        $mapel = MataPelajaran::query()->create([
+            'kode_mapel' => 'IPA-001',
+            'nama_mapel' => 'Ilmu Pengetahuan Alam',
+        ]);
+        GuruTidakHadirPiket::query()->create([
+            'tanggal' => '2027-01-04',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'mapel_id' => $mapel->id,
+            'jp_ke' => '1',
+            'alasan' => 'Sakit',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('rekap-kehadiran.index', ['tanggal' => '2027-01-04']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('guruTidakHadir.0.guru', 'Guru Tidak Hadir')
+                ->where('guruTidakHadir.0.mapel', 'Ilmu Pengetahuan Alam'));
     }
 
     /**
