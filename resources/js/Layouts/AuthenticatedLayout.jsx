@@ -8,6 +8,8 @@ import { useState } from 'react';
 export default function AuthenticatedLayout({ header, children }) {
     const { auth = {}, activeTahunAjaran = null } = usePage().props;
     const user = auth.user ?? {};
+    const userName = user.name ?? 'Pengguna';
+    const userInitial = userName.charAt(0).toUpperCase();
     const academicTerm = activeTahunAjaran?.label ?? 'Belum ditetapkan';
 
     const [showingNavigationDropdown, setShowingNavigationDropdown] =
@@ -38,31 +40,33 @@ export default function AuthenticatedLayout({ header, children }) {
                         <div className="flex items-center gap-2 sm:ms-6">
                             <span
                                 title="Tahun ajaran dan semester aktif"
-                                className="max-w-36 truncate rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700 sm:max-w-56 sm:px-3 sm:text-xs"
+                                className="hidden max-w-36 truncate rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-semibold text-slate-700 sm:block sm:max-w-56 sm:px-3 sm:text-xs"
                             >
                                 {academicTerm}
                             </span>
-                            <div className="relative ms-3 hidden sm:block">
+                            <div className="relative ms-1 sm:ms-3">
                                 <Dropdown>
                                     <Dropdown.Trigger>
                                         <span className="inline-flex rounded-xl">
                                             <button
                                                 type="button"
-                                                className="inline-flex items-center rounded-xl border border-transparent bg-white px-3 py-2.5 text-sm font-semibold leading-4 text-slate-700 transition duration-150 ease-in-out hover:bg-slate-50 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                aria-label={`Menu akun ${userName}`}
+                                                className="inline-flex items-center gap-2 rounded-xl border border-transparent bg-white px-1.5 py-1.5 text-sm font-semibold leading-4 text-slate-700 transition duration-150 ease-in-out hover:bg-slate-50 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:px-3 sm:py-2.5"
                                             >
-                                                {user.name ?? 'Pengguna'}
-
-                                                <svg
-                                                    className="-me-0.5 ms-2 h-4 w-4"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 20 20"
-                                                    fill="currentColor"
-                                                >
-                                                    <path
-                                                        fillRule="evenodd"
-                                                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                                                        clipRule="evenodd"
+                                                {user.avatar ? (
+                                                    <img
+                                                        src={user.avatar}
+                                                        alt=""
+                                                        className="h-9 w-9 rounded-full object-cover"
                                                     />
+                                                ) : (
+                                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">
+                                                        {userInitial}
+                                                    </span>
+                                                )}
+                                                <span className="hidden md:block">{userName}</span>
+                                                <svg className="h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
                                                 </svg>
                                             </button>
                                         </span>
@@ -72,7 +76,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                         <Dropdown.Link
                                             href={route('profile.edit')}
                                         >
-                                            Profil
+                                            Pengaturan Akun
                                         </Dropdown.Link>
                                         <Dropdown.Link
                                             href={route('logout')}
@@ -144,29 +148,6 @@ export default function AuthenticatedLayout({ header, children }) {
                         </ResponsiveNavLink>
                     </div>
 
-                    <div className="border-t border-slate-200 pb-1 pt-4">
-                        <div className="px-4">
-                            <div className="text-base font-semibold text-slate-900">
-                                {user.name ?? 'Pengguna'}
-                            </div>
-                            <div className="text-sm font-medium text-slate-600">
-                                {user.email ?? ''}
-                            </div>
-                        </div>
-
-                        <div className="mt-3 space-y-1">
-                            <ResponsiveNavLink href={route('profile.edit')}>
-                                Profil
-                            </ResponsiveNavLink>
-                            <ResponsiveNavLink
-                                method="post"
-                                href={route('logout')}
-                                as="button"
-                            >
-                                Keluar
-                            </ResponsiveNavLink>
-                        </div>
-                    </div>
                 </div>
             </nav>
 

@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -162,10 +162,6 @@ export default function DashboardSidebar({
     isSidebarCollapsed,
     onClose,
 }) {
-    const { auth = {} } = usePage().props;
-    const user = auth.user ?? {};
-    const userName = user.name ?? 'Pengguna';
-    const accountItem = navigation.find((item) => item.id === 'pengaturan-akun');
     const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
     const navigationGroups = useMemo(() => {
         const groupsByKey = new Map();
@@ -266,7 +262,6 @@ export default function DashboardSidebar({
 
     const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
-        const isAccountItem = item.id === 'pengaturan-akun';
         const iconName = getNavigationIconName(item);
         const className = `group/item relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-all duration-150 active:scale-95 lg:justify-start ${
             isActive
@@ -308,19 +303,6 @@ export default function DashboardSidebar({
             'aria-label': isSidebarCollapsed ? item.label : undefined,
             className,
         };
-
-        if (isAccountItem) {
-            return (
-                <Link
-                    key={item.id}
-                    {...linkProps}
-                    href={route('profile.edit')}
-                    prefetch
-                >
-                    {content}
-                </Link>
-            );
-        }
 
         if (item.isRoute) {
             return (
@@ -431,12 +413,6 @@ export default function DashboardSidebar({
         </nav>
     );
 
-    const profileTooltip = {
-        id: 'profile',
-        label: userName,
-        badge: user.email,
-    };
-
     return (
         <aside
             id="dashboard-sidebar"
@@ -490,58 +466,6 @@ export default function DashboardSidebar({
                 <div className={`block ${isSidebarCollapsed ? 'lg:hidden' : 'lg:block'}`}>
                     {renderExpandedNavigation()}
                 </div>
-            </div>
-
-            <div className={`shrink-0 border-t border-white/10 pt-2 pb-3 ${isSidebarCollapsed ? 'flex flex-col gap-1.5 lg:items-center' : 'flex flex-col gap-1.5'}`}>
-                {accountItem && renderNavigationItem(accountItem)}
-                <Link
-                    href={route('logout')}
-                    method="post"
-                    as="button"
-                    onClick={onClose}
-                    onMouseEnter={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' })}
-                    onMouseLeave={scheduleTooltipDismiss}
-                    onFocus={(event) => showTooltip(event, { id: 'logout', label: 'Keluar' })}
-                    onBlur={scheduleTooltipDismiss}
-                    aria-label="Keluar"
-                    className={`group/item relative flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold text-rose-200 transition duration-150 hover:bg-rose-500/15 hover:text-rose-100 active:scale-95 ${
-                        isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
-                    }`}
-                >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-rose-200 transition-colors group-hover/item:text-rose-100">
-                        <NavigationIcon name="log-out" />
-                    </span>
-                    <span className={`overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75 ${
-                        isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
-                    }`}>
-                        Keluar
-                    </span>
-                </Link>
-
-                <Link
-                    href={route('profile.edit')}
-                    prefetch
-                    aria-label={`Profil ${userName}`}
-                    className={`group/item flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-white/10 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}
-                    onMouseEnter={(event) => showTooltip(event, profileTooltip)}
-                    onMouseLeave={scheduleTooltipDismiss}
-                    onFocus={(event) => showTooltip(event, profileTooltip)}
-                    onBlur={scheduleTooltipDismiss}
-                >
-                    {user.avatar ? (
-                        <img src={user.avatar} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/20 object-cover" />
-                    ) : (
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-brand-gold">
-                            {userName.charAt(0).toUpperCase()}
-                        </span>
-                    )}
-                    <span className={`min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 delay-75 ${
-                        isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
-                    }`}>
-                        <span className="block truncate text-xs font-semibold text-white">{userName}</span>
-                        <span className="block truncate text-[10px] text-white/60">{user.email ?? ''}</span>
-                    </span>
-                </Link>
             </div>
 
             {isSidebarCollapsed && tooltip && typeof document !== 'undefined' && createPortal(

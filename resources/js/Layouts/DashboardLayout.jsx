@@ -5,7 +5,7 @@ import formatDashboardUserName from '@/Components/formatDashboardUserName';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
-const SIDEBAR_PREFERENCE_KEY = 'siakad.dashboard.sidebar.collapsed';
+const SIDEBAR_PREFERENCE_KEY = 'siakad.dashboard.sidebar.collapsed.v2';
 
 const DashboardLayoutContext = createContext(null);
 
@@ -80,6 +80,7 @@ function DashboardFrame({
         : roleLabel;
     const user = auth?.user;
     const userName = formatDashboardUserName(user);
+    const sidebarPreferenceKey = `${SIDEBAR_PREFERENCE_KEY}.${user?.id ?? 'default'}`;
     const activeItem = navigation.find((item) => item.active)?.id ?? null;
     const canViewRekap = roleCapabilities.can_view_rekap_kehadiran;
     const isCandidate = navigation.some((item) =>
@@ -98,16 +99,21 @@ function DashboardFrame({
     });
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
-        typeof window !== 'undefined'
-        && window.localStorage.getItem(SIDEBAR_PREFERENCE_KEY) === 'true',
-    );
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+        if (typeof window === 'undefined') {
+            return true;
+        }
+
+        const preference = window.localStorage.getItem(sidebarPreferenceKey);
+
+        return preference === null ? true : preference === 'true';
+    });
     const activePageLabel = title ?? navigationItems.find((item) => item.active)?.label ?? 'Dasbor';
     const academicTerm = activeTahunAjaran?.label ?? 'Belum ditetapkan';
 
     useEffect(() => {
-        window.localStorage.setItem(SIDEBAR_PREFERENCE_KEY, String(isSidebarCollapsed));
-    }, [isSidebarCollapsed]);
+        window.localStorage.setItem(sidebarPreferenceKey, String(isSidebarCollapsed));
+    }, [isSidebarCollapsed, sidebarPreferenceKey]);
 
     useEffect(() => {
         if (!isNavigationOpen) {
@@ -221,9 +227,17 @@ function DashboardFrame({
                                     aria-label={`Menu akun ${userName}`}
                                     className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1.5 pr-3 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-brand-blue/10"
                                 >
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 font-semibold text-brand-blue">
-                                        {userName.charAt(0).toUpperCase()}
-                                    </span>
+                                    {user.avatar ? (
+                                        <img
+                                            src={user.avatar}
+                                            alt=""
+                                            className="h-9 w-9 rounded-full object-cover"
+                                        />
+                                    ) : (
+                                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 font-semibold text-brand-blue">
+                                            {userName.charAt(0).toUpperCase()}
+                                        </span>
+                                    )}
                                     <span className="hidden max-w-36 sm:block">
                                         <span className="block truncate text-xs font-semibold text-slate-800">
                                             {userName}
