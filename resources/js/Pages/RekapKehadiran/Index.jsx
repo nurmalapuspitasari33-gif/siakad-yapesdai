@@ -55,7 +55,6 @@ function DailyReport({
     kelasRekap,
     guruTidakHadir,
     guruPiketSchedules,
-    canViewMonthly,
     canDownloadPng,
 }) {
     const reportRef = useRef(null);
@@ -112,15 +111,6 @@ function DailyReport({
                                     className="block min-h-11 rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
                                 />
                             </div>
-                            {canViewMonthly && (
-                                <button
-                                    type="button"
-                                    onClick={() => router.get(route('rekap-kehadiran.bulanan'))}
-                                    className="min-h-11 rounded-lg border border-brand-blue px-4 text-sm font-semibold text-brand-blue hover:bg-blue-50"
-                                >
-                                    Rekap Bulanan
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 onClick={() => window.print()}
@@ -128,18 +118,8 @@ function DailyReport({
                             >
                                 Cetak / PDF A4
                             </button>
-                            {canDownloadPng && (
-                                <button
-                                    type="button"
-                                    onClick={downloadPng}
-                                    className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"
-                                >
-                                    Download Gambar (PNG)
-                                </button>
-                            )}
                         </div>
                     </div>
-                    {exportError && <p className="mt-3 text-sm text-rose-700" role="alert">{exportError}</p>}
                 </section>
                 {kelasRekap.length === 0 ? (
                     <section className={cardClassName}>
@@ -191,7 +171,19 @@ function DailyReport({
                     </section>
                 ))}
                 <section className={cardClassName}>
-                    <h2 className="mb-4 text-lg font-bold text-slate-900">Guru Tidak Hadir</h2>
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-lg font-bold text-slate-900">Guru Tidak Hadir</h2>
+                        {canDownloadPng && (
+                            <button
+                                type="button"
+                                onClick={downloadPng}
+                                className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"
+                            >
+                                Download Gambar (PNG)
+                            </button>
+                        )}
+                    </div>
+                    {exportError && <p className="mb-4 text-sm text-rose-700" role="alert">{exportError}</p>}
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
                             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -430,7 +422,7 @@ export default function RekapKehadiranIndex({
             isWaliKelas: roleCapabilities.is_wali_kelas,
             hasPklClass: roleCapabilities.has_rapor_pkl,
             waliKelasName: roleCapabilities.wali_kelas_name,
-            isGuruPiketToday: roleCapabilities.is_guru_piket_today,
+            hasGuruPiketSchedule: roleCapabilities.has_guru_piket_schedule,
             canViewRekap: true,
         },
     );
@@ -481,7 +473,6 @@ export default function RekapKehadiranIndex({
                     kelasRekap={kelasRekap}
                     guruTidakHadir={guruTidakHadir}
                     guruPiketSchedules={guruPiketSchedules}
-                    canViewMonthly={canViewMonthly}
                     canDownloadPng={canDownloadPng}
                 />
             )}

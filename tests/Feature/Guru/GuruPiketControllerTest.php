@@ -6,11 +6,13 @@ use App\Models\AbsensiHarianKelas;
 use App\Models\AbsensiJpPiket;
 use App\Models\Guru;
 use App\Models\GuruPiketSchedule;
+use App\Models\GuruTidakHadirPiket;
 use App\Models\Jadwal;
 use App\Models\Kelas;
 use App\Models\MataPelajaran;
 use App\Models\PenugasanGuruBk;
 use App\Models\Siswa;
+use App\Models\SuratIzinPiket;
 use App\Models\TahunAjaran;
 use App\Models\TugasMengajar;
 use App\Models\User;
@@ -294,7 +296,7 @@ class GuruPiketControllerTest extends TestCase
         [$teacher, $guru] = $this->createPiketContext();
         $teacher->update(['role' => 'waka_kesiswaan']);
         GuruPiketSchedule::query()->create([
-            'tanggal' => '2026-07-06',
+            'tanggal' => '2027-01-11',
             'guru_id' => $guru->id,
             'keterangan' => 'Tukar piket',
             'is_rutin' => 0,
@@ -321,12 +323,12 @@ class GuruPiketControllerTest extends TestCase
             ->assertRedirect(route('guru-piket.index'));
 
         $this->assertDatabaseHas('guru_piket_schedules', [
-            'tanggal' => '2026-07-13',
+            'tanggal' => '2027-01-18',
             'guru_id' => $guru->id,
             'is_rutin' => true,
         ]);
         $this->assertDatabaseHas('guru_piket_schedules', [
-            'tanggal' => '2026-07-06 00:00:00',
+            'tanggal' => '2027-01-11 00:00:00',
             'guru_id' => $guru->id,
             'keterangan' => 'Tukar piket',
             'is_rutin' => 0,
@@ -385,7 +387,7 @@ class GuruPiketControllerTest extends TestCase
         $this->assertDatabaseCount('absensi_harian_kelas', 0);
     }
 
-    public function test_only_a_teacher_scheduled_today_can_access_guru_piket_and_daily_recap(): void
+    public function test_unassigned_teacher_cannot_access_guru_piket_and_daily_recap(): void
     {
         [$piketUser] = $this->createPiketContext();
         $this->withoutVite();
@@ -446,7 +448,7 @@ class GuruPiketControllerTest extends TestCase
                 ->where('canDownloadPng', true));
     }
 
-    public function test_sunday_schedule_does_not_grant_guru_piket_access(): void
+    public function test_sunday_schedule_grants_read_only_module_access_but_not_edit_access(): void
     {
         [$piketUser, $piketGuru] = $this->createPiketContext();
         GuruPiketSchedule::query()->create([
@@ -457,7 +459,104 @@ class GuruPiketControllerTest extends TestCase
 
         $this->actingAs($piketUser)
             ->get(route('guru-piket.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canManagePiketActions', false));
+    }
+
+    public function test_teacher_with_active_term_schedule_can_view_off_day_read_only_and_all_mutations_return_403(): void
+    {
+        [$teacher, $guru, $term, $kelas, $student] = $this->createPiketContext();
+        $this->travelTo('2027-01-08 08:00:00');
+
+        $attendance = AbsensiHarianKelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'semester' => $term->semester,
+            'kelas_id' => $kelas->id,
+            'siswa_id' => $student->id,
+            'tanggal' => '2027-01-08',
+            'status' => 'A',
+        ]);
+        $surat = SuratIzinPiket::query()->create([
+            'jenis' => 'keluar',
+            'tanggal' => '2027-01-08',
+            'jam' => '12:00',
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'alasan' => 'Keperluan keluarga.',
+            'guru_piket_id' => $guru->id,
+            'guru_bk_id' => $teacher->id,
+        ]);
+        $report = GuruTidakHadirPiket::query()->create([
+            'tanggal' => '2027-01-08',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'jp_ke' => '1',
+            'alasan' => 'Sakit',
+            'guru_piket_id' => $guru->id,
+        ]);
+
+        $this->actingAs($teacher)
+            ->get(route('guru-piket.index', ['tanggal' => '2027-01-08']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canManagePiketActions', false)
+                ->where('canManageSelectedClass', false)
+                ->has('kelasOptions', 1));
+
+        $this->post(route('guru-piket.absensi.store'), [
+            'tanggal' => '2027-01-08',
+            'kelas_id' => $kelas->id,
+            'siswa_id' => $student->id,
+            'status' => 'S',
+        ])->assertForbidden();
+
+        $this->post(route('guru-piket.surat-izin.store'), [
+            'jenis' => 'keluar',
+            'tanggal' => '2027-01-08',
+            'jam' => '12:00',
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'alasan' => 'Izin keluar.',
+            'guru_piket_id' => $guru->id,
+            'guru_bk_id' => $teacher->id,
+        ])->assertForbidden();
+
+        $this->put(route('guru-piket.surat-izin.update', $surat), [])
             ->assertForbidden();
+        $this->delete(route('guru-piket.surat-izin.destroy', $surat))
+            ->assertForbidden();
+
+        $this->post(route('guru-piket.guru-tidak-hadir.store'), [
+            'tanggal' => '2027-01-08',
+            'guru_id' => $guru->id,
+            'kelas_id' => $kelas->id,
+            'jp_ke' => [1],
+            'alasan' => 'Izin',
+        ])->assertForbidden();
+
+        $this->put(route('guru-piket.guru-tidak-hadir.update', $report), [])
+            ->assertForbidden();
+        $this->delete(route('guru-piket.guru-tidak-hadir.destroy', $report))
+            ->assertForbidden();
+        $this->delete(route('guru-piket.absensi.destroy', $attendance))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('absensi_harian_kelas', 1);
+        $this->assertDatabaseHas('absensi_harian_kelas', [
+            'id' => $attendance->id,
+            'status' => 'A',
+        ]);
+        $this->assertDatabaseCount('surat_izin_pikets', 1);
+        $this->assertDatabaseHas('surat_izin_pikets', [
+            'id' => $surat->id,
+            'alasan' => 'Keperluan keluarga.',
+        ]);
+        $this->assertDatabaseCount('guru_tidak_hadir_pikets', 1);
+        $this->assertDatabaseHas('guru_tidak_hadir_pikets', [
+            'id' => $report->id,
+            'alasan' => 'Sakit',
+        ]);
     }
 
     /**
@@ -469,7 +568,7 @@ class GuruPiketControllerTest extends TestCase
 
         $term = TahunAjaran::query()->create([
             'nama_tahun' => '2026/2027',
-            'semester' => 'ganjil',
+            'semester' => 'genap',
             'is_aktif' => true,
         ]);
         $kelas = Kelas::query()->create([

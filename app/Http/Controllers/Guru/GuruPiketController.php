@@ -66,7 +66,12 @@ class GuruPiketController extends Controller
         $user = $request->user();
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
         $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
-        $kelasOptions = $this->access->classesFor($user, $tanggal);
+        $canManagePiketActions = $this->access->canManagePiketActions($user, $tanggal);
+        $kelasOptions = $this->access->classesFor(
+            $user,
+            $tanggal,
+            $this->access->canAccessGuruPiket($user),
+        );
         $kelas = isset($validated['kelas_id'])
             ? $kelasOptions->firstWhere('id', (int) $validated['kelas_id'])
             : $kelasOptions->first();
@@ -150,7 +155,7 @@ class GuruPiketController extends Controller
         $guruTidakHadir = GuruTidakHadirPiket::query()
             ->whereDate('tanggal', $tanggal)
             ->when(
-                ! $this->access->canManagePiketActions($user, $tanggal),
+                ! $canManagePiketActions,
                 fn ($query) => $query->whereIn('kelas_id', $kelasOptions->modelKeys()),
             )
             ->when($kelas, fn ($query) => $query->where('kelas_id', $kelas->id))
@@ -228,9 +233,8 @@ class GuruPiketController extends Controller
             'suratIzin' => $suratIzin,
             'guruTidakHadir' => $guruTidakHadir,
             'canManageSchedules' => $this->access->canManageSchedules($user),
-            'canManagePiketActions' => $this->access->canManagePiketActions($user, $tanggal),
-            'canManageSelectedClass' => $kelas !== null
-                && $this->access->canManageClass($user, $kelas, $tanggal),
+            'canManagePiketActions' => $canManagePiketActions,
+            'canManageSelectedClass' => $kelas !== null && $canManagePiketActions,
             'currentGuruId' => $user->guru?->id,
             'jpOptions' => range(1, count(self::JP_START_TIMES)),
         ]);
@@ -289,6 +293,8 @@ class GuruPiketController extends Controller
 
     public function storeAttendance(Request $request): RedirectResponse
     {
+        $tanggal = $this->validatedPiketDate($request);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $validated = $request->validate([
             'tanggal' => ['required', 'date_format:Y-m-d'],
             'kelas_id' => ['required', 'integer', Rule::exists('kelas', 'id')],
@@ -381,7 +387,7 @@ class GuruPiketController extends Controller
         AbsensiHarianKelas $absensiHarianKelas,
     ): RedirectResponse {
         $tanggal = $absensiHarianKelas->tanggal->toDateString();
-        $this->assertCanManageClass($request->user(), $absensiHarianKelas->kelas, $tanggal);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $kelasId = $absensiHarianKelas->kelas_id;
 
         DB::transaction(function () use ($absensiHarianKelas, $tanggal): void {
@@ -400,6 +406,8 @@ class GuruPiketController extends Controller
 
     public function storeSuratIzin(Request $request): RedirectResponse
     {
+        $tanggal = $this->validatedPiketDate($request);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $validated = $this->validateSuratIzin($request);
         $this->assertStudentBelongsToClass($validated['siswa_id'], $validated['kelas_id']);
         $guruPiketId = $this->resolveGuruPiketId(
@@ -435,6 +443,8 @@ class GuruPiketController extends Controller
     public function updateSuratIzin(Request $request, SuratIzinPiket $suratIzinPiket): RedirectResponse
     {
         $this->assertCanManagePiketDate($request->user(), $suratIzinPiket->tanggal->toDateString());
+        $tanggal = $this->validatedPiketDate($request);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $validated = $this->validateSuratIzin($request);
         $this->assertStudentBelongsToClass($validated['siswa_id'], $validated['kelas_id']);
         $guruPiketId = $this->resolveGuruPiketId(
@@ -487,7 +497,12 @@ class GuruPiketController extends Controller
             'tanggal' => ['required', 'date_format:Y-m-d'],
         ]);
         $user = $request->user();
-        $kelasOptions = $this->access->classesFor($user, $validated['tanggal']);
+        $kelasOptions = $this->access->classesFor(
+            $user,
+            $validated['tanggal'],
+            $this->access->canManagePiketActions($user, $validated['tanggal'])
+                || $this->access->canManageSchedules($user),
+        );
         abort_unless($kelasOptions->isNotEmpty() || $this->access->canManageSchedules($user), 403);
 
         $guru = Guru::query()
@@ -512,6 +527,8 @@ class GuruPiketController extends Controller
 
     public function storeGuruTidakHadir(Request $request): RedirectResponse
     {
+        $tanggal = $this->validatedPiketDate($request);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $validated = $this->validateGuruTidakHadir($request);
         $user = $request->user();
         $kelas = $this->authorizedClass($user, $validated['kelas_id'], $validated['tanggal']);
@@ -543,11 +560,9 @@ class GuruPiketController extends Controller
         Request $request,
         GuruTidakHadirPiket $guruTidakHadirPiket,
     ): RedirectResponse {
-        $this->assertCanManageClass(
-            $request->user(),
-            $guruTidakHadirPiket->kelas,
-            $guruTidakHadirPiket->tanggal->toDateString(),
-        );
+        $this->assertCanManagePiketDate($request->user(), $guruTidakHadirPiket->tanggal->toDateString());
+        $tanggal = $this->validatedPiketDate($request);
+        $this->assertCanManagePiketDate($request->user(), $tanggal);
         $validated = $this->validateGuruTidakHadir($request);
         $kelas = $this->authorizedClass($request->user(), $validated['kelas_id'], $validated['tanggal']);
         $mapelId = $this->assertPeriodsBelongToTeacherSchedule(
@@ -577,11 +592,7 @@ class GuruPiketController extends Controller
         Request $request,
         GuruTidakHadirPiket $guruTidakHadirPiket,
     ): RedirectResponse {
-        $this->assertCanManageClass(
-            $request->user(),
-            $guruTidakHadirPiket->kelas,
-            $guruTidakHadirPiket->tanggal->toDateString(),
-        );
+        $this->assertCanManagePiketDate($request->user(), $guruTidakHadirPiket->tanggal->toDateString());
         $tanggal = $guruTidakHadirPiket->tanggal->toDateString();
         $kelasId = $guruTidakHadirPiket->kelas_id;
         $guruTidakHadirPiket->delete();
@@ -698,17 +709,22 @@ class GuruPiketController extends Controller
         abort_unless($this->access->canManagePiketActions($user, $tanggal), 403);
     }
 
-    private function authorizedClass(User $user, int $kelasId, string $tanggal): Kelas
+    private function validatedPiketDate(Request $request): string
     {
-        $kelas = Kelas::query()->findOrFail($kelasId);
-        $this->assertCanManageClass($user, $kelas, $tanggal);
+        $validated = $request->validate([
+            'tanggal' => ['required', 'date_format:Y-m-d'],
+        ]);
 
-        return $kelas;
+        return $validated['tanggal'];
     }
 
-    private function assertCanManageClass(User $user, Kelas $kelas, string $tanggal): void
+    private function authorizedClass(User $user, int $kelasId, string $tanggal): Kelas
     {
-        abort_unless($this->access->canManageClass($user, $kelas, $tanggal), 404);
+        $this->assertCanManagePiketDate($user, $tanggal);
+
+        $kelas = Kelas::query()->findOrFail($kelasId);
+
+        return $kelas;
     }
 
     /**
@@ -752,7 +768,7 @@ class GuruPiketController extends Controller
     private function weeklyScheduleValues(?TahunAjaran $activeTerm): array
     {
         $scheduleByDay = array_fill_keys(array_values(self::WEEKDAYS), []);
-        $dateRange = $activeTerm ? $this->semesterDateRange($activeTerm) : null;
+        $dateRange = $activeTerm ? $this->access->semesterDateRange($activeTerm) : null;
 
         if ($dateRange === null) {
             return $scheduleByDay;
@@ -783,7 +799,7 @@ class GuruPiketController extends Controller
      */
     private function replaceRoutineSchedules(TahunAjaran $activeTerm, array $scheduleByDay): void
     {
-        $dateRange = $this->semesterDateRange($activeTerm);
+        $dateRange = $this->access->semesterDateRange($activeTerm);
         if ($dateRange === null) {
             throw ValidationException::withMessages([
                 'hari' => 'Format tahun ajaran aktif harus berupa YYYY/YYYY.',
@@ -829,39 +845,6 @@ class GuruPiketController extends Controller
                 GuruPiketSchedule::query()->insert($chunk);
             }
         });
-    }
-
-    /**
-     * @return array{CarbonImmutable, CarbonImmutable}|null
-     */
-    private function semesterDateRange(TahunAjaran $activeTerm): ?array
-    {
-        if (preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', trim($activeTerm->nama_tahun), $matches) !== 1) {
-            return null;
-        }
-
-        $startYear = (int) $matches[1];
-        $endYear = (int) $matches[2];
-
-        if ($endYear !== $startYear + 1) {
-            return null;
-        }
-
-        if ($activeTerm->semester === 'ganjil') {
-            return [
-                CarbonImmutable::create($startYear, 7, 1)->startOfDay(),
-                CarbonImmutable::create($startYear, 12, 31)->endOfDay(),
-            ];
-        }
-
-        if ($activeTerm->semester === 'genap') {
-            return [
-                CarbonImmutable::create($endYear, 1, 1)->startOfDay(),
-                CarbonImmutable::create($endYear, 6, 30)->endOfDay(),
-            ];
-        }
-
-        return null;
     }
 
     /**

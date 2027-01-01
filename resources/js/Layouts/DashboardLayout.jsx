@@ -304,7 +304,7 @@ function DashboardFrame({
     }
 
     const isAdmin = user?.role === 'admin';
-    const canAccessGuruPiket = isAdmin || roleCapabilities.is_guru_piket_today;
+    const canAccessGuruPiket = isAdmin || roleCapabilities.has_guru_piket_schedule;
     const canViewAttendanceRekap = isAdmin
         || user?.role === 'waka_kesiswaan'
         || user?.role === 'kepala_sekolah'

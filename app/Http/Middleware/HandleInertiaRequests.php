@@ -79,6 +79,7 @@ class HandleInertiaRequests extends Middleware
                         'is_waka_kesiswaan' => false,
                         'is_kepala_sekolah' => false,
                         'is_guru_piket_today' => false,
+                        'has_guru_piket_schedule' => false,
                         'is_waka_kurikulum' => false,
                         'is_asisten_waka_kurikulum' => false,
                         'can_manage_kurikulum' => false,
@@ -116,6 +117,7 @@ class HandleInertiaRequests extends Middleware
                 $isWakaKesiswaan = $user->isWakaKesiswaan();
                 $isKepalaSekolah = $user->isKepalaSekolah();
                 $isGuruPiketToday = $this->guruPiketAccess->isScheduledToday($user);
+                $hasGuruPiketSchedule = $this->guruPiketAccess->hasScheduleInActiveTerm($user);
                 $isWakaKurikulum = $user->isWakaKurikulum();
                 $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
@@ -147,6 +149,7 @@ class HandleInertiaRequests extends Middleware
                     'is_waka_kesiswaan' => $isWakaKesiswaan,
                     'is_kepala_sekolah' => $isKepalaSekolah,
                     'is_guru_piket_today' => $isGuruPiketToday,
+                    'has_guru_piket_schedule' => $hasGuruPiketSchedule,
                     'is_waka_kurikulum' => $isWakaKurikulum,
                     'is_asisten_waka_kurikulum' => $isAsistenWakaKurikulum,
                     'can_manage_kurikulum' => $isAdmin || $isWakaKurikulum || $isAsistenWakaKurikulum,

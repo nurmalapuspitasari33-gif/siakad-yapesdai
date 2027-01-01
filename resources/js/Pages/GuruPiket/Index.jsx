@@ -133,7 +133,7 @@ function RoutineScheduleAssignments({ activeTerm, routineSchedules, guruOptions 
     );
 }
 
-function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
+function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false }) {
     const [editingStudent, setEditingStudent] = useState(null);
     const form = useForm({
         tanggal,
@@ -216,7 +216,7 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
                     <form onSubmit={submit} className="grid gap-4 rounded-xl bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-4">
                         <div>
                             <label htmlFor="attendance-student" className="mb-2 block text-sm font-semibold text-slate-800">Nama siswa</label>
-                            <select id="attendance-student" value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName}>
+                            <select id="attendance-student" value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
                                 <option value="">Pilih siswa</option>
                                 {siswas.map((student) => <option key={student.id} value={student.id}>{student.nama_lengkap}</option>)}
                             </select>
@@ -224,7 +224,7 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
                         </div>
                         <div>
                             <label htmlFor="attendance-status" className="mb-2 block text-sm font-semibold text-slate-800">Status</label>
-                            <select id="attendance-status" value={form.data.status} onChange={(event) => form.setData('status', event.target.value)} className={inputClassName}>
+                            <select id="attendance-status" value={form.data.status} onChange={(event) => form.setData('status', event.target.value)} className={inputClassName} disabled={!canEdit}>
                                 {attendanceStatuses.filter(({ value }) => value !== 'H').map((status) => (
                                     <option key={status.value} value={status.value}>{status.label}</option>
                                 ))}
@@ -232,15 +232,15 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
                             <InputError message={form.errors.status} className="mt-2" />
                         </div>
                         {form.data.status === 'B' ? (
-                            <fieldset className="xl:col-span-2">
+                            <fieldset className="xl:col-span-2" disabled={!canEdit}>
                                 <legend className="mb-2 text-sm font-semibold text-slate-800">Pilih JP bolos</legend>
                                 <div className="flex flex-wrap gap-2">
                                     {jpOptions.map((period) => {
                                         const checked = form.data.jp_ke.map(Number).includes(period);
 
                                         return (
-                                            <label key={period} className={`inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border px-3 text-sm font-semibold ${checked ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-slate-300 bg-white text-slate-700'}`}>
-                                                <input type="checkbox" checked={checked} onChange={() => togglePeriod(period)} className="sr-only" />
+                                            <label key={period} className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border px-3 text-sm font-semibold ${canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} ${checked ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-slate-300 bg-white text-slate-700'}`}>
+                                                <input type="checkbox" checked={checked} onChange={() => togglePeriod(period)} className="sr-only" disabled={!canEdit} />
                                                 {period}
                                             </label>
                                         );
@@ -251,19 +251,19 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
                         ) : form.data.status === 'T' ? (
                             <div>
                                 <label htmlFor="attendance-late-minutes" className="mb-2 block text-sm font-semibold text-slate-800">Terlambat (menit)</label>
-                                <input id="attendance-late-minutes" type="number" min="1" max="1440" value={form.data.menit_terlambat} onChange={(event) => form.setData('menit_terlambat', event.target.value)} className={inputClassName} />
+                                <input id="attendance-late-minutes" type="number" min="1" max="1440" value={form.data.menit_terlambat} onChange={(event) => form.setData('menit_terlambat', event.target.value)} className={inputClassName} disabled={!canEdit} />
                                 <InputError message={form.errors.menit_terlambat} className="mt-2" />
                             </div>
                         ) : <div />}
                         <div className="xl:col-span-3">
                             <label htmlFor="attendance-note" className="mb-2 block text-sm font-semibold text-slate-800">{form.data.status === 'B' ? 'Catatan bolos' : 'Keterangan'}</label>
-                            <input id="attendance-note" value={form.data.status === 'B' ? form.data.catatan : form.data.keterangan} onChange={(event) => form.setData(form.data.status === 'B' ? 'catatan' : 'keterangan', event.target.value)} className={inputClassName} placeholder="Opsional" />
+                            <input id="attendance-note" value={form.data.status === 'B' ? form.data.catatan : form.data.keterangan} onChange={(event) => form.setData(form.data.status === 'B' ? 'catatan' : 'keterangan', event.target.value)} className={inputClassName} placeholder="Opsional" disabled={!canEdit} />
                         </div>
                         <div className="flex items-end gap-2">
-                            <button type="submit" disabled={form.processing} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
+                            <button type="submit" disabled={form.processing || !canEdit} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
                                 {form.processing ? 'Menyimpan...' : editingStudent ? 'Simpan Perubahan' : 'Simpan'}
                             </button>
-                            {editingStudent && <button type="button" onClick={() => { setEditingStudent(null); form.reset(); form.setData('status', 'S'); }} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700">Batal</button>}
+                            {editingStudent && canEdit && <button type="button" onClick={() => { setEditingStudent(null); form.reset(); form.setData('status', 'S'); }} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700">Batal</button>}
                         </div>
                         {form.data.status === 'B' && <p className="text-xs text-orange-700 md:col-span-2 xl:col-span-4">Status harian tetap H (atau status S/I/A yang sudah ada); rincian bolos dicatat per JP.</p>}
                     </form>
@@ -284,10 +284,12 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions }) {
                                                 <td className="px-4 py-3">{student.jp_ke.length ? `${student.status} · Bolos` : student.status}</td>
                                                 <td className="px-4 py-3">{student.jp_ke.length ? `JP ${student.jp_ke.join(', ')}` : student.status === 'T' ? `${student.menit_terlambat} menit` : student.keterangan || '—'}</td>
                                                 <td className="px-4 py-3">
-                                                    <div className="flex gap-3">
-                                                        <button type="button" onClick={() => editStudent(student)} className="font-semibold text-brand-blue hover:underline">Edit</button>
-                                                        <button type="button" onClick={() => deleteAttendance(student)} className="font-semibold text-rose-700 hover:underline">Hapus</button>
-                                                    </div>
+                                                    {canEdit ? (
+                                                        <div className="flex gap-3">
+                                                            <button type="button" onClick={() => editStudent(student)} className="font-semibold text-brand-blue hover:underline">Edit</button>
+                                                            <button type="button" onClick={() => deleteAttendance(student)} className="font-semibold text-rose-700 hover:underline">Hapus</button>
+                                                        </div>
+                                                    ) : '—'}
                                                 </td>
                                             </tr>
                                         ))}
@@ -311,6 +313,7 @@ function SuratIzinSection({
     guruPiketSchedules,
     currentGuruId,
     suratIzin,
+    canEdit = false,
 }) {
     const [editingSurat, setEditingSurat] = useState(null);
     const [suratType, setSuratType] = useState('masuk');
@@ -439,12 +442,12 @@ function SuratIzinSection({
             <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Nomor surat</label>
-                    <input value={form.data.nomor_surat} onChange={(event) => form.setData('nomor_surat', event.target.value)} className={inputClassName} />
+                    <input value={form.data.nomor_surat} onChange={(event) => form.setData('nomor_surat', event.target.value)} className={inputClassName} disabled={!canEdit} />
                     <InputError message={form.errors.nomor_surat} className="mt-2" />
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Jam</label>
-                    <input type="time" value={form.data.jam} onChange={(event) => form.setData('jam', event.target.value)} className={inputClassName} />
+                    <input type="time" value={form.data.jam} onChange={(event) => form.setData('jam', event.target.value)} className={inputClassName} disabled={!canEdit} />
                     <InputError message={form.errors.jam} className="mt-2" />
                 </div>
                 <div>
@@ -453,7 +456,7 @@ function SuratIzinSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Siswa</label>
-                    <select value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName}>
+                    <select value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
                         <option value="">Pilih siswa</option>
                         {siswas.map((student) => <option key={student.id} value={student.id}>{student.nama_lengkap}</option>)}
                     </select>
@@ -462,13 +465,13 @@ function SuratIzinSection({
                 {form.data.jenis === 'masuk' && (
                     <div>
                         <label className="mb-2 block text-sm font-semibold text-slate-800">Terlambat (menit)</label>
-                        <input type="number" min="1" max="1440" value={form.data.menit_terlambat} onChange={(event) => form.setData('menit_terlambat', event.target.value)} className={inputClassName} />
+                        <input type="number" min="1" max="1440" value={form.data.menit_terlambat} onChange={(event) => form.setData('menit_terlambat', event.target.value)} className={inputClassName} disabled={!canEdit} />
                         <InputError message={form.errors.menit_terlambat} className="mt-2" />
                     </div>
                 )}
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Guru Piket</label>
-                    <select value={form.data.guru_piket_id} onChange={(event) => form.setData('guru_piket_id', event.target.value)} className={inputClassName}>
+                    <select value={form.data.guru_piket_id} onChange={(event) => form.setData('guru_piket_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
                         <option value="">Pilih guru piket</option>
                         {guruPiketSchedules.map((schedule) => (
                             <option key={schedule.id} value={schedule.guru_id}>
@@ -480,7 +483,7 @@ function SuratIzinSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Guru BK</label>
-                    <select value={form.data.guru_bk_id} onChange={(event) => form.setData('guru_bk_id', event.target.value)} className={inputClassName}>
+                    <select value={form.data.guru_bk_id} onChange={(event) => form.setData('guru_bk_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
                         <option value="">Pilih Guru BK</option>
                         {guruBkOptions.map((guru) => <option key={guru.id} value={guru.id}>{guru.name}</option>)}
                     </select>
@@ -488,19 +491,19 @@ function SuratIzinSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Status kembali</label>
-                    <input value={form.data.status_kembali} onChange={(event) => form.setData('status_kembali', event.target.value)} className={inputClassName} placeholder="Opsional" />
+                    <input value={form.data.status_kembali} onChange={(event) => form.setData('status_kembali', event.target.value)} className={inputClassName} placeholder="Opsional" disabled={!canEdit} />
                     <InputError message={form.errors.status_kembali} className="mt-2" />
                 </div>
                 <div className="md:col-span-2 xl:col-span-3">
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Alasan</label>
-                    <textarea value={form.data.alasan} onChange={(event) => form.setData('alasan', event.target.value)} className={`${inputClassName} min-h-20 py-2`} />
+                    <textarea value={form.data.alasan} onChange={(event) => form.setData('alasan', event.target.value)} className={`${inputClassName} min-h-20 py-2`} disabled={!canEdit} />
                     <InputError message={form.errors.alasan} className="mt-2" />
                 </div>
                 <div className="flex flex-wrap gap-3 md:col-span-2 xl:col-span-3">
-                    <button type="submit" disabled={form.processing} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
+                    <button type="submit" disabled={form.processing || !canEdit} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
                         {form.processing ? 'Menyimpan...' : editingSurat ? 'Simpan Perubahan' : 'Simpan Surat'}
                     </button>
-                    {editingSurat && (
+                    {editingSurat && canEdit && (
                         <button type="button" onClick={() => { setEditingSurat(null); form.reset(); }} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700">
                             Batal
                         </button>
@@ -534,8 +537,8 @@ function SuratIzinSection({
                                 <td className="px-3 py-3">{surat.guru_bk || '—'}</td>
                                 <td className="px-3 py-3">
                                     <div className="receipt-print-actions flex flex-wrap gap-2">
-                                        <button type="button" onClick={() => editSurat(surat)} className="font-semibold text-brand-blue hover:underline">Ubah</button>
-                                        <button type="button" onClick={() => router.delete(route('guru-piket.surat-izin.destroy', surat.id), { preserveScroll: true })} className="font-semibold text-rose-700 hover:underline">Hapus</button>
+                                        {canEdit && <button type="button" onClick={() => editSurat(surat)} className="font-semibold text-brand-blue hover:underline">Ubah</button>}
+                                        {canEdit && <button type="button" onClick={() => router.delete(route('guru-piket.surat-izin.destroy', surat.id), { preserveScroll: true })} className="font-semibold text-rose-700 hover:underline">Hapus</button>}
                                         <button type="button" onClick={() => handleThermalPrint(surat)} className="font-semibold text-emerald-700 hover:underline">Cetak Bluetooth (Direct)</button>
                                         <button type="button" onClick={() => printReceipt(surat.id)} className="font-semibold text-slate-700 hover:underline">Cetak / PDF Struk</button>
                                     </div>
@@ -554,6 +557,7 @@ function GuruTidakHadirSection({
     kelasId,
     guruOptions,
     guruTidakHadir,
+    canEdit = false,
 }) {
     const [editingReport, setEditingReport] = useState(null);
     const [scheduleOptions, setScheduleOptions] = useState([]);
@@ -680,7 +684,7 @@ function GuruTidakHadirSection({
             <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Guru tidak hadir</label>
-                    <select value={form.data.guru_id} onChange={(event) => form.setData({ ...form.data, guru_id: event.target.value, kelas_id: '', jp_ke: [] })} className={inputClassName}>
+                    <select value={form.data.guru_id} onChange={(event) => form.setData({ ...form.data, guru_id: event.target.value, kelas_id: '', jp_ke: [] })} className={inputClassName} disabled={!canEdit}>
                         <option value="">Pilih guru</option>
                         {guruOptions.map((guru) => <option key={guru.id} value={guru.id}>{guru.nama_lengkap}</option>)}
                     </select>
@@ -688,7 +692,7 @@ function GuruTidakHadirSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Kelas</label>
-                    <select value={form.data.kelas_id} onChange={(event) => form.setData({ ...form.data, kelas_id: event.target.value, jp_ke: [] })} className={inputClassName} disabled={scheduleLoading || scheduleOptions.length === 0}>
+                    <select value={form.data.kelas_id} onChange={(event) => form.setData({ ...form.data, kelas_id: event.target.value, jp_ke: [] })} className={inputClassName} disabled={!canEdit || scheduleLoading || scheduleOptions.length === 0}>
                         <option value="">Pilih kelas dari jadwal</option>
                         {scheduleOptions.map((schedule) => <option key={schedule.kelas_id} value={schedule.kelas_id}>{schedule.kelas}</option>)}
                     </select>
@@ -707,11 +711,11 @@ function GuruTidakHadirSection({
                                     && String(selectedSubjectId ?? '') !== String(period.mapel_id ?? '');
 
                                 return (
-                                    <label key={period.jp_ke} className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border px-3 text-sm font-semibold ${checked ? 'border-brand-blue bg-blue-50 text-brand-blue' : 'border-slate-300 text-slate-700'} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>
+                                    <label key={period.jp_ke} className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border px-3 text-sm font-semibold ${checked ? 'border-brand-blue bg-blue-50 text-brand-blue' : 'border-slate-300 text-slate-700'} ${disabled || !canEdit ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>
                                         <input
                                             type="checkbox"
                                             checked={checked}
-                                            disabled={disabled}
+                                            disabled={disabled || !canEdit}
                                             onChange={() => togglePeriod(period)}
                                             className="sr-only"
                                         />
@@ -736,19 +740,19 @@ function GuruTidakHadirSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Rincian tugas</label>
-                    <textarea value={form.data.rincian_tugas} onChange={(event) => form.setData('rincian_tugas', event.target.value)} className={`${inputClassName} min-h-20 py-2`} />
+                    <textarea value={form.data.rincian_tugas} onChange={(event) => form.setData('rincian_tugas', event.target.value)} className={`${inputClassName} min-h-20 py-2`} disabled={!canEdit} />
                     <InputError message={form.errors.rincian_tugas} className="mt-2" />
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Alasan tidak hadir</label>
-                    <input list="teacher-absence-reasons" value={form.data.alasan} onChange={(event) => form.setData('alasan', event.target.value)} className={inputClassName} placeholder="Pilih atau tulis alasan" />
+                    <input list="teacher-absence-reasons" value={form.data.alasan} onChange={(event) => form.setData('alasan', event.target.value)} className={inputClassName} placeholder="Pilih atau tulis alasan" disabled={!canEdit} />
                     <datalist id="teacher-absence-reasons">
                         {['Sakit', 'Izin', 'Tugas kedinasan', 'Cuti', 'Keperluan keluarga', 'Lainnya'].map((reason) => <option key={reason} value={reason} />)}
                     </datalist>
                     <InputError message={form.errors.alasan} className="mt-2" />
                 </div>
                 <div className="flex items-end">
-                    <button type="submit" disabled={form.processing || scheduleLoading} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
+                    <button type="submit" disabled={form.processing || scheduleLoading || !canEdit} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
                         {form.processing ? 'Menyimpan...' : editingReport ? 'Simpan Perubahan' : 'Simpan Laporan'}
                     </button>
                 </div>
@@ -771,10 +775,12 @@ function GuruTidakHadirSection({
                                 <td className="px-3 py-3">{report.rincian_tugas || '—'}</td>
                                 <td className="px-3 py-3">{report.alasan}</td>
                                 <td className="px-3 py-3">
-                                    <div className="flex gap-2">
-                                        <button type="button" onClick={() => editReport(report)} className="font-semibold text-brand-blue hover:underline">Ubah</button>
-                                        <button type="button" onClick={() => router.delete(route('guru-piket.guru-tidak-hadir.destroy', report.id), { preserveScroll: true })} className="font-semibold text-rose-700 hover:underline">Hapus</button>
-                                    </div>
+                                    {canEdit ? (
+                                        <div className="flex gap-2">
+                                            <button type="button" onClick={() => editReport(report)} className="font-semibold text-brand-blue hover:underline">Ubah</button>
+                                            <button type="button" onClick={() => router.delete(route('guru-piket.guru-tidak-hadir.destroy', report.id), { preserveScroll: true })} className="font-semibold text-rose-700 hover:underline">Hapus</button>
+                                        </div>
+                                    ) : '—'}
                                 </td>
                             </tr>
                         ))}
@@ -797,7 +803,6 @@ export default function GuruPiketIndex({
     guruTidakHadir = [],
     canManageSchedules = false,
     canManagePiketActions = false,
-    canManageSelectedClass = false,
     currentGuruId = null,
     jpOptions = [],
     activeTerm = null,
@@ -805,6 +810,7 @@ export default function GuruPiketIndex({
 }) {
     const { auth = {}, roleCapabilities = {}, flash = {} } = usePage().props;
     const userRole = auth?.user?.role ?? 'guru';
+    const isReadOnly = userRole !== 'admin' && !canManagePiketActions;
     const filterForm = useForm({
         tanggal,
         kelas_id: String(kelas?.id ?? ''),
@@ -814,6 +820,7 @@ export default function GuruPiketIndex({
         isWaliKelas: roleCapabilities.is_wali_kelas,
         hasPklClass: roleCapabilities.has_rapor_pkl,
         waliKelasName: roleCapabilities.wali_kelas_name,
+        hasGuruPiketSchedule: roleCapabilities.has_guru_piket_schedule,
     });
 
     useEffect(() => {
@@ -850,6 +857,11 @@ export default function GuruPiketIndex({
             <Head title="Guru Piket" />
             <div className="flex flex-col gap-6">
                 {flash.success && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{flash.success}</p>}
+                {isReadOnly && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                        Anda tidak bertugas piket pada tanggal ini. Mode hanya lihat.
+                    </p>
+                )}
                 <section className={sectionClassName}>
                     <div className="grid gap-4 md:grid-cols-2">
                         <div>
@@ -919,8 +931,8 @@ export default function GuruPiketIndex({
                         </div>
                     )}
                     {activeTab === 'absensi' && (
-                        kelas && canManageSelectedClass ? (
-                            <AttendanceSection key={`absensi-${tanggal}-${kelas.id}`} kelas={kelas} tanggal={tanggal} siswas={siswas} jpOptions={jpOptions} />
+                        kelas ? (
+                            <AttendanceSection key={`absensi-${tanggal}-${kelas.id}`} kelas={kelas} tanggal={tanggal} siswas={siswas} jpOptions={jpOptions} canEdit={canManagePiketActions} />
                         ) : (
                             <section className={sectionClassName}>
                                 <p className="text-sm text-slate-600">
@@ -932,7 +944,7 @@ export default function GuruPiketIndex({
                         )
                     )}
                     {activeTab === 'surat' && (
-                        canManagePiketActions && kelas ? (
+                        kelas ? (
                             <SuratIzinSection
                                 key={`surat-${tanggal}-${kelas.id}`}
                                 kelas={kelas}
@@ -943,22 +955,24 @@ export default function GuruPiketIndex({
                                 guruPiketSchedules={guruPiketSchedules}
                                 currentGuruId={currentGuruId}
                                 suratIzin={suratIzin}
+                                canEdit={canManagePiketActions}
                             />
                         ) : (
-                            <section className={sectionClassName}><p className="text-sm text-slate-600">Surat izin hanya dapat dikelola petugas piket atau pengelola modul pada tanggal yang dipilih.</p></section>
+                            <section className={sectionClassName}><p className="text-sm text-slate-600">Pilih kelas untuk melihat surat izin.</p></section>
                         )
                     )}
                     {activeTab === 'guru-tidak-hadir' && (
-                        canManagePiketActions && kelas ? (
+                        kelas ? (
                             <GuruTidakHadirSection
                                 key={`tidak-hadir-${tanggal}-${kelas.id}`}
                                 tanggal={tanggal}
                                 kelasId={kelas.id}
                                 guruOptions={guruOptions}
                                 guruTidakHadir={guruTidakHadir}
+                                canEdit={canManagePiketActions}
                             />
                         ) : (
-                            <section className={sectionClassName}><p className="text-sm text-slate-600">Laporan guru tidak hadir hanya dapat dikelola petugas piket atau pengelola modul pada tanggal yang dipilih.</p></section>
+                            <section className={sectionClassName}><p className="text-sm text-slate-600">Pilih kelas untuk melihat laporan guru tidak hadir.</p></section>
                         )
                     )}
                 </div>

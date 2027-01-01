@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\GuruPiketSchedule;
 use App\Models\Kelas;
+use App\Models\TahunAjaran;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,9 +36,32 @@ class GuruPiketAccess
         return $this->isScheduledForDate($user, now()->toDateString());
     }
 
+    public function hasScheduleInActiveTerm(User $user): bool
+    {
+        $guruId = $user->guru?->id;
+        $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
+
+        if ($guruId === null || $activeTerm === null) {
+            return false;
+        }
+
+        $dateRange = $this->semesterDateRange($activeTerm);
+
+        if ($dateRange === null) {
+            return false;
+        }
+
+        [$startDate, $endDate] = $dateRange;
+
+        return GuruPiketSchedule::query()
+            ->where('guru_id', $guruId)
+            ->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()])
+            ->exists();
+    }
+
     public function canAccessGuruPiket(User $user): bool
     {
-        return $user->role === 'admin' || $this->isScheduledToday($user);
+        return $user->role === 'admin' || $this->hasScheduleInActiveTerm($user);
     }
 
     public function canViewRekap(User $user): bool
@@ -51,13 +75,37 @@ class GuruPiketAccess
         return $this->canManageSchedules($user) || $this->isScheduledForDate($user, $tanggal);
     }
 
-    public function canManageClass(User $user, Kelas $kelas, string $tanggal): bool
+    /**
+     * @return array{CarbonImmutable, CarbonImmutable}|null
+     */
+    public function semesterDateRange(TahunAjaran $activeTerm): ?array
     {
-        if ($this->canManagePiketActions($user, $tanggal)) {
-            return true;
+        if (preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', trim($activeTerm->nama_tahun), $matches) !== 1) {
+            return null;
         }
 
-        return $user->guru !== null && (int) $kelas->wali_kelas_id === (int) $user->guru->id;
+        $startYear = (int) $matches[1];
+        $endYear = (int) $matches[2];
+
+        if ($endYear !== $startYear + 1) {
+            return null;
+        }
+
+        if ($activeTerm->semester === 'ganjil') {
+            return [
+                CarbonImmutable::create($startYear, 7, 1)->startOfDay(),
+                CarbonImmutable::create($startYear, 12, 31)->endOfDay(),
+            ];
+        }
+
+        if ($activeTerm->semester === 'genap') {
+            return [
+                CarbonImmutable::create($endYear, 1, 1)->startOfDay(),
+                CarbonImmutable::create($endYear, 6, 30)->endOfDay(),
+            ];
+        }
+
+        return null;
     }
 
     /**

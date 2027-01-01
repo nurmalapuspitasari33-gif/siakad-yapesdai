@@ -74,7 +74,7 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         .filter((item) => item.id !== 'rapor-wali' || options.isWaliKelas)
         .filter((item) => item.id !== 'rapor-pesantren' || options.isWaliKelas)
         .filter((item) => item.id !== 'rapor-pkl' || options.hasPklClass)
-        .filter((item) => item.id !== 'guru-piket' || options.isGuruPiketToday)
+        .filter((item) => item.id !== 'guru-piket' || options.hasGuruPiketSchedule)
         .filter((item) => item.id !== 'rekap-kehadiran' || options.canViewRekap || role === 'waka_kesiswaan')
         .map((item) => item.id === 'rapor-wali'
             ? { ...item, badge: options.waliKelasName }
