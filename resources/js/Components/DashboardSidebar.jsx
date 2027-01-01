@@ -56,7 +56,7 @@ const groupIconNames = {
     Kepesantrenan: 'church',
 };
 
-function NavigationIcon({ name, className = 'h-5 w-5' }) {
+export function NavigationIcon({ name, className = 'h-5 w-5' }) {
     const shared = {
         viewBox: '0 0 24 24',
         fill: 'none',
@@ -148,7 +148,7 @@ function NavigationIcon({ name, className = 'h-5 w-5' }) {
     }
 }
 
-function getNavigationIconName(item) {
+export function getNavigationIconName(item) {
     if (item.id === 'ujian' && item.label.toLowerCase().includes('monitoring')) {
         return 'bar-chart3';
     }
@@ -158,9 +158,7 @@ function getNavigationIconName(item) {
 
 export default function DashboardSidebar({
     navigation = [],
-    isNavigationOpen,
     isSidebarCollapsed,
-    onClose,
 }) {
     const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
     const navigationGroups = useMemo(() => {
@@ -263,19 +261,19 @@ export default function DashboardSidebar({
     const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
         const iconName = getNavigationIconName(item);
-        const className = `group/item relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-all duration-150 active:scale-95 lg:justify-start ${
+        const className = `group/item relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 active:scale-[0.98] lg:justify-start ${
             isActive
-                ? 'bg-blue-700 font-semibold text-white shadow-sm shadow-black/20'
-                : 'font-medium text-white/75 hover:bg-white/10 hover:text-white'
-        } ${isSidebarCollapsed ? 'lg:justify-center lg:px-0 lg:rounded-full' : ''}`;
+                ? 'bg-indigo-600 font-semibold text-white shadow-sm shadow-indigo-600/20'
+                : 'font-medium text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+        } ${isSidebarCollapsed ? 'lg:justify-center lg:px-0 lg:rounded-xl' : ''}`;
         const content = (
             <>
                 <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
-                    isActive ? 'bg-white/15 text-brand-gold' : 'text-white/75 group-hover/item:text-brand-gold'
+                    isActive ? 'bg-white/15 text-white' : 'text-slate-400 group-hover/item:text-indigo-600'
                 }`}>
                     <NavigationIcon name={iconName} />
                     {item.badge && isSidebarCollapsed && (
-                        <span className="absolute right-0.5 top-0.5 hidden h-2 w-2 rounded-full bg-brand-gold ring-2 ring-[#16336B] lg:block" />
+                        <span className="absolute right-0.5 top-0.5 hidden h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-white lg:block" />
                     )}
                 </span>
                 <span
@@ -288,7 +286,7 @@ export default function DashboardSidebar({
                 </span>
                 {item.badge && (
                     <span className={`ml-auto max-w-24 shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-semibold transition-[opacity,transform] duration-200 delay-75 ${
-                        isActive ? 'bg-white/15 text-white' : 'bg-white/10 text-brand-gold'
+                        isActive ? 'bg-white/15 text-white' : 'bg-indigo-50 text-indigo-700'
                     } ${isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:opacity-0' : 'lg:opacity-100'}`}>
                         {item.badge}
                     </span>
@@ -297,7 +295,6 @@ export default function DashboardSidebar({
         );
         const linkProps = {
             href: item.href,
-            onClick: onClose,
             onMouseEnter: (event) => showTooltip(event, item),
             onMouseLeave: scheduleTooltipDismiss,
             onFocus: (event) => showTooltip(event, item),
@@ -348,7 +345,7 @@ export default function DashboardSidebar({
                         onMouseLeave={scheduleTooltipDismiss}
                         onFocus={(event) => showGroupFlyout(event, group)}
                         onBlur={scheduleTooltipDismiss}
-                        className="group/item relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-brand-gold active:scale-95"
+                        className="group/item relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.98]"
                     >
                         <NavigationIcon name={groupIconNames[group.title] ?? 'layers'} />
                     </button>
@@ -366,7 +363,7 @@ export default function DashboardSidebar({
                 if (isMainGroup) {
                     return (
                         <div key={group.title}>
-                            <p className="mb-1 overflow-hidden whitespace-nowrap px-3 text-xs font-semibold uppercase tracking-wider text-white/50">
+                            <p className="mb-1 overflow-hidden whitespace-nowrap px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                                 {group.title}
                             </p>
                             {group.items.map((item) => renderNavigationItem(item))}
@@ -375,7 +372,7 @@ export default function DashboardSidebar({
                 }
 
                 return (
-                    <section key={group.title} className="border-b border-white/10 pb-2 last:border-b-0">
+                    <section key={group.title} className="border-b border-slate-200/70 pb-2 last:border-b-0">
                         <button
                             type="button"
                             aria-expanded={isOpen}
@@ -391,7 +388,7 @@ export default function DashboardSidebar({
                                 return nextTitles;
                             })}
                             title={group.title}
-                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs font-bold uppercase tracking-wider text-brand-gold transition hover:bg-white/10"
+                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700"
                         >
                             <span title={group.title} className="min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75">
                                 {group.title}
@@ -422,9 +419,7 @@ export default function DashboardSidebar({
         <aside
             id="dashboard-sidebar"
             aria-label="Menu dasbor"
-            className={`print:hidden fixed inset-y-0 left-0 z-50 flex h-screen min-h-0 w-[280px] max-w-[85vw] flex-col overflow-hidden border-r border-white/10 bg-[#16336B] p-4 pb-[env(safe-area-inset-bottom)] text-white shadow-xl shadow-brand-navy/10 transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
-                isNavigationOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
-            } lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:max-w-none lg:translate-x-0 lg:pointer-events-auto lg:transition-[width] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] ${
+            className={`print:hidden hidden shrink-0 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:max-w-none lg:flex-col lg:overflow-hidden lg:border-r lg:border-slate-200/70 lg:bg-white/85 lg:text-slate-700 lg:shadow-sm lg:backdrop-blur-xl lg:transition-[width,padding] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] ${
                 isSidebarCollapsed
                     ? 'lg:w-[68px] lg:p-2'
                     : 'lg:w-[260px] lg:p-4'
@@ -434,39 +429,28 @@ export default function DashboardSidebar({
                 <Link
                     href="/"
                     prefetch
-                    className="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
+                    className="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
                     aria-label="YAPESDAI, beranda"
-                    onClick={onClose}
                 >
                     <img
                         src="/yapesdai.png"
                         alt=""
-                        className={`shrink-0 rounded-full border border-white/25 bg-white object-contain p-1 ${
+                        className={`shrink-0 rounded-full border border-slate-200 bg-white object-contain p-1 ${
                             isSidebarCollapsed ? 'h-11 w-11' : 'h-12 w-12'
                         }`}
                     />
                     <span className={`min-w-0 flex-1 transition-[opacity,transform] duration-200 delay-75 ${
                         isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
                     }`}>
-                        <span className="block text-[13px] font-bold leading-4 text-white">YAPESDAI</span>
+                        <span className="block text-[13px] font-bold leading-4 text-slate-900">YAPESDAI</span>
                         <span
                             title="Yayasan Pengembangan Sumberdaya Insani"
-                            className="block max-w-full text-[10px] leading-3 text-brand-gold"
+                            className="block max-w-full truncate text-[10px] leading-3 text-indigo-600"
                         >
-                            Yayasan Pengembangan Sumberdaya Insani
+                            Yayasan Pengembangan Insani
                         </span>
                     </span>
                 </Link>
-                <button
-                    type="button"
-                    aria-label="Tutup menu navigasi"
-                    onClick={onClose}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10 lg:hidden"
-                >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
-                        <path d="m6 6 12 12M18 6 6 18" />
-                    </svg>
-                </button>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
@@ -487,14 +471,14 @@ export default function DashboardSidebar({
                     onBlur={scheduleTooltipDismiss}
                     className={`fixed z-[70] ${
                         tooltip.flyout
-                            ? 'animate-dashboard-flyout-enter max-h-[calc(100vh_-_2rem)] w-60 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/95 p-2 text-white shadow-xl backdrop-blur-md'
+                            ? 'animate-dashboard-flyout-enter max-h-[calc(100vh_-_2rem)] w-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-md'
                             : 'animate-dashboard-tooltip-enter -translate-y-1/2 whitespace-nowrap rounded-full bg-slate-900/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg'
                     }`}
                     style={{ left: tooltip.left, top: tooltip.top }}
                 >
                     {tooltip.flyout ? (
                         <>
-                            <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white/50">{tooltip.label}</p>
+                            <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tooltip.label}</p>
                             <div className="flex flex-col gap-1">
                                 {tooltip.children.map((child) => (
                                     <Link
@@ -506,18 +490,17 @@ export default function DashboardSidebar({
                                         onClick={() => {
                                             cancelTooltipDismiss();
                                             setTooltip(null);
-                                            onClose?.();
                                         }}
                                         onFocus={cancelTooltipDismiss}
                                         onBlur={scheduleTooltipDismiss}
                                         title={child.label}
                                         className={`flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                                            child.active ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
+                                            child.active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                                         }`}
                                     >
                                         <NavigationIcon name={getNavigationIconName(child)} className="h-4 w-4 shrink-0" />
                                         <span className="min-w-0 flex-1 truncate">{child.label}</span>
-                                        {child.badge && <span className="max-w-16 truncate text-[10px] text-brand-gold">{child.badge}</span>}
+                                        {child.badge && <span className="max-w-16 truncate text-[10px] font-semibold text-indigo-600">{child.badge}</span>}
                                     </Link>
                                 ))}
                             </div>

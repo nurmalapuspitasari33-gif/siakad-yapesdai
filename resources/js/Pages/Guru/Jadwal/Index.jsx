@@ -139,7 +139,7 @@ export default function GuruJadwalIndex({
                             </button>
                             <div className="rounded-2xl border border-white bg-white/80 px-4 py-2 text-center shadow-sm">
                                 <p className="text-lg font-bold text-slate-900">{jadwals.length}</p>
-                                <p className="text-[11px] font-medium text-slate-500">Jadwal</p>
+                                <p className="text-[11px] font-medium text-slate-500">Total jadwal</p>
                             </div>
                             <div className="rounded-2xl border border-white bg-white/80 px-4 py-2 text-center shadow-sm">
                                 <p className="text-lg font-bold text-slate-900">{activeDays}</p>
