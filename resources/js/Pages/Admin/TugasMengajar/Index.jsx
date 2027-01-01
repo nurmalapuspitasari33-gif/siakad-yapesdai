@@ -472,7 +472,7 @@ export default function TugasMengajarIndex({
                         <button
                             type="submit"
                             disabled={filterForm.processing || !filterForm.data.tahun_ajaran_id}
-                            className="min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[38px]"
                         >
                             Tampilkan
                         </button>

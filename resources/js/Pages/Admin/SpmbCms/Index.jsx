@@ -61,7 +61,7 @@ function TextInput({ id, value, onChange, type = 'text', ...props }) {
             type={type}
             value={value ?? ''}
             onChange={(event) => onChange(event.target.value)}
-            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
             {...props}
         />
     );
@@ -74,7 +74,7 @@ function TextArea({ id, value, onChange, rows = 3 }) {
             rows={rows}
             value={value ?? ''}
             onChange={(event) => onChange(event.target.value)}
-            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
         />
     );
 }

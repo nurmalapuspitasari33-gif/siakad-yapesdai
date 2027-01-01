@@ -57,11 +57,11 @@ export default function EkstrakurikulerIndex({
                     </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {summaryCards.map((card) => (
                         <section
                             key={card.label}
-                            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                            className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                         >
                             <p className="text-sm font-medium text-slate-500">{card.label}</p>
                             <p className="mt-2 text-2xl font-bold text-slate-900">
@@ -71,7 +71,7 @@ export default function EkstrakurikulerIndex({
                     ))}
                 </div>
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
                             <h2 className="text-lg font-bold text-slate-900">Peserta per kegiatan</h2>
@@ -88,7 +88,7 @@ export default function EkstrakurikulerIndex({
                                 value={search}
                                 onChange={(event) => setSearch(event.target.value)}
                                 placeholder="Nama, NISN, kelas, atau ekstrakurikuler"
-                                className="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                                className="w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
                             />
                         </label>
                     </div>
@@ -108,11 +108,11 @@ export default function EkstrakurikulerIndex({
                         </p>
                     </section>
                 ) : (
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {filteredActivities.map((activity) => (
                             <section
                                 key={activity.nama_ekstra}
-                                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                                className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                             >
                                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
                                     <h2 className="font-bold text-slate-900">{activity.nama_ekstra}</h2>
@@ -127,30 +127,30 @@ export default function EkstrakurikulerIndex({
                                     </p>
                                 ) : (
                                     <div className="w-full overflow-x-auto">
-                                        <table className="min-w-full text-left text-sm">
+                                        <table className="admin-compact-table min-w-full text-left text-sm">
                                             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                                                 <tr>
-                                                    <th className="px-3 py-2.5 font-semibold">No.</th>
-                                                    <th className="px-3 py-2.5 font-semibold">Nama Siswa</th>
-                                                    <th className="px-3 py-2.5 font-semibold">NISN</th>
-                                                    <th className="px-3 py-2.5 font-semibold">Kelas</th>
-                                                    <th className="px-3 py-2.5 font-semibold">Predikat</th>
+                                                    <th className="px-3 py-2 font-semibold">No.</th>
+                                                    <th className="px-3 py-2 font-semibold">Nama Siswa</th>
+                                                    <th className="px-3 py-2 font-semibold">NISN</th>
+                                                    <th className="px-3 py-2 font-semibold">Kelas</th>
+                                                    <th className="px-3 py-2 font-semibold">Predikat</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100">
                                                 {activity.peserta.map((siswa, index) => (
                                                     <tr key={siswa.id}>
-                                                        <td className="px-3 py-2.5 text-slate-500">{index + 1}</td>
-                                                        <td className="px-3 py-2.5 font-medium text-slate-900">
+                                                        <td className="px-3 py-2 text-slate-500">{index + 1}</td>
+                                                        <td className="px-3 py-2 font-medium text-slate-900">
                                                             {siswa.nama_lengkap}
                                                         </td>
-                                                        <td className="px-3 py-2.5 font-mono text-xs text-slate-600">
+                                                        <td className="px-3 py-2 font-mono text-xs text-slate-600">
                                                             {siswa.nisn ?? '—'}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-600">
+                                                        <td className="px-3 py-2 text-slate-600">
                                                             {siswa.nama_kelas ?? 'Belum ada kelas'}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-600">
+                                                        <td className="px-3 py-2 text-slate-600">
                                                             {siswa.predikat ?? 'Belum dinilai'}
                                                         </td>
                                                     </tr>

@@ -58,7 +58,7 @@ export default function Modal({
                     leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                 >
                     <DialogPanel
-                        className={`mb-6 transform overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 transition-all sm:mx-auto sm:w-full ${maxWidthClass} ${panelClassName}`}
+                        className={`dashboard-modal-panel mb-6 transform overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 transition-all sm:mx-auto sm:w-full ${maxWidthClass} ${panelClassName}`}
                     >
                         {children}
                     </DialogPanel>

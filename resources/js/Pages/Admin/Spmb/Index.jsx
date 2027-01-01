@@ -276,7 +276,7 @@ export default function SpmbIndex({
                     id={id}
                     value={editForm.data[field]}
                     onChange={(event) => editForm.setData(field, event.target.value)}
-                    className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                 >
                     <option value="">{emptyLabel}</option>
                     {options.map(([value, name]) => (
@@ -368,7 +368,7 @@ export default function SpmbIndex({
                             value={filterForm.data.konsentrasi_keahlian_id}
                             onChange={(event) => filterForm.setData('konsentrasi_keahlian_id', event.target.value)}
                             disabled={!selectedFilterProgram}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm"
                         >
                             <option value="">Semua Konsentrasi</option>
                             {(selectedFilterProgram?.konsentrasi_keahlians ?? []).map((concentration) => (
@@ -386,7 +386,7 @@ export default function SpmbIndex({
                             id="filter-spmb-status"
                             value={filterForm.data.status_seleksi}
                             onChange={(event) => filterForm.setData('status_seleksi', event.target.value)}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                         >
                             <option value="">Semua</option>
                             <option value="pending">Pending</option>
@@ -397,14 +397,14 @@ export default function SpmbIndex({
                     <button
                         type="submit"
                         disabled={filterForm.processing}
-                        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                        className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 sm:min-h-[38px]"
                     >
                         Terapkan
                     </button>
                     <button
                         type="button"
                         onClick={resetFilter}
-                        className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                        className="min-h-[42px] whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:min-h-[38px]"
                     >
                         Reset
                     </button>

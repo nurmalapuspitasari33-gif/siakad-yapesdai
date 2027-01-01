@@ -94,7 +94,7 @@ function ReportAccordion({ id, title, description, isOpen, onToggle, onPrint, ch
                     <button
                         type="button"
                         onClick={onPrint}
-                        className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:self-center"
+                        className="inline-flex min-h-[42px] items-center justify-center gap-2 self-start whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:min-h-[38px] sm:self-center"
                     >
                         <svg
                             aria-hidden="true"
@@ -319,7 +319,7 @@ export default function LaporanIndex({
                             id="filter-tahun-ajaran"
                             value={filterForm.data.tahun_ajaran_id}
                             onChange={(event) => filterForm.setData('tahun_ajaran_id', event.target.value)}
-                            className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                         >
                             <option value="">Semua tahun ajaran</option>
                             {tahunAjaranOptions.map((tahunAjaran) => (
@@ -335,7 +335,7 @@ export default function LaporanIndex({
                         <button
                             type="submit"
                             disabled={filterForm.processing}
-                            className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                            className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 sm:min-h-[38px]"
                         >
                             {filterForm.processing ? 'Memuat...' : 'Terapkan Filter'}
                         </button>

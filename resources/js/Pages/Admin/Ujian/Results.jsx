@@ -67,7 +67,7 @@ export default function ExamResults({
                                     filterForm.setData('tahun_ajaran_id', event.target.value);
                                     filterForm.setData('kelas_id', '');
                                 }}
-                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                             >
                                 <option value="">Semua tahun ajaran</option>
                                 {tahunAjaranOptions.map((tahunAjaran) => (
@@ -84,7 +84,7 @@ export default function ExamResults({
                                 id="filter-kelas-ujian"
                                 value={filterForm.data.kelas_id}
                                 onChange={(event) => filterForm.setData('kelas_id', event.target.value)}
-                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                             >
                                 <option value="">Semua kelas</option>
                                 {kelasOptions.map((kelas) => (
@@ -99,7 +99,7 @@ export default function ExamResults({
                                 id="filter-mapel-ujian"
                                 value={filterForm.data.mapel_id}
                                 onChange={(event) => filterForm.setData('mapel_id', event.target.value)}
-                                className="block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="block min-h-[42px] w-full rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:min-h-[38px] sm:text-sm"
                             >
                                 <option value="">Semua mata pelajaran</option>
                                 {mataPelajaranOptions.map((mapel) => (
@@ -139,7 +139,7 @@ export default function ExamResults({
                             onClick={() => window.location.assign(exportUrl)}
                             disabled={hasilUjians.total === 0}
                             title={hasilUjians.total === 0 ? 'Belum ada hasil ujian selesai untuk diekspor.' : undefined}
-                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]"
                         >
                             <span aria-hidden="true">↓</span>
                             Export Nilai ke Excel (.xlsx)

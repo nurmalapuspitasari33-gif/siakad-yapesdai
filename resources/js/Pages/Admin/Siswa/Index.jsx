@@ -575,7 +575,7 @@ export default function SiswaIndex({
                             <button
                                 type="submit"
                                 disabled={filterForm.processing}
-                                className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                                className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 sm:min-h-[38px]"
                             >
                                 Terapkan
                             </button>
@@ -597,7 +597,7 @@ export default function SiswaIndex({
                                 onClick={() => setDirectFilter('')}
                                 className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
                                     !filters.kelas_id
-                                        ? 'bg-slate-900 text-white'
+                                        ? 'bg-indigo-600 text-white'
                                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
                             >

@@ -462,7 +462,7 @@ export default function MataPelajaranIndex({
                             <button
                                 type="submit"
                                 disabled={searchForm.processing}
-                                className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                                className="min-h-[42px] whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 sm:min-h-[38px]"
                             >
                                 Cari
                             </button>

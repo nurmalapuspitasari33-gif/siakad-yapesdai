@@ -242,10 +242,45 @@
         backdrop-filter: none;
     }
 
+    .dashboard-theme main button.admin-table-action-edit {
+        border-color: #e2e8f0;
+        background-color: #fff;
+        color: #334155;
+    }
+
+    .dashboard-theme main button.admin-table-action-edit:hover {
+        border-color: #cbd5e1;
+        background-color: #f8fafc;
+        color: #334155;
+    }
+
+    .dashboard-theme main button.admin-table-action-delete {
+        border-color: rgb(225 29 72 / 0.2);
+        background-color: rgb(255 241 242 / 0.5);
+        color: #be123c;
+    }
+
+    .dashboard-theme main button.admin-table-action-delete:hover {
+        border-color: #fda4af;
+        background-color: #fff1f2;
+    }
+
     .dashboard-theme main section[class*="rounded-"][class*="bg-white"][class*="hover:bg-"]:hover,
     .dashboard-theme main article[class*="rounded-"][class*="bg-white"][class*="hover:bg-"]:hover,
     .dashboard-theme main div[class*="rounded-2xl"][class*="bg-white"][class*="shadow"][class*="hover:bg-"]:hover {
         background-color: #f8fafc;
+    }
+
+    .dashboard-modal-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    .dashboard-modal-panel select,
+    .dashboard-modal-panel textarea {
+        font-size: 16px;
+        min-height: 2.625rem;
+    }
+
+    .dashboard-modal-panel button:not([aria-label="Tutup dialog"]),
+    .dashboard-modal-panel a[class*="px-"] {
+        min-height: 2.375rem;
     }
 
     .dashboard-theme main table:not(.report-table) {
@@ -273,6 +308,11 @@
     .dashboard-theme main table:not(.report-table) td {
         padding: 0.75rem 0.9rem;
         color: #334155;
+    }
+
+    .dashboard-theme main table.admin-compact-table:not(.report-table) th,
+    .dashboard-theme main table.admin-compact-table:not(.report-table) td {
+        padding: 0.5rem 0.75rem;
     }
 
     .dashboard-theme main table:not(.report-table) tbody tr:hover {
@@ -443,12 +483,23 @@
     .dashboard-theme main a[class*="px-"] {
         min-height: 2.625rem;
     }
+
+    .dashboard-modal-panel button:not([aria-label="Tutup dialog"]),
+    .dashboard-modal-panel a[class*="px-"] {
+        min-height: 2.625rem;
+    }
 }
 
 @media screen and (min-width: 640px) {
     .dashboard-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
     .dashboard-theme main select,
     .dashboard-theme main textarea {
+        font-size: 14px;
+    }
+
+    .dashboard-modal-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    .dashboard-modal-panel select,
+    .dashboard-modal-panel textarea {
         font-size: 14px;
     }
 }

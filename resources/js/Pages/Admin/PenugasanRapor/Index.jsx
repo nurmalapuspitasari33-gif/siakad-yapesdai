@@ -103,7 +103,7 @@ export default function PenugasanRaporIndex({
                                 value={selectedBkGuruId}
                                 onChange={(event) => setSelectedBkGuruId(event.target.value)}
                                 disabled={guruOptions.length === 0 || !tahunAjaranAktif}
-                                className="block w-full max-w-xl rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                                className="block min-h-[42px] w-full max-w-xl rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm"
                             >
                                 {guruOptions.map((guru) => (
                                     <option key={guru.user_id} value={String(guru.user_id)}>
@@ -178,7 +178,7 @@ export default function PenugasanRaporIndex({
                                 value={selectedPembinaId}
                                 onChange={(event) => setSelectedPembinaId(event.target.value)}
                                 disabled={guruOptions.length === 0 || !tahunAjaranAktif}
-                                className="block w-full max-w-xl rounded-xl border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100"
+                                className="block min-h-[42px] w-full max-w-xl rounded-xl border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm"
                             >
                                 {guruOptions.map((guru) => (
                                     <option key={guru.user_id} value={String(guru.user_id)}>

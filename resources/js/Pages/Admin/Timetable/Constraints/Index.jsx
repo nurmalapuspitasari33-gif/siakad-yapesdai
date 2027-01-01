@@ -14,8 +14,8 @@ const statusClasses = {
     avoid: 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200',
     forbidden: 'border-red-300 bg-red-100 text-red-800 hover:bg-red-200',
 };
-const inputClass = 'mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100';
-const buttonClass = 'rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
+const inputClass = 'mt-1 min-h-[42px] w-full rounded-lg border-slate-300 text-base shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-100 sm:min-h-[38px] sm:text-sm';
+const buttonClass = 'min-h-[42px] whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[38px]';
 
 function termPayload(term) {
     return {
