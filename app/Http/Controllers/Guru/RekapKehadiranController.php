@@ -182,7 +182,7 @@ class RekapKehadiranController extends Controller
             'mode' => 'harian',
             'tanggal' => $tanggal,
             'canViewMonthly' => $user->isWakaKesiswaan(),
-            'canDownloadPng' => $this->access->canManageSchedules($user)
+            'canDownloadPng' => $user->role === 'admin'
                 || $this->access->isScheduledToday($user),
             'kelasRekap' => $kelasRekap,
             'guruTidakHadir' => $guruTidakHadir,

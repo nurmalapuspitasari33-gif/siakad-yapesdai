@@ -562,7 +562,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:siswa'])
         Route::get('rapor', [SiswaRaporController::class, 'index'])->name('rapor.index');
     });
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan,kepala_sekolah'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kurikulum,waka_kesiswaan,kepala_sekolah'])
     ->prefix('guru-piket')
     ->name('guru-piket.')
     ->middleware('guru-piket.active')
@@ -595,7 +595,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru
             ->name('guru-tidak-hadir.destroy');
     });
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kesiswaan,kepala_sekolah'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru,waka_kurikulum,waka_kesiswaan,kepala_sekolah'])
     ->get('rekap-kehadiran', [RekapKehadiranController::class, 'index'])
     ->name('rekap-kehadiran.index');
 

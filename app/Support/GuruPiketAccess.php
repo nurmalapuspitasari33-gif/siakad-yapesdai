@@ -14,7 +14,7 @@ class GuruPiketAccess
 {
     public function canManageSchedules(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->role === 'admin' || $user->isWakaKurikulum();
     }
 
     public function isScheduledForDate(User $user, string $tanggal): bool
@@ -61,18 +61,19 @@ class GuruPiketAccess
 
     public function canAccessGuruPiket(User $user): bool
     {
-        return $user->role === 'admin' || $this->hasScheduleInActiveTerm($user);
+        return $this->canManageSchedules($user) || $this->hasScheduleInActiveTerm($user);
     }
 
     public function canViewRekap(User $user): bool
     {
         return in_array($user->role, ['admin', 'waka_kesiswaan', 'kepala_sekolah'], true)
+            || $user->isWakaKurikulum()
             || $this->isScheduledToday($user);
     }
 
     public function canManagePiketActions(User $user, string $tanggal): bool
     {
-        return $this->canManageSchedules($user) || $this->isScheduledForDate($user, $tanggal);
+        return $user->role === 'admin' || $this->isScheduledForDate($user, $tanggal);
     }
 
     /**

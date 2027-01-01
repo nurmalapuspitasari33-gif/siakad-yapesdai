@@ -220,6 +220,7 @@ class GuruPiketController extends Controller
             ->whereKey($validated['guru_id'])
             ->whereHas('user', fn ($query) => $query->whereIn('role', [
                 'guru',
+                'waka_kurikulum',
                 'waka_kesiswaan',
                 'kepala_sekolah',
             ]))
@@ -483,6 +484,7 @@ class GuruPiketController extends Controller
         $guru = Guru::query()
             ->whereHas('user', fn ($query) => $query->whereIn('role', [
                 'guru',
+                'waka_kurikulum',
                 'waka_kesiswaan',
                 'kepala_sekolah',
             ]))
@@ -706,7 +708,7 @@ class GuruPiketController extends Controller
     {
         $this->assertCanManagePiketDate($user, $tanggal);
 
-        if (! $this->access->canManageSchedules($user)) {
+        if ($user->role !== 'admin') {
             $currentGuruId = $user->guru?->id;
             abort_unless($currentGuruId !== null, 403);
 
@@ -1012,6 +1014,7 @@ class GuruPiketController extends Controller
         return Guru::query()
             ->whereHas('user', fn ($query) => $query->whereIn('role', [
                 'guru',
+                'waka_kurikulum',
                 'waka_kesiswaan',
                 'kepala_sekolah',
             ]))

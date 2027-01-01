@@ -123,11 +123,8 @@ class HandleInertiaRequests extends Middleware
                 $isWakaKurikulum = $user->isWakaKurikulum();
                 $isAsistenWakaKurikulum = $user->isAsistenKurikulum();
                 $isAdmin = $user->role === 'admin';
-                $canAccessGuruPiket = $isAdmin || $hasGuruPiketSchedule;
-                $canViewRekapKehadiran = $isAdmin
-                    || $isWakaKesiswaan
-                    || $isKepalaSekolah
-                    || $isGuruPiketToday;
+                $canAccessGuruPiket = $this->guruPiketAccess->canAccessGuruPiket($user);
+                $canViewRekapKehadiran = $this->guruPiketAccess->canViewRekap($user);
                 $roleLabels = array_values(array_filter([
                     $isAdmin ? 'Admin' : null,
                     $isGuru ? 'Guru' : null,

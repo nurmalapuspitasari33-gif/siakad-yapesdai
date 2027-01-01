@@ -422,6 +422,76 @@ class GuruPiketControllerTest extends TestCase
         ]);
     }
 
+    public function test_waka_kurikulum_can_manage_weekly_schedules_but_not_daily_input(): void
+    {
+        [$teacher, $guru, , $kelas, $student] = $this->createPiketContext();
+        $wakaKurikulum = User::factory()->create(['role' => 'waka_kurikulum']);
+
+        $this->actingAs($wakaKurikulum)
+            ->from(route('guru-piket.index'))
+            ->post(route('guru-piket.schedules.weekly.update'), [
+                'hari' => 'senin',
+                'guru_id' => $guru->id,
+                'action' => 'add',
+            ])
+            ->assertRedirect(route('guru-piket.index'));
+
+        $this->assertDatabaseHas('guru_piket_schedules', [
+            'tanggal' => '2027-01-18',
+            'guru_id' => $guru->id,
+            'is_rutin' => true,
+        ]);
+
+        $this->actingAs($wakaKurikulum)
+            ->from(route('guru-piket.index'))
+            ->post(route('guru-piket.schedules.weekly.update'), [
+                'hari' => 'senin',
+                'guru_id' => $guru->id,
+                'action' => 'remove',
+            ])
+            ->assertRedirect(route('guru-piket.index'));
+
+        $this->assertDatabaseMissing('guru_piket_schedules', [
+            'tanggal' => '2027-01-18',
+            'guru_id' => $guru->id,
+            'is_rutin' => true,
+        ]);
+
+        $this->actingAs($wakaKurikulum)
+            ->post(route('guru-piket.absensi.store'), [
+                'tanggal' => '2027-01-04',
+                'kelas_id' => $kelas->id,
+                'siswa_id' => $student->id,
+                'status' => 'A',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('absensi_harian_kelas', 0);
+    }
+
+    public function test_waka_kurikulum_can_view_guru_piket_and_daily_recap_in_read_only_mode(): void
+    {
+        $this->createPiketContext();
+        $wakaKurikulum = User::factory()->create(['role' => 'waka_kurikulum']);
+        $this->withoutVite();
+
+        $this->actingAs($wakaKurikulum)
+            ->get(route('guru-piket.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canManageSchedules', true)
+                ->where('canManagePiketActions', false)
+                ->where('roleCapabilities.can_access_guru_piket', true)
+                ->where('roleCapabilities.can_view_rekap_kehadiran', true));
+
+        $this->actingAs($wakaKurikulum)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('roleCapabilities.can_view_rekap_kehadiran', true)
+                ->where('canDownloadPng', false));
+    }
+
     public function test_deleting_attendance_also_removes_its_jp_details(): void
     {
         [$teacher, , $term, $kelas, $student] = $this->createPiketContext();

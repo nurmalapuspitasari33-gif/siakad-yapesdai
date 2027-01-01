@@ -166,6 +166,10 @@ export default function roleNavigationItems(role, activeItem, options = {}) {
         guru: teacherNavigationItems,
         siswa: siswaItems,
         waka_kesiswaan: wakaNavigationItems,
+        waka_kurikulum: [
+            ...curriculumNavigationItems,
+            { id: 'pengaturan-akun', label: 'Pengaturan Akun', href: route('profile.edit') },
+        ],
         kepala_sekolah: kepalaSekolahItems,
     };
     const baseItems = [...(roleItems[role] ?? [])];
