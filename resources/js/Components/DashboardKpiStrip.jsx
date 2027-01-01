@@ -59,33 +59,73 @@ const toneStyles = {
     green: 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white',
 };
 
-export default function DashboardKpiStrip({ items = [] }) {
+export default function DashboardKpiStrip({ items = [], compact = false }) {
     return (
         <section
             aria-label="Ringkasan cepat"
-            className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-                items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+            className={`grid min-w-0 gap-3 ${
+                compact
+                    ? `grid-cols-2 ${items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`
+                    : `grid-cols-1 sm:grid-cols-2 ${items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`
             }`}
         >
-            {items.map((item) => (
-                <Link
-                    key={item.label}
-                    href={item.href}
-                    className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100"
-                >
-                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${toneStyles[item.tone] ?? toneStyles.blue}`}>
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="h-5 w-5"
-                            aria-hidden="true"
-                        >
-                            {iconGraphics[item.icon] ?? iconGraphics.document}
-                        </svg>
+                {items.map((item) => {
+                    const Wrapper = item.href ? Link : 'div';
+
+                    return (
+                    <Wrapper
+                        key={item.label}
+                        {...(item.href ? { href: item.href } : {})}
+                        className={`group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm ${
+                            item.href ? 'transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100' : ''
+                        }`}
+                    >
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                        item.ring ? 'bg-amber-50 text-amber-600' : (toneStyles[item.tone] ?? toneStyles.blue)
+                    }`}>
+                        {item.ring ? (
+                            <span className="relative h-9 w-9" role="img" aria-label={item.ring.label}>
+                                <svg viewBox="0 0 36 36" className="-rotate-90">
+                                    <circle
+                                        cx="18"
+                                        cy="18"
+                                        r="14"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                        className="text-amber-100"
+                                    />
+                                    <circle
+                                        cx="18"
+                                        cy="18"
+                                        r="14"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                        strokeDasharray="87.96"
+                                        strokeDashoffset={87.96 * (1 - Math.max(0, Math.min(100, item.ring.value)) / 100)}
+                                        strokeLinecap="round"
+                                        className={item.ring.tone ?? 'text-amber-500'}
+                                    />
+                                </svg>
+                                <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-slate-700" aria-hidden="true">
+                                    {Math.round(Math.max(0, Math.min(100, item.ring.value)))}%
+                                </span>
+                            </span>
+                        ) : (
+                            <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-5 w-5"
+                                aria-hidden="true"
+                            >
+                                {iconGraphics[item.icon] ?? iconGraphics.document}
+                            </svg>
+                        )}
                     </span>
                     <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs font-semibold text-slate-600">
@@ -110,17 +150,42 @@ export default function DashboardKpiStrip({ items = [] }) {
                                 ))}
                             </span>
                         ) : null}
+                        {item.progress ? (
+                            <span
+                                role="img"
+                                aria-label={item.progress.label}
+                                className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                            >
+                                {item.progress.segments
+                                    ? item.progress.segments.map((segment) => (
+                                        <span
+                                            key={segment.label}
+                                            className={`h-full ${segment.tone}`}
+                                            style={{ width: `${Math.max(0, Math.min(100, segment.value))}%` }}
+                                        />
+                                    ))
+                                    : (
+                                        <span
+                                            className={`h-full rounded-full ${item.progress.tone ?? 'bg-brand-blue'}`}
+                                            style={{ width: `${Math.max(0, Math.min(100, item.progress.value))}%` }}
+                                        />
+                                    )}
+                            </span>
+                        ) : null}
                         {item.detail ? (
                             <span className="mt-1 block truncate text-xs leading-4 text-slate-600">
                                 {item.detail}
                             </span>
                         ) : null}
                     </span>
-                    <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-blue" aria-hidden="true">
-                        →
-                    </span>
-                </Link>
-            ))}
+                    {item.href ? (
+                        <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-blue" aria-hidden="true">
+                            →
+                        </span>
+                    ) : null}
+                </Wrapper>
+                );
+            })}
         </section>
     );
 }

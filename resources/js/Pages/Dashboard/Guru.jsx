@@ -1,12 +1,13 @@
 import { AdminResourceModal } from '@/Components/AdminResourceModal';
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
+import DashboardMenuGrid from '@/Components/DashboardMenuGrid';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
 import GuruInputNilaiDeadlineBadge from '@/Components/GuruInputNilaiDeadlineBadge';
 import InputError from '@/Components/InputError';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
 import StudentIdentityFields, { studentIdentityDefaults } from '@/Components/StudentIdentityFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 const numberFormatter = new Intl.NumberFormat('id-ID');
@@ -22,13 +23,21 @@ export default function GuruDashboard({
     hasRaporPkl = false,
     kategoriBeasiswas = [],
 }) {
-    const isWaliKelas = Boolean(guru?.is_wali_kelas);
-    const navigation = roleNavigationItems('guru', 'dashboard', {
+    const { auth = {}, roleCapabilities = {} } = usePage().props;
+    const isWaliKelas = Boolean(roleCapabilities.is_wali_kelas ?? guru?.is_wali_kelas);
+    const navigation = roleNavigationItems(auth?.user?.role ?? 'guru', 'dashboard', {
+        ...roleCapabilities,
         isWaliKelas,
-        isKaprogPkl: Boolean(guru?.is_kaprog_konsentrasi),
-        hasPklClass: hasRaporPkl,
-        waliKelasName: guru?.wali_kelas_nama_kelas ?? '',
+        isKaprogPkl: Boolean(roleCapabilities.is_kaprog_pkl ?? guru?.is_kaprog_konsentrasi),
+        is_kaprog_kepesantrenan: auth?.user?.is_kaprog_kepesantrenan,
+        canViewRekap: roleCapabilities.can_view_rekap_kehadiran,
+        canAccessGuruPiket: roleCapabilities.can_access_guru_piket,
+        hasGuruPiketSchedule: roleCapabilities.has_guru_piket_schedule,
+        hasPklClass: Boolean(roleCapabilities.has_rapor_pkl ?? hasRaporPkl),
+        waliKelasName: roleCapabilities.wali_kelas_name ?? guru?.wali_kelas_nama_kelas ?? '',
     });
+    const navigationById = new Map(navigation.map((item) => [item.id, item]));
+    const visibleNavigationIds = new Set(navigationById.keys());
     const mataPelajaranCount = new Set(
         jadwals.map((jadwal) => jadwal.mapel_id ?? jadwal.mata_pelajaran).filter(Boolean),
     ).size;
@@ -36,6 +45,22 @@ export default function GuruDashboard({
         jadwals.map((jadwal) => jadwal.kelas_id ?? jadwal.kelas).filter(Boolean),
     ).size;
     const jumlahSiswaWalian = Number(guru?.jumlah_siswa_walian ?? 0);
+    const jumlahCatatanRapor = kelasWalian.reduce(
+        (total, kelas) => total + Number(kelas.jumlah_catatan_rapor ?? 0),
+        0,
+    );
+    const progresRapor = jumlahSiswaWalian > 0
+        ? Math.min(100, (jumlahCatatanRapor / jumlahSiswaWalian) * 100)
+        : 0;
+    const menuMetrics = {
+        'Akademik & Ujian': `${numberFormatter.format(kelasCount)} kelas · ${numberFormatter.format(mataPelajaranCount)} mapel`,
+        'Wali Kelas': `${numberFormatter.format(jumlahSiswaWalian)} siswa · ${numberFormatter.format(jumlahCatatanRapor)} catatan rapor`,
+        'Guru Piket & Kehadiran': roleCapabilities.is_guru_piket_today
+            ? 'Tugas piket hari ini'
+            : roleCapabilities.has_guru_piket_schedule
+                ? 'Jadwal piket tersedia'
+                : null,
+    };
     const [selectedClassId, setSelectedClassId] = useState(String(kelasWalian[0]?.id ?? ''));
     const [editingStudent, setEditingStudent] = useState(null);
     const studentForm = useForm({
@@ -55,7 +80,7 @@ export default function GuruDashboard({
             value: `${numberFormatter.format(kelasCount)} / ${numberFormatter.format(mataPelajaranCount)}`,
             detail: 'Jumlah kelas / mata pelajaran',
             icon: 'school',
-            href: route('guru.jadwal.index'),
+            href: navigationById.get('jadwal')?.href,
             tone: 'blue',
         },
         {
@@ -63,7 +88,7 @@ export default function GuruDashboard({
             value: numberFormatter.format(jadwalHariIni.length),
             detail: `Jadwal hari ${hariIni}`,
             icon: 'calendar',
-            href: route('guru.jadwal.index'),
+            href: navigationById.get('jadwal')?.href,
             tone: 'gold',
         },
         {
@@ -71,18 +96,31 @@ export default function GuruDashboard({
             value: numberFormatter.format(ujiansAktif),
             detail: `${numberFormatter.format(bankSoalAktif)} soal pada ujian aktif`,
             icon: 'document',
-            href: route('guru.ujian.index'),
+            href: navigationById.get('ujian')?.href,
             tone: 'blue',
         },
-        ...(isWaliKelas ? [{
-            label: 'Siswa Perwalian',
-            value: numberFormatter.format(jumlahSiswaWalian),
-            detail: `${numberFormatter.format(kelasWalian.length)} kelas wali aktif`,
-            icon: 'users',
-            href: route('guru.rapor-wali.index'),
+        {
+            label: 'Progres Rapor Kelas Wali',
+            value: isWaliKelas
+                ? `${numberFormatter.format(jumlahCatatanRapor)}/${numberFormatter.format(jumlahSiswaWalian)}`
+                : '—',
+            detail: isWaliKelas ? 'Siswa dengan catatan rapor terisi' : 'Belum ditugaskan sebagai wali kelas',
+            progress: isWaliKelas ? {
+                label: `${numberFormatter.format(jumlahCatatanRapor)} dari ${numberFormatter.format(jumlahSiswaWalian)} siswa memiliki catatan rapor`,
+                value: progresRapor,
+                tone: 'bg-emerald-500',
+            } : null,
+            icon: 'document',
+            href: isWaliKelas ? navigationById.get('rapor-wali')?.href : undefined,
             tone: 'green',
-        }] : []),
+        },
     ];
+    const quickLinks = [
+        { id: 'nilai', label: 'Input Nilai' },
+        { id: 'ujian', label: 'Ujian & Bank Soal' },
+        { id: 'hasil-ujian', label: 'Hasil Ujian' },
+        { id: 'nilai-pesantren', label: 'Nilai Kepesantrenan' },
+    ].filter((item) => visibleNavigationIds.has(item.id));
 
     const openStudentEditor = (siswa) => {
         setEditingStudent(siswa);
@@ -156,53 +194,68 @@ export default function GuruDashboard({
         >
             <Head title="Dasbor Guru" />
 
-            <div className="flex flex-col gap-5">
-                <DashboardKpiStrip items={kpis} />
+            <div className="flex min-w-0 flex-col gap-4">
+                <DashboardKpiStrip items={kpis} compact />
+                <DashboardMenuGrid
+                    navigation={navigation}
+                    metrics={menuMetrics}
+                    title="Pusat Menu Guru"
+                />
 
-                <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
                     <DashboardWorkPanel
-                        title={`Jadwal mengajar hari ${hariIni}`}
-                        description="Jadwal tahun ajaran aktif sesuai akun Anda."
-                        actionHref={route('guru.jadwal.index')}
+                        title="Jadwal Mengajar Hari Ini"
+                        description={`Jadwal tahun ajaran aktif · ${hariIni}.`}
+                        actionHref={navigationById.get('jadwal')?.href}
                         actionLabel="Jadwal lengkap"
                     >
                         {jadwalHariIni.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600">
+                            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
                                 Tidak ada jadwal mengajar hari ini.
                             </p>
                         ) : (
                             <ul className="flex flex-col divide-y divide-slate-100">
                                 {jadwalHariIni.map((jadwal) => (
-                                    <li key={jadwal.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-                                        <div className="min-w-0">
-                                            <p className="font-semibold text-slate-900">
-                                                {jadwal.jam_mulai}–{jadwal.jam_selesai} · {jadwal.mata_pelajaran}
+                                    <li key={jadwal.id} className="grid min-w-0 grid-cols-[4.25rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 py-3 first:pt-0 last:pb-0">
+                                        <div className="flex flex-col items-center justify-center rounded-xl bg-blue-50 px-1.5 py-2 text-center">
+                                            <span className="text-xs font-bold tabular-nums text-brand-navy">{jadwal.jam_mulai}</span>
+                                            <span className="text-[10px] tabular-nums text-slate-500">{jadwal.jam_selesai}</span>
+                                        </div>
+                                        <div className="min-w-0 border-l-2 border-blue-100 py-0.5 pl-3">
+                                            <p className="break-words text-sm font-semibold leading-5 text-slate-900">
+                                                {jadwal.mata_pelajaran}
                                             </p>
-                                            <p className="mt-1 text-sm text-slate-600">
+                                            <p className="mt-1 text-xs leading-4 text-slate-600">
                                                 {jadwal.kelas ? `Kelas ${jadwal.kelas}` : 'Kelas belum ditentukan'}
                                                 {' · '}
                                                 {jadwal.ruang ? `Ruang ${jadwal.ruang}` : 'Ruang belum ditentukan'}
                                             </p>
                                         </div>
-                                        <div className="flex shrink-0 flex-wrap gap-2">
-                                            <Link
-                                                href={route('guru.nilai.index')}
-                                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
-                                            >
-                                                Input Nilai
-                                            </Link>
-                                            <Link
-                                                href={route('guru.jadwal.index', { jadwal_id: jadwal.id })}
-                                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
-                                            >
-                                                Absensi
-                                            </Link>
-                                            <Link
-                                                href={route('guru.ujian.index')}
-                                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
-                                            >
-                                                Ujian
-                                            </Link>
+                                        <div className="col-span-2 flex flex-wrap gap-2">
+                                            {visibleNavigationIds.has('nilai') && (
+                                                <Link
+                                                    href={navigationById.get('nilai').href}
+                                                    className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
+                                                >
+                                                    Input Nilai
+                                                </Link>
+                                            )}
+                                            {navigationById.get('jadwal')?.href === route('guru.jadwal.index') && (
+                                                <Link
+                                                    href={route('guru.jadwal.index', { jadwal_id: jadwal.id })}
+                                                    className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
+                                                >
+                                                    Absensi
+                                                </Link>
+                                            )}
+                                            {visibleNavigationIds.has('ujian') && (
+                                                <Link
+                                                    href={navigationById.get('ujian').href}
+                                                    className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
+                                                >
+                                                    Ujian
+                                                </Link>
+                                            )}
                                         </div>
                                     </li>
                                 ))}
@@ -211,53 +264,37 @@ export default function GuruDashboard({
                     </DashboardWorkPanel>
 
                     <DashboardWorkPanel
-                        title="Tugas akademik & perwalian"
-                        description="Akses langsung ke pekerjaan yang perlu diselesaikan."
+                        title="Status Wali Kelas & Akses Cepat"
+                        description="Akses yang tersedia sesuai tugas dan peran akun Anda."
                     >
                         <div className="flex flex-col gap-2">
                             <GuruInputNilaiDeadlineBadge />
-                            <Link
-                                href={route('guru.nilai.index')}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
-                            >
-                                <span>
-                                    <span className="block text-sm font-semibold text-slate-900">Input Nilai</span>
-                                    <span className="mt-0.5 block text-xs text-slate-600">Perbarui nilai siswa pada kelas dan mapel yang diampu.</span>
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                    isWaliKelas ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                                }`}>
+                                    {isWaliKelas ? 'Wali Kelas Aktif' : 'Belum ditugaskan sebagai wali'}
                                 </span>
-                                <span className="text-brand-blue" aria-hidden="true">→</span>
-                            </Link>
-                            <Link
-                                href={route('guru.nilai-pesantren.index')}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
-                            >
-                                <span>
-                                    <span className="block text-sm font-semibold text-slate-900">Input Nilai Kepesantrenan</span>
-                                    <span className="mt-0.5 block text-xs text-slate-600">Masukkan nilai akhir mapel kepesantrenan yang ditugaskan.</span>
-                                </span>
-                                <span className="text-brand-blue" aria-hidden="true">→</span>
-                            </Link>
-                            <Link
-                                href={route('guru.hasil-ujian.index')}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
-                            >
-                                <span>
-                                    <span className="block text-sm font-semibold text-slate-900">Monitoring &amp; Hasil Ujian</span>
-                                    <span className="mt-0.5 block text-xs text-slate-600">Tinjau pengerjaan dan tindak lanjut penilaian.</span>
-                                </span>
-                                <span className="text-brand-blue" aria-hidden="true">→</span>
-                            </Link>
-                            <Link
-                                href={route('guru.ujian.index')}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-3 transition hover:border-blue-200 hover:bg-blue-50/60"
-                            >
-                                <span>
-                                    <span className="block text-sm font-semibold text-slate-900">Ujian &amp; Bank Soal</span>
-                                    <span className="mt-0.5 block text-xs text-slate-600">
-                                        {numberFormatter.format(ujiansAktif)} ujian aktif · {numberFormatter.format(bankSoalAktif)} soal.
+                                {isWaliKelas && (
+                                    <span className="text-xs font-semibold text-slate-700">
+                                        {numberFormatter.format(jumlahSiswaWalian)} siswa · {numberFormatter.format(kelasWalian.length)} kelas
                                     </span>
-                                </span>
-                                <span className="text-brand-blue" aria-hidden="true">→</span>
-                            </Link>
+                                )}
+                            </div>
+                            {quickLinks.length > 0 && (
+                                <div className="grid grid-cols-2 gap-2">
+                                    {quickLinks.map((item) => (
+                                        <Link
+                                            key={item.id}
+                                            href={navigationById.get(item.id).href}
+                                            className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-brand-blue transition hover:border-blue-200 hover:bg-blue-50/60"
+                                        >
+                                            <span className="min-w-0 truncate">{item.label}</span>
+                                            <span aria-hidden="true">→</span>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
 
                             {isWaliKelas && (
                                 <div className="mt-2 border-t border-slate-100 pt-4">
@@ -388,6 +425,20 @@ export default function GuruDashboard({
                                                         {kelas.jumlah_catatan_rapor}/{kelas.jumlah_siswa}
                                                     </span>
                                                 </div>
+                                                <div
+                                                    role="img"
+                                                    aria-label={`${kelas.jumlah_catatan_rapor} dari ${kelas.jumlah_siswa} catatan rapor terisi`}
+                                                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"
+                                                >
+                                                    <span
+                                                        className="block h-full rounded-full bg-emerald-500"
+                                                        style={{
+                                                            width: `${kelas.jumlah_siswa > 0
+                                                                ? Math.min(100, (kelas.jumlah_catatan_rapor / kelas.jumlah_siswa) * 100)
+                                                                : 0}%`,
+                                                        }}
+                                                    />
+                                                </div>
                                             </li>
                                         ))}
                                     </ul>
@@ -416,9 +467,9 @@ export default function GuruDashboard({
                                 </select>
                             )}
                         </div>
-                        <div className="w-full overflow-x-auto">
+                        <div className="max-h-[65vh] w-full overflow-auto">
                             <table className="min-w-full divide-y divide-slate-100 text-left">
-                                <thead className="bg-slate-50">
+                                <thead className="sticky top-0 bg-slate-50">
                                     <tr>
                                         {['Nama Siswa', 'NIS', 'NISN', 'Kontak Wali', 'Aksi'].map((label) => (
                                             <th

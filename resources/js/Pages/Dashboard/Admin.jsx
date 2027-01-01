@@ -1,4 +1,5 @@
 import DashboardKpiStrip from '@/Components/DashboardKpiStrip';
+import DashboardMenuGrid from '@/Components/DashboardMenuGrid';
 import DashboardWorkPanel from '@/Components/DashboardWorkPanel';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import AdminNavigationItems from '@/Components/AdminNavigationItems';
@@ -30,13 +31,23 @@ export default function AdminDashboard({
 }) {
     const navigation = AdminNavigationItems('dashboard');
     const activeStudentLevels = statistics.siswaAktifPerJenjang ?? {};
+    const activeStudentTotal = Number(activeStudentLevels.total ?? statistics.siswaAktif ?? 0);
     const activeStudentsWithoutClass = activeStudentLevels.belum_masuk_kelas
         ?? statistics.siswaTanpaKelas
         ?? 0;
+    const studentLevelProgress = [
+        { label: 'Kelas X', value: Number(activeStudentLevels.kelas_x ?? 0), tone: 'bg-blue-700' },
+        { label: 'Kelas XI', value: Number(activeStudentLevels.kelas_xi ?? 0), tone: 'bg-sky-500' },
+        { label: 'Kelas XII', value: Number(activeStudentLevels.kelas_xii ?? 0), tone: 'bg-amber-400' },
+    ];
+    const guruTotal = Number(statistics.guru ?? 0);
+    const waliKelasTotal = Number(statistics.waliKelas ?? 0);
+    const pendaftarTotal = Number(statistics.pendaftarSpmb ?? 0);
+    const pendaftarMenunggu = Number(statistics.pendaftarMenunggu ?? 0);
     const kpis = [
         {
             label: 'Siswa Aktif',
-            value: numberFormatter.format(activeStudentLevels.total ?? statistics.siswaAktif ?? 0),
+            value: numberFormatter.format(activeStudentTotal),
             details: [
                 { label: 'Kelas X', value: numberFormatter.format(activeStudentLevels.kelas_x ?? 0) },
                 { label: 'Kelas XI', value: numberFormatter.format(activeStudentLevels.kelas_xi ?? 0) },
@@ -45,22 +56,39 @@ export default function AdminDashboard({
             detail: activeStudentsWithoutClass > 0
                 ? `${numberFormatter.format(activeStudentsWithoutClass)} belum masuk kelas`
                 : null,
+            progress: {
+                label: `Proporsi siswa per jenjang: ${studentLevelProgress.map((level) => `${level.label} ${numberFormatter.format(level.value)}`).join(', ')}`,
+                segments: studentLevelProgress.map((level) => ({
+                    ...level,
+                    value: activeStudentTotal > 0 ? (level.value / activeStudentTotal) * 100 : 0,
+                })),
+            },
             icon: 'users',
             href: route('admin.siswa.index'),
             tone: 'blue',
         },
         {
             label: 'Guru & Wali Kelas',
-            value: numberFormatter.format(statistics.guru ?? 0),
-            detail: `${numberFormatter.format(statistics.waliKelas ?? 0)} bertugas sebagai wali`,
+            value: numberFormatter.format(guruTotal),
+            detail: `${numberFormatter.format(waliKelasTotal)} dari ${numberFormatter.format(guruTotal)} guru bertugas sebagai wali`,
+            progress: {
+                label: `Rasio wali kelas: ${numberFormatter.format(waliKelasTotal)} dari ${numberFormatter.format(guruTotal)} guru`,
+                value: guruTotal > 0 ? (waliKelasTotal / guruTotal) * 100 : 0,
+                tone: 'bg-amber-500',
+            },
             icon: 'school',
             href: route('admin.guru.index'),
             tone: 'gold',
         },
         {
             label: 'Pendaftar SPMB',
-            value: numberFormatter.format(statistics.pendaftarSpmb ?? 0),
-            detail: `${numberFormatter.format(statistics.pendaftarMenunggu ?? 0)} menunggu verifikasi`,
+            value: numberFormatter.format(pendaftarTotal),
+            detail: `${numberFormatter.format(pendaftarMenunggu)} menunggu verifikasi`,
+            ring: {
+                label: `${numberFormatter.format(pendaftarMenunggu)} dari ${numberFormatter.format(pendaftarTotal)} pendaftar menunggu verifikasi`,
+                value: pendaftarTotal > 0 ? (pendaftarMenunggu / pendaftarTotal) * 100 : 0,
+                tone: 'text-amber-500',
+            },
             icon: 'document',
             href: route('admin.spmb.index'),
             tone: 'blue',
@@ -74,6 +102,14 @@ export default function AdminDashboard({
             tone: 'green',
         },
     ];
+    const menuMetrics = {
+        'Data Master': `${numberFormatter.format(statistics.kelas ?? 0)} kelas · ${numberFormatter.format(statistics.tahunAjaran ?? 0)} tahun ajaran`,
+        'Data Guru': `${numberFormatter.format(guruTotal)} guru · ${numberFormatter.format(waliKelasTotal)} wali kelas`,
+        'Kurikulum & Jadwal': `${numberFormatter.format(statistics.jadwal ?? 0)} jadwal · ${numberFormatter.format(statistics.mataPelajaran ?? 0)} mapel`,
+        'Data Siswa': `${numberFormatter.format(statistics.siswaAktif ?? 0)} siswa aktif`,
+        'SPMB & PPDB': `${numberFormatter.format(pendaftarMenunggu)} pendaftar menunggu verifikasi`,
+        'Laporan & Pengaturan': `${numberFormatter.format(statistics.laporan ?? 0)} catatan nilai dan rapor`,
+    };
     const followUps = [
         {
             label: 'Siswa aktif tanpa kelas',
@@ -118,77 +154,64 @@ export default function AdminDashboard({
         >
             <Head title="Dasbor Administrator" />
 
-            <div className="flex flex-col gap-5">
-                <DashboardKpiStrip items={kpis} />
+            <div className="flex min-w-0 flex-col gap-4">
+                <DashboardKpiStrip items={kpis} compact />
+                <DashboardMenuGrid navigation={navigation} metrics={menuMetrics} />
 
-                <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
                     <DashboardWorkPanel
-                        title="Pendaftar SPMB terbaru"
-                        description="Lima pendaftaran paling baru untuk ditinjau."
+                        title="Pendaftar SPMB Terbaru"
+                        description="Maksimal lima pendaftaran terakhir."
                         actionHref={route('admin.spmb.index')}
                         actionLabel="Semua pendaftar"
                     >
-                        <div className="w-full overflow-x-auto">
-                            <table className="min-w-full text-left text-sm">
-                                <thead>
-                                    <tr>
-                                        <th>Nama &amp; NIK</th>
-                                        <th>Pendaftaran</th>
-                                        <th>Status</th>
-                                        <th><span className="sr-only">Aksi</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {latestPendaftarans.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="4" className="py-8 text-center text-sm text-slate-500">
-                                                Belum ada pendaftaran SPMB.
-                                            </td>
-                                        </tr>
-                                    ) : latestPendaftarans.map((pendaftar) => (
-                                        <tr key={pendaftar.id}>
-                                            <td className="min-w-52">
-                                                <p className="font-semibold text-slate-900">{pendaftar.nama}</p>
-                                                <p className="mt-1 font-mono text-xs text-slate-600">
-                                                    NIK {pendaftar.nik ?? 'belum lengkap'}
-                                                </p>
-                                            </td>
-                                            <td className="min-w-36">
-                                                <p className="font-mono text-xs font-semibold text-slate-800">
-                                                    {pendaftar.no_pendaftaran}
-                                                </p>
-                                                <p className="mt-1 text-xs text-slate-600">{pendaftar.created_at}</p>
-                                            </td>
-                                            <td>
-                                                <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                                                    selectionTones[pendaftar.status] ?? 'border-slate-200 bg-slate-50 text-slate-700'
-                                                }`}>
-                                                    {selectionLabels[pendaftar.status] ?? pendaftar.status}
-                                                </span>
-                                            </td>
-                                            <td>
+                        {latestPendaftarans.length === 0 ? (
+                            <p className="rounded-xl bg-slate-50 px-3 py-8 text-center text-sm text-slate-500">
+                                Belum ada pendaftaran SPMB.
+                            </p>
+                        ) : (
+                            <ul className="flex flex-col gap-2">
+                                {latestPendaftarans.slice(0, 5).map((pendaftar) => (
+                                    <li
+                                        key={pendaftar.id}
+                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-slate-100 p-3"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-semibold text-slate-900">{pendaftar.nama}</p>
+                                            <p className="truncate text-xs text-slate-500">
+                                                {pendaftar.no_pendaftaran} · {pendaftar.created_at}
+                                            </p>
+                                            <p className="truncate text-[11px] text-slate-500">
+                                                NIK {pendaftar.nik ?? 'belum lengkap'}
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                            <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                                                selectionTones[pendaftar.status] ?? 'border-slate-200 bg-slate-50 text-slate-700'
+                                            }`}>
+                                                {selectionLabels[pendaftar.status] ?? pendaftar.status}
+                                            </span>
                                                 <Link
                                                     href={route('admin.spmb.index', { open: pendaftar.id })}
                                                     className="whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
                                                 >
                                                     Tinjau
                                                 </Link>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </DashboardWorkPanel>
 
                     <DashboardWorkPanel
-                        title="Tindak lanjut akademik"
-                        description="Pemeriksaan rutin berdasarkan data sekolah."
+                        title="Tindak Lanjut Akademik"
+                        description="Indikator ringkas untuk pemeriksaan rutin."
                     >
                         <ul className="flex flex-col divide-y divide-slate-100">
                             {followUps.map((item) => (
-                                <li key={item.label} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
+                                <li key={item.label} className="flex min-w-0 items-center gap-2.5 py-3 first:pt-0 last:pb-0">
+                                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
                                         item.tone === 'amber'
                                             ? 'bg-amber-50 text-amber-800'
                                             : item.tone === 'green'
@@ -199,10 +222,18 @@ export default function AdminDashboard({
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
-                                        <span className="mt-0.5 block text-xs text-slate-600">{item.detail}</span>
+                                        <span className="block truncate text-xs text-slate-600">{item.detail}</span>
                                     </span>
-                                    <span className="hidden shrink-0 text-xs font-semibold text-slate-600 sm:block">
-                                        {item.status}
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                                        <span className={`h-1.5 w-1.5 rounded-full ${
+                                            item.tone === 'amber'
+                                                ? 'bg-amber-500'
+                                                : item.tone === 'green'
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-blue-600'
+                                        }`} />
+                                        <span className="hidden sm:inline">{item.status}</span>
+                                        <span className="sm:hidden">{item.count > 0 ? 'Aktif' : 'OK'}</span>
                                     </span>
                                     <Link
                                         href={item.href}
@@ -214,23 +245,18 @@ export default function AdminDashboard({
                                 </li>
                             ))}
                         </ul>
+                        <Link
+                            href={route('admin.ekstrakurikuler.rekap')}
+                            className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
+                        >
+                            <span>
+                            <span className="block font-semibold text-brand-navy">Rekap Ekstrakurikuler</span>
+                            <span className="text-xs text-slate-600">Daftar siswa per kegiatan</span>
+                            </span>
+                            <span className="shrink-0 font-semibold text-brand-blue" aria-hidden="true">→</span>
+                        </Link>
                     </DashboardWorkPanel>
                 </div>
-
-                <Link
-                    href={route('admin.ekstrakurikuler.rekap')}
-                    className="flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-5 transition hover:border-blue-200 hover:bg-blue-50 sm:flex-row sm:items-center sm:justify-between"
-                >
-                    <div>
-                        <h2 className="text-sm font-bold text-slate-900">Rekap Ekstrakurikuler</h2>
-                        <p className="mt-1 text-sm text-slate-600">
-                            Lihat daftar siswa yang mengikuti setiap kegiatan pada tahun ajaran aktif.
-                        </p>
-                    </div>
-                    <span className="shrink-0 text-sm font-semibold text-brand-blue">
-                        Buka rekap <span aria-hidden="true">→</span>
-                    </span>
-                </Link>
             </div>
         </DashboardLayout>
     );
