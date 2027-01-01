@@ -1,4 +1,4 @@
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import Dropdown from '@/Components/Dropdown';
 import DashboardSidebar, { getNavigationIconName, NavigationIcon } from '@/Components/DashboardSidebar';
 import formatDashboardUserName from '@/Components/formatDashboardUserName';
