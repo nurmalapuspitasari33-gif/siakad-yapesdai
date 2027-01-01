@@ -17,7 +17,6 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Support\GuruPiketAccess;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,12 +58,8 @@ class GuruPiketController extends Controller
 
     public function index(Request $request): Response
     {
-        $validated = $request->validate([
-            'tanggal' => ['nullable', 'date_format:Y-m-d'],
-            'kelas_id' => ['nullable', 'integer', Rule::exists('kelas', 'id')],
-        ]);
         $user = $request->user();
-        $tanggal = $validated['tanggal'] ?? now()->toDateString();
+        $tanggal = now()->toDateString();
         $activeTerm = TahunAjaran::query()->where('is_aktif', true)->first();
         $canManagePiketActions = $this->access->canManagePiketActions($user, $tanggal);
         $kelasOptions = $this->access->classesFor(
@@ -72,30 +67,26 @@ class GuruPiketController extends Controller
             $tanggal,
             $this->access->canAccessGuruPiket($user),
         );
-        $kelas = isset($validated['kelas_id'])
-            ? $kelasOptions->firstWhere('id', (int) $validated['kelas_id'])
-            : $kelasOptions->first();
-
-        if (isset($validated['kelas_id']) && ! $kelas) {
-            abort(404);
-        }
-
-        $term = $activeTerm;
-        $attendanceByStudent = $kelas
-            ? AbsensiHarianKelas::query()
-                ->where('kelas_id', $kelas->id)
-                ->whereDate('tanggal', $tanggal)
-                ->with('absensiJpPikets:id,absensi_harian_kelas_id,jp_ke,catatan')
-                ->get()
-                ->keyBy('siswa_id')
-            : collect();
-        $siswas = $kelas
-            ? Siswa::query()
-                ->where('kelas_id', $kelas->id)
-                ->where('status_siswa', 'aktif')
-                ->orderBy('nama_lengkap')
-                ->get(['id', 'nis', 'nisn', 'nama_lengkap'])
-            : new Collection;
+        $kelasIds = $kelasOptions->modelKeys();
+        $defaultKelas = $kelasOptions->first();
+        $attendanceByStudent = AbsensiHarianKelas::query()
+            ->whereIn('kelas_id', $kelasIds)
+            ->whereDate('tanggal', $tanggal)
+            ->with('absensiJpPikets:id,absensi_harian_kelas_id,jp_ke,catatan')
+            ->get()
+            ->keyBy(fn (AbsensiHarianKelas $attendance): string => "{$attendance->kelas_id}:{$attendance->siswa_id}");
+        $siswasByKelas = Siswa::query()
+            ->whereIn('kelas_id', $kelasIds)
+            ->where('status_siswa', 'aktif')
+            ->orderBy('nama_lengkap')
+            ->get(['id', 'nis', 'nisn', 'nama_lengkap', 'kelas_id'])
+            ->groupBy('kelas_id')
+            ->map(fn ($siswas, int|string $kelasId) => $siswas->map(
+                fn (Siswa $siswa): array => $this->serializeAttendanceStudent(
+                    $siswa,
+                    $attendanceByStudent->get("{$kelasId}:{$siswa->id}"),
+                ),
+            )->values());
         $guruPiketSchedules = GuruPiketSchedule::query()
             ->whereDate('tanggal', $tanggal)
             ->with('guru:id,nama_lengkap')
@@ -105,60 +96,55 @@ class GuruPiketController extends Controller
         $routineSchedules = $this->weeklyScheduleValues($activeTerm);
         $termIds = $activeTerm?->kelasTahunAjaranIds() ?? [];
 
-        if ($kelas) {
-            $termIds[] = (int) $kelas->tahun_ajaran_id;
-        }
-
-        $guruBkOptions = $kelas
-            ? PenugasanGuruBk::query()
-                ->where('kelas_id', $kelas->id)
-                ->whereIn('tahun_ajaran_id', array_values(array_unique($termIds)))
-                ->with('user:id,name')
-                ->get()
+        $termIds = array_values(array_unique([
+            ...$termIds,
+            ...$kelasOptions->pluck('tahun_ajaran_id')->filter()->map(fn ($id): int => (int) $id)->all(),
+        ]));
+        $guruBkOptionsByKelas = PenugasanGuruBk::query()
+            ->whereIn('kelas_id', $kelasIds)
+            ->whereIn('tahun_ajaran_id', $termIds)
+            ->with('user:id,name')
+            ->get()
+            ->groupBy('kelas_id')
+            ->map(fn ($assignments) => $assignments
                 ->unique('user_id')
                 ->map(fn (PenugasanGuruBk $assignment): array => [
                     'id' => $assignment->user_id,
                     'name' => $assignment->user?->name,
                 ])
-                ->values()
-            : collect();
-        $suratIzin = $kelas
-            ? SuratIzinPiket::query()
-                ->where('kelas_id', $kelas->id)
-                ->whereDate('tanggal', $tanggal)
-                ->with([
-                    'siswa:id,nama_lengkap,nis',
-                    'guruPiket:id,nama_lengkap',
-                    'guruBk:id,name',
-                ])
-                ->latest('id')
-                ->get()
-                ->map(fn (SuratIzinPiket $surat): array => [
-                    'id' => $surat->id,
-                    'nomor_surat' => $surat->nomor_surat,
-                    'jenis' => $surat->jenis,
-                    'tanggal' => $surat->tanggal->toDateString(),
-                    'jam' => substr((string) $surat->jam, 0, 5),
-                    'siswa_id' => $surat->siswa_id,
-                    'siswa' => $surat->siswa?->nama_lengkap,
-                    'kelas_id' => $surat->kelas_id,
-                    'kelas' => $kelas?->nama_kelas,
-                    'menit_terlambat' => $surat->menit_terlambat,
-                    'alasan' => $surat->alasan,
-                    'guru_piket_id' => $surat->guru_piket_id,
-                    'guru_piket' => $surat->guruPiket?->nama_lengkap,
-                    'guru_bk_id' => $surat->guru_bk_id,
-                    'guru_bk' => $surat->guruBk?->name,
-                    'status_kembali' => $surat->status_kembali,
-                ])
-            : collect();
+                ->values());
+        $suratIzin = SuratIzinPiket::query()
+            ->whereIn('kelas_id', $kelasIds)
+            ->whereDate('tanggal', $tanggal)
+            ->with([
+                'siswa:id,nama_lengkap,nis',
+                'guruPiket:id,nama_lengkap',
+                'guruBk:id,name',
+                'kelas:id,nama_kelas',
+            ])
+            ->latest('id')
+            ->get()
+            ->map(fn (SuratIzinPiket $surat): array => [
+                'id' => $surat->id,
+                'nomor_surat' => $surat->nomor_surat,
+                'jenis' => $surat->jenis,
+                'tanggal' => $surat->tanggal->toDateString(),
+                'jam' => substr((string) $surat->jam, 0, 5),
+                'siswa_id' => $surat->siswa_id,
+                'siswa' => $surat->siswa?->nama_lengkap,
+                'kelas_id' => $surat->kelas_id,
+                'kelas' => $surat->kelas?->nama_kelas,
+                'menit_terlambat' => $surat->menit_terlambat,
+                'alasan' => $surat->alasan,
+                'guru_piket_id' => $surat->guru_piket_id,
+                'guru_piket' => $surat->guruPiket?->nama_lengkap,
+                'guru_bk_id' => $surat->guru_bk_id,
+                'guru_bk' => $surat->guruBk?->name,
+                'status_kembali' => $surat->status_kembali,
+            ]);
         $guruTidakHadir = GuruTidakHadirPiket::query()
             ->whereDate('tanggal', $tanggal)
-            ->when(
-                ! $canManagePiketActions,
-                fn ($query) => $query->whereIn('kelas_id', $kelasOptions->modelKeys()),
-            )
-            ->when($kelas, fn ($query) => $query->where('kelas_id', $kelas->id))
+            ->whereIn('kelas_id', $kelasIds)
             ->with([
                 'guru:id,nama_lengkap',
                 'kelas:id,nama_kelas',
@@ -185,37 +171,18 @@ class GuruPiketController extends Controller
 
         return Inertia::render('GuruPiket/Index', [
             'tanggal' => $tanggal,
-            'kelas' => $kelas ? [
-                'id' => $kelas->id,
-                'nama_kelas' => $kelas->nama_kelas,
-                'tahun_ajaran_id' => $term?->id,
-                'semester' => $term?->semester,
+            'kelas' => $defaultKelas ? [
+                'id' => $defaultKelas->id,
+                'nama_kelas' => $defaultKelas->nama_kelas,
+                'tahun_ajaran_id' => $activeTerm?->id,
+                'semester' => $activeTerm?->semester,
             ] : null,
             'kelasOptions' => $kelasOptions->map(fn (Kelas $option): array => [
                 'id' => $option->id,
                 'nama_kelas' => $option->nama_kelas,
                 'wali_kelas' => $option->waliKelas?->nama_lengkap,
             ]),
-            'siswas' => $siswas->map(function (Siswa $siswa) use ($attendanceByStudent): array {
-                $attendance = $attendanceByStudent->get($siswa->id);
-
-                return [
-                    'id' => $siswa->id,
-                    'nis' => $siswa->nis,
-                    'nisn' => $siswa->nisn,
-                    'nama_lengkap' => $siswa->nama_lengkap,
-                    'attendance_id' => $attendance?->id,
-                    'has_attendance' => $attendance !== null,
-                    'status' => $attendance?->status ?? 'H',
-                    'keterangan' => $attendance?->keterangan,
-                    'menit_terlambat' => $attendance?->menit_terlambat,
-                    'catatan_piket' => $attendance?->catatan_piket,
-                    'jp_ke' => $attendance?->absensiJpPikets->pluck('jp_ke')->map(
-                        fn ($jp): int => (int) $jp,
-                    )->all() ?? [],
-                    'catatan' => $attendance?->absensiJpPikets->first()?->catatan,
-                ];
-            }),
+            'siswasByKelas' => $siswasByKelas,
             'guruPiketSchedules' => $guruPiketSchedules->map(fn (GuruPiketSchedule $schedule): array => [
                 'id' => $schedule->id,
                 'guru_id' => $schedule->guru_id,
@@ -229,12 +196,12 @@ class GuruPiketController extends Controller
             ] : null,
             'routineSchedules' => $routineSchedules,
             'guruOptions' => $guruOptions,
-            'guruBkOptions' => $guruBkOptions,
+            'guruBkOptionsByKelas' => $guruBkOptionsByKelas,
             'suratIzin' => $suratIzin,
             'guruTidakHadir' => $guruTidakHadir,
             'canManageSchedules' => $this->access->canManageSchedules($user),
             'canManagePiketActions' => $canManagePiketActions,
-            'canManageSelectedClass' => $kelas !== null && $canManagePiketActions,
+            'canManageSelectedClass' => $defaultKelas !== null && $canManagePiketActions,
             'currentGuruId' => $user->guru?->id,
             'jpOptions' => range(1, count(self::JP_START_TIMES)),
         ]);
@@ -420,6 +387,7 @@ class GuruPiketController extends Controller
         DB::transaction(function () use ($validated, $guruPiketId, $request): void {
             $surat = SuratIzinPiket::query()->create([
                 ...$validated,
+                'nomor_surat' => $this->nextSuratIzinNumber($validated['jenis'], $validated['tanggal']),
                 'guru_piket_id' => $guruPiketId,
             ]);
 
@@ -455,8 +423,15 @@ class GuruPiketController extends Controller
         $this->assertAssignedGuruBk($validated['guru_bk_id'], $validated['kelas_id']);
 
         DB::transaction(function () use ($validated, $guruPiketId, $request, $suratIzinPiket): void {
+            $sameNumberingPeriod = $suratIzinPiket->jenis === $validated['jenis']
+                && $suratIzinPiket->tanggal->toDateString() === $validated['tanggal'];
+            $nomorSurat = $sameNumberingPeriod && $suratIzinPiket->nomor_surat !== null
+                ? $suratIzinPiket->nomor_surat
+                : $this->nextSuratIzinNumber($validated['jenis'], $validated['tanggal']);
+
             $suratIzinPiket->update([
                 ...$validated,
+                'nomor_surat' => $nomorSurat,
                 'guru_piket_id' => $guruPiketId,
             ]);
 
@@ -609,7 +584,6 @@ class GuruPiketController extends Controller
     private function validateSuratIzin(Request $request): array
     {
         $validated = $request->validate([
-            'nomor_surat' => ['nullable', 'string', 'max:100'],
             'jenis' => ['required', Rule::in(['masuk', 'keluar'])],
             'tanggal' => ['required', 'date_format:Y-m-d'],
             'jam' => ['required', 'date_format:H:i'],
@@ -629,6 +603,53 @@ class GuruPiketController extends Controller
         }
 
         return $validated;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeAttendanceStudent(Siswa $siswa, ?AbsensiHarianKelas $attendance): array
+    {
+        return [
+            'id' => $siswa->id,
+            'nis' => $siswa->nis,
+            'nisn' => $siswa->nisn,
+            'nama_lengkap' => $siswa->nama_lengkap,
+            'attendance_id' => $attendance?->id,
+            'has_attendance' => $attendance !== null,
+            'status' => $attendance?->status ?? 'H',
+            'keterangan' => $attendance?->keterangan,
+            'menit_terlambat' => $attendance?->menit_terlambat,
+            'catatan_piket' => $attendance?->catatan_piket,
+            'jp_ke' => $attendance?->absensiJpPikets->pluck('jp_ke')->map(
+                fn ($jp): int => (int) $jp,
+            )->all() ?? [],
+            'catatan' => $attendance?->absensiJpPikets->first()?->catatan,
+        ];
+    }
+
+    private function nextSuratIzinNumber(string $jenis, string $tanggal): string
+    {
+        GuruPiketSchedule::query()
+            ->whereDate('tanggal', $tanggal)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $prefix = $jenis === 'masuk' ? 'SIM' : 'SIK';
+        $date = str_replace('-', '', $tanggal);
+        $pattern = '/^'.$prefix.'\/'.preg_quote($date, '/').'\/(\d+)$/';
+        $lastSequence = SuratIzinPiket::query()
+            ->whereDate('tanggal', $tanggal)
+            ->where('jenis', $jenis)
+            ->lockForUpdate()
+            ->pluck('nomor_surat')
+            ->map(fn (?string $number): int => preg_match($pattern, (string) $number, $matches) === 1
+                ? (int) $matches[1]
+                : 0)
+            ->max();
+
+        return sprintf('%s/%s/%03d', $prefix, $date, $lastSequence + 1);
     }
 
     /**
@@ -706,6 +727,7 @@ class GuruPiketController extends Controller
 
     private function assertCanManagePiketDate(User $user, string $tanggal): void
     {
+        abort_unless($tanggal === now()->toDateString(), 403, 'Operasional Guru Piket hanya dapat mengubah data hari ini.');
         abort_unless($this->access->canManagePiketActions($user, $tanggal), 403);
     }
 

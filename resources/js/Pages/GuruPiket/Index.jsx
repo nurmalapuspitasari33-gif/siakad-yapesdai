@@ -133,11 +133,13 @@ function RoutineScheduleAssignments({ activeTerm, routineSchedules, guruOptions 
     );
 }
 
-function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false }) {
+function AttendanceSection({ tanggal, kelasOptions, siswasByKelas, jpOptions, canEdit = false }) {
     const [editingStudent, setEditingStudent] = useState(null);
+    const [selectedClassId, setSelectedClassId] = useState(String(kelasOptions[0]?.id ?? ''));
+    const siswas = siswasByKelas?.[selectedClassId] ?? [];
     const form = useForm({
         tanggal,
-        kelas_id: kelas.id,
+        kelas_id: selectedClassId,
         siswa_id: '',
         status: 'S',
         jp_ke: [],
@@ -150,7 +152,7 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
         setEditingStudent(null);
         form.setData({
             tanggal,
-            kelas_id: kelas.id,
+            kelas_id: selectedClassId,
             siswa_id: '',
             status: 'S',
             jp_ke: [],
@@ -158,7 +160,7 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
             keterangan: '',
             catatan: '',
         });
-    }, [tanggal, kelas.id]);
+    }, [tanggal, selectedClassId]);
 
     const submit = (event) => {
         event.preventDefault();
@@ -176,7 +178,7 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
         setEditingStudent(student.id);
         form.setData({
             tanggal,
-            kelas_id: kelas.id,
+            kelas_id: selectedClassId,
             siswa_id: String(student.id),
             status: student.jp_ke.length > 0 ? 'B' : student.status,
             jp_ke: student.jp_ke,
@@ -207,13 +209,24 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
         <section className={sectionClassName}>
             <div className="mb-5">
                 <h2 className="text-lg font-bold text-slate-900">Input Kehadiran Siswa</h2>
-                <p className="mt-1 text-sm text-slate-600">{kelas.nama_kelas} · {tanggal}</p>
+                <p className="mt-1 text-sm text-slate-600">{tanggal}</p>
             </div>
-            {siswas.length === 0 ? (
-                <p className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-600">Belum ada siswa aktif pada kelas ini.</p>
+            {kelasOptions.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-600">Tidak ada kelas yang dapat ditampilkan.</p>
             ) : (
                 <>
                     <form onSubmit={submit} className="grid gap-4 rounded-xl bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-4">
+                        <div>
+                            <label htmlFor="attendance-class" className="mb-2 block text-sm font-semibold text-slate-800">Kelas</label>
+                            <select
+                                id="attendance-class"
+                                value={selectedClassId}
+                                onChange={(event) => setSelectedClassId(event.target.value)}
+                                className={inputClassName}
+                            >
+                                {kelasOptions.map((option) => <option key={option.id} value={option.id}>{option.nama_kelas}</option>)}
+                            </select>
+                        </div>
                         <div>
                             <label htmlFor="attendance-student" className="mb-2 block text-sm font-semibold text-slate-800">Nama siswa</label>
                             <select id="attendance-student" value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
@@ -269,7 +282,9 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
                     </form>
                     <div className="mt-6">
                         <h3 className="mb-3 font-bold text-slate-900">Siswa yang sudah diinput hari ini</h3>
-                        {recordedStudents.length === 0 ? (
+                        {siswas.length === 0 ? (
+                            <p className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-600">Belum ada siswa aktif pada kelas ini.</p>
+                        ) : recordedStudents.length === 0 ? (
                             <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">Belum ada catatan kehadiran.</p>
                         ) : (
                             <div className="overflow-x-auto">
@@ -305,11 +320,12 @@ function AttendanceSection({ kelas, tanggal, siswas, jpOptions, canEdit = false 
 }
 
 function SuratIzinSection({
-    kelas,
     tanggal,
-    siswas,
+    kelasOptions,
+    defaultKelasId,
+    siswasByKelas,
     guruOptions,
-    guruBkOptions,
+    guruBkOptionsByKelas,
     guruPiketSchedules,
     currentGuruId,
     suratIzin,
@@ -326,7 +342,7 @@ function SuratIzinSection({
         tanggal,
         jam: '07:00',
         siswa_id: '',
-        kelas_id: kelas.id,
+        kelas_id: String(defaultKelasId ?? ''),
         menit_terlambat: '',
         alasan: '',
         guru_piket_id: String(currentGuruId ?? guruPiketSchedules[0]?.guru_id ?? ''),
@@ -343,14 +359,14 @@ function SuratIzinSection({
             tanggal,
             jam: '07:00',
             siswa_id: '',
-            kelas_id: kelas.id,
+            kelas_id: String(defaultKelasId ?? ''),
             menit_terlambat: '',
             alasan: '',
             guru_piket_id: String(currentGuruId ?? guruPiketSchedules[0]?.guru_id ?? ''),
             guru_bk_id: '',
             status_kembali: '',
         });
-    }, [tanggal, kelas.id]);
+    }, [tanggal, defaultKelasId]);
 
     const submit = (event) => {
         event.preventDefault();
@@ -381,6 +397,12 @@ function SuratIzinSection({
         });
     };
 
+    const siswas = siswasByKelas?.[String(form.data.kelas_id)] ?? [];
+    const guruBkOptions = guruBkOptionsByKelas?.[String(form.data.kelas_id)] ?? [];
+    const filteredSurat = suratIzin.filter((surat) => (
+        surat.jenis === suratType && String(surat.kelas_id) === String(form.data.kelas_id)
+    ));
+
     const handleThermalPrint = async (surat) => {
         setPrintError('');
 
@@ -398,8 +420,6 @@ function SuratIzinSection({
             setPrintingSuratId(null);
         }, 100);
     };
-
-    const filteredSurat = suratIzin.filter((surat) => surat.jenis === suratType);
 
     return (
         <section className={sectionClassName}>
@@ -442,7 +462,12 @@ function SuratIzinSection({
             <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Nomor surat</label>
-                    <input value={form.data.nomor_surat} onChange={(event) => form.setData('nomor_surat', event.target.value)} className={inputClassName} disabled={!canEdit} />
+                    <input
+                        value={form.data.nomor_surat}
+                        readOnly
+                        className={`${inputClassName} bg-slate-100`}
+                        placeholder="Otomatis oleh sistem"
+                    />
                     <InputError message={form.errors.nomor_surat} className="mt-2" />
                 </div>
                 <div>
@@ -452,11 +477,23 @@ function SuratIzinSection({
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Kelas</label>
-                    <input value={kelas.nama_kelas} readOnly className={`${inputClassName} bg-slate-100`} />
+                    <select
+                        value={form.data.kelas_id}
+                        onChange={(event) => form.setData({
+                            ...form.data,
+                            kelas_id: event.target.value,
+                            siswa_id: '',
+                            guru_bk_id: '',
+                        })}
+                        className={inputClassName}
+                    >
+                        {kelasOptions.map((option) => <option key={option.id} value={option.id}>{option.nama_kelas}</option>)}
+                    </select>
+                    <InputError message={form.errors.kelas_id} className="mt-2" />
                 </div>
                 <div>
                     <label className="mb-2 block text-sm font-semibold text-slate-800">Siswa</label>
-                    <select value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName} disabled={!canEdit}>
+                    <select value={form.data.siswa_id} onChange={(event) => form.setData('siswa_id', event.target.value)} className={inputClassName} disabled={!canEdit || siswas.length === 0}>
                         <option value="">Pilih siswa</option>
                         {siswas.map((student) => <option key={student.id} value={student.id}>{student.nama_lengkap}</option>)}
                     </select>
@@ -795,10 +832,10 @@ export default function GuruPiketIndex({
     tanggal,
     kelas,
     kelasOptions = [],
-    siswas = [],
+    siswasByKelas = {},
     guruPiketSchedules = [],
     guruOptions = [],
-    guruBkOptions = [],
+    guruBkOptionsByKelas = {},
     suratIzin = [],
     guruTidakHadir = [],
     canManageSchedules = false,
@@ -811,11 +848,8 @@ export default function GuruPiketIndex({
     const { auth = {}, roleCapabilities = {}, flash = {} } = usePage().props;
     const userRole = auth?.user?.role ?? 'guru';
     const isReadOnly = userRole !== 'admin' && !canManagePiketActions;
-    const filterForm = useForm({
-        tanggal,
-        kelas_id: String(kelas?.id ?? ''),
-    });
     const [activeModule, setActiveModule] = useState(null);
+    const siswas = kelas ? (siswasByKelas[String(kelas.id)] ?? []) : [];
     const navigation = roleNavigationItems(userRole, 'guru-piket', {
         isWaliKelas: roleCapabilities.is_wali_kelas,
         hasPklClass: roleCapabilities.has_rapor_pkl,
@@ -843,23 +877,6 @@ export default function GuruPiketIndex({
             window.removeEventListener('keydown', closeOnEscape);
         };
     }, [activeModule]);
-
-    useEffect(() => {
-        filterForm.setData({
-            tanggal,
-            kelas_id: String(kelas?.id ?? ''),
-        });
-    }, [tanggal, kelas?.id]);
-
-    const updateFilters = (field, value) => {
-        const next = { ...filterForm.data, [field]: value };
-        filterForm.setData(next);
-        router.get(route('guru-piket.index'), next, {
-            preserveScroll: true,
-            preserveState: true,
-            replace: true,
-        });
-    };
 
     const recordedAttendance = siswas.filter((student) => student.has_attendance);
     const attendanceStatusCounts = recordedAttendance.reduce((counts, student) => {
@@ -948,30 +965,17 @@ export default function GuruPiketIndex({
                     </p>
                 )}
                 <section className={sectionClassName}>
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <div>
-                            <label htmlFor="guru-piket-date" className="mb-2 block text-sm font-semibold text-slate-800">Tanggal</label>
-                            <input
-                                id="guru-piket-date"
-                                type="date"
-                                value={filterForm.data.tanggal}
-                                onChange={(event) => updateFilters('tanggal', event.target.value)}
-                                className={inputClassName}
-                            />
-                        </div>
-                        <div>
-                            <label htmlFor="guru-piket-class" className="mb-2 block text-sm font-semibold text-slate-800">Kelas</label>
-                            <select
-                                id="guru-piket-class"
-                                value={filterForm.data.kelas_id}
-                                onChange={(event) => updateFilters('kelas_id', event.target.value)}
-                                className={inputClassName}
-                            >
-                                <option value="">Pilih kelas</option>
-                                {kelasOptions.map((option) => <option key={option.id} value={option.id}>{option.nama_kelas}</option>)}
-                            </select>
-                        </div>
-                    </div>
+                    <p className="text-sm font-medium text-slate-600">
+                        Tanggal operasional
+                        <time dateTime={tanggal} className="ml-2 inline-flex rounded-full bg-blue-50 px-3 py-1 font-semibold text-brand-blue">
+                            {new Date(`${tanggal}T00:00:00`).toLocaleDateString('id-ID', {
+                                weekday: 'long',
+                                day: 'numeric',
+                                month: 'long',
+                                year: 'numeric',
+                            })}
+                        </time>
+                    </p>
                 </section>
                 <section aria-label="Modul Guru Piket" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {moduleCards.map((card) => (
@@ -1058,34 +1062,33 @@ export default function GuruPiketIndex({
                                     </div>
                                 )}
                                 {activeModule === 'absensi' && (
-                                    kelas ? (
+                                    kelasOptions.length > 0 ? (
                                         <AttendanceSection
-                                            key={`absensi-${tanggal}-${kelas.id}`}
-                                            kelas={kelas}
+                                            key={`absensi-${tanggal}`}
                                             tanggal={tanggal}
-                                            siswas={siswas}
+                                            kelasOptions={kelasOptions}
+                                            siswasByKelas={siswasByKelas}
                                             jpOptions={jpOptions}
                                             canEdit={canManagePiketActions}
                                         />
                                     ) : (
                                         <section className={sectionClassName}>
                                             <p className="text-sm text-slate-600">
-                                                {kelasOptions.length === 0
-                                                    ? 'Anda belum memiliki kelas wali atau jadwal piket untuk tanggal ini.'
-                                                    : 'Pilih kelas yang dapat Anda kelola untuk menginput kehadiran siswa.'}
+                                                Anda belum memiliki kelas wali atau jadwal piket untuk tanggal ini.
                                             </p>
                                         </section>
                                     )
                                 )}
                                 {activeModule === 'surat' && (
-                                    kelas ? (
+                                    kelasOptions.length > 0 ? (
                                         <SuratIzinSection
-                                            key={`surat-${tanggal}-${kelas.id}`}
-                                            kelas={kelas}
+                                            key={`surat-${tanggal}`}
                                             tanggal={tanggal}
-                                            siswas={siswas}
+                                            kelasOptions={kelasOptions}
+                                            defaultKelasId={kelas?.id}
+                                            siswasByKelas={siswasByKelas}
                                             guruOptions={guruOptions}
-                                            guruBkOptions={guruBkOptions}
+                                            guruBkOptionsByKelas={guruBkOptionsByKelas}
                                             guruPiketSchedules={guruPiketSchedules}
                                             currentGuruId={currentGuruId}
                                             suratIzin={suratIzin}
