@@ -34,7 +34,7 @@ class PenugasanRaporController extends Controller
             ]);
         $kelasOptions = $tahunAjaran
             ? Kelas::query()
-                ->where('tahun_ajaran_id', $tahunAjaran->id)
+                ->whereIn('tahun_ajaran_id', $tahunAjaran->kelasTahunAjaranIds())
                 ->orderBy('tingkat')
                 ->orderBy('nama_kelas')
                 ->get(['id', 'nama_kelas', 'tingkat'])
@@ -82,7 +82,10 @@ class PenugasanRaporController extends Controller
                 'required',
                 'integer',
                 'distinct',
-                Rule::exists('kelas', 'id')->where('tahun_ajaran_id', $tahunAjaran->id),
+                Rule::exists('kelas', 'id')->whereIn(
+                    'tahun_ajaran_id',
+                    $tahunAjaran->kelasTahunAjaranIds(),
+                ),
             ],
         ]);
         $this->ensureTeacherAccount((int) $validated['user_id']);

@@ -64,6 +64,51 @@ class PenugasanRaporTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_assign_and_see_ganjil_classes_when_genap_is_active(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$teacherUser] = $this->createTeacher();
+        $tahunAjaranGanjil = $this->createActiveYear();
+        $kelas = $this->createClass($tahunAjaranGanjil);
+        $tahunAjaranGanjil->update(['is_aktif' => false]);
+        $tahunAjaranGenap = TahunAjaran::create([
+            'nama_tahun' => $tahunAjaranGanjil->nama_tahun,
+            'semester' => 'genap',
+            'is_aktif' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.penugasan-rapor.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tahunAjaranAktif.semester', 'genap')
+                ->has('kelasOptions', 1)
+                ->where('kelasOptions.0.id', $kelas->id));
+
+        $this->actingAs($admin)
+            ->put(route('admin.penugasan-rapor.guru-bk.update'), [
+                'user_id' => $teacherUser->id,
+                'kelas_ids' => [$kelas->id],
+            ])
+            ->assertRedirect(route('admin.penugasan-rapor.index', absolute: false));
+
+        $this->assertDatabaseHas('penugasan_guru_bks', [
+            'user_id' => $teacherUser->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaranGenap->id,
+        ]);
+        $this->assertDatabaseHas('kelas', [
+            'id' => $kelas->id,
+            'tahun_ajaran_id' => $tahunAjaranGanjil->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.penugasan-rapor.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('bkAssignments.'.$teacherUser->id.'.0', $kelas->id));
+    }
+
     public function test_combined_japanese_and_korean_report_entry_migrates_to_japanese(): void
     {
         $tahunAjaran = $this->createActiveYear();
