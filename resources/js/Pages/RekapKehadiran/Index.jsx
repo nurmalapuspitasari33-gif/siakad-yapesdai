@@ -2,7 +2,7 @@ import roleNavigationItems from '@/Components/RoleNavigationItems';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router, usePage } from '@inertiajs/react';
 import { toPng } from 'html-to-image';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
 const cardClassName = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
 const statuses = [
@@ -12,6 +12,14 @@ const statuses = [
     { key: 'A', label: 'Alpha', color: 'text-rose-700' },
     { key: 'B', label: 'Bolos', color: 'text-orange-700' },
     { key: 'T', label: 'Terlambat', color: 'text-violet-700' },
+];
+
+const detailStatuses = [
+    ['S', 'Sakit'],
+    ['I', 'Izin'],
+    ['A', 'Alpha'],
+    ['B', 'Bolos'],
+    ['T', 'Terlambat'],
 ];
 
 const monthOptions = [
@@ -50,6 +58,10 @@ function printNote(student, bolosJp) {
     return notes.join(' · ') || '—';
 }
 
+function hasAttendanceIssues(kelas) {
+    return detailStatuses.some(([status]) => (kelas.counts[status] ?? 0) > 0);
+}
+
 function DailyReport({
     tanggal,
     kelasRekap,
@@ -59,6 +71,38 @@ function DailyReport({
 }) {
     const reportRef = useRef(null);
     const [exportError, setExportError] = useState('');
+    const [selectedKelasId, setSelectedKelasId] = useState('');
+    const [expandedClassIds, setExpandedClassIds] = useState(() => new Set(
+        kelasRekap.filter(hasAttendanceIssues).map((kelas) => String(kelas.id)),
+    ));
+    const visibleKelas = selectedKelasId
+        ? kelasRekap.filter((kelas) => String(kelas.id) === selectedKelasId)
+        : kelasRekap;
+
+    useEffect(() => {
+        setExpandedClassIds(new Set(
+            kelasRekap.filter(hasAttendanceIssues).map((kelas) => String(kelas.id)),
+        ));
+    }, [kelasRekap]);
+
+    useEffect(() => {
+        setSelectedKelasId('');
+    }, [tanggal]);
+
+    const toggleClassDetails = (kelasId) => {
+        setExpandedClassIds((previous) => {
+            const next = new Set(previous);
+            const id = String(kelasId);
+
+            if (next.has(id)) {
+                next.delete(id);
+            } else {
+                next.add(id);
+            }
+
+            return next;
+        });
+    };
 
     const changeDate = (event) => {
         router.get(route('rekap-kehadiran.index'), { tanggal: event.target.value }, {
@@ -100,7 +144,7 @@ function DailyReport({
                             <h2 className="text-lg font-bold text-slate-900">Rekap Harian Semua Kelas</h2>
                             <p className="mt-1 text-sm text-slate-600">Ringkasan status kehadiran dan daftar siswa per kelas.</p>
                         </div>
-                        <div className="flex flex-wrap items-end gap-3">
+                        <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2 sm:items-end">
                             <div>
                                 <label htmlFor="rekap-harian-date" className="mb-2 block text-sm font-semibold text-slate-800">Tanggal</label>
                                 <input
@@ -108,68 +152,33 @@ function DailyReport({
                                     type="date"
                                     value={tanggal}
                                     onChange={changeDate}
-                                    className="block min-h-11 rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                    className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
                                 />
+                            </div>
+                            <div>
+                                <label htmlFor="rekap-harian-class" className="mb-2 block text-sm font-semibold text-slate-800">Kelas</label>
+                                <select
+                                    id="rekap-harian-class"
+                                    value={selectedKelasId}
+                                    onChange={(event) => setSelectedKelasId(event.target.value)}
+                                    className="block min-h-11 w-full rounded-lg border-slate-300 text-sm focus:border-brand-blue focus:ring-brand-blue"
+                                >
+                                    <option value="">Semua Kelas</option>
+                                    {kelasRekap.map((kelas) => (
+                                        <option key={kelas.id} value={kelas.id}>{kelas.nama_kelas}</option>
+                                    ))}
+                                </select>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => window.print()}
-                                className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:col-span-2"
                             >
                                 Cetak / PDF A4
                             </button>
                         </div>
                     </div>
                 </section>
-                {kelasRekap.length === 0 ? (
-                    <section className={cardClassName}>
-                        <p className="text-sm text-slate-600">Belum ada kelas aktif yang dapat ditampilkan.</p>
-                    </section>
-                ) : kelasRekap.map((kelas) => (
-                    <section key={kelas.id} className={cardClassName}>
-                        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-                            <h3 className="text-base font-bold text-slate-900">{kelas.nama_kelas}</h3>
-                            <p className="text-sm text-slate-500">{kelas.jumlah_siswa} siswa aktif</p>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                            {statuses.map((status) => (
-                                <div key={status.key} className="rounded-xl bg-slate-50 px-4 py-3">
-                                    <p className={`text-xs font-semibold uppercase tracking-wide ${status.color}`}>{status.label}</p>
-                                    <p className="mt-1 text-2xl font-bold text-slate-900">{kelas.counts[status.key] ?? 0}</p>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                            {[
-                                ['S', 'Sakit'],
-                                ['I', 'Izin'],
-                                ['A', 'Alpha'],
-                                ['B', 'Bolos'],
-                                ['T', 'Terlambat'],
-                            ].map(([key, label]) => (
-                                <div key={key} className="rounded-xl border border-slate-100 p-4">
-                                    <h4 className="mb-2 text-sm font-bold text-slate-800">{label}</h4>
-                                    {kelas.details[key]?.length ? (
-                                        <ul className="flex flex-col gap-2 text-sm text-slate-600">
-                                            {kelas.details[key].map((student) => (
-                                                <li key={student.id} className="flex flex-wrap justify-between gap-2">
-                                                    <span>{student.nama_lengkap}</span>
-                                                    <span className="text-xs text-slate-500">
-                                                        {key === 'B'
-                                                            ? `JP ${student.jp_ke.join(', ') || '—'}`
-                                                            : key === 'T'
-                                                                ? `${student.menit_terlambat ?? '—'} menit`
-                                                                : ''}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : <p className="text-sm text-slate-400">Tidak ada siswa.</p>}
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                ))}
                 <section className={cardClassName}>
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-bold text-slate-900">Guru Tidak Hadir</h2>
@@ -206,6 +215,109 @@ function DailyReport({
                                         <td className="px-4 py-3">{report.alasan}</td>
                                     </tr>
                                 ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <section className={cardClassName}>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-[760px] w-full divide-y divide-slate-100 text-left text-sm">
+                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    {['Kelas', 'Siswa Aktif', 'H', 'S', 'I', 'A', 'B', 'T', 'Aksi/Detail'].map((label) => (
+                                        <th key={label} className="whitespace-nowrap px-3 py-3 text-center first:text-left">{label}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {visibleKelas.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="9" className="px-4 py-7 text-center text-slate-500">
+                                            {kelasRekap.length === 0
+                                                ? 'Belum ada kelas aktif yang dapat ditampilkan.'
+                                                : 'Tidak ada kelas yang sesuai dengan pilihan.'}
+                                        </td>
+                                    </tr>
+                                ) : visibleKelas.map((kelas) => {
+                                    const hasIssues = hasAttendanceIssues(kelas);
+                                    const isExpanded = expandedClassIds.has(String(kelas.id));
+                                    const detailId = `kelas-detail-${kelas.id}`;
+
+                                    return (
+                                        <Fragment key={kelas.id}>
+                                            <tr>
+                                                <th scope="row" className="whitespace-nowrap px-3 py-3 text-left font-semibold text-slate-800">
+                                                    {kelas.nama_kelas}
+                                                </th>
+                                                <td className="px-3 py-3 text-center text-slate-600">{kelas.jumlah_siswa}</td>
+                                                {statuses.map(({ key }) => (
+                                                    <td key={key} className="px-3 py-3 text-center font-semibold text-slate-700">
+                                                        {kelas.counts[key] ?? 0}
+                                                    </td>
+                                                ))}
+                                                <td className="px-3 py-3">
+                                                    <div className="flex items-center justify-center gap-2">
+                                                        {!hasIssues && !isExpanded && (
+                                                            <span className="whitespace-nowrap text-xs text-slate-400">Hadir semua</span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            aria-expanded={isExpanded}
+                                                            aria-controls={detailId}
+                                                            aria-label={`${isExpanded ? 'Tutup' : 'Buka'} detail ${kelas.nama_kelas}`}
+                                                            onClick={() => toggleClassDetails(kelas.id)}
+                                                            className="rounded-md px-2 py-1 text-xs font-semibold text-brand-blue hover:bg-blue-50"
+                                                        >
+                                                            {isExpanded ? 'Tutup' : 'Detail'}
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {isExpanded && (
+                                                <tr id={detailId}>
+                                                    <td colSpan="9" className="bg-slate-50/70 px-4 py-3">
+                                                        {hasIssues ? (
+                                                            <div className="flex flex-col gap-2">
+                                                                {detailStatuses.map(([status, label]) => {
+                                                                    const students = kelas.details[status] ?? [];
+
+                                                                    if (students.length === 0) {
+                                                                        return null;
+                                                                    }
+
+                                                                    return (
+                                                                        <div key={status} className="flex flex-col gap-1 text-sm sm:flex-row sm:gap-3">
+                                                                            <span className="shrink-0 font-semibold text-slate-700">{label}</span>
+                                                                            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
+                                                                                {students.map((student) => (
+                                                                                    <li key={student.id}>
+                                                                                        {student.nama_lengkap}
+                                                                                        {status === 'B' && (
+                                                                                            <span className="ml-1 text-xs text-slate-500">
+                                                                                                (JP {student.jp_ke?.join(', ') || '—'})
+                                                                                            </span>
+                                                                                        )}
+                                                                                        {status === 'T' && (
+                                                                                            <span className="ml-1 text-xs text-slate-500">
+                                                                                                ({student.menit_terlambat ?? '—'} menit)
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </li>
+                                                                                ))}
+                                                                            </ul>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ) : (
+                                                            <p className="text-xs text-slate-500">Semua siswa hadir.</p>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </Fragment>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
