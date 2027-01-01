@@ -31,13 +31,6 @@ export default function AdminDashboard({
     const waliKelasTotal = Number(statistics.waliKelas ?? 0);
     const pendaftarTotal = Number(statistics.pendaftarSpmb ?? 0);
     const pendaftarMenunggu = Number(statistics.pendaftarMenunggu ?? 0);
-    const pendaftarDiproses = Math.max(0, pendaftarTotal - pendaftarMenunggu);
-    const pendaftarMenungguPercent = pendaftarTotal > 0
-        ? Math.min(100, (pendaftarMenunggu / pendaftarTotal) * 100)
-        : 0;
-    const pendaftarDiprosesPercent = pendaftarTotal > 0
-        ? Math.min(100, (pendaftarDiproses / pendaftarTotal) * 100)
-        : 0;
     const kpis = [
         {
             label: 'Siswa Aktif',
@@ -152,71 +145,14 @@ export default function AdminDashboard({
                 <DashboardKpiStrip items={kpis} compact />
                 <DashboardMenuGrid navigation={navigation} metrics={menuMetrics} />
 
-                <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
-                    <DashboardWorkPanel
-                        title="Status Antrean SPMB"
-                        description="Ringkasan status seluruh pendaftar."
-                        className="flex h-full flex-col"
-                        contentClassName="flex flex-1 flex-col"
-                    >
-                        <div className="flex items-end gap-3">
-                            <span className="text-3xl font-bold leading-none tabular-nums text-brand-navy">
-                                {numberFormatter.format(pendaftarTotal)}
-                            </span>
-                            <span className="pb-0.5 text-sm text-slate-600">total pendaftar</span>
-                        </div>
-                        <div
-                            role="img"
-                            aria-label={`${numberFormatter.format(pendaftarMenunggu)} menunggu verifikasi, ${numberFormatter.format(pendaftarDiproses)} sudah diproses`}
-                            className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100"
-                        >
-                            <span
-                                className="h-full bg-amber-500"
-                                style={{ width: `${pendaftarMenungguPercent}%` }}
-                            />
-                            <span
-                                className="h-full bg-emerald-500"
-                                style={{ width: `${pendaftarDiprosesPercent}%` }}
-                            />
-                        </div>
-                        <ul className="mt-4 flex flex-col gap-2">
-                            <li className="flex items-center justify-between gap-3 rounded-xl border border-amber-100 bg-amber-50/70 px-3 py-2.5">
-                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-700">
-                                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
-                                    <span className="truncate">Menunggu verifikasi</span>
-                                </span>
-                                <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
-                                    {numberFormatter.format(pendaftarMenunggu)}
-                                </span>
-                            </li>
-                            <li className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
-                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-700">
-                                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
-                                    <span className="truncate">Sudah diproses</span>
-                                </span>
-                                <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
-                                    {numberFormatter.format(pendaftarDiproses)}
-                                </span>
-                            </li>
-                        </ul>
-                        <Link
-                            href={route('admin.spmb.index')}
-                            className="mt-auto flex min-h-11 items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm font-semibold text-brand-navy transition hover:border-blue-200 hover:bg-blue-50"
-                        >
-                            <span>Tinjau Antrean Verifikasi</span>
-                            <span className="shrink-0 text-brand-blue" aria-hidden="true">→</span>
-                        </Link>
-                    </DashboardWorkPanel>
-
-                    <DashboardWorkPanel
-                        title="Tindak Lanjut Akademik"
-                        description="Indikator ringkas untuk pemeriksaan rutin."
-                        className="flex h-full flex-col"
-                        contentClassName="flex flex-1 flex-col"
-                    >
-                        <ul className="flex flex-col divide-y divide-slate-100">
+                <DashboardWorkPanel
+                    title="Tindak Lanjut Akademik"
+                    description="Indikator ringkas untuk pemeriksaan rutin."
+                    className="w-full"
+                >
+                        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             {followUps.map((item) => (
-                                <li key={item.label} className="flex min-w-0 items-center gap-2.5 py-3 first:pt-0 last:pb-0">
+                                <li key={item.label} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-100 bg-white p-3">
                                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
                                         item.tone === 'amber'
                                             ? 'bg-amber-50 text-amber-800'
@@ -253,7 +189,7 @@ export default function AdminDashboard({
                         </ul>
                         <Link
                             href={route('admin.ekstrakurikuler.rekap')}
-                            className="mt-auto flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
+                            className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
                         >
                             <span>
                             <span className="block font-semibold text-brand-navy">Rekap Ekstrakurikuler</span>
@@ -261,8 +197,7 @@ export default function AdminDashboard({
                             </span>
                             <span className="shrink-0 font-semibold text-brand-blue" aria-hidden="true">→</span>
                         </Link>
-                    </DashboardWorkPanel>
-                </div>
+                </DashboardWorkPanel>
             </div>
         </DashboardLayout>
     );
