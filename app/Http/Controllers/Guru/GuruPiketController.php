@@ -114,7 +114,6 @@ class GuruPiketController extends Controller
                 ])
                 ->values());
         $suratIzin = SuratIzinPiket::query()
-            ->whereIn('kelas_id', $kelasIds)
             ->whereDate('tanggal', $tanggal)
             ->with([
                 'siswa:id,nama_lengkap,nis',

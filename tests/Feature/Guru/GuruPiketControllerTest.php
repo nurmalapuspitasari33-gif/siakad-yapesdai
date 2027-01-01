@@ -234,6 +234,57 @@ class GuruPiketControllerTest extends TestCase
                 ->where('siswasByKelas.'.$otherClass->id.'.0.id', $otherStudent->id));
     }
 
+    public function test_guru_piket_index_returns_all_todays_surat_types_and_classes(): void
+    {
+        [$teacher, $guru, $term, $kelas, $student] = $this->createPiketContext();
+        $otherClass = Kelas::query()->create([
+            'tahun_ajaran_id' => $term->id,
+            'nama_kelas' => 'X IPA 2',
+            'tingkat' => 10,
+        ]);
+        $otherStudent = Siswa::query()->create([
+            'user_id' => User::factory()->create(['role' => 'siswa'])->id,
+            'kelas_id' => $otherClass->id,
+            'nisn' => '1234567892',
+            'nama_lengkap' => 'Siswa Kelas Dua',
+            'status_siswa' => 'aktif',
+        ]);
+        $guruBk = User::factory()->create(['role' => 'guru']);
+        $masuk = SuratIzinPiket::query()->create([
+            'jenis' => 'masuk',
+            'tanggal' => '2027-01-04',
+            'jam' => '07:15',
+            'siswa_id' => $student->id,
+            'kelas_id' => $kelas->id,
+            'alasan' => 'Terlambat.',
+            'guru_piket_id' => $guru->id,
+            'guru_bk_id' => $guruBk->id,
+        ]);
+        $keluar = SuratIzinPiket::query()->create([
+            'jenis' => 'keluar',
+            'tanggal' => '2027-01-04',
+            'jam' => '12:00',
+            'siswa_id' => $otherStudent->id,
+            'kelas_id' => $otherClass->id,
+            'alasan' => 'Keperluan keluarga.',
+            'guru_piket_id' => $guru->id,
+            'guru_bk_id' => $guruBk->id,
+        ]);
+        $this->withoutVite();
+
+        $this->actingAs($teacher)
+            ->get(route('guru-piket.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('suratIzin', 2)
+                ->where('suratIzin.0.id', $keluar->id)
+                ->where('suratIzin.0.jenis', 'keluar')
+                ->where('suratIzin.0.kelas_id', $otherClass->id)
+                ->where('suratIzin.1.id', $masuk->id)
+                ->where('suratIzin.1.jenis', 'masuk')
+                ->where('suratIzin.1.kelas_id', $kelas->id));
+    }
+
     public function test_admin_cannot_change_guru_piket_records_for_another_date(): void
     {
         [, , , $kelas, $student] = $this->createPiketContext();

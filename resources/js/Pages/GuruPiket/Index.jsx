@@ -401,9 +401,6 @@ function SuratIzinSection({
 
     const siswas = siswasByKelas?.[String(form.data.kelas_id)] ?? [];
     const guruBkOptions = guruBkOptionsByKelas?.[String(form.data.kelas_id)] ?? [];
-    const filteredSurat = suratIzin.filter((surat) => (
-        surat.jenis === suratType && String(surat.kelas_id) === String(form.data.kelas_id)
-    ));
 
     const handleThermalPrint = async (surat) => {
         setPrintError('');
@@ -488,7 +485,9 @@ function SuratIzinSection({
                             guru_bk_id: '',
                         })}
                         className={inputClassName}
+                        disabled={!canEdit || kelasOptions.length === 0}
                     >
+                        <option value="">Pilih kelas</option>
                         {kelasOptions.map((option) => <option key={option.id} value={option.id}>{option.nama_kelas}</option>)}
                     </select>
                     <InputError message={form.errors.kelas_id} className="mt-2" />
@@ -539,7 +538,7 @@ function SuratIzinSection({
                     <InputError message={form.errors.alasan} className="mt-2" />
                 </div>
                 <div className="flex flex-wrap gap-3 md:col-span-2 xl:col-span-3">
-                    <button type="submit" disabled={form.processing || !canEdit} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
+                    <button type="submit" disabled={form.processing || !canEdit || kelasOptions.length === 0} className="min-h-11 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-navy disabled:opacity-50">
                         {form.processing ? 'Menyimpan...' : editingSurat ? 'Simpan Perubahan' : 'Simpan Surat'}
                     </button>
                     {editingSurat && canEdit && (
@@ -562,15 +561,16 @@ function SuratIzinSection({
             <div className="mt-6 overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                        <tr>{['Siswa', 'Jenis', 'Jam', 'Terlambat', 'Guru BK', 'Aksi'].map((label) => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}</tr>
+                        <tr>{['Siswa', 'Jenis', 'Kelas', 'Jam', 'Terlambat', 'Guru BK', 'Aksi'].map((label) => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {filteredSurat.length === 0 ? (
-                            <tr><td colSpan="6" className="px-3 py-6 text-center text-slate-500">Belum ada surat izin pada tanggal ini.</td></tr>
-                        ) : filteredSurat.map((surat) => (
+                        {suratIzin.length === 0 ? (
+                            <tr><td colSpan="7" className="px-3 py-6 text-center text-slate-500">Belum ada surat izin pada tanggal ini.</td></tr>
+                        ) : suratIzin.map((surat) => (
                             <tr key={surat.id} className={printingSuratId === surat.id ? 'receipt-print-target' : ''}>
                                 <td className="px-3 py-3 font-medium text-slate-800">{surat.siswa}</td>
                                 <td className="px-3 py-3">{surat.jenis === 'masuk' ? 'Masuk' : 'Keluar'}</td>
+                                <td className="px-3 py-3">{surat.kelas || '—'}</td>
                                 <td className="px-3 py-3">{surat.jam}</td>
                                 <td className="px-3 py-3">{surat.menit_terlambat ? `${surat.menit_terlambat} menit` : '—'}</td>
                                 <td className="px-3 py-3">{surat.guru_bk || '—'}</td>
@@ -1116,25 +1116,19 @@ export default function GuruPiketIndex({
                                     )
                                 )}
                                 {activeModule === 'surat' && (
-                                    kelasOptions.length > 0 ? (
-                                        <SuratIzinSection
-                                            key={`surat-${tanggal}`}
-                                            tanggal={tanggal}
-                                            kelasOptions={kelasOptions}
-                                            defaultKelasId={kelas?.id}
-                                            siswasByKelas={siswasByKelas}
-                                            guruOptions={guruOptions}
-                                            guruBkOptionsByKelas={guruBkOptionsByKelas}
-                                            guruPiketSchedules={guruPiketSchedules}
-                                            currentGuruId={currentGuruId}
-                                            suratIzin={suratIzin}
-                                            canEdit={canManagePiketActions}
-                                        />
-                                    ) : (
-                                        <section className={sectionClassName}>
-                                            <p className="text-sm text-slate-600">Pilih kelas untuk melihat surat izin.</p>
-                                        </section>
-                                    )
+                                    <SuratIzinSection
+                                        key={`surat-${tanggal}`}
+                                        tanggal={tanggal}
+                                        kelasOptions={kelasOptions}
+                                        defaultKelasId={kelas?.id}
+                                        siswasByKelas={siswasByKelas}
+                                        guruOptions={guruOptions}
+                                        guruBkOptionsByKelas={guruBkOptionsByKelas}
+                                        guruPiketSchedules={guruPiketSchedules}
+                                        currentGuruId={currentGuruId}
+                                        suratIzin={suratIzin}
+                                        canEdit={canManagePiketActions}
+                                    />
                                 )}
                                 {activeModule === 'guru-tidak-hadir' && (
                                     kelas ? (
