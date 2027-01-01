@@ -94,6 +94,26 @@ class RekapKehadiranControllerTest extends TestCase
                 ->where('siswaPelanggaran.0.bolos_jp.1.jp_ke', 3));
     }
 
+    public function test_admin_can_view_monthly_report_and_is_offered_monthly_tab(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($user)
+            ->get(route('rekap-kehadiran.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canViewMonthly', true));
+
+        $this->actingAs($user)
+            ->get(route('rekap-kehadiran.bulanan', ['bulan' => 1, 'tahun' => 2027]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('RekapKehadiran/Index')
+                ->where('mode', 'bulanan')
+                ->where('bulan', '1')
+                ->where('tahun', '2027'));
+    }
+
     public function test_daily_report_includes_subject_for_teacher_absence_rows(): void
     {
         $user = User::factory()->create(['role' => 'waka_kesiswaan']);

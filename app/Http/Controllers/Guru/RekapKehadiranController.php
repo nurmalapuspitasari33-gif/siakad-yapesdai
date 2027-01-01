@@ -181,7 +181,7 @@ class RekapKehadiranController extends Controller
         return Inertia::render('RekapKehadiran/Index', [
             'mode' => 'harian',
             'tanggal' => $tanggal,
-            'canViewMonthly' => $user->isWakaKesiswaan(),
+            'canViewMonthly' => $user->role === 'admin' || $user->isWakaKesiswaan(),
             'canDownloadPng' => $user->role === 'admin'
                 || $this->access->isScheduledToday($user),
             'kelasRekap' => $kelasRekap,
@@ -192,7 +192,10 @@ class RekapKehadiranController extends Controller
 
     public function monthly(Request $request): Response
     {
-        abort_unless($request->user()->isWakaKesiswaan(), 403);
+        abort_unless(
+            $request->user()->role === 'admin' || $request->user()->isWakaKesiswaan(),
+            403,
+        );
         $validated = $request->validate([
             'bulan' => ['nullable', 'integer', 'between:1,12'],
             'tahun' => ['nullable', 'integer', 'between:2000,2100'],

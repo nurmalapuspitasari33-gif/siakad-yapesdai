@@ -938,6 +938,11 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                         display: block !important;
                         font-family: "Times New Roman", Times, serif !important;
                         font-size: 12pt !important;
+                        left: 0 !important;
+                        opacity: 1 !important;
+                        position: absolute !important;
+                        top: 0 !important;
+                        visibility: visible !important;
                         width: 100% !important;
                     }
                     .monthly-report-print,
@@ -947,6 +952,8 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                         box-shadow: none !important;
                         color: #000000 !important;
                         font-family: "Times New Roman", Times, serif !important;
+                        opacity: 1 !important;
+                        visibility: visible !important;
                     }
                     .monthly-report-print table {
                         border-collapse: collapse !important;
@@ -1035,7 +1042,7 @@ function MonthlyReport({ bulan, tahun, siswaPelanggaran, activeTahunAjaran, waka
                     </div>
                 </section>
             </div>
-            <section className="monthly-report-print attendance-print-document hidden" aria-label="Cetak rekap pelanggaran bulanan">
+            <section className="monthly-report-print attendance-print-document print-document hidden" aria-label="Cetak rekap pelanggaran bulanan">
                 <header style={{ borderBottom: '1px solid #000', marginBottom: '16px', paddingBottom: '12px', textAlign: 'center' }}>
                     <p style={{ fontWeight: 700, lineHeight: 1.2 }}>SMK AL MU&apos;ALLIM KESUGIHAN</p>
                     <h1 style={{ fontSize: '15pt', fontWeight: 700, lineHeight: 1.2, marginTop: '5px' }}>
@@ -1115,7 +1122,9 @@ export default function RekapKehadiranIndex({
     } = usePage().props;
     const user = auth?.user;
     const isMonthly = mode === 'bulanan';
-    const canAccessMonthly = canViewMonthly || user?.role === 'waka_kesiswaan';
+    const canAccessMonthly = canViewMonthly
+        || user?.role === 'admin'
+        || user?.role === 'waka_kesiswaan';
     const navigation = roleNavigationItems(
         user?.role ?? 'guru',
         isMonthly ? 'rekap-kehadiran-bulanan' : 'rekap-kehadiran',

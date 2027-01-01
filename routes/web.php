@@ -599,7 +599,7 @@ Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,guru
     ->get('rekap-kehadiran', [RekapKehadiranController::class, 'index'])
     ->name('rekap-kehadiran.index');
 
-Route::middleware(['auth', 'force-password-change', 'verified', 'role:waka_kesiswaan'])
+Route::middleware(['auth', 'force-password-change', 'verified', 'role:admin,waka_kesiswaan'])
     ->get('rekap-kehadiran/bulanan', [RekapKehadiranController::class, 'monthly'])
     ->name('rekap-kehadiran.bulanan');
 
