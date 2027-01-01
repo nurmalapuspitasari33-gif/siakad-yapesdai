@@ -12,21 +12,8 @@ const currencyFormatter = new Intl.NumberFormat('id-ID', {
     maximumFractionDigits: 0,
 });
 
-const selectionLabels = {
-    pending: 'Menunggu verifikasi',
-    diterima: 'Diterima',
-    ditolak: 'Ditolak',
-};
-
-const selectionTones = {
-    pending: 'border-amber-200 bg-amber-50 text-amber-800',
-    diterima: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    ditolak: 'border-rose-200 bg-rose-50 text-rose-800',
-};
-
 export default function AdminDashboard({
     statistics = {},
-    latestPendaftarans = [],
     hariIni = 'Hari ini',
 }) {
     const navigation = AdminNavigationItems('dashboard');
@@ -44,6 +31,13 @@ export default function AdminDashboard({
     const waliKelasTotal = Number(statistics.waliKelas ?? 0);
     const pendaftarTotal = Number(statistics.pendaftarSpmb ?? 0);
     const pendaftarMenunggu = Number(statistics.pendaftarMenunggu ?? 0);
+    const pendaftarDiproses = Math.max(0, pendaftarTotal - pendaftarMenunggu);
+    const pendaftarMenungguPercent = pendaftarTotal > 0
+        ? Math.min(100, (pendaftarMenunggu / pendaftarTotal) * 100)
+        : 0;
+    const pendaftarDiprosesPercent = pendaftarTotal > 0
+        ? Math.min(100, (pendaftarDiproses / pendaftarTotal) * 100)
+        : 0;
     const kpis = [
         {
             label: 'Siswa Aktif',
@@ -158,55 +152,67 @@ export default function AdminDashboard({
                 <DashboardKpiStrip items={kpis} compact />
                 <DashboardMenuGrid navigation={navigation} metrics={menuMetrics} />
 
-                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
                     <DashboardWorkPanel
-                        title="Pendaftar SPMB Terbaru"
-                        description="Maksimal lima pendaftaran terakhir."
-                        actionHref={route('admin.spmb.index')}
-                        actionLabel="Semua pendaftar"
+                        title="Status Antrean SPMB"
+                        description="Ringkasan status seluruh pendaftar."
+                        className="flex h-full flex-col"
+                        contentClassName="flex flex-1 flex-col"
                     >
-                        {latestPendaftarans.length === 0 ? (
-                            <p className="rounded-xl bg-slate-50 px-3 py-8 text-center text-sm text-slate-500">
-                                Belum ada pendaftaran SPMB.
-                            </p>
-                        ) : (
-                            <ul className="flex flex-col gap-2">
-                                {latestPendaftarans.slice(0, 5).map((pendaftar) => (
-                                    <li
-                                        key={pendaftar.id}
-                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-slate-100 p-3"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="truncate text-sm font-semibold text-slate-900">{pendaftar.nama}</p>
-                                            <p className="truncate text-xs text-slate-500">
-                                                {pendaftar.no_pendaftaran} · {pendaftar.created_at}
-                                            </p>
-                                            <p className="truncate text-[11px] text-slate-500">
-                                                NIK {pendaftar.nik ?? 'belum lengkap'}
-                                            </p>
-                                        </div>
-                                        <div className="flex shrink-0 flex-col items-end gap-1.5">
-                                            <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-1 text-[10px] font-semibold ${
-                                                selectionTones[pendaftar.status] ?? 'border-slate-200 bg-slate-50 text-slate-700'
-                                            }`}>
-                                                {selectionLabels[pendaftar.status] ?? pendaftar.status}
-                                            </span>
-                                                <Link
-                                                    href={route('admin.spmb.index', { open: pendaftar.id })}
-                                                    className="whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-brand-blue transition hover:bg-blue-50"
-                                                >
-                                                    Tinjau
-                                                </Link>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <div className="flex items-end gap-3">
+                            <span className="text-3xl font-bold leading-none tabular-nums text-brand-navy">
+                                {numberFormatter.format(pendaftarTotal)}
+                            </span>
+                            <span className="pb-0.5 text-sm text-slate-600">total pendaftar</span>
+                        </div>
+                        <div
+                            role="img"
+                            aria-label={`${numberFormatter.format(pendaftarMenunggu)} menunggu verifikasi, ${numberFormatter.format(pendaftarDiproses)} sudah diproses`}
+                            className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100"
+                        >
+                            <span
+                                className="h-full bg-amber-500"
+                                style={{ width: `${pendaftarMenungguPercent}%` }}
+                            />
+                            <span
+                                className="h-full bg-emerald-500"
+                                style={{ width: `${pendaftarDiprosesPercent}%` }}
+                            />
+                        </div>
+                        <ul className="mt-4 flex flex-col gap-2">
+                            <li className="flex items-center justify-between gap-3 rounded-xl border border-amber-100 bg-amber-50/70 px-3 py-2.5">
+                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-700">
+                                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
+                                    <span className="truncate">Menunggu verifikasi</span>
+                                </span>
+                                <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
+                                    {numberFormatter.format(pendaftarMenunggu)}
+                                </span>
+                            </li>
+                            <li className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
+                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-700">
+                                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
+                                    <span className="truncate">Sudah diproses</span>
+                                </span>
+                                <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
+                                    {numberFormatter.format(pendaftarDiproses)}
+                                </span>
+                            </li>
+                        </ul>
+                        <Link
+                            href={route('admin.spmb.index')}
+                            className="mt-auto flex min-h-11 items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm font-semibold text-brand-navy transition hover:border-blue-200 hover:bg-blue-50"
+                        >
+                            <span>Tinjau Antrean Verifikasi</span>
+                            <span className="shrink-0 text-brand-blue" aria-hidden="true">→</span>
+                        </Link>
                     </DashboardWorkPanel>
 
                     <DashboardWorkPanel
                         title="Tindak Lanjut Akademik"
                         description="Indikator ringkas untuk pemeriksaan rutin."
+                        className="flex h-full flex-col"
+                        contentClassName="flex flex-1 flex-col"
                     >
                         <ul className="flex flex-col divide-y divide-slate-100">
                             {followUps.map((item) => (
@@ -247,7 +253,7 @@ export default function AdminDashboard({
                         </ul>
                         <Link
                             href={route('admin.ekstrakurikuler.rekap')}
-                            className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
+                            className="mt-auto flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-sm transition hover:border-blue-200 hover:bg-blue-50"
                         >
                             <span>
                             <span className="block font-semibold text-brand-navy">Rekap Ekstrakurikuler</span>
