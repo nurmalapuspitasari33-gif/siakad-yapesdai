@@ -79,6 +79,7 @@ const groupIcons = {
 
 function groupNavigationItems(navigation) {
     const groups = [];
+    const groupsByTitle = new Map();
     let currentGroup = null;
 
     navigation.forEach((item) => {
@@ -87,11 +88,16 @@ function groupNavigationItems(navigation) {
         }
 
         if (item.sectionTitle) {
-            currentGroup = {
-                title: item.sectionTitle,
-                items: [],
-            };
-            groups.push(currentGroup);
+            currentGroup = groupsByTitle.get(item.sectionTitle);
+
+            if (!currentGroup) {
+                currentGroup = {
+                    title: item.sectionTitle,
+                    items: [],
+                };
+                groupsByTitle.set(item.sectionTitle, currentGroup);
+                groups.push(currentGroup);
+            }
         }
 
         currentGroup?.items.push(item);
@@ -117,7 +123,7 @@ export default function DashboardMenuGrid({
                 {groups.map((group) => (
                     <article
                         key={group.title}
-                        className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                        className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
                     >
                         <div className="flex min-w-0 items-center gap-2">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-blue">
@@ -144,7 +150,7 @@ export default function DashboardMenuGrid({
                             </p>
                         )}
                         <div className="flex flex-wrap gap-1.5">
-                            {group.items.slice(0, 3).map((item) => (
+                            {group.items.map((item) => (
                                 <Link
                                     key={item.id}
                                     href={item.href}
@@ -155,11 +161,6 @@ export default function DashboardMenuGrid({
                                     <span className="truncate">{item.label}</span>
                                 </Link>
                             ))}
-                            {group.items.length > 3 && (
-                                <span className="inline-flex items-center px-1 text-[10px] font-medium text-slate-500">
-                                    +{group.items.length - 3} menu
-                                </span>
-                            )}
                         </div>
                     </article>
                 ))}
