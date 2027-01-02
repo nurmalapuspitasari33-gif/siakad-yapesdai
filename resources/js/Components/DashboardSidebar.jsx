@@ -147,7 +147,10 @@ export default function DashboardSidebar({
     isAutoHideEnabled = false,
     onAutoHideChange,
 }) {
-    const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
+    const visibleNavigation = useMemo(
+        () => navigation.filter((item) => item.id !== 'pengaturan-akun'),
+        [navigation],
+    );
     const navigationGroups = useMemo(() => {
         const groupsByKey = new Map();
         let currentSectionTitle = 'Navigasi utama';
@@ -181,10 +184,20 @@ export default function DashboardSidebar({
         activeGroupTitle ? [activeGroupTitle] : [],
     ));
     useEffect(() => {
-        if (activeGroupTitle) {
-            setExpandedGroupTitles((currentTitles) => new Set([...currentTitles, activeGroupTitle]));
-        }
-    }, [activeGroupTitle]);
+        setExpandedGroupTitles((currentTitles) => {
+            const nextTitles = new Set(currentTitles);
+
+            if (activeGroupTitle) {
+                nextTitles.add(activeGroupTitle);
+            }
+
+            if (navigationGroups.length === 1) {
+                nextTitles.add(navigationGroups[0].title);
+            }
+
+            return nextTitles;
+        });
+    }, [activeGroupTitle, navigationGroups]);
 
     const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
