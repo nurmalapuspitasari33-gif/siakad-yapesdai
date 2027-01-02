@@ -150,6 +150,9 @@ function DashboardFrame({
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [activeModule, setActiveModule] = useState(activeModuleTitle);
+    const [isTopbarAtPageTop, setIsTopbarAtPageTop] = useState(() =>
+        typeof window === 'undefined' || window.scrollY <= 8,
+    );
     const [hoveredModuleDropdown, setHoveredModuleDropdown] = useState(null);
     const [isAutoHideEnabled, setIsAutoHideEnabled] = useState(() =>
         typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_AUTO_HIDE_KEY) === 'true',
@@ -249,6 +252,7 @@ function DashboardFrame({
                 animationFrameId = null;
                 const scrollY = latestScrollY;
                 const scrollDelta = scrollY - previousScrollY;
+                setIsTopbarAtPageTop(scrollY <= 8);
 
                 if (scrollDelta > 0) {
                     downwardScrollDistance += scrollDelta;
@@ -345,9 +349,13 @@ function DashboardFrame({
 
     return (
         <div className="dashboard-theme min-h-[100dvh] bg-[#F4F7FB] font-sans antialiased tracking-tight text-slate-900 print:min-h-0 print:bg-white">
-            <header className="sticky top-0 z-30 print:hidden lg:h-32">
+            <header className="sticky top-0 z-40 print:hidden lg:h-32">
                 <div
-                    className="relative z-30 mx-auto mt-3 w-[calc(100%-1.5rem)] rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl lg:absolute lg:top-3 lg:inset-x-0"
+                    className={`relative z-30 mx-auto mt-3 w-[calc(100%-1.5rem)] rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl transition-all duration-200 lg:absolute lg:mx-0 lg:mt-0 ${
+                        isTopbarAtPageTop
+                            ? 'lg:top-3 lg:inset-x-3 lg:rounded-2xl'
+                            : 'lg:top-0 lg:inset-x-0 lg:rounded-t-none lg:rounded-b-2xl lg:border-b lg:bg-white/95'
+                    }`}
                 >
                     <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4">
                         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
