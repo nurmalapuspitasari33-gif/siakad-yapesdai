@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { createPortal } from 'react-dom';
 import Dropdown from '@/Components/Dropdown';
 import DashboardSidebar, { getNavigationIconName, NavigationIcon } from '@/Components/DashboardSidebar';
 import formatDashboardUserName from '@/Components/formatDashboardUserName';
@@ -149,6 +150,10 @@ function DashboardFrame({
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
     const [activeModule, setActiveModule] = useState(activeModuleTitle);
+    const [isTopbarCompact, setIsTopbarCompact] = useState(() =>
+        typeof window !== 'undefined' && window.scrollY > 40,
+    );
+    const [hoveredModuleDropdown, setHoveredModuleDropdown] = useState(null);
     const [isAutoHideEnabled, setIsAutoHideEnabled] = useState(() =>
         typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_AUTO_HIDE_KEY) === 'true',
     );
@@ -156,6 +161,7 @@ function DashboardFrame({
     const [commandSearch, setCommandSearch] = useState('');
     const desktopCommandSearchRef = useRef(null);
     const mobileCommandSearchRef = useRef(null);
+    const moduleDropdownCloseTimeoutRef = useRef(null);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
         if (typeof window === 'undefined') {
             return true;
@@ -182,6 +188,41 @@ function DashboardFrame({
             .filter((item) => item.active)
             .slice(0, 4);
 
+    const cancelModuleDropdownClose = () => {
+        if (moduleDropdownCloseTimeoutRef.current !== null) {
+            window.clearTimeout(moduleDropdownCloseTimeoutRef.current);
+            moduleDropdownCloseTimeoutRef.current = null;
+        }
+    };
+
+    const scheduleModuleDropdownClose = () => {
+        cancelModuleDropdownClose();
+        moduleDropdownCloseTimeoutRef.current = window.setTimeout(() => {
+            setHoveredModuleDropdown(null);
+            moduleDropdownCloseTimeoutRef.current = null;
+        }, 150);
+    };
+
+    const openModuleDropdown = (event, group) => {
+        if (group.items.length < 2) {
+            setHoveredModuleDropdown(null);
+            return;
+        }
+
+        cancelModuleDropdownClose();
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const dropdownWidth = 300;
+        const top = bounds.bottom + 8;
+
+        setHoveredModuleDropdown({
+            title: group.title,
+            items: group.items,
+            top,
+            left: Math.min(Math.max(bounds.left, 12), Math.max(12, window.innerWidth - dropdownWidth - 12)),
+            maxHeight: Math.max(120, window.innerHeight - top - 12),
+        });
+    };
+
     useEffect(() => {
         window.localStorage.setItem(sidebarPreferenceKey, String(isSidebarCollapsed));
     }, [isSidebarCollapsed, sidebarPreferenceKey]);
@@ -193,6 +234,68 @@ function DashboardFrame({
     useEffect(() => {
         window.localStorage.setItem(SIDEBAR_AUTO_HIDE_KEY, String(isAutoHideEnabled));
     }, [isAutoHideEnabled]);
+
+    useEffect(() => {
+        let previousScrollY = window.scrollY;
+        let latestScrollY = previousScrollY;
+        let downwardScrollDistance = 0;
+        let animationFrameId = null;
+
+        const updateFromScroll = () => {
+            latestScrollY = window.scrollY;
+
+            if (animationFrameId !== null) {
+                return;
+            }
+
+            animationFrameId = window.requestAnimationFrame(() => {
+                animationFrameId = null;
+                const scrollY = latestScrollY;
+                const scrollDelta = scrollY - previousScrollY;
+
+                if (scrollDelta > 0) {
+                    downwardScrollDistance += scrollDelta;
+                } else if (scrollDelta < 0) {
+                    downwardScrollDistance = 0;
+                }
+
+                setIsTopbarCompact((isCompact) => {
+                    if (isCompact) {
+                        return scrollY > 16;
+                    }
+
+                    return scrollY > 40;
+                });
+                setHoveredModuleDropdown(null);
+
+                if (
+                    isAutoHideEnabled
+                    && scrollY > 48
+                    && downwardScrollDistance > 8
+                    && window.matchMedia('(min-width: 1024px)').matches
+                ) {
+                    setIsSidebarCollapsed(true);
+                    downwardScrollDistance = 0;
+                }
+
+                previousScrollY = scrollY;
+            });
+        };
+
+        window.addEventListener('scroll', updateFromScroll, { passive: true });
+
+        return () => {
+            window.removeEventListener('scroll', updateFromScroll);
+
+            if (animationFrameId !== null) {
+                window.cancelAnimationFrame(animationFrameId);
+            }
+        };
+    }, [isAutoHideEnabled]);
+
+    useEffect(() => () => {
+        cancelModuleDropdownClose();
+    }, []);
 
     useEffect(() => {
         if (isCommandSearchOpen) {
@@ -212,6 +315,8 @@ function DashboardFrame({
 
             if (event.key === 'Escape') {
                 setIsCommandSearchOpen(false);
+                cancelModuleDropdownClose();
+                setHoveredModuleDropdown(null);
             }
         };
 
@@ -250,18 +355,28 @@ function DashboardFrame({
 
     return (
         <div className="dashboard-theme min-h-[100dvh] bg-[#F4F7FB] font-sans antialiased tracking-tight text-slate-900 print:min-h-0 print:bg-white">
-            <header className="sticky top-0 z-30 print:hidden">
-                <div className="mx-3 mt-3 rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl">
-                    <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4">
+            <header className="sticky top-0 z-30 print:hidden lg:h-32">
+                <div
+                    className={`relative z-30 mx-auto mt-3 w-[calc(100%-1.5rem)] rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl transition-all duration-300 ease-out lg:absolute lg:top-3 ${
+                        isTopbarCompact
+                            ? 'lg:left-1/2 lg:right-auto lg:mx-0 lg:w-fit lg:max-w-[680px] lg:-translate-x-1/2 lg:rounded-full lg:bg-white/95 lg:px-3 lg:py-1.5 lg:shadow-lg'
+                            : 'lg:inset-x-0'
+                    }`}
+                >
+                    <div className={`flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4 ${
+                        isTopbarCompact ? 'lg:min-h-10 lg:gap-2 lg:px-0 lg:py-0' : ''
+                    }`}>
                         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                             <img
                                 src="/yapesdai.png"
                                 alt=""
-                                className="h-8 w-8 shrink-0 rounded-full border border-slate-200 bg-white object-contain p-0.5"
+                                className={`h-8 w-8 shrink-0 rounded-full border border-slate-200 bg-white object-contain p-0.5 ${
+                                    isTopbarCompact ? 'lg:h-7 lg:w-7' : ''
+                                }`}
                             />
                             <div className="min-w-0">
-                                <p className="hidden truncate text-xs font-bold tracking-wide text-[#0F274A] lg:block">YAPESDAI</p>
-                                <p className="hidden truncate text-[10px] text-slate-500 lg:block">Siakad SMK Al Mu'allim</p>
+                                <p className={`hidden truncate text-xs font-bold tracking-wide text-[#0F274A] ${isTopbarCompact ? '' : 'lg:block'}`}>YAPESDAI</p>
+                                <p className={`hidden truncate text-[10px] text-slate-500 ${isTopbarCompact ? '' : 'lg:block'}`}>Siakad SMK Al Mu'allim</p>
                                 <h1
                                     aria-describedby={subtitle ? 'dashboard-page-subtitle' : undefined}
                                     title={activePageLabel}
@@ -274,7 +389,9 @@ function DashboardFrame({
                         </div>
 
                         {navigationItems.length > 0 && (
-                            <div className="relative hidden min-w-0 max-w-xl flex-1 lg:block">
+                            <div className={`relative hidden min-w-0 flex-1 lg:block ${
+                                isTopbarCompact ? 'lg:max-w-72' : 'lg:max-w-xl'
+                            }`}>
                                 <label className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-slate-400 transition focus-within:border-blue-800 focus-within:ring-4 focus-within:ring-blue-800/20">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true">
                                         <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
@@ -294,7 +411,9 @@ function DashboardFrame({
                                         aria-label="Cari dan buka menu"
                                         className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0"
                                     />
-                                    <kbd className="hidden rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 xl:inline">Ctrl K</kbd>
+                                    <kbd className={`rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 ${
+                                        isTopbarCompact ? 'hidden lg:inline' : 'hidden xl:inline'
+                                    }`}>Ctrl K</kbd>
                                 </label>
                                 {isCommandSearchOpen && (
                                     <div className="absolute inset-x-0 top-12 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
@@ -323,6 +442,24 @@ function DashboardFrame({
                         )}
 
                         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                            {navigationItems.length > 0 && isTopbarCompact && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsTopbarCompact(false);
+
+                                        if (isSidebarCollapsed) {
+                                            setIsSidebarCollapsed(false);
+                                        }
+                                    }}
+                                    aria-label="Buka modul dan menu samping"
+                                    className="hidden h-9 w-9 items-center justify-center rounded-full text-[#0F274A] transition hover:bg-blue-50 lg:inline-flex"
+                                >
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                                        <path d="M4 6h16M4 12h16M4 18h16" />
+                                    </svg>
+                                </button>
+                            )}
                             {navigationItems.length > 0 && (
                                 <button
                                     type="button"
@@ -338,7 +475,7 @@ function DashboardFrame({
                                     </svg>
                                 </button>
                             )}
-                        {roleLabel && (
+                        {roleLabel && !isTopbarCompact && (
                             <span
                                 aria-label="Peran aktif"
                                 className="hidden max-w-[min(30vw,20rem)] truncate whitespace-nowrap rounded-full border border-blue-200/80 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0F274A] lg:inline-flex"
@@ -346,7 +483,7 @@ function DashboardFrame({
                                 {activeRoleLabel}
                             </span>
                         )}
-                        <span
+                        {!isTopbarCompact && <span
                             title="Tahun ajaran dan semester aktif"
                             className="hidden max-w-56 items-center gap-2 rounded-full border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs font-semibold text-slate-700 lg:inline-flex"
                         >
@@ -355,31 +492,33 @@ function DashboardFrame({
                                 <path d="M16 3v4M8 3v4M3 10h18" />
                             </svg>
                             <span className="truncate">{academicTerm}</span>
-                        </span>
+                        </span>}
                         <Dropdown>
                             <Dropdown.Trigger>
                                 <button
                                     type="button"
                                     aria-label={`Menu akun ${userName}`}
-                                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1.5 pr-3 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-brand-blue/10"
+                                    className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1.5 pr-3 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-brand-blue/10 ${
+                                        isTopbarCompact ? 'lg:pr-1.5' : ''
+                                    }`}
                                 >
                                     {user.avatar ? (
                                         <img
                                             src={user.avatar}
                                             alt=""
-                                            className="h-9 w-9 rounded-full object-cover"
+                                            className={`h-9 w-9 rounded-full object-cover ${isTopbarCompact ? 'lg:h-8 lg:w-8' : ''}`}
                                         />
                                     ) : (
-                                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 font-semibold text-blue-800">
+                                        <span className={`flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 font-semibold text-blue-800 ${isTopbarCompact ? 'lg:h-8 lg:w-8' : ''}`}>
                                             {userName.charAt(0).toUpperCase()}
                                         </span>
                                     )}
-                                    <span className="hidden max-w-36 lg:block">
+                                    <span className={`hidden max-w-36 ${isTopbarCompact ? '' : 'lg:block'}`}>
                                         <span className="block truncate text-xs font-semibold text-slate-800">
                                             {userName}
                                         </span>
                                     </span>
-                                    <svg className="hidden h-4 w-4 text-slate-500 lg:block" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <svg className={`hidden h-4 w-4 text-slate-500 ${isTopbarCompact ? '' : 'lg:block'}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                         <path fillRule="evenodd" d="M5.293 7.293a1 1 0 0 1 1.414 0L10 10.586l3.293-3.293a1 1 0 1 1 1.414 1.414l-4 4a1 1 0 0 1-1.414 0l-4-4a1 1 0 0 1 0-1.414Z" clipRule="evenodd" />
                                     </svg>
                                 </button>
@@ -396,7 +535,15 @@ function DashboardFrame({
                     </div>
                 </div>
                     {navigationItems.length > 0 && (
-                        <nav aria-label="Modul utama" className="no-scrollbar hidden flex-nowrap gap-1.5 overflow-x-auto border-t border-slate-100 px-3 py-2 sm:px-4 lg:flex">
+                        <nav
+                            aria-label="Modul utama"
+                            aria-hidden={isTopbarCompact}
+                            className={`no-scrollbar hidden flex-nowrap gap-1.5 overflow-x-auto border-t border-slate-100 px-3 py-2 sm:px-4 transition-all duration-300 ease-out lg:flex ${
+                                isTopbarCompact
+                                    ? 'lg:pointer-events-none lg:max-h-0 lg:overflow-hidden lg:border-t-0 lg:py-0 lg:opacity-0'
+                                    : 'lg:max-h-14 lg:opacity-100'
+                            }`}
+                        >
                             {moduleGroups.map((group) => {
                                 const isActive = group.title === activeModuleGroup?.title;
 
@@ -405,7 +552,13 @@ function DashboardFrame({
                                         key={group.title}
                                         type="button"
                                         onClick={() => setActiveModule(group.title)}
+                                        onMouseEnter={(event) => openModuleDropdown(event, group)}
+                                        onMouseLeave={scheduleModuleDropdownClose}
+                                        onFocus={(event) => openModuleDropdown(event, group)}
+                                        onBlur={scheduleModuleDropdownClose}
                                         aria-pressed={isActive}
+                                        aria-haspopup={group.items.length > 1 ? 'menu' : undefined}
+                                        tabIndex={isTopbarCompact ? -1 : 0}
                                         className={`relative flex min-h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-semibold transition ${
                                             isActive
                                                 ? 'bg-blue-50 text-[#0F274A] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-amber-400'
@@ -458,6 +611,54 @@ function DashboardFrame({
                     )}
                 </div>
             </header>
+
+            {hoveredModuleDropdown && typeof document !== 'undefined' && createPortal(
+                <div
+                    role="menu"
+                    aria-label={`Menu ${hoveredModuleDropdown.title}`}
+                    onMouseEnter={cancelModuleDropdownClose}
+                    onMouseLeave={scheduleModuleDropdownClose}
+                    className="fixed z-50 w-72 min-w-[240px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 text-slate-700 shadow-xl backdrop-blur-xl print:hidden"
+                    style={{
+                        left: hoveredModuleDropdown.left,
+                        top: hoveredModuleDropdown.top,
+                        maxHeight: hoveredModuleDropdown.maxHeight,
+                    }}
+                >
+                    <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {hoveredModuleDropdown.title}
+                    </p>
+                    <div className="flex flex-col gap-1">
+                        {hoveredModuleDropdown.items.map((item) => (
+                            <Link
+                                key={item.id}
+                                href={item.href}
+                                prefetch
+                                role="menuitem"
+                                aria-current={item.active ? 'page' : undefined}
+                                onClick={() => {
+                                    cancelModuleDropdownClose();
+                                    setHoveredModuleDropdown(null);
+                                }}
+                                className={`relative flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${
+                                    item.active
+                                        ? "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-amber-400 before:content-[''] bg-blue-50 font-semibold text-[#0F274A]"
+                                        : 'text-slate-600 hover:bg-blue-50 hover:text-[#0F274A]'
+                                }`}
+                            >
+                                <NavigationIcon name={getNavigationIconName(item)} className="h-4 w-4 shrink-0" />
+                                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                {item.badge && (
+                                    <span className="max-w-24 shrink-0 truncate rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-800">
+                                        {item.badge}
+                                    </span>
+                                )}
+                            </Link>
+                        ))}
+                    </div>
+                </div>,
+                document.body,
+            )}
 
             <div className="flex w-full">
                 {navigationItems.length > 0 && (

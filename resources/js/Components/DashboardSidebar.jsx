@@ -215,11 +215,6 @@ export default function DashboardSidebar({
         );
         const linkProps = {
             href: item.href,
-            onClick: () => {
-                if (isAutoHideEnabled) {
-                    onToggleCollapsed?.();
-                }
-            },
             'aria-current': isActive ? (item.isRoute ? 'page' : 'location') : undefined,
             title: item.label,
             className,
@@ -365,7 +360,7 @@ export default function DashboardSidebar({
                             onChange={(event) => onAutoHideChange?.(event.target.checked)}
                             className="h-4 w-4 rounded border-slate-300 text-blue-800 focus:ring-blue-800/20"
                         />
-                        <span>Auto-hide setelah memilih menu</span>
+                        <span>Auto-hide saat di-scroll</span>
                     </label>
                 </>
             )}
