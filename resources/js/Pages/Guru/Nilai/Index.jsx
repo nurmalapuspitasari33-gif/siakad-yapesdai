@@ -206,7 +206,7 @@ export default function GuruNilaiIndex({
                                                     {assignment.kompetensi_keahlian ?? 'Kompetensi belum ditentukan'}
                                                 </span>
                                                 {assignment.team_teaching && (
-                                                    <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-800">
+                                                    <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800">
                                                         Team Teaching
                                                     </span>
                                                 )}

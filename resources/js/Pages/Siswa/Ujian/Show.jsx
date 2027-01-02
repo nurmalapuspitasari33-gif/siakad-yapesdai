@@ -701,7 +701,7 @@ export default function SiswaUjianShow({ ujian, attempt, questions = [] }) {
                         <button
                             type="button"
                             onClick={returnToFullscreen}
-                            className="rounded-xl bg-indigo-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-indigo-400"
+                            className="rounded-xl bg-[#0F274A] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1E3A8A]"
                         >
                             Kembali ke Layar Penuh
                         </button>

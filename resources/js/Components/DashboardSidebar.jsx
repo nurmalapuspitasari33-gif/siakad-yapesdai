@@ -1,6 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const iconNames = {
     dashboard: 'layout-grid',
@@ -39,21 +38,6 @@ const iconNames = {
     'pengaturan-akun': 'settings',
     'formulir-spmb': 'file-text',
     'tagihan-sekolah': 'wallet-cards',
-};
-
-const groupIconNames = {
-    'Data Master': 'database',
-    'Data Guru': 'folder-open',
-    'Data Siswa': 'users-round',
-    'Akademik & Ujian': 'graduation-cap',
-    'Kurikulum & Jadwal': 'calendar-days',
-    'SPMB & PPDB': 'file-stack',
-    'Laporan & Pengaturan': 'scroll',
-    Bimbingan: 'heart-handshake',
-    'Bimbingan Konseling': 'heart-handshake',
-    Ekstrakurikuler: 'trophy',
-    'Praktik Kerja Lapangan': 'briefcase-business',
-    Kepesantrenan: 'church',
 };
 
 export function NavigationIcon({ name, className = 'h-5 w-5' }) {
@@ -159,6 +143,9 @@ export function getNavigationIconName(item) {
 export default function DashboardSidebar({
     navigation = [],
     isSidebarCollapsed,
+    onToggleCollapsed,
+    isAutoHideEnabled = false,
+    onAutoHideChange,
 }) {
     const visibleNavigation = navigation.filter((item) => item.id !== 'pengaturan-akun');
     const navigationGroups = useMemo(() => {
@@ -193,101 +180,34 @@ export default function DashboardSidebar({
     const [expandedGroupTitles, setExpandedGroupTitles] = useState(() => new Set(
         activeGroupTitle ? [activeGroupTitle] : [],
     ));
-    const [tooltip, setTooltip] = useState(null);
-    const tooltipDismissTimeout = useRef(null);
-
-    const cancelTooltipDismiss = () => {
-        if (tooltipDismissTimeout.current) {
-            window.clearTimeout(tooltipDismissTimeout.current);
-            tooltipDismissTimeout.current = null;
-        }
-    };
-
-    const scheduleTooltipDismiss = () => {
-        cancelTooltipDismiss();
-        tooltipDismissTimeout.current = window.setTimeout(() => {
-            setTooltip(null);
-            tooltipDismissTimeout.current = null;
-        }, 250);
-    };
-
     useEffect(() => {
         if (activeGroupTitle) {
             setExpandedGroupTitles((currentTitles) => new Set([...currentTitles, activeGroupTitle]));
         }
     }, [activeGroupTitle]);
 
-    useEffect(() => () => {
-        if (tooltipDismissTimeout.current) {
-            window.clearTimeout(tooltipDismissTimeout.current);
-        }
-    }, []);
-
-    const showTooltip = (event, item) => {
-        if (!isSidebarCollapsed || !window.matchMedia('(min-width: 1024px)').matches) {
-            return;
-        }
-
-        cancelTooltipDismiss();
-        const bounds = event.currentTarget.getBoundingClientRect();
-        setTooltip({
-            id: item.id,
-            label: item.label,
-            badge: item.badge,
-            children: item.children ?? [],
-            top: Math.min(Math.max(bounds.top + bounds.height / 2, 24), window.innerHeight - 24),
-            left: bounds.right + 8,
-        });
-    };
-
-    const showGroupFlyout = (event, group) => {
-        if (!isSidebarCollapsed || !window.matchMedia('(min-width: 1024px)').matches) {
-            return;
-        }
-
-        cancelTooltipDismiss();
-        const bounds = event.currentTarget.getBoundingClientRect();
-        const flyoutHeight = Math.min(48 + group.items.length * 44, window.innerHeight - 32);
-        setTooltip({
-            id: `group-${group.title}`,
-            label: group.title,
-            children: group.items,
-            flyout: true,
-            top: Math.min(Math.max(bounds.top, 16), Math.max(16, window.innerHeight - flyoutHeight - 16)),
-            left: bounds.right + 8,
-        });
-    };
-
     const renderNavigationItem = (item) => {
         const isActive = Boolean(item.active);
         const iconName = getNavigationIconName(item);
-        const className = `group/item relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 active:scale-[0.98] lg:justify-start ${
+        const className = `group/item relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 active:scale-[0.98] ${
             isActive
-                ? 'bg-indigo-600 font-semibold text-white shadow-sm shadow-indigo-600/20'
-                : 'font-medium text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-        } ${isSidebarCollapsed ? 'lg:justify-center lg:px-0 lg:rounded-xl' : ''}`;
+                ? "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-amber-400 before:content-[''] bg-slate-100/90 font-semibold text-[#0F274A]"
+                : 'font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-800'
+        }`;
         const content = (
             <>
                 <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
-                    isActive ? 'bg-white/15 text-white' : 'text-slate-400 group-hover/item:text-indigo-600'
+                    isActive ? 'bg-blue-50 text-blue-800' : 'text-slate-400 group-hover/item:text-blue-800'
                 }`}>
                     <NavigationIcon name={iconName} />
-                    {item.badge && isSidebarCollapsed && (
-                        <span className="absolute right-0.5 top-0.5 hidden h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-white lg:block" />
-                    )}
                 </span>
-                <span
-                    title={item.label}
-                    className={`min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75 ${
-                        isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
-                    }`}
-                >
+                <span title={item.label} className="min-w-0 flex-1 truncate">
                     {item.label}
                 </span>
                 {item.badge && (
-                    <span className={`ml-auto max-w-24 shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-semibold transition-[opacity,transform] duration-200 delay-75 ${
-                        isActive ? 'bg-white/15 text-white' : 'bg-indigo-50 text-indigo-700'
-                    } ${isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:opacity-0' : 'lg:opacity-100'}`}>
+                    <span className={`ml-auto max-w-24 shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        isActive ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'
+                    }`}>
                         {item.badge}
                     </span>
                 )}
@@ -295,12 +215,12 @@ export default function DashboardSidebar({
         );
         const linkProps = {
             href: item.href,
-            onMouseEnter: (event) => showTooltip(event, item),
-            onMouseLeave: scheduleTooltipDismiss,
-            onFocus: (event) => showTooltip(event, item),
-            onBlur: scheduleTooltipDismiss,
+            onClick: () => {
+                if (isAutoHideEnabled) {
+                    onToggleCollapsed?.();
+                }
+            },
             'aria-current': isActive ? (item.isRoute ? 'page' : 'location') : undefined,
-            'aria-label': isSidebarCollapsed ? item.label : undefined,
             title: item.label,
             className,
         };
@@ -315,44 +235,6 @@ export default function DashboardSidebar({
 
         return <a key={item.id} {...linkProps}>{content}</a>;
     };
-
-    const renderCollapsedNavigation = () => (
-        <nav className="flex flex-col items-center gap-1.5 py-2" aria-label="Navigasi dasbor">
-            {navigationGroups.map((group) => {
-                if (group.title === 'Utama' || group.items.length === 1) {
-                    return (
-                        <div key={group.items[0].id} className="flex min-h-11 w-11 shrink-0 items-center justify-center">
-                            {group.items.map((item) => renderNavigationItem(item))}
-                        </div>
-                    );
-                }
-
-                return (
-                    <button
-                        key={`group-${group.title}`}
-                        type="button"
-                        aria-label={group.title}
-                        aria-expanded={tooltip?.id === `group-${group.title}`}
-                        onClick={(event) => {
-                            if (tooltip?.id === `group-${group.title}`) {
-                                cancelTooltipDismiss();
-                                setTooltip(null);
-                            } else {
-                                showGroupFlyout(event, group);
-                            }
-                        }}
-                        onMouseEnter={(event) => showGroupFlyout(event, group)}
-                        onMouseLeave={scheduleTooltipDismiss}
-                        onFocus={(event) => showGroupFlyout(event, group)}
-                        onBlur={scheduleTooltipDismiss}
-                        className="group/item relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.98]"
-                    >
-                        <NavigationIcon name={groupIconNames[group.title] ?? 'layers'} />
-                    </button>
-                );
-            })}
-        </nav>
-    );
 
     const renderExpandedNavigation = () => (
         <nav className="flex flex-col gap-2" aria-label="Navigasi dasbor">
@@ -388,7 +270,7 @@ export default function DashboardSidebar({
                                 return nextTitles;
                             })}
                             title={group.title}
-                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[11px] font-bold uppercase leading-snug tracking-wider text-slate-500 transition-all duration-150 hover:bg-indigo-50 hover:text-indigo-700"
+                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[11px] font-bold uppercase leading-snug tracking-wider text-slate-500 transition-all duration-150 hover:bg-blue-50 hover:text-blue-800"
                         >
                             <span title={group.title} className="min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 delay-75">
                                 {group.title}
@@ -419,101 +301,75 @@ export default function DashboardSidebar({
         <aside
             id="dashboard-sidebar"
             aria-label="Menu dasbor"
-            className={`print:hidden hidden shrink-0 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:max-w-none lg:flex-col lg:overflow-hidden lg:border-r lg:border-slate-200/70 lg:bg-white/85 lg:text-slate-700 lg:shadow-sm lg:backdrop-blur-xl lg:transition-[width,padding] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] ${
+            className={`print:hidden hidden shrink-0 lg:sticky lg:top-[8.25rem] lg:my-3 lg:ml-3 lg:flex lg:h-[calc(100dvh-9rem)] lg:min-h-0 lg:max-w-none lg:flex-col lg:overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200/80 lg:bg-white/95 lg:text-slate-700 lg:shadow-sm lg:backdrop-blur-xl lg:transition-[width,padding] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] ${
                 isSidebarCollapsed
-                    ? 'lg:w-[68px] lg:p-2'
-                    : 'lg:w-[280px] lg:p-4'
+                    ? 'lg:w-5 lg:p-0'
+                    : 'lg:w-[280px] lg:p-3'
             }`}
         >
-            <div className={`mb-2 flex min-h-11 shrink-0 items-center justify-between gap-3 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
-                <Link
-                    href="/"
-                    prefetch
-                    className="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
-                    aria-label="YAPESDAI, beranda"
+            {isSidebarCollapsed ? (
+                <button
+                    type="button"
+                    onClick={onToggleCollapsed}
+                    aria-label="Buka menu samping"
+                    aria-expanded="false"
+                    aria-controls="dashboard-sidebar"
+                    className="flex h-full w-full items-center justify-center rounded-r-xl bg-blue-50 text-blue-800 transition hover:bg-blue-100 lg:flex"
                 >
-                    <img
-                        src="/yapesdai.png"
-                        alt=""
-                        className={`shrink-0 rounded-full border border-slate-200 bg-white object-contain p-1 ${
-                            isSidebarCollapsed ? 'h-11 w-11' : 'h-12 w-12'
-                        }`}
-                    />
-                    <span className={`min-w-0 flex-1 transition-[opacity,transform] duration-200 delay-75 ${
-                        isSidebarCollapsed ? 'lg:pointer-events-none lg:absolute lg:-translate-x-2 lg:opacity-0' : 'lg:translate-x-0 lg:opacity-100'
-                    }`}>
-                        <span className="block text-[13px] font-bold leading-4 text-slate-900">YAPESDAI</span>
-                        <span
-                            title="Yayasan Pengembangan Sumberdaya Insani"
-                            className="block max-w-full truncate text-[10px] leading-3 text-indigo-600"
+                    <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-[0.16em]">Menu</span>
+                </button>
+            ) : (
+                <>
+                    <div className="mb-2 flex min-h-11 shrink-0 items-center justify-between gap-3">
+                        <Link
+                            href="/"
+                            prefetch
+                            className="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-800/30"
+                            aria-label="YAPESDAI, beranda"
                         >
-                            Yayasan Pengembangan Insani
-                        </span>
-                    </span>
-                </Link>
-            </div>
+                            <img
+                                src="/yapesdai.png"
+                                alt=""
+                                className="h-10 w-10 shrink-0 rounded-full border border-slate-200 bg-white object-contain p-1"
+                            />
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] font-bold leading-4 text-slate-900">YAPESDAI</span>
+                                <span
+                                    title="Yayasan Pengembangan Sumberdaya Insani"
+                                    className="block max-w-full truncate text-[10px] leading-3 text-blue-800"
+                                >
+                                    Yayasan Pengembangan Insani
+                                </span>
+                            </span>
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={onToggleCollapsed}
+                            aria-label="Ringkas navigasi samping"
+                            aria-expanded="true"
+                            aria-controls="dashboard-sidebar"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-blue-800 hover:bg-blue-50"
+                        >
+                            <span aria-hidden="true" className="text-lg leading-none">«</span>
+                        </button>
+                    </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
-                <div className={`hidden ${isSidebarCollapsed ? 'lg:block' : 'lg:hidden'}`}>
-                    {renderCollapsedNavigation()}
-                </div>
-                <div className={`block ${isSidebarCollapsed ? 'lg:hidden' : 'lg:block'}`}>
-                    {renderExpandedNavigation()}
-                </div>
-            </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
+                        {renderExpandedNavigation()}
+                    </div>
 
-            {isSidebarCollapsed && tooltip && typeof document !== 'undefined' && createPortal(
-                <div
-                    role={tooltip.flyout ? 'menu' : 'tooltip'}
-                    onMouseEnter={cancelTooltipDismiss}
-                    onMouseLeave={scheduleTooltipDismiss}
-                    onFocus={cancelTooltipDismiss}
-                    onBlur={scheduleTooltipDismiss}
-                    className={`fixed z-[70] ${
-                        tooltip.flyout
-                            ? 'animate-dashboard-flyout-enter max-h-[calc(100vh_-_2rem)] w-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-md'
-                            : 'animate-dashboard-tooltip-enter -translate-y-1/2 whitespace-nowrap rounded-full bg-slate-900/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg'
-                    }`}
-                    style={{ left: tooltip.left, top: tooltip.top }}
-                >
-                    {tooltip.flyout ? (
-                        <>
-                            <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tooltip.label}</p>
-                            <div className="flex flex-col gap-1">
-                                {tooltip.children.map((child) => (
-                                    <Link
-                                        key={child.id}
-                                        href={child.href}
-                                        prefetch
-                                        role="menuitem"
-                                        aria-current={child.active ? 'page' : undefined}
-                                        onClick={() => {
-                                            cancelTooltipDismiss();
-                                            setTooltip(null);
-                                        }}
-                                        onFocus={cancelTooltipDismiss}
-                                        onBlur={scheduleTooltipDismiss}
-                                        title={child.label}
-                                        className={`flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                                            child.active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                        }`}
-                                    >
-                                        <NavigationIcon name={getNavigationIconName(child)} className="h-4 w-4 shrink-0" />
-                                        <span className="min-w-0 flex-1 truncate">{child.label}</span>
-                                        {child.badge && <span className="max-w-16 truncate text-[10px] font-semibold text-indigo-600">{child.badge}</span>}
-                                    </Link>
-                                ))}
-                            </div>
-                        </>
-                    ) : (
-                        <>
-                            <span>{tooltip.label}</span>
-                            {tooltip.badge && <span className="text-[10px] font-medium text-white/70">{tooltip.badge}</span>}
-                        </>
-                    )}
-                </div>,
-                document.body,
+                    <label className="mt-2 flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-t border-slate-100 px-2 pt-2 text-xs font-medium text-slate-500">
+                        <input
+                            type="checkbox"
+                            checked={isAutoHideEnabled}
+                            onChange={(event) => onAutoHideChange?.(event.target.checked)}
+                            className="h-4 w-4 rounded border-slate-300 text-blue-800 focus:ring-blue-800/20"
+                        />
+                        <span>Auto-hide setelah memilih menu</span>
+                    </label>
+                </>
             )}
+
         </aside>
     );
 }

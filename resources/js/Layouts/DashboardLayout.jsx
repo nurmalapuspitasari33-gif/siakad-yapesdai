@@ -3,9 +3,10 @@ import Dropdown from '@/Components/Dropdown';
 import DashboardSidebar, { getNavigationIconName, NavigationIcon } from '@/Components/DashboardSidebar';
 import formatDashboardUserName from '@/Components/formatDashboardUserName';
 import roleNavigationItems from '@/Components/RoleNavigationItems';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const SIDEBAR_PREFERENCE_KEY = 'siakad.dashboard.sidebar.collapsed.v2';
+const SIDEBAR_AUTO_HIDE_KEY = 'siakad.dashboard.sidebar.auto-hide.v1';
 const MOBILE_SHORTCUT_IDS = {
     admin: ['dashboard', 'guru', 'siswa', 'jadwal'],
     guru: ['dashboard', 'jadwal', 'nilai', 'rapor-wali'],
@@ -141,8 +142,20 @@ function DashboardFrame({
             item.id !== 'pengaturan-akun' && !mobileShortcutIds.has(item.id),
         ),
     );
+    const moduleGroups = groupNavigationItems(navigationItems.filter((item) => item.id !== 'pengaturan-akun'));
+    const activeModuleTitle = moduleGroups.find((group) =>
+        group.items.some((item) => item.active),
+    )?.title ?? moduleGroups[0]?.title ?? null;
 
     const [isNavigationOpen, setIsNavigationOpen] = useState(false);
+    const [activeModule, setActiveModule] = useState(activeModuleTitle);
+    const [isAutoHideEnabled, setIsAutoHideEnabled] = useState(() =>
+        typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_AUTO_HIDE_KEY) === 'true',
+    );
+    const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
+    const [commandSearch, setCommandSearch] = useState('');
+    const desktopCommandSearchRef = useRef(null);
+    const mobileCommandSearchRef = useRef(null);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
         if (typeof window === 'undefined') {
             return true;
@@ -154,10 +167,58 @@ function DashboardFrame({
     });
     const activePageLabel = title ?? navigationItems.find((item) => item.active)?.label ?? 'Dasbor';
     const academicTerm = activeTahunAjaran?.label ?? 'Belum ditetapkan';
+    const activeModuleGroup = moduleGroups.find((group) => group.title === activeModule)
+        ?? moduleGroups.find((group) => group.title === activeModuleTitle)
+        ?? moduleGroups[0];
+    const contextualNavigation = activeModuleGroup?.items ?? navigationItems;
+    const commandResults = commandSearch.trim()
+        ? navigationItems
+            .filter((item) => item.id !== 'pengaturan-akun')
+            .filter((item) => `${item.label} ${item.sectionTitle ?? ''}`.toLocaleLowerCase('id-ID')
+                .includes(commandSearch.trim().toLocaleLowerCase('id-ID')))
+            .slice(0, 8)
+        : navigationItems
+            .filter((item) => item.id !== 'pengaturan-akun')
+            .filter((item) => item.active)
+            .slice(0, 4);
 
     useEffect(() => {
         window.localStorage.setItem(sidebarPreferenceKey, String(isSidebarCollapsed));
     }, [isSidebarCollapsed, sidebarPreferenceKey]);
+
+    useEffect(() => {
+        setActiveModule(activeModuleTitle);
+    }, [activeModuleTitle]);
+
+    useEffect(() => {
+        window.localStorage.setItem(SIDEBAR_AUTO_HIDE_KEY, String(isAutoHideEnabled));
+    }, [isAutoHideEnabled]);
+
+    useEffect(() => {
+        if (isCommandSearchOpen) {
+            const input = window.matchMedia('(min-width: 1024px)').matches
+                ? desktopCommandSearchRef.current
+                : mobileCommandSearchRef.current;
+            input?.focus();
+        }
+    }, [isCommandSearchOpen]);
+
+    useEffect(() => {
+        const openCommandSearch = (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setIsCommandSearchOpen(true);
+            }
+
+            if (event.key === 'Escape') {
+                setIsCommandSearchOpen(false);
+            }
+        };
+
+        document.addEventListener('keydown', openCommandSearch);
+
+        return () => document.removeEventListener('keydown', openCommandSearch);
+    }, []);
 
     useEffect(() => {
         if (!isNavigationOpen) {
@@ -188,63 +249,99 @@ function DashboardFrame({
     }, [isNavigationOpen]);
 
     return (
-        <div className="dashboard-theme min-h-[100dvh] bg-slate-50/80 font-sans antialiased tracking-tight text-slate-900 print:min-h-0 print:bg-white">
-            <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl print:hidden">
-                <div className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
-                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-                        {navigationItems.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
-                                aria-label={isSidebarCollapsed ? 'Perluas navigasi samping' : 'Ringkas navigasi samping'}
-                                aria-expanded={!isSidebarCollapsed}
-                                aria-controls="dashboard-sidebar"
-                                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-indigo-700 transition-all duration-150 hover:border-indigo-200 hover:bg-indigo-50 active:scale-[0.98] lg:inline-flex"
-                            >
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.8"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    className={`h-5 w-5 transition-transform duration-300 ${isSidebarCollapsed ? 'rotate-180' : ''}`}
-                                    aria-hidden="true"
+        <div className="dashboard-theme min-h-[100dvh] bg-[#F4F7FB] font-sans antialiased tracking-tight text-slate-900 print:min-h-0 print:bg-white">
+            <header className="sticky top-0 z-30 print:hidden">
+                <div className="mx-3 mt-3 rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl">
+                    <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4">
+                        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                            <img
+                                src="/yapesdai.png"
+                                alt=""
+                                className="h-8 w-8 shrink-0 rounded-full border border-slate-200 bg-white object-contain p-0.5"
+                            />
+                            <div className="min-w-0">
+                                <p className="hidden truncate text-xs font-bold tracking-wide text-[#0F274A] lg:block">YAPESDAI</p>
+                                <p className="hidden truncate text-[10px] text-slate-500 lg:block">Siakad SMK Al Mu'allim</p>
+                                <h1
+                                    aria-describedby={subtitle ? 'dashboard-page-subtitle' : undefined}
+                                    title={activePageLabel}
+                                    className="max-w-[42vw] truncate text-sm font-semibold tracking-tight text-[#0F274A] sm:text-base lg:hidden"
                                 >
-                                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                                    <path d="M9 4v16M14 9l-2 3 2 3" />
-                                </svg>
-                            </button>
-                        )}
-                        <img
-                            src="/yapesdai.png"
-                            alt=""
-                            className="h-8 w-8 shrink-0 rounded-full border border-slate-200 bg-white object-contain p-0.5 lg:hidden"
-                        />
-                        <div className="min-w-0 flex-1">
-                            <p className="hidden truncate text-[10px] font-medium tracking-wide text-slate-500 lg:block">
-                                Dasbor <span className="mx-1 text-slate-300">/</span>{activePageLabel}
-                            </p>
-                            <h1
-                                aria-describedby={subtitle ? 'dashboard-page-subtitle' : undefined}
-                                title={activePageLabel}
-                                className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base"
-                            >
-                                {activePageLabel}
-                            </h1>
-                            {subtitle && (
-                                <span id="dashboard-page-subtitle" className="sr-only">
-                                    {subtitle}
-                                </span>
-                            )}
+                                    {activePageLabel}
+                                </h1>
+                                {subtitle && <span id="dashboard-page-subtitle" className="sr-only">{subtitle}</span>}
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                        {navigationItems.length > 0 && (
+                            <div className="relative hidden min-w-0 max-w-xl flex-1 lg:block">
+                                <label className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-slate-400 transition focus-within:border-blue-800 focus-within:ring-4 focus-within:ring-blue-800/20">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true">
+                                        <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
+                                    </svg>
+                                    <input
+                                        ref={desktopCommandSearchRef}
+                                        type="search"
+                                        value={commandSearch}
+                                        onChange={(event) => setCommandSearch(event.target.value)}
+                                        onFocus={() => setIsCommandSearchOpen(true)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Escape') {
+                                                setIsCommandSearchOpen(false);
+                                            }
+                                        }}
+                                        placeholder="Cari menu..."
+                                        aria-label="Cari dan buka menu"
+                                        className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0"
+                                    />
+                                    <kbd className="hidden rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 xl:inline">Ctrl K</kbd>
+                                </label>
+                                {isCommandSearchOpen && (
+                                    <div className="absolute inset-x-0 top-12 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                                        {commandResults.length > 0 ? commandResults.map((item) => (
+                                            <Link
+                                                key={item.id}
+                                                href={item.href}
+                                                prefetch
+                                                onClick={() => {
+                                                    setIsCommandSearchOpen(false);
+                                                    setCommandSearch('');
+                                                }}
+                                                className={`flex min-h-10 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${
+                                                    item.active ? 'bg-blue-50 font-semibold text-[#0F274A]' : 'text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <span className="truncate">{item.label}</span>
+                                                <span className="shrink-0 text-[10px] text-slate-400">{item.sectionTitle}</span>
+                                            </Link>
+                                        )) : (
+                                            <p className="px-3 py-4 text-center text-sm text-slate-500">Menu tidak ditemukan.</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                            {navigationItems.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsCommandSearchOpen((open) => !open);
+                                        setCommandSearch('');
+                                    }}
+                                    aria-label="Cari menu (Ctrl+K)"
+                                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-blue-800 hover:bg-blue-50 lg:hidden"
+                                >
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
+                                        <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
+                                    </svg>
+                                </button>
+                            )}
                         {roleLabel && (
                             <span
                                 aria-label="Peran aktif"
-                                className="hidden max-w-[min(55vw,34rem)] overflow-x-auto whitespace-nowrap rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 lg:inline-flex"
+                                className="hidden max-w-[min(30vw,20rem)] truncate whitespace-nowrap rounded-full border border-blue-200/80 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0F274A] lg:inline-flex"
                             >
                                 {activeRoleLabel}
                             </span>
@@ -273,7 +370,7 @@ function DashboardFrame({
                                             className="h-9 w-9 rounded-full object-cover"
                                         />
                                     ) : (
-                                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 font-semibold text-indigo-700">
+                                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 font-semibold text-blue-800">
                                             {userName.charAt(0).toUpperCase()}
                                         </span>
                                     )}
@@ -298,13 +395,78 @@ function DashboardFrame({
                         </Dropdown>
                     </div>
                 </div>
+                    {navigationItems.length > 0 && (
+                        <nav aria-label="Modul utama" className="no-scrollbar hidden flex-nowrap gap-1.5 overflow-x-auto border-t border-slate-100 px-3 py-2 sm:px-4 lg:flex">
+                            {moduleGroups.map((group) => {
+                                const isActive = group.title === activeModuleGroup?.title;
+
+                                return (
+                                    <button
+                                        key={group.title}
+                                        type="button"
+                                        onClick={() => setActiveModule(group.title)}
+                                        aria-pressed={isActive}
+                                        className={`relative flex min-h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-semibold transition ${
+                                            isActive
+                                                ? 'bg-blue-50 text-[#0F274A] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-amber-400'
+                                                : 'text-slate-500 hover:bg-slate-50 hover:text-blue-800'
+                                        }`}
+                                    >
+                                        <NavigationIcon name={getNavigationIconName(group.items[0])} className="h-4 w-4 shrink-0" />
+                                        <span>{group.title}</span>
+                                    </button>
+                                );
+                            })}
+                        </nav>
+                    )}
+                    {isCommandSearchOpen && (
+                        <div className="border-t border-slate-100 px-3 py-3 lg:hidden">
+                            <label className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-blue-800 focus-within:ring-4 focus-within:ring-blue-800/20">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-blue-800" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
+                                </svg>
+                                <input
+                                    ref={mobileCommandSearchRef}
+                                    type="search"
+                                    value={commandSearch}
+                                    onChange={(event) => setCommandSearch(event.target.value)}
+                                    placeholder="Cari menu..."
+                                    aria-label="Cari dan buka menu"
+                                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0"
+                                />
+                            </label>
+                            <div className="mt-2 max-h-56 overflow-y-auto">
+                                {commandResults.length > 0 ? commandResults.map((item) => (
+                                    <Link
+                                        key={item.id}
+                                        href={item.href}
+                                        prefetch
+                                        onClick={() => {
+                                            setIsCommandSearchOpen(false);
+                                            setCommandSearch('');
+                                        }}
+                                        className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-blue-50"
+                                    >
+                                        <span className="truncate">{item.label}</span>
+                                        <span className="shrink-0 text-[10px] text-slate-400">{item.sectionTitle}</span>
+                                    </Link>
+                                )) : (
+                                    <p className="px-3 py-4 text-center text-sm text-slate-500">Menu tidak ditemukan.</p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
             </header>
 
             <div className="flex w-full">
                 {navigationItems.length > 0 && (
                     <DashboardSidebar
-                        navigation={navigationItems}
+                        navigation={contextualNavigation}
                         isSidebarCollapsed={isSidebarCollapsed}
+                        onToggleCollapsed={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+                        isAutoHideEnabled={isAutoHideEnabled}
+                        onAutoHideChange={setIsAutoHideEnabled}
                     />
                 )}
 
@@ -319,7 +481,7 @@ function DashboardFrame({
                 <>
                     <nav
                         aria-label="Navigasi utama mobile"
-                        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
+                        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
                     >
                         <div className="grid grid-cols-5">
                             {mobileNavigationItems.map((item) => (
@@ -330,7 +492,7 @@ function DashboardFrame({
                                     aria-current={item.active ? 'page' : undefined}
                                     title={item.label}
                                     className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium transition-all duration-150 active:scale-[0.98] ${
-                                        item.active ? 'text-indigo-700' : 'text-slate-500 hover:text-indigo-700'
+                                        item.active ? 'text-blue-800' : 'text-slate-500 hover:text-blue-800'
                                     }`}
                                 >
                                     <NavigationIcon
@@ -348,7 +510,7 @@ function DashboardFrame({
                                 aria-expanded={isNavigationOpen}
                                 aria-controls="dashboard-mobile-menu"
                                 className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium transition-all duration-150 active:scale-[0.98] ${
-                                    isNavigationOpen ? 'text-indigo-700' : 'text-slate-500 hover:text-indigo-700'
+                                    isNavigationOpen ? 'text-blue-800' : 'text-slate-500 hover:text-blue-800'
                                 }`}
                             >
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
@@ -411,14 +573,14 @@ function DashboardFrame({
                                                         onClick={() => setIsNavigationOpen(false)}
                                                         className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98] ${
                                                             item.active
-                                                                ? 'bg-indigo-50 font-semibold text-indigo-700'
+                                                                ? 'bg-blue-50 font-semibold text-blue-800'
                                                                 : 'text-slate-700 hover:bg-slate-50'
                                                         }`}
                                                     >
                                                         <NavigationIcon name={getNavigationIconName(item)} className="h-5 w-5 shrink-0" />
                                                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                                                         {item.badge && (
-                                                            <span className="max-w-24 shrink-0 truncate rounded-full bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-700">
+                                                            <span className="max-w-24 shrink-0 truncate rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-800">
                                                                 {item.badge}
                                                             </span>
                                                         )}

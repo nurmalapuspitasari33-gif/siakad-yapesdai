@@ -21,7 +21,7 @@ export default function DashboardWorkPanel({
                 {actionHref && actionLabel && (
                     <Link
                         href={actionHref}
-                        className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-indigo-700 transition-all duration-150 hover:bg-indigo-50"
+                        className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-blue-200/80 bg-white px-3 py-1 text-xs font-semibold text-blue-800 transition-all duration-150 hover:bg-blue-50"
                     >
                         {actionLabel} <span aria-hidden="true">→</span>
                     </Link>

@@ -110,7 +110,7 @@ export default function ExamResults({
                 </section>
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Statistik nilai ujian">
-                    <StatisticCard label="Rata-rata kelas" value={formatScore(statistics.rataRata)} accent="bg-indigo-500" />
+                    <StatisticCard label="Rata-rata kelas" value={formatScore(statistics.rataRata)} accent="bg-[#0F274A]" />
                     <StatisticCard label="Nilai tertinggi" value={formatScore(statistics.nilaiTertinggi)} accent="bg-emerald-500" icon="check" />
                     <StatisticCard label="Nilai terendah" value={formatScore(statistics.nilaiTerendah)} accent="bg-amber-500" />
                 </section>

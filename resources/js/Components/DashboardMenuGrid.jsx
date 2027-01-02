@@ -78,9 +78,9 @@ const groupIcons = {
 };
 
 const groupToneClasses = {
-    'Data Master': 'bg-[#eef2ff] text-[#4338ca]',
+    'Data Master': 'bg-blue-50 text-blue-800',
     'Data Guru': 'bg-[#f0f9ff] text-[#0369a1]',
-    'Data Siswa': 'bg-[#f5f3ff] text-[#6d28d9]',
+    'Data Siswa': 'bg-sky-50 text-sky-800',
     'Kurikulum & Jadwal': 'bg-[#ecfeff] text-[#0e7490]',
     'Akademik & Ujian': 'bg-[#eff6ff] text-[#1d4ed8]',
     'SPMB & PPDB': 'bg-[#fffbeb] text-[#b45309]',
@@ -89,22 +89,22 @@ const groupToneClasses = {
     'Guru Piket & Kehadiran': 'bg-[#fff1f2] text-[#be123c]',
     Kesiswaan: 'bg-[#fff7ed] text-[#c2410c]',
     Kepesantrenan: 'bg-[#faf5ff] text-[#7e22ce]',
-    'Cetak Rapor & Sertifikat': 'bg-[#eef2ff] text-[#4338ca]',
+    'Cetak Rapor & Sertifikat': 'bg-slate-100 text-slate-700',
 };
 
 const groupCardToneClasses = {
-    'Data Master': 'ui-card-tint-indigo',
+    'Data Master': 'ui-card-tint-blue',
     'Data Guru': 'ui-card-tint-amber',
-    'Data Siswa': 'ui-card-tint-violet',
+    'Data Siswa': 'ui-card-tint-sky',
     'Kurikulum & Jadwal': 'ui-card-tint-sky',
-    'Akademik & Ujian': 'ui-card-tint-indigo',
+    'Akademik & Ujian': 'ui-card-tint-blue',
     'SPMB & PPDB': 'ui-card-tint-amber',
     'Laporan & Pengaturan': 'ui-card-tint-emerald',
     'Wali Kelas': 'ui-card-tint-sky',
     'Guru Piket & Kehadiran': 'ui-card-tint-rose',
     Kesiswaan: 'ui-card-tint-amber',
-    Kepesantrenan: 'ui-card-tint-violet',
-    'Cetak Rapor & Sertifikat': 'ui-card-tint-violet',
+    Kepesantrenan: 'ui-card-tint-sky',
+    'Cetak Rapor & Sertifikat': 'ui-card-tint-slate',
 };
 
 function groupNavigationItems(navigation) {
@@ -160,12 +160,12 @@ export default function DashboardMenuGrid({
             </div>
             <div className={`grid gap-3 ${gridColumns}`}>
                 {groups.map((group) => {
-                    const toneClass = groupToneClasses[group.title] ?? 'bg-[#eef2ff] text-[#4338ca]';
+                    const toneClass = groupToneClasses[group.title] ?? 'bg-blue-50 text-blue-800';
 
                     return (
                         <article
                             key={group.title}
-                            className={`group flex h-full min-w-0 flex-col gap-3 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${groupCardToneClasses[group.title] ?? 'ui-card-tint-indigo'}`}
+                            className={`group flex h-full min-w-0 flex-col gap-3 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${groupCardToneClasses[group.title] ?? 'ui-card-tint-blue'}`}
                         >
                             <div className="flex min-w-0 items-center gap-2">
                                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>
@@ -198,7 +198,7 @@ export default function DashboardMenuGrid({
                                         href={item.href}
                                         title={item.label}
                                         aria-label={`Buka ${item.label}`}
-                                        className="inline-flex min-h-8 max-w-full items-center rounded-full border border-indigo-100 bg-indigo-50/70 px-3 py-1 text-[10px] font-semibold text-indigo-700 transition-all duration-150 hover:border-indigo-200 hover:bg-indigo-100 active:scale-[0.98] sm:text-xs"
+                                        className="inline-flex min-h-8 max-w-full items-center rounded-full border border-blue-200/80 bg-blue-50 px-3 py-1 text-[10px] font-semibold text-blue-800 transition-all duration-150 hover:border-blue-300 hover:bg-blue-100 active:scale-[0.98] sm:text-xs"
                                     >
                                         <span className="truncate">{item.label}</span>
                                     </Link>

@@ -4,7 +4,7 @@ const weekDays = [
     { key: 'rabu', label: 'Rabu', cardTone: 'ui-card-tint-sky', tone: 'border-sky-200 bg-sky-50 text-sky-700', bar: 'bg-sky-500' },
     { key: 'kamis', label: 'Kamis', cardTone: 'ui-card-tint-amber', tone: 'border-amber-200 bg-amber-50 text-amber-700', bar: 'bg-amber-500' },
     { key: 'jumat', label: 'Jumat', cardTone: 'ui-card-tint-rose', tone: 'border-rose-200 bg-rose-50 text-rose-700', bar: 'bg-rose-500' },
-    { key: 'sabtu', label: 'Sabtu', cardTone: 'ui-card-tint-violet', tone: 'border-violet-200 bg-violet-50 text-violet-700', bar: 'bg-violet-500' },
+    { key: 'sabtu', label: 'Sabtu', cardTone: 'ui-card-tint-sky', tone: 'border-sky-200 bg-sky-50 text-sky-800', bar: 'bg-sky-500' },
 ];
 
 export default function ScheduleWeekGrid({

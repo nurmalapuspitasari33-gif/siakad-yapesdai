@@ -71,7 +71,7 @@ export default function ExamMonitoring({ examOptions, selectedExam, filters, sta
     }
 
     const summaryCards = [
-        { label: 'Total peserta kelas', value: statistics.totalPeserta, accent: 'bg-indigo-500', icon: 'users' },
+        { label: 'Total peserta kelas', value: statistics.totalPeserta, accent: 'bg-[#0F274A]', icon: 'users' },
         { label: 'Sedang mengerjakan', value: statistics.sedangMengerjakan, accent: 'bg-amber-500', icon: 'document' },
         { label: 'Sudah selesai', value: statistics.sudahSelesai, accent: 'bg-emerald-500', icon: 'check' },
         { label: 'Belum mulai', value: statistics.belumMulai, accent: 'bg-slate-400', icon: 'calendar' },

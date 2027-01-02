@@ -20,7 +20,7 @@ const subjectGroups = {
     },
     muatan_lokal: {
         label: 'C. Muatan Lokal',
-        className: 'bg-violet-50 text-violet-700 ring-violet-200',
+        className: 'bg-sky-50 text-sky-800 ring-sky-200',
     },
     kepesantrenan: {
         label: 'D. Kepesantrenan',

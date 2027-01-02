@@ -48,9 +48,9 @@ const iconGraphics = {
 };
 
 const toneStyles = {
-    indigo: {
-        card: 'ui-card-kpi--indigo',
-        icon: 'bg-indigo-50 text-indigo-700',
+    blue: {
+        card: 'ui-card-kpi--blue',
+        icon: 'bg-blue-50 text-blue-800',
     },
     emerald: {
         card: 'ui-card-kpi--emerald',
@@ -68,19 +68,14 @@ const toneStyles = {
         card: 'ui-card-kpi--rose',
         icon: 'bg-rose-50 text-rose-700',
     },
-    violet: {
-        card: 'ui-card-kpi--violet',
-        icon: 'bg-violet-50 text-violet-700',
-    },
 };
 
 const accentTones = {
-    'bg-indigo-500': 'indigo',
+    'bg-[#0F274A]': 'blue',
     'bg-emerald-500': 'emerald',
     'bg-amber-500': 'amber',
-    'bg-sky-500': 'sky',
     'bg-rose-500': 'rose',
-    'bg-violet-500': 'violet',
+    'bg-sky-500': 'sky',
     'bg-slate-400': 'sky',
 };
 

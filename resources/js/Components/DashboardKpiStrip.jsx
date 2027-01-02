@@ -54,13 +54,13 @@ const iconGraphics = {
 };
 
 const toneStyles = {
-    blue: 'bg-indigo-50 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white',
+    blue: 'bg-blue-50 text-blue-800 group-hover:bg-[#0F274A] group-hover:text-white',
     gold: 'bg-amber-50 text-amber-700 group-hover:bg-amber-500 group-hover:text-white',
     green: 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white',
 };
 
 const cardToneClasses = {
-    blue: 'ui-card-kpi--indigo',
+    blue: 'ui-card-kpi--blue',
     gold: 'ui-card-kpi--amber',
     green: 'ui-card-kpi--emerald',
 };
@@ -84,7 +84,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                         key={item.label}
                         {...(item.href ? { href: item.href } : {})}
                         className={`ui-card-kpi ${cardToneClasses[cardTone] ?? cardToneClasses.blue} group flex min-h-[112px] min-w-0 items-center gap-3 ${
-                            item.href ? 'focus:outline-none focus:ring-2 focus:ring-indigo-500/20' : ''
+                            item.href ? 'focus:outline-none focus:ring-2 focus:ring-blue-800/20' : ''
                         }`}
                     >
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
@@ -171,7 +171,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                                     ))
                                     : (
                                         <span
-                                            className={`h-full rounded-full ${item.progress.tone ?? 'bg-indigo-600'}`}
+                                            className={`h-full rounded-full ${item.progress.tone ?? 'bg-[#0F274A]'}`}
                                             style={{ width: `${Math.max(0, Math.min(100, item.progress.value))}%` }}
                                         />
                                     )}
@@ -184,7 +184,7 @@ export default function DashboardKpiStrip({ items = [], compact = false }) {
                         ) : null}
                     </span>
                     {item.href ? (
-                        <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600" aria-hidden="true">
+                        <span className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-800" aria-hidden="true">
                             →
                         </span>
                     ) : null}

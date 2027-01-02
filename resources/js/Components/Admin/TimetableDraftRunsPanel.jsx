@@ -1587,7 +1587,7 @@ export default function TimetableDraftRunsPanel({ term, isTermFilterPending = fa
             </div>
 
             {localSolverProgress && (
-                <p className="border-b border-violet-100 bg-violet-50 px-5 py-3 text-sm text-violet-800 sm:px-7" role="status">
+                <p className="border-b border-blue-200 bg-blue-50 px-5 py-3 text-sm text-blue-800 sm:px-7" role="status">
                     {localSolverProgress}
                 </p>
             )}

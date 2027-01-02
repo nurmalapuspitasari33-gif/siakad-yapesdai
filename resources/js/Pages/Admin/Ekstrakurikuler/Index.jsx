@@ -37,7 +37,7 @@ export default function EkstrakurikulerIndex({
     }, []);
 
     const summaryCards = [
-        { label: 'Kegiatan', value: summary.jumlah_kegiatan ?? 0, icon: 'book', tone: 'indigo' },
+        { label: 'Kegiatan', value: summary.jumlah_kegiatan ?? 0, icon: 'book', tone: 'blue' },
         { label: 'Siswa terdata', value: summary.jumlah_siswa ?? 0, icon: 'users', tone: 'violet' },
         { label: 'Total keikutsertaan', value: summary.total_keikutsertaan ?? 0, icon: 'check', tone: 'emerald' },
     ];

@@ -24,8 +24,8 @@ const subjectGroups = [
     {
         key: 'muatan_lokal',
         title: 'C. MLK',
-        headerClass: 'bg-violet-100 text-violet-900',
-        subjectClass: 'bg-violet-50',
+        headerClass: 'bg-sky-100 text-sky-900',
+        subjectClass: 'bg-sky-50',
     },
 ];
 

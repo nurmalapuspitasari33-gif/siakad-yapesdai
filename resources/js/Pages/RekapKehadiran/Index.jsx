@@ -11,7 +11,7 @@ const statuses = [
     { key: 'I', label: 'Izin', color: 'text-sky-700' },
     { key: 'A', label: 'Alpha', color: 'text-rose-700' },
     { key: 'B', label: 'Bolos', color: 'text-orange-700' },
-    { key: 'T', label: 'Terlambat', color: 'text-violet-700' },
+    { key: 'T', label: 'Terlambat', color: 'text-amber-700' },
 ];
 
 const detailStatuses = [
