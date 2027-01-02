@@ -349,12 +349,12 @@ function DashboardFrame({
 
     return (
         <div className="dashboard-theme min-h-[100dvh] bg-[#F4F7FB] font-sans antialiased tracking-tight text-slate-900 print:min-h-0 print:bg-white">
-            <header className="sticky top-0 z-40 print:hidden lg:h-32">
+            <header className="sticky inset-x-0 top-0 z-40 w-full px-3 print:hidden lg:h-32 lg:px-4">
                 <div
-                    className={`relative z-30 mx-auto mt-3 w-[calc(100%-1.5rem)] rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl transition-all duration-200 lg:absolute lg:mx-0 lg:mt-0 ${
+                    className={`relative z-30 mt-3 w-full rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl transition-all duration-200 ${
                         isTopbarAtPageTop
-                            ? 'lg:top-3 lg:inset-x-3 lg:rounded-2xl'
-                            : 'lg:top-0 lg:inset-x-0 lg:rounded-t-none lg:rounded-b-2xl lg:border-b lg:bg-white/95'
+                            ? 'lg:mt-3 lg:rounded-2xl'
+                            : 'lg:mt-0 lg:rounded-t-none lg:rounded-b-2xl lg:border-b lg:bg-white/95'
                     }`}
                 >
                     <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4">
